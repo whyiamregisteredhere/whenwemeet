@@ -39,6 +39,7 @@ func newFakeRepo(event models.Event, eventSlots []models.EventSlot, organizerTok
 
 func (r *fakeRepo) CleanupExpired(context.Context) error              { return nil }
 func (r *fakeRepo) DeleteExpiredBySlug(context.Context, string) error { return nil }
+func (r *fakeRepo) DeleteEvent(context.Context, string, string) error { return nil }
 func (r *fakeRepo) TouchEventAccess(context.Context, string) error    { return nil }
 func (r *fakeRepo) CreateEvent(context.Context, repository.CreateEventInput) (models.Event, error) {
 	return r.event, nil

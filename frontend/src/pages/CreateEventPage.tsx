@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 
-import { createEvent, hideParticipantEvent } from '../api/client';
+import { createEvent, deleteEvent, hideParticipantEvent } from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -11,6 +11,7 @@ import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import {
   loadOrganizerEvents,
+  loadOrganizerToken,
   loadParticipantCredentials,
   loadParticipantEvents,
   removeOrganizerEvent,
@@ -410,19 +411,31 @@ export function CreateEventPage() {
     }
   }
 
-  function onRemoveOrganizerEvent(slug: string, titleText: string) {
+  async function onRemoveOrganizerEvent(slug: string, titleText: string) {
     const confirmed = window.confirm(
-      `${pick('Remove event from your local list?', 'Видалити подію з локального списку?')}\n${titleText}\n${pick(
-        'This does not delete the event for others.',
-        'Це не видаляє подію для інших.'
+      `${pick('Delete event for everyone?', 'Видалити подію для всіх?')}\n${titleText}\n${pick(
+        'If you delete an event, the link stops working for everyone.',
+        'Якщо ви видалите подію, посилання перестане працювати для всіх.'
       )}`
     );
     if (!confirmed) {
       return;
     }
-    removeOrganizerEvent(slug);
-    trackEvent('event_deleted_local', { event_slug: slug });
-    setOrganizerEvents(loadOrganizerEvents());
+    setError(null);
+    const organizerToken = loadOrganizerToken(slug);
+    if (!organizerToken) {
+      setError(pick('Failed to delete event', 'Не вдалося видалити подію'));
+      return;
+    }
+    try {
+      await deleteEvent(slug, organizerToken);
+      removeOrganizerEvent(slug);
+      trackEvent('event_deleted', { event_slug: slug });
+      setOrganizerEvents(loadOrganizerEvents());
+    } catch (err) {
+      trackApiError('/api/events/:slug', err);
+      setError(err instanceof Error ? err.message : pick('Failed to delete event', 'Не вдалося видалити подію'));
+    }
   }
 
   function onRemoveParticipantEvent(slug: string, titleText: string) {

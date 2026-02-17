@@ -72,6 +72,10 @@ type CreateParticipantInput struct {
 	Anonymous bool   `json:"anonymous"`
 }
 
+type DeleteEventInput struct {
+	OrganizerToken string `json:"organizer_token"`
+}
+
 type SlotVoteParticipant struct {
 	ParticipantID string `json:"participant_id"`
 	Name          string `json:"name"`
@@ -305,6 +309,13 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	}
 
 	return CreateParticipantOutput{Participant: p, EditToken: token}, nil
+}
+
+func (s *Service) DeleteEvent(ctx context.Context, slug string, in DeleteEventInput) error {
+	if strings.TrimSpace(in.OrganizerToken) == "" {
+		return fmt.Errorf("organizer_token is required")
+	}
+	return s.repo.DeleteEvent(ctx, slug, utils.HashToken(in.OrganizerToken))
 }
 
 func (s *Service) ReplaceAvailability(ctx context.Context, slug string, participantID string, in ReplaceAvailabilityInput) (ReplaceAvailabilityOutput, error) {

@@ -35,6 +35,9 @@ type handlersFakeRepo struct {
 	participantTokenHash map[string]string
 	availabilityByPartID map[string]map[string]string
 	hiddenByParticipant  map[string]map[string]bool
+	deletedSlug           string
+	deletedOrganizerToken string
+	deleteErr             error
 
 	nextEventID       int
 	nextParticipantID int
@@ -53,9 +56,17 @@ func newHandlersFakeRepo() *handlersFakeRepo {
 	}
 }
 
-func (r *handlersFakeRepo) CleanupExpired(context.Context) error              { return nil }
-func (r *handlersFakeRepo) DeleteExpiredBySlug(context.Context, string) error { return nil }
-func (r *handlersFakeRepo) TouchEventAccess(context.Context, string) error    { return nil }
+func (r *handlersFakeRepo) CleanupExpired(context.Context) error { return nil }
+func (r *handlersFakeRepo) DeleteExpiredBySlug(_ context.Context, slug string) error {
+	r.deletedSlug = slug
+	return r.deleteErr
+}
+func (r *handlersFakeRepo) DeleteEvent(_ context.Context, slug string, organizerTokenHash string) error {
+	r.deletedSlug = slug
+	r.deletedOrganizerToken = organizerTokenHash
+	return r.deleteErr
+}
+func (r *handlersFakeRepo) TouchEventAccess(context.Context, string) error { return nil }
 
 func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEventInput) (models.Event, error) {
 	r.mu.Lock()

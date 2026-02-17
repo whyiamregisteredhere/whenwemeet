@@ -68,6 +68,7 @@ type AvailabilityVote struct {
 type EventRepository interface {
 	CleanupExpired(ctx context.Context) error
 	DeleteExpiredBySlug(ctx context.Context, slug string) error
+	DeleteEvent(ctx context.Context, slug string, organizerTokenHash string) error
 	TouchEventAccess(ctx context.Context, eventID string) error
 	CreateEvent(ctx context.Context, in CreateEventInput) (models.Event, error)
 	GetEventBySlug(ctx context.Context, slug string) (models.Event, error)
@@ -104,6 +105,24 @@ func (r *PostgresRepo) CleanupExpired(ctx context.Context) error {
 func (r *PostgresRepo) DeleteExpiredBySlug(ctx context.Context, slug string) error {
 	_, err := r.pool.Exec(ctx, `DELETE FROM events WHERE slug = $1 AND expires_at < NOW()`, slug)
 	return err
+}
+
+func (r *PostgresRepo) DeleteEvent(ctx context.Context, slug string, organizerTokenHash string) error {
+	cmd, err := r.pool.Exec(ctx, `DELETE FROM events WHERE slug = $1 AND organizer_token_hash = $2`, slug, organizerTokenHash)
+	if err != nil {
+		return err
+	}
+	if cmd.RowsAffected() > 0 {
+		return nil
+	}
+	var exists bool
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE slug = $1)`, slug).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return ErrUnauthorized
+	}
+	return ErrNotFound
 }
 
 func (r *PostgresRepo) TouchEventAccess(ctx context.Context, eventID string) error {

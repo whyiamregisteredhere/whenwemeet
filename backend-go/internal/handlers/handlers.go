@@ -32,6 +32,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
 		api.GET("/events/:slug/stream", h.streamEvent)
+		api.DELETE("/events/:slug", h.deleteEvent)
 		api.POST("/events/:slug/participants", h.createParticipant)
 		api.PUT("/events/:slug/participants/:participant_id/availability", h.replaceAvailability)
 		api.POST("/events/:slug/participants/:participant_id/hide", h.hideParticipantEvent)
@@ -79,6 +80,20 @@ func (h *Handler) getEvent(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) deleteEvent(c *gin.Context) {
+	slug := c.Param("slug")
+	var req service.DeleteEventInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	if err := h.svc.DeleteEvent(c.Request.Context(), slug, req); err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (h *Handler) createParticipant(c *gin.Context) {

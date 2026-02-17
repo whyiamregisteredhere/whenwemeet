@@ -106,6 +106,13 @@ export function lockEvent(
   });
 }
 
+export function deleteEvent(slug: string, organizerToken: string): Promise<void> {
+  return request(`/api/events/${slug}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ organizer_token: organizerToken })
+  });
+}
+
 export function icsUrl(slug: string): string {
   return `${API_BASE}/api/events/${slug}/ics`;
 }
