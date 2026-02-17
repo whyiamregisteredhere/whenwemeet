@@ -430,8 +430,10 @@ export function CreateEventPage() {
     try {
       await deleteEvent(slug, organizerToken);
       removeOrganizerEvent(slug);
+      removeParticipantEvent(slug);
       trackEvent('event_deleted', { event_slug: slug });
       setOrganizerEvents(loadOrganizerEvents());
+      setParticipantEvents(loadParticipantEvents());
     } catch (err) {
       trackApiError('/api/events/:slug', err);
       setError(err instanceof Error ? err.message : pick('Failed to delete event', 'Не вдалося видалити подію'));

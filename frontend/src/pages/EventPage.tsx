@@ -668,8 +668,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     try {
       await deleteEvent(slugToRemove, organizerToken);
       removeOrganizerEvent(slugToRemove);
+      removeParticipantEvent(slugToRemove);
       trackEvent('event_deleted', { event_slug: slugToRemove });
       setOrganizerEvents(loadOrganizerEvents());
+      setParticipantEvents(loadParticipantEvents());
       if (slugToRemove === slug) {
         navigate('/', { replace: true });
       }
