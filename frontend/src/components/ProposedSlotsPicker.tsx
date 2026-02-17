@@ -215,8 +215,16 @@ export function ProposedSlotsPicker({
           className="overflow-hidden rounded-xl border border-emerald-100 bg-white p-2"
           onPointerUp={() => setDragging(false)}
           onPointerCancel={() => setDragging(false)}
+          onPointerMove={(eventPointer) => {
+            if (dragging) {
+              eventPointer.preventDefault();
+            }
+          }}
         >
-          <div className="grid gap-1" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` }}>
+          <div
+            className="grid gap-1 touch-none"
+            style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` }}
+          >
             <div />
             {days.map((day) => (
               <div key={day.key} className="rounded-md bg-soft px-1 py-1 text-center text-[10px] font-semibold text-ink sm:text-xs">
@@ -247,7 +255,7 @@ export function ProposedSlotsPicker({
                         selected
                           ? 'border-teal-700 bg-teal-600'
                           : covered
-                            ? 'border-teal-200 bg-teal-100'
+                            ? 'border-teal-600 bg-teal-600/20'
                             : selectable
                               ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
                               : 'border-slate-100 bg-slate-50'
@@ -278,15 +286,17 @@ export function ProposedSlotsPicker({
                       onPointerUp={() => setDragging(false)}
                     >
                       {selected && (
-                        <span className="pointer-events-none absolute left-1 top-0.5 text-[9px] font-semibold text-white">{pick('START', 'СТАРТ')}</span>
+                        <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-white sm:inline">
+                          {pick('START', 'СТАРТ')}
+                        </span>
                       )}
                       {covered && !selected && (
-                        <span className="pointer-events-none absolute left-1 top-0.5 text-[9px] font-semibold text-teal-800">
+                        <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-teal-900 sm:inline">
                           {pick('COVERED', 'ПОКРИТО')}
                         </span>
                       )}
                       {selected && (
-                        <span className="pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-semibold text-white">
+                        <span className="pointer-events-none absolute bottom-0.5 right-1 hidden text-[9px] font-semibold text-white sm:inline">
                           {selectedRangeLabel}
                         </span>
                       )}
@@ -305,7 +315,7 @@ export function ProposedSlotsPicker({
           {pick('Selected start', 'Вибраний старт')}
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-teal-100 ring-1 ring-teal-200" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-teal-600/20 ring-1 ring-teal-600" />
           {pick('Covered by selected duration', 'Покрито вибраною тривалістю')}
         </span>
       </div>

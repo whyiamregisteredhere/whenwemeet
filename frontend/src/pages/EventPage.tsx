@@ -300,12 +300,6 @@ export function EventPage() {
   }, [slug, view]);
 
   useEffect(() => {
-    if (!loading && !view && isMissingEventError(error)) {
-      navigate('/', { replace: true });
-    }
-  }, [error, loading, navigate, view]);
-
-  useEffect(() => {
     if (!slug || liveModeTrackedRef.current === liveTransport) {
       return;
     }
@@ -706,18 +700,26 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
   if (error && !view) {
     if (isMissingEventError(error)) {
+      const isOrganizerAttempt = Boolean(organizerToken) && organizerEvents.some((eventItem) => eventItem.slug === slug);
       return (
         <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
           <div className="mx-auto max-w-4xl rounded-2xl border border-amber-200 bg-white p-6 shadow-panel">
             <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
               {pick('Link unavailable', 'Посилання недоступне')}
             </p>
-            <h1 className="mt-2 font-display text-3xl text-ink">{pick('Event not found', 'Подію не знайдено')}</h1>
+            <h1 className="mt-2 font-display text-3xl text-ink">
+              {isOrganizerAttempt ? pick('Event unavailable', 'Подія недоступна') : pick('Event not found', 'Подію не знайдено')}
+            </h1>
             <p className="mt-2 text-sm text-slate-700">
-              {pick(
-                'This event link is no longer available. It may have been deleted, expired, or the URL is incorrect.',
-                'Це посилання на подію більше недоступне. Можливо, подію видалено, термін дії завершився, або URL некоректний.'
-              )}
+              {isOrganizerAttempt
+                ? pick(
+                    'This organizer link is no longer available. The event may have been deleted or expired.',
+                    'Це посилання організатора більше недоступне. Можливо, подію видалено або термін дії завершився.'
+                  )
+                : pick(
+                    'This event link is no longer available. It may have been deleted, expired, or the URL is incorrect.',
+                    'Це посилання на подію більше недоступне. Можливо, подію видалено, термін дії завершився, або URL некоректний.'
+                  )}
             </p>
             <div className="mt-4">
               <Link to="/" className="inline-flex h-10 items-center rounded-lg bg-accent px-4 text-sm font-semibold text-white">

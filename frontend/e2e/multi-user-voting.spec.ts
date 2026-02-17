@@ -81,6 +81,38 @@ test.describe('Playwright multi-user flows', () => {
     }
   });
 
+  test('organizer missing event shows unavailable message', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, 'UTC');
+
+    try {
+      await session.page.goto('/');
+      await session.page.evaluate(() => {
+        const slug = 'missing-org-event';
+        const organizerKey = `commontime:org:${slug}`;
+        const organizerEventsKey = 'commontime:org:events';
+        const organizerEvents = [
+          {
+            slug,
+            title: 'Missing event',
+            eventType: 'one_time',
+            shareUrl: `${window.location.origin}/e/${slug}`,
+            createdAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString()
+          }
+        ];
+        localStorage.setItem(organizerKey, 'org-token');
+        localStorage.setItem(organizerEventsKey, JSON.stringify(organizerEvents));
+      });
+
+      await session.page.goto('/e/missing-org-event');
+      await expect(session.page.getByRole('heading', { name: 'Event unavailable' })).toBeVisible();
+      await expect(session.page.getByText('Event not found')).toHaveCount(0);
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
   test('locked event disables voting for participants', async ({ browser }) => {
     const api = new MockApiServer();
     const organizer = await createSession(browser, api, 'UTC');
