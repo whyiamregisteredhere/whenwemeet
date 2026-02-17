@@ -226,6 +226,9 @@ func (r *handlersFakeRepo) GetHeatmap(_ context.Context, eventID string) ([]mode
 		if !ok || p.EventID != eventID {
 			continue
 		}
+		if r.hiddenByParticipant[participantID][eventID] {
+			continue
+		}
 		for slotStart, voteType := range votes {
 			row := countBySlot[slotStart]
 			if voteType == testVoteIfNeeded {
@@ -261,6 +264,9 @@ func (r *handlersFakeRepo) GetSlotVoters(_ context.Context, eventID string) ([]r
 		if !ok || p.EventID != eventID {
 			continue
 		}
+		if r.hiddenByParticipant[participantID][eventID] {
+			continue
+		}
 		for slotStart := range votes {
 			out = append(out, repository.SlotVoter{
 				SlotStartUTC:    slotStart,
@@ -278,9 +284,13 @@ func (r *handlersFakeRepo) GetParticipants(_ context.Context, eventID string) ([
 
 	out := []models.Participant{}
 	for _, participant := range r.participantsByID {
-		if participant.EventID == eventID {
-			out = append(out, participant)
+		if participant.EventID != eventID {
+			continue
 		}
+		if r.hiddenByParticipant[participant.ID][eventID] {
+			continue
+		}
+		out = append(out, participant)
 	}
 	return out, nil
 }

@@ -36,10 +36,8 @@ async function triggerRefresh(page: Page): Promise<void> {
 }
 
 async function joinAsParticipant(page: Page, name: string): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Join event' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your details' })).toBeVisible();
   await page.getByLabel('Your name').fill(name);
-  await page.getByRole('button', { name: 'Join and edit' }).click();
-  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 }
 
 async function voteFirstSlot(page: Page): Promise<void> {
@@ -50,6 +48,49 @@ async function voteFirstSlot(page: Page): Promise<void> {
 }
 
 test.describe('Playwright multi-user flows', () => {
+  test('removing a participant hides them from organizer counts and local list', async ({ browser }) => {
+    const api = new MockApiServer();
+
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'America/Toronto');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Removal test');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(organizer.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+
+      await joinAsParticipant(participant.page, 'Dana');
+      await voteFirstSlot(participant.page);
+
+      await triggerRefresh(organizer.page);
+      const organizerParticipantCount = organizer.page
+        .getByText('Participants')
+        .first()
+        .locator('..')
+        .locator('p')
+        .nth(1);
+      await expect(organizerParticipantCount).toHaveText('1');
+
+      participant.page.on('dialog', (dialog) => dialog.accept());
+      await participant.page.getByRole('button', { name: 'Delete' }).first().click();
+
+      await expect(participant.page.getByText('My votes')).toHaveCount(0);
+
+      await triggerRefresh(organizer.page);
+      await expect(organizerParticipantCount).toHaveText('0');
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
   test('organizer and two participants keep heatmap in sync across separate browser contexts', async ({ browser }) => {
     const api = new MockApiServer();
 

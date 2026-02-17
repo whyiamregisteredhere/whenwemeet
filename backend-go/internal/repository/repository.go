@@ -319,7 +319,9 @@ func (r *PostgresRepo) GetHeatmap(ctx context.Context, eventID string) ([]models
 			COUNT(*) AS c
 		FROM availability a
 		JOIN participants p ON p.id = a.participant_id
-		WHERE p.event_id = $1
+		LEFT JOIN participant_event_hides h
+			ON h.participant_id = p.id AND h.event_id = p.event_id
+		WHERE p.event_id = $1 AND h.participant_id IS NULL
 		GROUP BY a.slot_start_utc, a.slot_end_utc
 		ORDER BY a.slot_start_utc ASC
 	`, eventID)
@@ -353,7 +355,9 @@ func (r *PostgresRepo) GetSlotVoters(ctx context.Context, eventID string) ([]Slo
 		SELECT a.slot_start_utc, p.id, p.name
 		FROM availability a
 		JOIN participants p ON p.id = a.participant_id
-		WHERE p.event_id = $1
+		LEFT JOIN participant_event_hides h
+			ON h.participant_id = p.id AND h.event_id = p.event_id
+		WHERE p.event_id = $1 AND h.participant_id IS NULL
 		ORDER BY a.slot_start_utc ASC, p.created_at ASC
 	`, eventID)
 	if err != nil {
@@ -378,7 +382,9 @@ func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]m
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, event_id, name, timezone, created_at
 		FROM participants
-		WHERE event_id = $1
+		LEFT JOIN participant_event_hides h
+			ON h.participant_id = participants.id AND h.event_id = participants.event_id
+		WHERE event_id = $1 AND h.participant_id IS NULL
 		ORDER BY created_at ASC
 	`, eventID)
 	if err != nil {

@@ -459,7 +459,9 @@ export class MockApiServer {
     const payload: EventView = {
       event: state.event,
       event_slots: state.eventSlots,
-      participants: [...state.participants.values()].map((entry) => entry.participant),
+      participants: [...state.participants.entries()]
+        .filter(([participantId]) => !state.hiddenParticipants.has(participantId))
+        .map(([, entry]) => entry.participant),
       heatmap: this.buildHeatmap(state),
       my_availability: myAvailability,
       my_if_needed_availability: [],
@@ -662,7 +664,10 @@ export class MockApiServer {
       countBySlot.set(slot.slot_start_utc, 0);
     }
 
-    for (const selectedSlots of state.availabilityByParticipant.values()) {
+    for (const [participantId, selectedSlots] of state.availabilityByParticipant.entries()) {
+      if (state.hiddenParticipants.has(participantId)) {
+        continue;
+      }
       for (const slot of selectedSlots) {
         if (!countBySlot.has(slot)) {
           continue;
@@ -688,6 +693,9 @@ export class MockApiServer {
     for (const slot of state.eventSlots) {
       const voters: SlotVote[] = [];
       for (const [participantId, participantState] of state.participants.entries()) {
+        if (state.hiddenParticipants.has(participantId)) {
+          continue;
+        }
         const selected = state.availabilityByParticipant.get(participantId) || [];
         if (!selected.includes(slot.slot_start_utc)) {
           continue;
