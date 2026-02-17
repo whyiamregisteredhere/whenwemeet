@@ -81,7 +81,7 @@ export function CreateEventPage() {
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
   const [title, setTitle] = useState('');
-  const [eventType, setEventType] = useState<'one_time' | 'recurring'>('one_time');
+  const [eventType, setEventType] = useState<'one_time' | 'recurring'>('recurring');
   const [slotDurationMinutes, setSlotDurationMinutes] = useState(DEFAULT_SLOT_DURATION_MINUTES);
   const [slotRangeStart, setSlotRangeStart] = useState(DEFAULT_VISIBLE_START);
   const [slotRangeEnd, setSlotRangeEnd] = useState(DEFAULT_VISIBLE_END);
@@ -641,18 +641,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 <button
                   type="button"
                   className={`h-10 rounded-xl border text-sm font-semibold ${
-                    eventType === 'one_time' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
-                  }`}
-                  onClick={() => {
-                    setEventType('one_time');
-                    setSelectedSlots(new Set());
-                  }}
-                >
-                  {pick('One-time', 'Одноразова')}
-                </button>
-                <button
-                  type="button"
-                  className={`h-10 rounded-xl border text-sm font-semibold ${
                     eventType === 'recurring' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
                   }`}
                   onClick={() => {
@@ -661,6 +649,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   }}
                 >
                   {pick('Recurring', 'Повторювана')}
+                </button>
+                <button
+                  type="button"
+                  className={`h-10 rounded-xl border text-sm font-semibold ${
+                    eventType === 'one_time' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
+                  }`}
+                  onClick={() => {
+                    setEventType('one_time');
+                    setSelectedSlots(new Set());
+                  }}
+                >
+                  {pick('One-time', 'Одноразова')}
                 </button>
               </div>
             </div>
