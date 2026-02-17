@@ -237,6 +237,11 @@ export function EventPage() {
           setParticipantTimezone(me.timezone);
           syncedTimezone = me.timezone;
         }
+        if (data.is_organizer_view) {
+          setTimezoneTouched(true);
+          setParticipantTimezone(data.event.event_timezone);
+          syncedTimezone = data.event.event_timezone;
+        }
         lastSynced.current = {
           slotsKey: toKey([...mine]),
           timezone: syncedTimezone
@@ -461,18 +466,23 @@ export function EventPage() {
       return null;
     }
     const trimmedName = joinName.trim();
-    if (!trimmedName) {
+    const organizerFallback = pick('Organizer', 'Організатор');
+    const resolvedName = trimmedName || (view?.is_organizer_view ? organizerFallback : '');
+    if (!resolvedName) {
       setError(pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'));
       setJoinNameError(true);
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => joinNameRef.current?.focus(), 50);
       return null;
     }
+    if (!trimmedName && view?.is_organizer_view) {
+      setJoinName(organizerFallback);
+    }
     setJoinNameError(false);
     setError(null);
     try {
       const joined = await createParticipant(slug, {
-        name: trimmedName,
+        name: resolvedName,
         timezone: participantTimezone,
         anonymous: false
       });
@@ -975,21 +985,23 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   </span>
                 )}
               </label>
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-                <TimezoneSelect
-                  value={participantTimezone}
-                  onChange={(nextTimezone) => {
-                    setTimezoneTouched(true);
-                    setParticipantTimezone(nextTimezone);
-                    trackEvent('timezone_changed', {
-                      event_slug: slug,
-                      scope: 'participant_timezone',
-                      source: 'manual_prejoin'
-                    });
-                  }}
-                />
-              </label>
+              {!isOrganizerView && (
+                <label className="grid gap-1 text-sm">
+                  <span className="font-medium">{pick('Your timezone', 'Ваш часовий пояс')}</span>
+                  <TimezoneSelect
+                    value={participantTimezone}
+                    onChange={(nextTimezone) => {
+                      setTimezoneTouched(true);
+                      setParticipantTimezone(nextTimezone);
+                      trackEvent('timezone_changed', {
+                        event_slug: slug,
+                        scope: 'participant_timezone',
+                        source: 'manual_prejoin'
+                      });
+                    }}
+                  />
+                </label>
+              )}
               <p className="text-xs text-slate-600">
                 {pick('Tip: once you tap a slot, your vote is saved automatically.', 'Порада: коли ви натиснете на слот, голос збережеться автоматично.')}
               </p>
@@ -1023,20 +1035,24 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <div>
                 <p className="text-xs text-slate-500">{pick('Participants', 'Учасники')}</p>
                 <p className="font-display text-2xl">{participantCount}</p>
-                <p className="mt-2 text-xs text-slate-500">{pick('Your timezone', 'Ваш часовий пояс')}</p>
-                <TimezoneSelect
-                  value={participantTimezone}
-                  onChange={(value) => {
-                    setTimezoneTouched(true);
-                    setParticipantTimezone(value);
-                    setDirty(true);
-                    trackEvent('timezone_changed', {
-                      event_slug: slug,
-                      scope: 'participant_timezone',
-                      source: 'manual_postjoin'
-                    });
-                  }}
-                />
+                {!isOrganizerView && (
+                  <>
+                    <p className="mt-2 text-xs text-slate-500">{pick('Your timezone', 'Ваш часовий пояс')}</p>
+                    <TimezoneSelect
+                      value={participantTimezone}
+                      onChange={(value) => {
+                        setTimezoneTouched(true);
+                        setParticipantTimezone(value);
+                        setDirty(true);
+                        trackEvent('timezone_changed', {
+                          event_slug: slug,
+                          scope: 'participant_timezone',
+                          source: 'manual_postjoin'
+                        });
+                      }}
+                    />
+                  </>
+                )}
               </div>
             </section>
 
