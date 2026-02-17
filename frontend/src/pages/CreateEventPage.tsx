@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 
-import { createEvent, deleteEvent, hideParticipantEvent } from '../api/client';
+import { createEvent, deleteEvent, getEvent, hideParticipantEvent } from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -42,6 +42,14 @@ const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   'pt-BR': 'Compartilhe o link. Reúna votos. Escolha o horário.',
   'zh-Hans': '分享链接，收集投票，选定时段。'
 };
+
+function isMissingEventError(error: string | null): boolean {
+  if (!error) {
+    return false;
+  }
+  const normalized = error.toLowerCase();
+  return normalized.includes('not found') || normalized.includes('deleted') || normalized.includes('expired');
+}
 
 function formatOneTimeDay(day: string, locale: Locale): string {
   const date = new Date(`${day}T00:00:00`);
