@@ -48,6 +48,131 @@ async function voteFirstSlot(page: Page): Promise<void> {
 }
 
 test.describe('Playwright multi-user flows', () => {
+  test('requires name before voting and allows voting after providing it', async ({ browser }) => {
+    const api = new MockApiServer();
+
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'America/Toronto');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Name required');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+
+      await expect(participant.page.getByRole('heading', { name: 'Your details' })).toBeVisible();
+      await participant.page.locator('button[title*="available"]').first().click();
+      await expect(participant.page.getByText('Name is required before selecting a time.')).toBeVisible();
+
+      await participant.page.getByLabel('Your name').fill('Taylor');
+      await participant.page.locator('button[title*="available"]').first().click();
+      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
+
+  test('organizer can lock a final time and sees both timezones', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'Europe/Berlin');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Lock flow');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+      await joinAsParticipant(participant.page, 'Alex');
+      await voteFirstSlot(participant.page);
+
+      await organizer.page.locator('button[title*="available"]').first().click();
+      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+
+      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await expect(organizer.page.getByRole('button', { name: 'Lock final time' })).toBeVisible();
+      await organizer.page.getByRole('button', { name: 'Lock final time' }).click();
+
+      await expect(organizer.page.getByText('Final time locked')).toBeVisible();
+      await expect(organizer.page.getByText(/Organizer timezone/i)).toBeVisible();
+      await expect(organizer.page.getByText(/Your timezone/i).first()).toBeVisible();
+      await expect(organizer.page.getByRole('link', { name: 'Download ICS' })).toBeVisible();
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
+
+  test('about page lets users return to the event', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('About back');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await organizer.page.getByRole('link', { name: 'About' }).click();
+      await expect(organizer.page.getByRole('heading', { name: 'About whenwemeet.io' })).toBeVisible();
+      await organizer.page.getByRole('button', { name: 'Back' }).click();
+      await expect(organizer.page).toHaveURL(eventURL);
+    } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('organizer can vote without entering a name', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Organizer vote');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      await expect(organizer.page.getByRole('heading', { name: 'Your details' })).toBeVisible();
+      await organizer.page.locator('button[title*="available"]').first().click();
+      await expect(organizer.page.getByText('Name is required before selecting a time.')).toHaveCount(0);
+      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+    } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('organizer does not see participant timezone selector', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Organizer timezone');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      await expect(organizer.page.getByRole('heading', { name: 'Your details' })).toBeVisible();
+      await expect(organizer.page.getByRole('combobox', { name: 'Your timezone' })).toHaveCount(0);
+    } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
   test('removing a participant hides them from organizer counts and local list', async ({ browser }) => {
     const api = new MockApiServer();
 
