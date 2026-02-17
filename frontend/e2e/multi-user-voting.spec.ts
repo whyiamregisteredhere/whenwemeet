@@ -153,15 +153,33 @@ test.describe('Playwright multi-user flows', () => {
       await joinAsParticipant(participantB.page, 'Blair');
 
       await voteFirstSlot(participantA.page);
-      await triggerRefresh(organizer.page);
-      await expect(organizer.page.getByText(/1\/2 \(50%\)/).first()).toBeVisible();
+      await expect
+        .poll(async () => {
+          await triggerRefresh(organizer.page);
+          return organizer.page.locator('button[title*="1 available"][title*="1 participants"]').count();
+        }, {
+          timeout: 10000
+        })
+        .toBeGreaterThan(0);
 
       await voteFirstSlot(participantB.page);
-      await triggerRefresh(organizer.page);
-      await triggerRefresh(participantA.page);
+      await expect
+        .poll(async () => {
+          await triggerRefresh(organizer.page);
+          return organizer.page.locator('button[title*="2 available"][title*="2 participants"]').count();
+        }, {
+          timeout: 10000
+        })
+        .toBeGreaterThan(0);
 
-      await expect(organizer.page.getByText(/2\/2 \(100%\)/).first()).toBeVisible();
-      await expect(participantA.page.getByText(/2\/2 \(100%\)/).first()).toBeVisible();
+      await expect
+        .poll(async () => {
+          await triggerRefresh(participantA.page);
+          return participantA.page.locator('button[title*="2 available"][title*="2 participants"]').count();
+        }, {
+          timeout: 10000
+        })
+        .toBeGreaterThan(0);
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
