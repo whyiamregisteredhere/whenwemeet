@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import { I18nProvider } from '../lib/i18n';
-import { saveParticipantCredentials } from '../lib/sessionStore';
+import { saveParticipantCredentials, saveParticipantEvent } from '../lib/sessionStore';
 import { ThemeProvider } from '../lib/theme';
 import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
@@ -172,8 +172,10 @@ class MockEventSource {
 describe('EventPage multi-user + multitasking behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockedGetEvent.mockReset();
     localStorage.clear();
     clearCookies();
+    HTMLElement.prototype.scrollIntoView = vi.fn();
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       value: 'visible'
@@ -212,16 +214,24 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    expect(await screen.findByText('Sprint Planning')).toBeInTheDocument();
-    const initialMatches = await screen.findAllByText(/1\/3 \(33%\)/);
-    expect(initialMatches.length).toBeGreaterThan(0);
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const findSlotButton = () =>
+      screen.getAllByRole('button').find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    const slotButton = findSlotButton();
+    if (!slotButton) {
+      throw new Error('Expected at least one availability slot button');
+    }
+    expect(slotButton.getAttribute('title')).toBe('1 available, 3 participants');
     expect(mockedGetEvent).toHaveBeenCalledTimes(1);
 
     document.dispatchEvent(new Event('visibilitychange'));
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
 
-    const updatedMatches = await screen.findAllByText(/2\/3 \(67%\)/);
-    expect(updatedMatches.length).toBeGreaterThan(0);
+    const updatedSlotButton = findSlotButton();
+    if (!updatedSlotButton) {
+      throw new Error('Expected availability slot button after refresh');
+    }
+    expect(updatedSlotButton.getAttribute('title')).toBe('2 available, 3 participants');
     expect(mockedGetEvent).toHaveBeenCalledTimes(2);
   });
 
@@ -236,6 +246,36 @@ describe('EventPage multi-user + multitasking behavior', () => {
       screen.getByText('This event link is no longer available. It may have been deleted, expired, or the URL is incorrect.')
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Create new event' })).toBeInTheDocument();
+  });
+
+  it('shows current badge in My votes for the active event', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1 }));
+    saveParticipantEvent({
+      slug: 'abc',
+      title: 'Sprint Planning',
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/e/abc'
+    });
+    saveParticipantEvent({
+      slug: 'def',
+      title: 'Weekly Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/def'
+    });
+
+    renderEventPage('/e/abc');
+
+    const myVotesSummary = await screen.findByText(/My votes/);
+    const myVotesPanel = myVotesSummary.closest('details');
+    expect(myVotesPanel).toBeTruthy();
+    if (!myVotesPanel) {
+      return;
+    }
+    expect(within(myVotesPanel).getByText('Current')).toBeInTheDocument();
+    const openLinks = within(myVotesPanel).getAllByRole('link', { name: 'Open' });
+    expect(openLinks.some((link) => link.getAttribute('href') === '/e/abc')).toBe(false);
+    expect(openLinks.some((link) => link.getAttribute('href') === '/e/def')).toBe(true);
   });
 
   it('skips live refresh while edits are dirty, then refreshes after save', async () => {

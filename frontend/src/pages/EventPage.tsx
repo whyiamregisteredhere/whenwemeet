@@ -822,12 +822,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </p>
                   </div>
                   <div className="ml-3 flex items-center gap-2">
-                    <Link
-                      to={`/e/${eventItem.slug}`}
-                      className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
-                    >
-                      {pick('Open', 'Відкрити')}
-                    </Link>
+                    {eventItem.slug === slug ? (
+                      <span className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700">
+                        {pick('Current', 'Поточна')}
+                      </span>
+                    ) : (
+                      <Link
+                        to={`/e/${eventItem.slug}`}
+                        className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+                      >
+                        {pick('Open', 'Відкрити')}
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={() => onRemoveParticipantEvent(eventItem.slug, eventItem.title)}
