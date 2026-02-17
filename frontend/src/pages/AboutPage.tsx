@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -285,6 +285,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
 export function AboutPage() {
   const { locale, pick } = useI18n();
   const copy = ABOUT_COPY_BY_LOCALE[locale];
+  const navigate = useNavigate();
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6 sm:py-8">
@@ -302,6 +303,13 @@ export function AboutPage() {
               <LanguageSwitcher />
               <p className="mb-1 mt-2 text-[11px] font-semibold text-slate-700">{pick('Theme', 'Тема')}</p>
               <ThemeSwitcher />
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-xl border border-emerald-200 bg-white px-3 text-xs font-semibold text-slate-700"
+              >
+                {pick('Back', 'Назад')}
+              </button>
               <Link
                 to="/"
                 className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-sm font-semibold text-white"

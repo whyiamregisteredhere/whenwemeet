@@ -1077,6 +1077,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <p className="mt-1">
                     {formatSlotRange(view.event.locked_slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
                   </p>
+                  <p className="mt-1 text-xs text-amber-900/80">
+                    {pick('Download a calendar invite (ICS) to add this time to your calendar.', 'Завантажте запрошення календаря (ICS), щоб додати цей час у календар.')}
+                  </p>
                   <a
                     href={icsUrl(slug)}
                     onClick={() =>
