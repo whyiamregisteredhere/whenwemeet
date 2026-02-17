@@ -384,7 +384,7 @@ func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]m
 		FROM participants
 		LEFT JOIN participant_event_hides h
 			ON h.participant_id = participants.id AND h.event_id = participants.event_id
-		WHERE event_id = $1 AND h.participant_id IS NULL
+		WHERE participants.event_id = $1 AND h.participant_id IS NULL
 		ORDER BY created_at ASC
 	`, eventID)
 	if err != nil {
