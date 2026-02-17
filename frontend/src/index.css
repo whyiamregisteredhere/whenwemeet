@@ -1,0 +1,194 @@
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Space+Grotesk:wght@400;500;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 10% 20%, rgba(158, 219, 199, 0.35), transparent 40%),
+    radial-gradient(circle at 90% 0%, rgba(255, 225, 165, 0.3), transparent 35%),
+    #f6f7f3;
+}
+
+/* Shared hero header surfaces used on create and event pages. */
+.hero-banner {
+  border-color: rgba(167, 243, 208, 0.78);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.95) 52%, rgba(236, 253, 245, 0.86) 100%);
+  box-shadow: 0 22px 46px rgba(19, 35, 32, 0.1);
+}
+
+.hero-glow-a {
+  background-color: rgba(217, 238, 229, 0.72);
+}
+
+.hero-glow-b {
+  background-color: rgba(236, 253, 245, 0.62);
+}
+
+.hero-pill {
+  border-color: rgba(167, 243, 208, 0.92);
+}
+
+.hero-chip {
+  border-color: rgba(167, 243, 208, 0.9);
+}
+
+.hero-aside {
+  border-color: rgba(167, 243, 208, 0.92);
+}
+
+html[lang='uk'] body {
+  background:
+    linear-gradient(180deg, rgba(0, 87, 183, 0.14) 0%, rgba(0, 87, 183, 0.1) 50%, rgba(255, 215, 0, 0.14) 50%, rgba(255, 215, 0, 0.1) 100%),
+    radial-gradient(circle at 12% 18%, rgba(0, 87, 183, 0.2), transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(255, 215, 0, 0.18), transparent 38%),
+    #f4f8ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background:
+    radial-gradient(circle at 10% 20%, rgba(20, 69, 61, 0.45), transparent 40%),
+    radial-gradient(circle at 90% 0%, rgba(96, 80, 41, 0.35), transparent 35%),
+    #090f1a;
+}
+
+html.dark .hero-banner {
+  border-color: rgba(94, 234, 212, 0.32) !important;
+  background: linear-gradient(160deg, rgba(2, 6, 23, 0.97) 0%, rgba(15, 23, 42, 0.95) 55%, rgba(15, 23, 42, 0.9) 100%) !important;
+  box-shadow:
+    0 24px 54px rgba(2, 6, 23, 0.66),
+    inset 0 1px 0 rgba(148, 163, 184, 0.14) !important;
+}
+
+html.dark .hero-glow-a {
+  background: radial-gradient(circle, rgba(20, 184, 166, 0.18) 0%, rgba(20, 184, 166, 0.03) 48%, rgba(20, 184, 166, 0) 72%);
+}
+
+html.dark .hero-glow-b {
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0.03) 52%, rgba(16, 185, 129, 0) 76%);
+}
+
+html.dark .hero-pill,
+html.dark .hero-chip,
+html.dark .hero-aside {
+  border-color: rgba(94, 234, 212, 0.34) !important;
+  background-color: rgba(15, 23, 42, 0.88) !important;
+}
+
+html.dark .hero-banner .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .hero-banner .text-slate-600,
+html.dark .hero-banner .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark[lang='uk'] body {
+  background:
+    linear-gradient(180deg, rgba(0, 87, 183, 0.3) 0%, rgba(0, 87, 183, 0.2) 50%, rgba(255, 215, 0, 0.2) 50%, rgba(255, 215, 0, 0.14) 100%),
+    radial-gradient(circle at 10% 20%, rgba(0, 56, 128, 0.5), transparent 45%),
+    radial-gradient(circle at 90% 80%, rgba(168, 134, 0, 0.35), transparent 40%),
+    #061224;
+}
+
+html.dark .bg-canvas {
+  background-color: #090f1a !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85 {
+  background-color: rgba(15, 23, 42, 0.92) !important;
+}
+
+html.dark .bg-soft,
+html.dark .bg-soft\/60,
+html.dark .bg-soft\/70 {
+  background-color: rgba(30, 41, 59, 0.55) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-amber-50,
+html.dark .bg-rose-50,
+html.dark .bg-canvas\/40,
+html.dark .bg-canvas\/50,
+html.dark .bg-canvas\/60,
+html.dark .bg-canvas\/70 {
+  background-color: rgba(30, 41, 59, 0.45) !important;
+}
+
+html.dark .text-ink {
+  color: #e5e7eb !important;
+}
+
+html.dark .text-white {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #d1d5db !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-emerald-900,
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-900,
+html.dark .text-amber-800 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-rose-700 {
+  color: #fda4af !important;
+}
+
+html.dark .border-emerald-100,
+html.dark .border-emerald-200,
+html.dark .border-emerald-300,
+html.dark .border-amber-200,
+html.dark .border-amber-300,
+html.dark .border-rose-200,
+html.dark .border-slate-200 {
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+html.dark .legend-chip {
+  background-color: rgba(30, 41, 59, 0.85) !important;
+  border-color: rgba(148, 163, 184, 0.48) !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .legend-chip .legend-dot {
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.4);
+}
+
+html.dark .shadow-panel {
+  box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55) !important;
+}

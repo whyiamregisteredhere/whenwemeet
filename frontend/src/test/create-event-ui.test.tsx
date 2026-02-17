@@ -1,0 +1,69 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+
+import { ThemeProvider } from '../lib/theme';
+import { I18nProvider } from '../lib/i18n';
+import { CreateEventPage } from '../pages/CreateEventPage';
+
+function renderCreatePage(initialPath = '/') {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <ThemeProvider>
+        <I18nProvider>
+          <CreateEventPage />
+        </I18nProvider>
+      </ThemeProvider>
+    </MemoryRouter>
+  );
+}
+
+describe('CreateEventPage UI behavior', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('renders recurring weekdays Monday-first and keeps labels when unselected', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Recurring' }));
+
+    const section = screen.getByText('Select recurring weekdays').closest('section');
+    expect(section).not.toBeNull();
+    if (!section) {
+      throw new Error('Recurring weekday section was not rendered');
+    }
+
+    const labels = within(section)
+      .getAllByRole('button')
+      .map((button) => button.textContent?.trim());
+    expect(labels).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+
+    await user.click(within(section).getByRole('button', { name: 'Mon' }));
+    expect(within(section).getByRole('button', { name: 'Mon' })).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: /^0$/ })).not.toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
+  });
+
+  it('switches non-uk locale and displays translated labels', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.selectOptions(screen.getByLabelText('Language'), 'es');
+
+    expect(await screen.findByRole('heading', { name: 'Crear evento' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Crear evento' })).toBeInTheDocument();
+  });
+
+  it('limits event length hour options to current visible range', () => {
+    renderCreatePage();
+
+    const hoursSelect = screen.getByLabelText('Hours');
+    const hoursOptions = within(hoursSelect).getAllByRole('option').map((option) => option.textContent?.trim());
+    expect(hoursOptions).toContain('12');
+    expect(hoursOptions).not.toContain('24');
+  });
+
+});

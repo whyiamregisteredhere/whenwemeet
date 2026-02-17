@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TF_DIR="$ROOT_DIR/infra/gcp-free-tier"
+
+PROJECT_ID="${PROJECT_ID:-${GOOGLE_CLOUD_PROJECT:-}}"
+REGION="${REGION:-us-central1}"
+ZONE="${ZONE:-us-central1-a}"
+PROJECT_NAME="${PROJECT_NAME:-timematch}"
+MACHINE_TYPE="${MACHINE_TYPE:-e2-micro}"
+ROOT_DISK_GB="${ROOT_DISK_GB:-20}"
+NETWORK_NAME="${NETWORK_NAME:-default}"
+SSH_PUBLIC_KEY_PATH="${SSH_PUBLIC_KEY_PATH:-}"
+SSH_USERNAME="${SSH_USERNAME:-ubuntu}"
+SSH_CIDR="${SSH_CIDR:-0.0.0.0/0}"
+APP_ROOT="${APP_ROOT:-/opt/timematch}"
+CREDENTIALS_PATH="${CREDENTIALS_PATH:-}"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/infra_gcp_destroy.sh [options]
+
+Options:
+  --project PROJECT_ID   GCP project id (default: $PROJECT_ID or gcloud config)
+  --region REGION        GCP region used in apply (default: us-central1)
+  --zone ZONE            GCP zone used in apply (default: us-central1-a)
+  --project-name NAME    Resource prefix used in apply (default: timematch)
+  --machine-type TYPE    VM type used in apply (default: e2-micro)
+  --disk-gb SIZE         Disk size used in apply (default: 20)
+  --network NAME         VPC network used in apply (default: default)
+  --ssh-key PATH         SSH public key path (default: ~/.ssh/id_ed25519.pub)
+  --ssh-user USER        SSH username used in apply (default: ubuntu)
+  --ssh-cidr CIDR        SSH CIDR used in apply (default: 0.0.0.0/0)
+  --app-root PATH        App root path used in apply (default: /opt/timematch)
+  --credentials PATH     GOOGLE_APPLICATION_CREDENTIALS path
+  -h, --help             Show this help
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --project)
+      PROJECT_ID="${2:-}"
+      shift 2
+      ;;
+    --region)
+      REGION="${2:-}"
+      shift 2
+      ;;
+    --zone)
+      ZONE="${2:-}"
+      shift 2
+      ;;
+    --project-name)
+      PROJECT_NAME="${2:-}"
+      shift 2
+      ;;
+    --machine-type)
+      MACHINE_TYPE="${2:-}"
+      shift 2
+      ;;
+    --disk-gb)
+      ROOT_DISK_GB="${2:-}"
+      shift 2
+      ;;
+    --network)
+      NETWORK_NAME="${2:-}"
+      shift 2
+      ;;
+    --ssh-key)
+      SSH_PUBLIC_KEY_PATH="${2:-}"
+      shift 2
+      ;;
+    --ssh-user)
+      SSH_USERNAME="${2:-}"
+      shift 2
+      ;;
+    --ssh-cidr)
+      SSH_CIDR="${2:-}"
+      shift 2
+      ;;
+    --app-root)
+      APP_ROOT="${2:-}"
+      shift 2
+      ;;
+    --credentials)
+      CREDENTIALS_PATH="${2:-}"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+if ! command -v terraform >/dev/null 2>&1; then
+  echo "terraform is required but not found in PATH" >&2
+  exit 1
+fi
+
+if [[ -z "$PROJECT_ID" ]] && command -v gcloud >/dev/null 2>&1; then
+  PROJECT_ID="$(gcloud config get-value project --quiet 2>/dev/null || true)"
+fi
+
+if [[ -z "$PROJECT_ID" ]]; then
+  echo "GCP project id is required. Use --project or set PROJECT_ID/GOOGLE_CLOUD_PROJECT." >&2
+  exit 1
+fi
+
+if [[ -z "$SSH_PUBLIC_KEY_PATH" ]]; then
+  SSH_PUBLIC_KEY_PATH="$HOME/.ssh/id_ed25519.pub"
+fi
+
+if [[ ! -f "$SSH_PUBLIC_KEY_PATH" ]]; then
+  echo "SSH public key file not found: $SSH_PUBLIC_KEY_PATH" >&2
+  exit 1
+fi
+
+if [[ -n "$CREDENTIALS_PATH" ]]; then
+  if [[ ! -f "$CREDENTIALS_PATH" ]]; then
+    echo "Credentials file not found: $CREDENTIALS_PATH" >&2
+    exit 1
+  fi
+  export GOOGLE_APPLICATION_CREDENTIALS="$CREDENTIALS_PATH"
+fi
+
+SSH_PUBLIC_KEY="$(cat "$SSH_PUBLIC_KEY_PATH")"
+
+terraform -chdir="$TF_DIR" destroy -auto-approve \
+  -var="project_id=${PROJECT_ID}" \
+  -var="region=${REGION}" \
+  -var="zone=${ZONE}" \
+  -var="project_name=${PROJECT_NAME}" \
+  -var="machine_type=${MACHINE_TYPE}" \
+  -var="root_disk_gb=${ROOT_DISK_GB}" \
+  -var="network_name=${NETWORK_NAME}" \
+  -var="allowed_ssh_cidr=${SSH_CIDR}" \
+  -var="ssh_username=${SSH_USERNAME}" \
+  -var="ssh_public_key=${SSH_PUBLIC_KEY}" \
+  -var="app_root=${APP_ROOT}"

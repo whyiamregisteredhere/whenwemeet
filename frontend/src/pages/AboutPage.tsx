@@ -1,0 +1,352 @@
+import { Link } from 'react-router-dom';
+
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { type Locale, useI18n } from '../lib/i18n';
+
+type AboutCopy = {
+  heroTitle: string;
+  heroSubtitle: string;
+  goalTitle: string;
+  goalBody: string;
+  differenceTitle: string;
+  differenceItems: string[];
+  howTitle: string;
+  howSteps: string[];
+  storageTitle: string;
+  storageItems: string[];
+  rolesTitle: string;
+  roleItems: string[];
+  freeTitle: string;
+  freeBody: string;
+  supportTitle: string;
+  supportPrefix: string;
+};
+
+const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
+  en: {
+    heroTitle: 'About whenwemeet.io',
+    heroSubtitle: 'Visual scheduling for one-time and recurring plans. Built for speed, clarity, and low friction.',
+    goalTitle: 'Goal and audience',
+    goalBody:
+      'whenwemeet.io helps small groups quickly find common time, both in one timezone and across multiple timezones. It is made for disconnected people who are not in the same company, messenger, or calendar system.',
+    differenceTitle: 'Why it feels simpler',
+    differenceItems: [
+      'One shared visual grid instead of long poll forms.',
+      'Participants can vote in one tap without sign-up.',
+      'Timezone conversion is automatic and precise.',
+      'Heatmap color intensity makes the best slots obvious.'
+    ],
+    howTitle: 'How it works',
+    howSteps: [
+      'Organizer creates an event and marks proposed start times.',
+      'One link is shared with participants.',
+      'Participants choose timezone and vote by tapping or dragging slots.',
+      'Live heatmap and counts show where overlap is strongest.',
+      'Organizer can optionally lock a final slot, or decide outside the page.'
+    ],
+    storageTitle: 'Storage and persistence',
+    storageItems: [
+      'Event data and votes are stored server-side, so the same link works across browsers and devices.',
+      'All availability is stored in UTC and converted only for display.',
+      'Organizer and participant edit tokens are stored locally in the browser for quick return edits.',
+      'Events are long-lived and include last-access tracking for maintenance.'
+    ],
+    rolesTitle: 'Organizer vs participant',
+    roleItems: [
+      'Organizer: sharing tools, optional lock action, and vote details.',
+      'Participant: focused voting view with minimal controls.'
+    ],
+    freeTitle: 'Free forever',
+    freeBody: 'whenwemeet.io is free forever and available to anyone for any lawful purpose.',
+    supportTitle: 'Support and contact',
+    supportPrefix: 'Questions, feedback, or partnership inquiries:'
+  },
+  uk: {
+    heroTitle: 'Про whenwemeet.io',
+    heroSubtitle: 'Знайдіть спільний час без зайвих кроків — для одноразових зустрічей і регулярних подій.',
+    goalTitle: 'Мета та аудиторія',
+    goalBody:
+      'whenwemeet.io допомагає малим групам швидко знайти спільний час як в одному часовому поясі, так і між різними поясами. Сервіс створений для людей, які не в одній компанії, месенджері чи календарі.',
+    differenceTitle: 'Чому це простіше',
+    differenceItems: [
+      'Одна спільна візуальна сітка замість довгих форм опитування.',
+      'Учасники голосують в один дотик без реєстрації.',
+      'Конвертація часових поясів автоматична і точна.',
+      'Інтенсивність кольору теплокарти одразу показує найкращі слоти.'
+    ],
+    howTitle: 'Як це працює',
+    howSteps: [
+      'Організатор створює подію і позначає запропоновані часи старту.',
+      'Одне посилання надсилається учасникам.',
+      'Учасники обирають часовий пояс і голосують натисканням або протягуванням по слотах.',
+      'Жива теплокарта та лічильники показують найкращий перетин доступності.',
+      'Організатор може зафіксувати фінальний слот або вирішити поза сторінкою.'
+    ],
+    storageTitle: 'Зберігання і постійність',
+    storageItems: [
+      'Події та голоси зберігаються на сервері, тому те саме посилання працює між браузерами і пристроями.',
+      'Уся доступність зберігається в UTC і конвертується лише для відображення.',
+      'Токени редагування організатора й учасника зберігаються локально в браузері для швидкого повернення.',
+      'Події довготривалі та мають мітку останнього доступу для обслуговування.'
+    ],
+    rolesTitle: 'Організатор та учасник',
+    roleItems: [
+      'Організатор: інструменти поширення, опціональна фіксація часу, деталізація голосів.',
+      'Учасник: сфокусований режим голосування з мінімумом керування.'
+    ],
+    freeTitle: 'Безкоштовно назавжди',
+    freeBody: 'whenwemeet.io безкоштовний назавжди, щоб допомогти вам швидко знайти спільний час для будь-яких подій.',
+    supportTitle: 'Підтримка та контакт',
+    supportPrefix: 'Питання, відгуки чи пропозиції співпраці:'
+  },
+  es: {
+    heroTitle: 'Acerca de whenwemeet.io',
+    heroSubtitle: 'Planificación visual para eventos únicos y recurrentes. Rápida, clara y sin fricción.',
+    goalTitle: 'Objetivo y audiencia',
+    goalBody:
+      'whenwemeet.io ayuda a grupos pequeños a encontrar rápidamente una hora en común, tanto en un solo huso horario como entre varios. Está pensado para personas desconectadas que no comparten empresa, mensajería ni calendario.',
+    differenceTitle: 'Por qué se siente más simple',
+    differenceItems: [
+      'Una sola cuadrícula visual compartida en lugar de formularios largos.',
+      'Los participantes votan con un toque, sin registro.',
+      'La conversión de zonas horarias es automática y precisa.',
+      'La intensidad del mapa de calor hace evidentes los mejores horarios.'
+    ],
+    howTitle: 'Cómo funciona',
+    howSteps: [
+      'El organizador crea un evento y marca horas de inicio propuestas.',
+      'Se comparte un único enlace con los participantes.',
+      'Los participantes eligen su zona horaria y votan tocando o arrastrando franjas.',
+      'El mapa de calor en vivo y los conteos muestran dónde hay más coincidencia.',
+      'El organizador puede bloquear un horario final de forma opcional o decidir fuera de la página.'
+    ],
+    storageTitle: 'Almacenamiento y persistencia',
+    storageItems: [
+      'Los eventos y votos se guardan en el servidor para que el mismo enlace funcione en distintos navegadores y dispositivos.',
+      'Toda la disponibilidad se guarda en UTC y solo se convierte para mostrarla.',
+      'Los tokens de edición del organizador y participante se guardan localmente en el navegador.',
+      'Los eventos son de larga duración e incluyen seguimiento del último acceso.'
+    ],
+    rolesTitle: 'Organizador vs participante',
+    roleItems: [
+      'Organizador: herramientas para compartir, bloqueo opcional y detalle de votos.',
+      'Participante: vista de votación enfocada con controles mínimos.'
+    ],
+    freeTitle: 'Gratis para siempre',
+    freeBody: 'whenwemeet.io es gratis para siempre y está disponible para cualquier persona con cualquier fin legal.',
+    supportTitle: 'Soporte y contacto',
+    supportPrefix: 'Preguntas, comentarios o propuestas de colaboración:'
+  },
+  fr: {
+    heroTitle: 'À propos de whenwemeet.io',
+    heroSubtitle: 'Planification visuelle pour des événements ponctuels et récurrents. Rapide, claire, sans friction.',
+    goalTitle: 'Objectif et public',
+    goalBody:
+      'whenwemeet.io aide les petits groupes à trouver rapidement un créneau commun, dans un seul fuseau horaire ou entre plusieurs fuseaux. Le service vise des personnes non connectées entre elles via la même entreprise, messagerie ou calendrier.',
+    differenceTitle: 'Pourquoi c’est plus simple',
+    differenceItems: [
+      'Une seule grille visuelle partagée au lieu de longs formulaires.',
+      'Les participants votent en un geste, sans inscription.',
+      'La conversion des fuseaux horaires est automatique et précise.',
+      'L’intensité de la heatmap rend les meilleurs créneaux évidents.'
+    ],
+    howTitle: 'Fonctionnement',
+    howSteps: [
+      'L’organisateur crée un événement et marque des heures de départ proposées.',
+      'Un seul lien est partagé avec les participants.',
+      'Les participants choisissent leur fuseau horaire puis votent en touchant ou en glissant.',
+      'La heatmap en direct et les compteurs montrent les meilleurs recouvrements.',
+      'L’organisateur peut verrouiller un créneau final, ou décider en dehors de la page.'
+    ],
+    storageTitle: 'Stockage et persistance',
+    storageItems: [
+      'Les événements et les votes sont stockés côté serveur, donc le même lien fonctionne sur plusieurs navigateurs et appareils.',
+      'Toute la disponibilité est stockée en UTC et convertie uniquement à l’affichage.',
+      'Les jetons d’édition organisateur/participant sont stockés localement dans le navigateur.',
+      'Les événements sont durables et incluent un suivi du dernier accès.'
+    ],
+    rolesTitle: 'Organisateur vs participant',
+    roleItems: [
+      'Organisateur : outils de partage, verrouillage optionnel, détails des votes.',
+      'Participant : interface de vote simplifiée avec peu de contrôles.'
+    ],
+    freeTitle: 'Gratuit pour toujours',
+    freeBody: 'whenwemeet.io est gratuit pour toujours et accessible à tous pour tout usage légal.',
+    supportTitle: 'Support et contact',
+    supportPrefix: 'Questions, retours ou propositions de partenariat :'
+  },
+  de: {
+    heroTitle: 'Über whenwemeet.io',
+    heroSubtitle: 'Visuelle Terminfindung für einmalige und wiederkehrende Termine. Schnell, klar und ohne Reibung.',
+    goalTitle: 'Zielgruppe und Zweck',
+    goalBody:
+      'whenwemeet.io hilft kleinen Gruppen, schnell eine gemeinsame Zeit zu finden, sowohl in einer Zeitzone als auch über mehrere Zeitzonen hinweg. Es ist für Menschen gedacht, die nicht im gleichen Unternehmen, Messenger oder Kalender sind.',
+    differenceTitle: 'Warum es einfacher wirkt',
+    differenceItems: [
+      'Ein gemeinsames visuelles Raster statt langer Umfrageformulare.',
+      'Teilnehmer stimmen mit einem Tipp ab, ohne Registrierung.',
+      'Zeitzonen-Umrechnung erfolgt automatisch und korrekt.',
+      'Die Heatmap-Intensität zeigt die besten Zeiten sofort.'
+    ],
+    howTitle: 'So funktioniert es',
+    howSteps: [
+      'Der Organisator erstellt ein Event und markiert vorgeschlagene Startzeiten.',
+      'Ein Link wird mit allen Teilnehmern geteilt.',
+      'Teilnehmer wählen ihre Zeitzone und stimmen per Tippen oder Ziehen ab.',
+      'Live-Heatmap und Zähler zeigen die stärkste Überschneidung.',
+      'Der Organisator kann optional einen finalen Slot sperren oder außerhalb der Seite entscheiden.'
+    ],
+    storageTitle: 'Speicherung und Beständigkeit',
+    storageItems: [
+      'Events und Stimmen werden serverseitig gespeichert, damit derselbe Link auf verschiedenen Browsern und Geräten funktioniert.',
+      'Alle Verfügbarkeiten werden in UTC gespeichert und nur zur Anzeige umgerechnet.',
+      'Organisator- und Teilnehmer-Tokens werden lokal im Browser gespeichert.',
+      'Events sind langlebig und enthalten einen Zeitstempel für den letzten Zugriff.'
+    ],
+    rolesTitle: 'Organisator vs Teilnehmer',
+    roleItems: [
+      'Organisator: Teilen-Tools, optionale Sperre, Abstimmungsdetails.',
+      'Teilnehmer: fokussierte Abstimmungsansicht mit minimalen Bedienelementen.'
+    ],
+    freeTitle: 'Für immer kostenlos',
+    freeBody: 'whenwemeet.io ist für immer kostenlos und kann von allen für jeden rechtmäßigen Zweck genutzt werden.',
+    supportTitle: 'Support und Kontakt',
+    supportPrefix: 'Fragen, Feedback oder Partnerschaftsanfragen:'
+  },
+  'pt-BR': {
+    heroTitle: 'Sobre whenwemeet.io',
+    heroSubtitle: 'Agendamento visual para eventos únicos e recorrentes. Rápido, claro e sem atrito.',
+    goalTitle: 'Objetivo e público',
+    goalBody:
+      'O whenwemeet.io ajuda pequenos grupos a encontrar rapidamente um horário em comum, no mesmo fuso ou entre fusos diferentes. Foi feito para pessoas desconectadas entre si, sem depender da mesma empresa, mensageiro ou calendário.',
+    differenceTitle: 'Por que é mais simples',
+    differenceItems: [
+      'Uma grade visual compartilhada em vez de formulários longos.',
+      'Participantes votam com um toque, sem cadastro.',
+      'A conversão de fuso horário é automática e precisa.',
+      'A intensidade da cor no mapa de calor destaca os melhores horários.'
+    ],
+    howTitle: 'Como funciona',
+    howSteps: [
+      'O organizador cria o evento e marca horários de início propostos.',
+      'Um único link é compartilhado com os participantes.',
+      'Participantes escolhem o fuso e votam tocando ou arrastando os slots.',
+      'Mapa de calor ao vivo e contagens mostram onde há maior sobreposição.',
+      'O organizador pode travar um horário final opcionalmente, ou decidir fora da página.'
+    ],
+    storageTitle: 'Armazenamento e persistência',
+    storageItems: [
+      'Eventos e votos são armazenados no servidor, então o mesmo link funciona em navegadores e dispositivos diferentes.',
+      'Toda disponibilidade é armazenada em UTC e convertida apenas na exibição.',
+      'Tokens de edição de organizador e participante ficam salvos localmente no navegador.',
+      'Os eventos são duradouros e incluem rastreamento de último acesso.'
+    ],
+    rolesTitle: 'Organizador vs participante',
+    roleItems: [
+      'Organizador: ferramentas de compartilhamento, trava opcional e detalhes dos votos.',
+      'Participante: visão de votação focada, com controles mínimos.'
+    ],
+    freeTitle: 'Grátis para sempre',
+    freeBody: 'O whenwemeet.io é grátis para sempre e pode ser usado por qualquer pessoa para qualquer finalidade legal.',
+    supportTitle: 'Suporte e contato',
+    supportPrefix: 'Dúvidas, feedback ou propostas de parceria:'
+  },
+  'zh-Hans': {
+    heroTitle: '关于 whenwemeet.io',
+    heroSubtitle: '面向一次性和周期性安排的可视化排期工具。快速、清晰、低门槛。',
+    goalTitle: '目标与适用人群',
+    goalBody:
+      'whenwemeet.io 帮助小团队快速找到共同时间，既适用于同一时区，也适用于跨时区协作。它面向彼此没有统一组织、聊天工具或日历系统的人群。',
+    differenceTitle: '为什么更简单',
+    differenceItems: [
+      '用一张共享时间网格替代冗长投票表单。',
+      '参与者一键投票，无需注册。',
+      '时区换算自动且准确。',
+      '热力图亮度可直接显示最佳时段。'
+    ],
+    howTitle: '工作方式',
+    howSteps: [
+      '组织者创建活动并标记建议开始时间。',
+      '将同一个链接发给所有参与者。',
+      '参与者选择时区后，点击或拖动时段完成投票。',
+      '实时热力图与人数统计显示重叠度最高的时间。',
+      '组织者可选锁定最终时段，也可在线下自行决定。'
+    ],
+    storageTitle: '存储与持久性',
+    storageItems: [
+      '活动与投票存储在服务端，因此同一链接可在不同浏览器和设备中使用。',
+      '所有可用性数据以 UTC 存储，仅在展示时转换。',
+      '组织者与参与者编辑令牌保存在本地浏览器，便于再次编辑。',
+      '活动为长期链接，并记录最近访问时间用于维护。'
+    ],
+    rolesTitle: '组织者与参与者',
+    roleItems: ['组织者：分享工具、可选锁定功能、投票详情。', '参与者：更聚焦的投票视图，操作更少。'],
+    freeTitle: '永久免费',
+    freeBody: 'whenwemeet.io 永久免费，任何人都可在任何合法用途下使用。',
+    supportTitle: '支持与联系',
+    supportPrefix: '问题、反馈或合作建议：'
+  }
+};
+
+export function AboutPage() {
+  const { locale, pick } = useI18n();
+  const copy = ABOUT_COPY_BY_LOCALE[locale];
+
+  return (
+    <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-4xl space-y-4">
+        <header className="hero-banner relative overflow-hidden rounded-3xl border p-4 sm:p-5">
+          <div className="hero-glow-a pointer-events-none absolute -right-14 -top-16 h-52 w-52 rounded-full blur-2xl" />
+          <div className="hero-glow-b pointer-events-none absolute -bottom-16 -left-20 h-56 w-56 rounded-full blur-2xl" />
+          <div className="relative grid gap-4 sm:grid-cols-[1fr_auto] sm:items-start">
+            <div>
+              <h1 className="font-display text-[29px] leading-[1.02] tracking-[-0.01em] text-ink sm:text-[34px]">{copy.heroTitle}</h1>
+              <p className="mt-2 max-w-2xl text-sm text-slate-700">{copy.heroSubtitle}</p>
+            </div>
+            <aside className="hero-aside rounded-2xl border bg-white p-2.5 backdrop-blur sm:min-w-[180px]">
+              <p className="mb-1 text-[11px] font-semibold text-slate-700">{pick('Language', 'Мова')}</p>
+              <LanguageSwitcher />
+              <p className="mb-1 mt-2 text-[11px] font-semibold text-slate-700">{pick('Theme', 'Тема')}</p>
+              <ThemeSwitcher />
+              <Link
+                to="/"
+                className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-sm font-semibold text-white"
+              >
+                {pick('Create event', 'Створити подію')}
+              </Link>
+            </aside>
+          </div>
+        </header>
+
+        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+          <h2 className="font-semibold text-ink">{copy.goalTitle}</h2>
+          <p className="mt-2 text-sm text-slate-700">{copy.goalBody}</p>
+        </section>
+
+        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+          <h2 className="font-semibold text-ink">{copy.differenceTitle}</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
+            {copy.differenceItems.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+          <h2 className="font-semibold text-ink">{copy.howTitle}</h2>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+            {copy.howSteps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+          <h2 className="font-semibold text-ink">{copy.freeTitle}</h2>
+          <p className="mt-2 text-sm text-slate-700">{copy.freeBody}</p>
+        </section>
+      </div>
+    </main>
+  );
+}

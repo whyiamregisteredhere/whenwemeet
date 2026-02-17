@@ -1,0 +1,180 @@
+package handlers
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"commontime-go/internal/repository"
+	"commontime-go/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+type Handler struct {
+	svc     *service.Service
+	streams *eventStreamBroker
+}
+
+func New(svc *service.Service) *Handler {
+	return &Handler{
+		svc:     svc,
+		streams: newEventStreamBroker(),
+	}
+}
+
+func (h *Handler) Register(r *gin.Engine) {
+	r.GET("/healthz", h.healthz)
+
+	api := r.Group("/api")
+	{
+		api.POST("/events", h.createEvent)
+		api.GET("/events/:slug", h.getEvent)
+		api.GET("/events/:slug/stream", h.streamEvent)
+		api.POST("/events/:slug/participants", h.createParticipant)
+		api.PUT("/events/:slug/participants/:participant_id/availability", h.replaceAvailability)
+		api.POST("/events/:slug/lock", h.lockEvent)
+		api.GET("/events/:slug/ics", h.downloadICS)
+	}
+}
+
+func (h *Handler) healthz(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+func (h *Handler) createEvent(c *gin.Context) {
+	var req service.CreateEventInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+
+	out, err := h.svc.CreateEvent(c.Request.Context(), req)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+
+	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/e/" + out.Slug
+	c.JSON(http.StatusCreated, gin.H{
+		"slug":            out.Slug,
+		"organizer_token": out.OrganizerToken,
+		"share_url":       shareURL,
+		"event":           out.Event,
+	})
+}
+
+func (h *Handler) getEvent(c *gin.Context) {
+	slug := c.Param("slug")
+	participantID := c.Query("participant_id")
+	editToken := c.Query("edit_token")
+	organizerToken := c.Query("organizer_token")
+
+	out, err := h.svc.GetEvent(c.Request.Context(), slug, participantID, editToken, organizerToken)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) createParticipant(c *gin.Context) {
+	slug := c.Param("slug")
+	var req service.CreateParticipantInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	out, err := h.svc.CreateParticipant(c.Request.Context(), slug, req)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	h.streams.Publish(slug)
+	c.JSON(http.StatusCreated, out)
+}
+
+func (h *Handler) replaceAvailability(c *gin.Context) {
+	slug := c.Param("slug")
+	participantID := c.Param("participant_id")
+	var req service.ReplaceAvailabilityInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	out, err := h.svc.ReplaceAvailability(c.Request.Context(), slug, participantID, req)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	h.streams.Publish(slug)
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) lockEvent(c *gin.Context) {
+	slug := c.Param("slug")
+	var req service.LockEventInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	out, err := h.svc.LockEvent(c.Request.Context(), slug, req)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	h.streams.Publish(slug)
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) downloadICS(c *gin.Context) {
+	slug := c.Param("slug")
+	filename, payload, err := h.svc.BuildICSForEvent(c.Request.Context(), slug)
+	if err != nil {
+		if err.Error() == "event is not locked" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "event is not locked"})
+			return
+		}
+		h.handleErr(c, err)
+		return
+	}
+	c.Header("Content-Type", "text/calendar; charset=utf-8")
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	c.String(http.StatusOK, payload)
+}
+
+func (h *Handler) handleErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, repository.ErrNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+	case errors.Is(err, repository.ErrUnauthorized):
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+	case errors.Is(err, repository.ErrAlreadyLocked):
+		c.JSON(http.StatusConflict, gin.H{"error": "event already locked"})
+	default:
+		msg := err.Error()
+		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+	}
+}
+
+func baseURL(c *gin.Context) string {
+	proto := c.Request.Header.Get("X-Forwarded-Proto")
+	if proto == "" {
+		if c.Request.TLS != nil {
+			proto = "https"
+		} else {
+			proto = "http"
+		}
+	}
+	host := c.Request.Header.Get("X-Forwarded-Host")
+	if host == "" {
+		host = c.Request.Host
+	}
+	return proto + "://" + host
+}

@@ -1,0 +1,555 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"commontime-go/internal/models"
+	"commontime-go/internal/repository"
+	"commontime-go/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	testVoteAvailable = "available"
+	testVoteIfNeeded  = "if_needed"
+)
+
+type handlersFakeRepo struct {
+	mu sync.Mutex
+
+	eventBySlug         map[string]models.Event
+	eventIDToSlug       map[string]string
+	eventSlotsByEventID map[string][]models.EventSlot
+	organizerHashBySlug map[string]string
+
+	participantsByID     map[string]models.Participant
+	participantTokenHash map[string]string
+	availabilityByPartID map[string]map[string]string
+
+	nextEventID       int
+	nextParticipantID int
+}
+
+func newHandlersFakeRepo() *handlersFakeRepo {
+	return &handlersFakeRepo{
+		eventBySlug:          map[string]models.Event{},
+		eventIDToSlug:        map[string]string{},
+		eventSlotsByEventID:  map[string][]models.EventSlot{},
+		organizerHashBySlug:  map[string]string{},
+		participantsByID:     map[string]models.Participant{},
+		participantTokenHash: map[string]string{},
+		availabilityByPartID: map[string]map[string]string{},
+	}
+}
+
+func (r *handlersFakeRepo) CleanupExpired(context.Context) error              { return nil }
+func (r *handlersFakeRepo) DeleteExpiredBySlug(context.Context, string) error { return nil }
+func (r *handlersFakeRepo) TouchEventAccess(context.Context, string) error    { return nil }
+
+func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEventInput) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.nextEventID++
+	eventID := fmt.Sprintf("e-%d", r.nextEventID)
+
+	ev := models.Event{
+		ID:               eventID,
+		Slug:             in.Slug,
+		Title:            in.Title,
+		EventType:        in.EventType,
+		EventTimezone:    in.EventTimezone,
+		SlotDurationMins: in.SlotDurationMins,
+		AllowIfNeeded:    in.AllowIfNeeded,
+		StartDate:        in.StartDate,
+		EndDate:          in.EndDate,
+		DailyStartTime:   in.DailyStartTime,
+		DailyEndTime:     in.DailyEndTime,
+		IsLocked:         false,
+		CreatedAt:        time.Now().UTC(),
+		ExpiresAt:        in.ExpiresAt.UTC(),
+		LastAccessedAt:   time.Now().UTC(),
+	}
+
+	slots := make([]models.EventSlot, 0, len(in.ProposedSlots))
+	for _, slot := range in.ProposedSlots {
+		slots = append(slots, models.EventSlot{
+			SlotStartUTC: slot.SlotStartUTC.UTC().Format(time.RFC3339),
+			SlotEndUTC:   slot.SlotEndUTC.UTC().Format(time.RFC3339),
+			DayKey:       slot.DayKey,
+			DayLabel:     slot.DayLabel,
+			DaySort:      slot.DaySort,
+			TimeKey:      slot.TimeKey,
+			TimeLabel:    slot.TimeLabel,
+			TimeSort:     slot.TimeSort,
+		})
+	}
+
+	r.eventBySlug[in.Slug] = ev
+	r.eventIDToSlug[eventID] = in.Slug
+	r.eventSlotsByEventID[eventID] = slots
+	r.organizerHashBySlug[in.Slug] = in.OrganizerTokenHash
+
+	return ev, nil
+}
+
+func (r *handlersFakeRepo) GetEventBySlug(_ context.Context, slug string) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ev, ok := r.eventBySlug[slug]
+	if !ok {
+		return models.Event{}, repository.ErrNotFound
+	}
+	return ev, nil
+}
+
+func (r *handlersFakeRepo) VerifyOrganizerToken(_ context.Context, slug string, tokenHash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.organizerHashBySlug[slug] != tokenHash {
+		return repository.ErrUnauthorized
+	}
+	return nil
+}
+
+func (r *handlersFakeRepo) GetEventSlots(_ context.Context, eventID string) ([]models.EventSlot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	slots, ok := r.eventSlotsByEventID[eventID]
+	if !ok {
+		return nil, repository.ErrNotFound
+	}
+	out := make([]models.EventSlot, len(slots))
+	copy(out, slots)
+	return out, nil
+}
+
+func (r *handlersFakeRepo) CreateParticipant(_ context.Context, in repository.CreateParticipantInput) (models.Participant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if _, ok := r.eventIDToSlug[in.EventID]; !ok {
+		return models.Participant{}, repository.ErrNotFound
+	}
+
+	r.nextParticipantID++
+	participantID := fmt.Sprintf("p-%d", r.nextParticipantID)
+	p := models.Participant{
+		ID:        participantID,
+		EventID:   in.EventID,
+		Name:      in.Name,
+		Timezone:  in.Timezone,
+		CreatedAt: time.Now().UTC(),
+	}
+
+	r.participantsByID[participantID] = p
+	r.participantTokenHash[participantID] = in.EditTokenHash
+	r.availabilityByPartID[participantID] = map[string]string{}
+
+	return p, nil
+}
+
+func (r *handlersFakeRepo) ParticipantBelongsToEvent(_ context.Context, participantID string, eventID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participantsByID[participantID]
+	if !ok {
+		return false, nil
+	}
+	return p.EventID == eventID, nil
+}
+
+func (r *handlersFakeRepo) VerifyParticipantToken(_ context.Context, participantID string, tokenHash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.participantTokenHash[participantID] != tokenHash {
+		return repository.ErrUnauthorized
+	}
+	return nil
+}
+
+func (r *handlersFakeRepo) UpdateParticipantTimezone(_ context.Context, participantID string, timezone string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participantsByID[participantID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	p.Timezone = timezone
+	r.participantsByID[participantID] = p
+	return nil
+}
+
+func (r *handlersFakeRepo) ReplaceAvailability(_ context.Context, participantID string, votes []repository.AvailabilityVote) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.participantsByID[participantID]; !ok {
+		return repository.ErrNotFound
+	}
+
+	next := map[string]string{}
+	for _, vote := range votes {
+		next[vote.SlotStartUTC.UTC().Format(time.RFC3339)] = vote.VoteType
+	}
+	r.availabilityByPartID[participantID] = next
+	return nil
+}
+
+func (r *handlersFakeRepo) GetHeatmap(_ context.Context, eventID string) ([]models.HeatmapSlot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	slotEndByStart := map[string]string{}
+	for _, slot := range r.eventSlotsByEventID[eventID] {
+		slotEndByStart[slot.SlotStartUTC] = slot.SlotEndUTC
+	}
+
+	type voteCounts struct {
+		available int
+		ifNeeded  int
+	}
+	countBySlot := map[string]voteCounts{}
+
+	for participantID, votes := range r.availabilityByPartID {
+		p, ok := r.participantsByID[participantID]
+		if !ok || p.EventID != eventID {
+			continue
+		}
+		for slotStart, voteType := range votes {
+			row := countBySlot[slotStart]
+			if voteType == testVoteIfNeeded {
+				row.ifNeeded++
+			} else {
+				row.available++
+			}
+			countBySlot[slotStart] = row
+		}
+	}
+
+	out := make([]models.HeatmapSlot, 0, len(countBySlot))
+	for slotStart, counts := range countBySlot {
+		slotEnd := slotEndByStart[slotStart]
+		out = append(out, models.HeatmapSlot{
+			SlotStartUTC:   slotStart,
+			SlotEndUTC:     slotEnd,
+			Count:          counts.available + counts.ifNeeded,
+			AvailableCount: counts.available,
+			IfNeededCount:  counts.ifNeeded,
+		})
+	}
+	return out, nil
+}
+
+func (r *handlersFakeRepo) GetSlotVoters(_ context.Context, eventID string) ([]repository.SlotVoter, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := []repository.SlotVoter{}
+	for participantID, votes := range r.availabilityByPartID {
+		p, ok := r.participantsByID[participantID]
+		if !ok || p.EventID != eventID {
+			continue
+		}
+		for slotStart := range votes {
+			out = append(out, repository.SlotVoter{
+				SlotStartUTC:    slotStart,
+				ParticipantID:   p.ID,
+				ParticipantName: p.Name,
+			})
+		}
+	}
+	return out, nil
+}
+
+func (r *handlersFakeRepo) GetParticipants(_ context.Context, eventID string) ([]models.Participant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := []models.Participant{}
+	for _, participant := range r.participantsByID {
+		if participant.EventID == eventID {
+			out = append(out, participant)
+		}
+	}
+	return out, nil
+}
+
+func (r *handlersFakeRepo) GetParticipantAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	votes := r.availabilityByPartID[participantID]
+	out := []string{}
+	for slotStart, voteType := range votes {
+		if voteType == testVoteAvailable {
+			out = append(out, slotStart)
+		}
+	}
+	return out, nil
+}
+
+func (r *handlersFakeRepo) GetParticipantIfNeededAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	votes := r.availabilityByPartID[participantID]
+	out := []string{}
+	for slotStart, voteType := range votes {
+		if voteType == testVoteIfNeeded {
+			out = append(out, slotStart)
+		}
+	}
+	return out, nil
+}
+
+func (r *handlersFakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	ev, ok := r.eventBySlug[slug]
+	if !ok {
+		return models.Event{}, repository.ErrNotFound
+	}
+	if r.organizerHashBySlug[slug] != organizerTokenHash {
+		return models.Event{}, repository.ErrUnauthorized
+	}
+	if ev.IsLocked {
+		return models.Event{}, repository.ErrAlreadyLocked
+	}
+
+	start := slotStartUTC.UTC().Format(time.RFC3339)
+	end := slotEndUTC.UTC().Format(time.RFC3339)
+	ev.IsLocked = true
+	ev.LockedSlotStartUTC = &start
+	ev.LockedSlotEndUTC = &end
+	r.eventBySlug[slug] = ev
+	return ev, nil
+}
+
+func newHandlersTestRouter() *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := New(svc)
+	r := gin.New()
+	h.Register(r)
+	return r
+}
+
+func performRequest(r *gin.Engine, method string, path string, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func createEventForHandlersTest(t *testing.T, r *gin.Engine) (slug string, organizerToken string) {
+	t.Helper()
+	payload := `{
+		"title":"API validation event",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[
+			{"date":"2026-01-10","time":"09:00"},
+			{"date":"2026-01-10","time":"09:30"}
+		]
+	}`
+	resp := performRequest(r, http.MethodPost, "/api/events", payload)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("create event expected 201, got %d: %s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Slug           string `json:"slug"`
+		OrganizerToken string `json:"organizer_token"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode create event response: %v", err)
+	}
+	if parsed.Slug == "" || parsed.OrganizerToken == "" {
+		t.Fatalf("create event missing slug or organizer_token: %+v", parsed)
+	}
+	return parsed.Slug, parsed.OrganizerToken
+}
+
+func createParticipantForHandlersTest(t *testing.T, r *gin.Engine, slug string, name string, timezone string) (participantID string, editToken string) {
+	t.Helper()
+	payload := fmt.Sprintf(`{"name":%q,"timezone":%q}`, name, timezone)
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", slug), payload)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("create participant expected 201, got %d: %s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Participant struct {
+			ID string `json:"id"`
+		} `json:"participant"`
+		EditToken string `json:"edit_token"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode create participant response: %v", err)
+	}
+	if parsed.Participant.ID == "" || parsed.EditToken == "" {
+		t.Fatalf("create participant missing id or token: %+v", parsed)
+	}
+	return parsed.Participant.ID, parsed.EditToken
+}
+
+func TestCreateEvent_InvalidJSONBody_Returns400(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/events", `{"title":"bad"`)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCreateEvent_InvalidTimezone_Returns400(t *testing.T) {
+	r := newHandlersTestRouter()
+	payload := `{
+		"title":"Bad TZ",
+		"event_type":"one_time",
+		"event_timezone":"Mars/Phobos",
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+	}`
+	resp := performRequest(r, http.MethodPost, "/api/events", payload)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "invalid timezone") {
+		t.Fatalf("expected invalid timezone error, got %s", resp.Body.String())
+	}
+}
+
+func TestCreateParticipant_RequiresNameWhenNotAnonymous(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", slug), `{"name":"","timezone":"UTC","anonymous":false}`)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "name is required") {
+		t.Fatalf("expected name validation error, got %s", resp.Body.String())
+	}
+}
+
+func TestReplaceAvailability_InvalidToken_Returns401(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	participantID, _ := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	resp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		`{"timezone":"UTC","edit_token":"wrong-token","slot_start_utc":["2026-01-10T09:00:00Z"]}`,
+	)
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestReplaceAvailability_InvalidTimestamp_Returns400(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	resp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["not-a-timestamp"]}`, editToken),
+	)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "invalid slot_start_utc") {
+		t.Fatalf("expected invalid slot_start_utc validation error, got %s", resp.Body.String())
+	}
+}
+
+func TestReplaceAvailability_OutOfEventRange_Returns400(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	resp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T11:00:00Z"]}`, editToken),
+	)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "slot out of event range") {
+		t.Fatalf("expected slot out of range error, got %s", resp.Body.String())
+	}
+}
+
+func TestLockEvent_InvalidOrganizerToken_Returns401(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/lock", slug),
+		`{"organizer_token":"wrong-token","slot_start_utc":"2026-01-10T09:00:00Z"}`,
+	)
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestDownloadICS_RequiresLockedEvent(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/ics", slug), "")
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "event is not locked") {
+		t.Fatalf("expected event is not locked error, got %s", resp.Body.String())
+	}
+}
+
+func TestGetEvent_PublicViewRedactsParticipantNames(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	_, _ = createParticipantForHandlersTest(t, r, slug, "Visible Name", "UTC")
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s", slug), "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Participants []struct {
+			Name string `json:"name"`
+		} `json:"participants"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode get event response: %v", err)
+	}
+	if len(parsed.Participants) != 1 {
+		t.Fatalf("expected one participant, got %d", len(parsed.Participants))
+	}
+	if parsed.Participants[0].Name != "" {
+		t.Fatalf("public view should redact participant names, got %q", parsed.Participants[0].Name)
+	}
+}

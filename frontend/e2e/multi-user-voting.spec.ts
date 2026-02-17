@@ -1,0 +1,122 @@
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+import { MockApiServer } from './support/mockApi';
+
+type Session = {
+  context: BrowserContext;
+  page: Page;
+};
+
+async function createSession(browser: Browser, api: MockApiServer, timezoneId: string): Promise<Session> {
+  const context = await browser.newContext({
+    locale: 'en-US',
+    timezoneId
+  });
+  await context.addInitScript(() => {
+    try {
+      window.localStorage.setItem('when2plan_locale', 'en');
+    } catch {
+      // Ignore local storage write failures in test setup.
+    }
+    Object.defineProperty(window, 'EventSource', {
+      configurable: true,
+      value: undefined
+    });
+  });
+  await api.install(context);
+  const page = await context.newPage();
+  return { context, page };
+}
+
+async function triggerRefresh(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+async function joinAsParticipant(page: Page, name: string): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Join event' })).toBeVisible();
+  await page.getByLabel('Your name').fill(name);
+  await page.getByRole('button', { name: 'Join and edit' }).click();
+  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+}
+
+async function voteFirstSlot(page: Page): Promise<void> {
+  const firstSlot = page.locator('button[title*="available"]').first();
+  await expect(firstSlot).toBeVisible();
+  await firstSlot.click();
+  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+}
+
+test.describe('Playwright multi-user flows', () => {
+  test('organizer and two participants keep heatmap in sync across separate browser contexts', async ({ browser }) => {
+    const api = new MockApiServer();
+
+    const organizer = await createSession(browser, api, 'UTC');
+    const sessionsToClose: BrowserContext[] = [organizer.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('E2E team sync');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(organizer.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await expect(organizer.page.getByText('Share event')).toBeVisible();
+
+      const eventURL = organizer.page.url();
+
+      const participantA = await createSession(browser, api, 'America/Toronto');
+      const participantB = await createSession(browser, api, 'Europe/Berlin');
+      sessionsToClose.push(participantA.context, participantB.context);
+
+      await participantA.page.goto(eventURL);
+      await participantB.page.goto(eventURL);
+      await expect(participantA.page.getByText('Share event')).toHaveCount(0);
+      await expect(participantB.page.getByText('Share event')).toHaveCount(0);
+
+      await joinAsParticipant(participantA.page, 'Alex');
+      await joinAsParticipant(participantB.page, 'Blair');
+
+      await voteFirstSlot(participantA.page);
+      await triggerRefresh(organizer.page);
+      await expect(organizer.page.getByText(/1\/2 \(50%\)/).first()).toBeVisible();
+
+      await voteFirstSlot(participantB.page);
+      await triggerRefresh(organizer.page);
+      await triggerRefresh(participantA.page);
+
+      await expect(organizer.page.getByText(/2\/2 \(100%\)/).first()).toBeVisible();
+      await expect(participantA.page.getByText(/2\/2 \(100%\)/).first()).toBeVisible();
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
+
+  test('participants in different timezones see the same slot converted to their local time', async ({ browser }) => {
+    const api = new MockApiServer();
+    const slug = api.seedOneTimeEvent({
+      title: 'Timezone projection',
+      timezone: 'UTC',
+      slotDurationMinutes: 60,
+      slots: [{ date: '2026-06-02', time: '00:30' }]
+    });
+
+    const toronto = await createSession(browser, api, 'America/Toronto');
+    const berlin = await createSession(browser, api, 'Europe/Berlin');
+
+    try {
+      await toronto.page.goto(`/e/${slug}`);
+      await berlin.page.goto(`/e/${slug}`);
+
+      await expect(toronto.page.locator('button[aria-label*="20:30"]').first()).toBeVisible();
+      await expect(berlin.page.locator('button[aria-label*="02:30"]').first()).toBeVisible();
+    } finally {
+      await toronto.context.close().catch(() => undefined);
+      await berlin.context.close().catch(() => undefined);
+    }
+  });
+});

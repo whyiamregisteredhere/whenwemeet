@@ -1,0 +1,686 @@
+import type { BrowserContext, Route } from '@playwright/test';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+
+type EventType = 'one_time' | 'recurring';
+
+type EventRecord = {
+  id: string;
+  slug: string;
+  title: string;
+  event_type: EventType;
+  event_timezone: string;
+  slot_duration_minutes: number;
+  allow_if_needed: boolean;
+  start_date: string;
+  end_date: string;
+  daily_start_time: string;
+  daily_end_time: string;
+  is_locked: boolean;
+  locked_slot_start_utc: string | null;
+  locked_slot_end_utc: string | null;
+  created_at: string;
+  expires_at: string;
+};
+
+type EventSlot = {
+  slot_start_utc: string;
+  slot_end_utc: string;
+  day_key: string;
+  day_label: string;
+  day_sort: number;
+  time_key: string;
+  time_label: string;
+  time_sort: number;
+};
+
+type Participant = {
+  id: string;
+  event_id: string;
+  name: string;
+  timezone: string;
+  anonymous: boolean;
+  created_at: string;
+};
+
+type SlotVote = {
+  participant_id: string;
+  name: string;
+  anonymous: boolean;
+};
+
+type HeatmapSlot = {
+  slot_start_utc: string;
+  slot_end_utc: string;
+  count: number;
+  available_count: number;
+  if_needed_count: number;
+};
+
+type EventView = {
+  event: EventRecord;
+  event_slots: EventSlot[];
+  participants: Participant[];
+  heatmap: HeatmapSlot[];
+  my_availability: string[];
+  my_if_needed_availability: string[];
+  slot_votes: Record<string, SlotVote[]>;
+  is_organizer_view: boolean;
+};
+
+type CreateEventPayload = {
+  title?: string;
+  event_type?: EventType;
+  event_timezone?: string;
+  slot_duration_minutes?: number;
+  allow_if_needed?: boolean;
+  proposed_slots?: Array<{
+    date?: string;
+    weekday?: number;
+    time?: string;
+  }>;
+};
+
+type ParticipantInput = {
+  name?: string;
+  timezone?: string;
+  anonymous?: boolean;
+};
+
+type AvailabilityInput = {
+  timezone?: string;
+  edit_token?: string;
+  slot_start_utc?: string[];
+  if_needed_slot_start_utc?: string[];
+};
+
+type EventState = {
+  event: EventRecord;
+  organizerToken: string;
+  eventSlots: EventSlot[];
+  participants: Map<string, { participant: Participant; editToken: string }>;
+  availabilityByParticipant: Map<string, string[]>;
+};
+
+type SeedSlot = {
+  date: string;
+  time: string;
+};
+
+type SeedOneTimeEventInput = {
+  slug?: string;
+  title: string;
+  timezone: string;
+  slotDurationMinutes: number;
+  slots: SeedSlot[];
+};
+
+const DEFAULT_DURATION_MINUTES = 30;
+const RECURRING_BASE_MONDAY = '2026-01-05';
+
+function nowISO(): string {
+  return new Date().toISOString();
+}
+
+function twoDigits(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function parseTimeToMinutes(value: string): number {
+  const [hRaw, mRaw] = value.split(':');
+  const h = Number.parseInt(hRaw || '', 10);
+  const m = Number.parseInt(mRaw || '', 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(23, h)) * 60 + Math.max(0, Math.min(59, m));
+}
+
+function formatMinutes(minutes: number): string {
+  const normalized = Math.max(0, Math.min(24 * 60, minutes));
+  const hours = Math.floor(normalized / 60);
+  const mins = normalized % 60;
+  return `${twoDigits(hours)}:${twoDigits(mins)}`;
+}
+
+function toISOWithoutMs(date: Date): string {
+  return date.toISOString().replace('.000Z', 'Z');
+}
+
+function normalizeDurationMinutes(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_DURATION_MINUTES;
+  }
+  const rounded = Math.round(value / 15) * 15;
+  return Math.max(15, Math.min(24 * 60, rounded));
+}
+
+function weekdayToSeedDate(weekday: number): string {
+  const normalized = ((weekday % 7) + 7) % 7;
+  const offsetFromMonday = normalized === 0 ? 6 : normalized - 1;
+  const base = new Date(`${RECURRING_BASE_MONDAY}T00:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + offsetFromMonday);
+  return base.toISOString().slice(0, 10);
+}
+
+function toSeedSlots(payload: CreateEventPayload): SeedSlot[] {
+  const type = payload.event_type === 'recurring' ? 'recurring' : 'one_time';
+  const rawSlots = Array.isArray(payload.proposed_slots) ? payload.proposed_slots : [];
+  const entries: SeedSlot[] = [];
+
+  for (const slot of rawSlots) {
+    const time = typeof slot.time === 'string' ? slot.time : '';
+    if (!/^\d{2}:\d{2}$/.test(time)) {
+      continue;
+    }
+    if (type === 'one_time') {
+      if (typeof slot.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(slot.date)) {
+        continue;
+      }
+      entries.push({ date: slot.date, time });
+      continue;
+    }
+    if (typeof slot.weekday !== 'number' || !Number.isInteger(slot.weekday)) {
+      continue;
+    }
+    entries.push({ date: weekdayToSeedDate(slot.weekday), time });
+  }
+
+  const deduped = new Map<string, SeedSlot>();
+  for (const slot of entries) {
+    deduped.set(`${slot.date}|${slot.time}`, slot);
+  }
+  return [...deduped.values()].sort((a, b) => {
+    if (a.date === b.date) {
+      return a.time.localeCompare(b.time);
+    }
+    return a.date.localeCompare(b.date);
+  });
+}
+
+function extractSlugFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/api\/events\/([^/]+)/);
+  if (!match) {
+    return null;
+  }
+  return decodeURIComponent(match[1]);
+}
+
+function extractParticipantId(pathname: string): string | null {
+  const match = pathname.match(/^\/api\/events\/[^/]+\/participants\/([^/]+)\/availability$/);
+  if (!match) {
+    return null;
+  }
+  return decodeURIComponent(match[1]);
+}
+
+export class MockApiServer {
+  private readonly events = new Map<string, EventState>();
+  private eventCounter = 0;
+  private participantCounter = 0;
+
+  async install(context: BrowserContext): Promise<void> {
+    await context.route('**/*', async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (!pathname.startsWith('/api/')) {
+        await route.continue();
+        return;
+      }
+      await this.handle(route);
+    });
+  }
+
+  seedOneTimeEvent(input: SeedOneTimeEventInput): string {
+    const slug = input.slug || this.nextSlug();
+    const state = this.createEventState({
+      slug,
+      title: input.title,
+      eventType: 'one_time',
+      eventTimezone: input.timezone,
+      slotDurationMinutes: input.slotDurationMinutes,
+      slots: input.slots,
+      allowIfNeeded: false
+    });
+    this.events.set(slug, state);
+    return slug;
+  }
+
+  private nextSlug(): string {
+    this.eventCounter += 1;
+    return `e2e-${this.eventCounter.toString(36)}-${Date.now().toString(36)}`;
+  }
+
+  private nextId(prefix: string): string {
+    if (prefix === 'p') {
+      this.participantCounter += 1;
+      return `${prefix}-${this.participantCounter.toString(36)}`;
+    }
+    return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  private createEventState(input: {
+    slug: string;
+    title: string;
+    eventType: EventType;
+    eventTimezone: string;
+    slotDurationMinutes: number;
+    slots: SeedSlot[];
+    allowIfNeeded: boolean;
+  }): EventState {
+    const createdAt = nowISO();
+    const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const slotDurationMinutes = normalizeDurationMinutes(input.slotDurationMinutes);
+
+    const slots = input.slots;
+    const eventSlots: EventSlot[] = slots.map((slot) => {
+      const startDate = fromZonedTime(`${slot.date}T${slot.time}:00`, input.eventTimezone);
+      const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
+      const slotStartUTC = toISOWithoutMs(startDate);
+      const slotEndUTC = toISOWithoutMs(endDate);
+      return {
+        slot_start_utc: slotStartUTC,
+        slot_end_utc: slotEndUTC,
+        day_key: formatInTimeZone(startDate, input.eventTimezone, 'yyyy-MM-dd'),
+        day_label: formatInTimeZone(startDate, input.eventTimezone, 'EEE yyyy-MM-dd'),
+        day_sort: Number.parseInt(formatInTimeZone(startDate, input.eventTimezone, 'yyyyMMdd'), 10),
+        time_key: formatInTimeZone(startDate, input.eventTimezone, 'HH:mm'),
+        time_label: formatInTimeZone(startDate, input.eventTimezone, 'HH:mm'),
+        time_sort: parseTimeToMinutes(formatInTimeZone(startDate, input.eventTimezone, 'HH:mm'))
+      };
+    });
+
+    eventSlots.sort((a, b) => a.slot_start_utc.localeCompare(b.slot_start_utc));
+
+    const startDate = eventSlots[0]?.day_key || new Date().toISOString().slice(0, 10);
+    const endDate = eventSlots[eventSlots.length - 1]?.day_key || startDate;
+
+    const startMinutes = eventSlots.map((slot) => slot.time_sort);
+    const endMinutes = eventSlots.map((slot) => {
+      const end = new Date(slot.slot_end_utc);
+      return parseTimeToMinutes(formatInTimeZone(end, input.eventTimezone, 'HH:mm'));
+    });
+
+    const dailyStartTime = startMinutes.length > 0 ? formatMinutes(Math.min(...startMinutes)) : '09:00';
+    const dailyEndTime = endMinutes.length > 0 ? formatMinutes(Math.max(...endMinutes)) : '10:00';
+
+    const eventRecord: EventRecord = {
+      id: this.nextId('event'),
+      slug: input.slug,
+      title: input.title,
+      event_type: input.eventType,
+      event_timezone: input.eventTimezone,
+      slot_duration_minutes: slotDurationMinutes,
+      allow_if_needed: input.allowIfNeeded,
+      start_date: startDate,
+      end_date: endDate,
+      daily_start_time: dailyStartTime,
+      daily_end_time: dailyEndTime,
+      is_locked: false,
+      locked_slot_start_utc: null,
+      locked_slot_end_utc: null,
+      created_at: createdAt,
+      expires_at: expiresAt
+    };
+
+    return {
+      event: eventRecord,
+      organizerToken: this.nextId('org-token'),
+      eventSlots,
+      participants: new Map(),
+      availabilityByParticipant: new Map()
+    };
+  }
+
+  private async handle(route: Route): Promise<void> {
+    const req = route.request();
+    const url = new URL(req.url());
+    const method = req.method().toUpperCase();
+    const path = url.pathname;
+
+    if (method === 'POST' && path === '/api/events') {
+      await this.handleCreateEvent(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+$/.test(path)) {
+      await this.handleGetEvent(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/participants$/.test(path)) {
+      await this.handleCreateParticipant(route);
+      return;
+    }
+
+    if (method === 'PUT' && /^\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(path)) {
+      await this.handleReplaceAvailability(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/lock$/.test(path)) {
+      await this.handleLockEvent(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/ics$/.test(path)) {
+      await this.handleICS(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/stream$/.test(path)) {
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache'
+        },
+        body: 'event: ready\ndata: {}\n\n'
+      });
+      return;
+    }
+
+    await this.error(route, 404, `Unhandled route: ${method} ${path}`);
+  }
+
+  private async handleCreateEvent(route: Route): Promise<void> {
+    const payload = this.parseJson<CreateEventPayload>(route);
+    const slots = toSeedSlots(payload);
+    if (slots.length === 0) {
+      await this.error(route, 400, 'At least one proposed slot is required');
+      return;
+    }
+
+    const slug = this.nextSlug();
+    const state = this.createEventState({
+      slug,
+      title: (payload.title || '').trim() || 'Untitled event',
+      eventType: payload.event_type === 'recurring' ? 'recurring' : 'one_time',
+      eventTimezone: (payload.event_timezone || '').trim() || 'UTC',
+      slotDurationMinutes: payload.slot_duration_minutes ?? DEFAULT_DURATION_MINUTES,
+      slots,
+      allowIfNeeded: Boolean(payload.allow_if_needed)
+    });
+
+    this.events.set(slug, state);
+
+    const eventUrl = new URL(route.request().url());
+    const shareURL = `${eventUrl.origin}/e/${slug}`;
+
+    await this.json(route, 201, {
+      slug,
+      organizer_token: state.organizerToken,
+      share_url: shareURL,
+      event: state.event
+    });
+  }
+
+  private async handleGetEvent(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+
+    const participantId = requestUrl.searchParams.get('participant_id');
+    const editToken = requestUrl.searchParams.get('edit_token');
+    const organizerToken = requestUrl.searchParams.get('organizer_token');
+    const isOrganizerView = organizerToken === state.organizerToken;
+
+    let myAvailability: string[] = [];
+    if (participantId || editToken) {
+      if (!participantId || !editToken) {
+        await this.error(route, 401, 'participant_id and edit_token are required together');
+        return;
+      }
+      const record = state.participants.get(participantId);
+      if (!record || record.editToken !== editToken) {
+        await this.error(route, 401, 'Invalid participant credentials');
+        return;
+      }
+      myAvailability = state.availabilityByParticipant.get(participantId) || [];
+    }
+
+    const payload: EventView = {
+      event: state.event,
+      event_slots: state.eventSlots,
+      participants: [...state.participants.values()].map((entry) => entry.participant),
+      heatmap: this.buildHeatmap(state),
+      my_availability: myAvailability,
+      my_if_needed_availability: [],
+      slot_votes: this.buildSlotVotes(state),
+      is_organizer_view: isOrganizerView
+    };
+
+    await this.json(route, 200, payload);
+  }
+
+  private async handleCreateParticipant(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+
+    const payload = this.parseJson<ParticipantInput>(route);
+    const anonymous = Boolean(payload.anonymous);
+    const participantId = this.nextId('p');
+    const editToken = this.nextId('edit');
+    const participant: Participant = {
+      id: participantId,
+      event_id: state.event.id,
+      name: anonymous ? '' : (payload.name || '').trim(),
+      timezone: (payload.timezone || '').trim() || 'UTC',
+      anonymous,
+      created_at: nowISO()
+    };
+
+    state.participants.set(participantId, {
+      participant,
+      editToken
+    });
+    state.availabilityByParticipant.set(participantId, []);
+
+    await this.json(route, 201, {
+      participant,
+      edit_token: editToken
+    });
+  }
+
+  private async handleReplaceAvailability(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    const participantId = extractParticipantId(requestUrl.pathname);
+    if (!slug || !participantId) {
+      await this.error(route, 400, 'Invalid URL');
+      return;
+    }
+
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const participantRecord = state.participants.get(participantId);
+    if (!participantRecord) {
+      await this.error(route, 404, 'Participant not found');
+      return;
+    }
+
+    const payload = this.parseJson<AvailabilityInput>(route);
+    if (!payload.edit_token || payload.edit_token !== participantRecord.editToken) {
+      await this.error(route, 401, 'Invalid edit token');
+      return;
+    }
+    participantRecord.participant.timezone = (payload.timezone || '').trim() || participantRecord.participant.timezone;
+
+    const validSlots = new Set(state.eventSlots.map((slot) => slot.slot_start_utc));
+    const nextSlotsRaw = Array.isArray(payload.slot_start_utc) ? payload.slot_start_utc : [];
+    const nextSlots = [...new Set(nextSlotsRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
+      a.localeCompare(b)
+    );
+    state.availabilityByParticipant.set(participantId, nextSlots);
+
+    await this.json(route, 200, {
+      updated_slots: nextSlots.length,
+      heatmap: this.buildHeatmap(state)
+    });
+  }
+
+  private async handleLockEvent(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+
+    const payload = this.parseJson<{ organizer_token?: string; slot_start_utc?: string }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!payload.slot_start_utc) {
+      await this.error(route, 400, 'slot_start_utc is required');
+      return;
+    }
+
+    const slot = state.eventSlots.find((item) => item.slot_start_utc === payload.slot_start_utc);
+    if (!slot) {
+      await this.error(route, 404, 'Slot not found');
+      return;
+    }
+
+    state.event.is_locked = true;
+    state.event.locked_slot_start_utc = slot.slot_start_utc;
+    state.event.locked_slot_end_utc = slot.slot_end_utc;
+
+    await this.json(route, 200, {
+      event: {
+        is_locked: true,
+        locked_slot_start_utc: slot.slot_start_utc,
+        locked_slot_end_utc: slot.slot_end_utc
+      }
+    });
+  }
+
+  private async handleICS(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    if (!state.event.is_locked || !state.event.locked_slot_start_utc || !state.event.locked_slot_end_utc) {
+      await this.error(route, 404, 'ICS is only available for locked events');
+      return;
+    }
+    const body = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//whenwemeet.io//EN',
+      'BEGIN:VEVENT',
+      `UID:${state.event.id}@whenwemeet.io`,
+      `DTSTART:${state.event.locked_slot_start_utc.replace(/[-:]/g, '').replace('.000', '').replace('Z', 'Z')}`,
+      `DTEND:${state.event.locked_slot_end_utc.replace(/[-:]/g, '').replace('.000', '').replace('Z', 'Z')}`,
+      `SUMMARY:${state.event.title}`,
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+    await route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+      body
+    });
+  }
+
+  private buildHeatmap(state: EventState): HeatmapSlot[] {
+    const countBySlot = new Map<string, number>();
+    for (const slot of state.eventSlots) {
+      countBySlot.set(slot.slot_start_utc, 0);
+    }
+
+    for (const selectedSlots of state.availabilityByParticipant.values()) {
+      for (const slot of selectedSlots) {
+        if (!countBySlot.has(slot)) {
+          continue;
+        }
+        countBySlot.set(slot, (countBySlot.get(slot) || 0) + 1);
+      }
+    }
+
+    return state.eventSlots.map((slot) => {
+      const count = countBySlot.get(slot.slot_start_utc) || 0;
+      return {
+        slot_start_utc: slot.slot_start_utc,
+        slot_end_utc: slot.slot_end_utc,
+        count,
+        available_count: count,
+        if_needed_count: 0
+      };
+    });
+  }
+
+  private buildSlotVotes(state: EventState): Record<string, SlotVote[]> {
+    const votes: Record<string, SlotVote[]> = {};
+    for (const slot of state.eventSlots) {
+      const voters: SlotVote[] = [];
+      for (const [participantId, participantState] of state.participants.entries()) {
+        const selected = state.availabilityByParticipant.get(participantId) || [];
+        if (!selected.includes(slot.slot_start_utc)) {
+          continue;
+        }
+        voters.push({
+          participant_id: participantId,
+          name: participantState.participant.name,
+          anonymous: participantState.participant.anonymous
+        });
+      }
+      votes[slot.slot_start_utc] = voters;
+    }
+    return votes;
+  }
+
+  private parseJson<T>(route: Route): T {
+    const body = route.request().postData() || '{}';
+    try {
+      return JSON.parse(body) as T;
+    } catch {
+      return {} as T;
+    }
+  }
+
+  private async json(route: Route, status: number, payload: unknown): Promise<void> {
+    await route.fulfill({
+      status,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8'
+      },
+      body: JSON.stringify(payload)
+    });
+  }
+
+  private async error(route: Route, status: number, message: string): Promise<void> {
+    await this.json(route, status, { error: message });
+  }
+}

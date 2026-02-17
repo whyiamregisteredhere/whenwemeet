@@ -1,0 +1,108 @@
+export type EventRecord = {
+  id: string;
+  slug: string;
+  title: string;
+  event_type: 'one_time' | 'recurring';
+  event_timezone: string;
+  slot_duration_minutes: number;
+  allow_if_needed: boolean;
+  start_date: string;
+  end_date: string;
+  daily_start_time: string;
+  daily_end_time: string;
+  is_locked: boolean;
+  locked_slot_start_utc: string | null;
+  locked_slot_end_utc: string | null;
+  created_at: string;
+  expires_at: string;
+  last_accessed_at?: string;
+};
+
+export type Participant = {
+  id: string;
+  event_id: string;
+  name: string;
+  timezone: string;
+  anonymous?: boolean;
+  created_at: string;
+};
+
+export type HeatmapSlot = {
+  slot_start_utc: string;
+  slot_end_utc: string;
+  count: number;
+  available_count?: number;
+  if_needed_count?: number;
+};
+
+export type EventSlot = {
+  slot_start_utc: string;
+  slot_end_utc: string;
+  day_key: string;
+  day_label: string;
+  day_sort: number;
+  time_key: string;
+  time_label: string;
+  time_sort: number;
+};
+
+export type EventView = {
+  event: EventRecord;
+  event_slots: EventSlot[];
+  participants: Participant[];
+  heatmap: HeatmapSlot[];
+  my_availability: string[];
+  my_if_needed_availability?: string[];
+  slot_votes?: Record<
+    string,
+    Array<{
+      participant_id: string;
+      name: string;
+      anonymous: boolean;
+    }>
+  >;
+  is_organizer_view?: boolean;
+};
+
+export type CreateEventPayload = {
+  title: string;
+  event_type: 'one_time' | 'recurring';
+  event_timezone: string;
+  slot_duration_minutes?: number;
+  allow_if_needed?: boolean;
+  proposed_slots: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+};
+
+export type CreateEventResponse = {
+  slug: string;
+  organizer_token: string;
+  share_url: string;
+  event: EventRecord;
+};
+
+export type CreateParticipantPayload = {
+  name: string;
+  timezone: string;
+  anonymous?: boolean;
+};
+
+export type CreateParticipantResponse = {
+  participant: Participant;
+  edit_token: string;
+};
+
+export type ReplaceAvailabilityPayload = {
+  timezone: string;
+  edit_token: string;
+  slot_start_utc: string[];
+  if_needed_slot_start_utc?: string[];
+};
+
+export type ReplaceAvailabilityResponse = {
+  updated_slots: number;
+  heatmap: HeatmapSlot[];
+};

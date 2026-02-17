@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>whenwemeet.io</title>
+    <script>
+      if ("%VITE_ANALYTICS_ENABLED%" === "true") {
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        window.gtag = window.gtag || gtag;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = "https://www.googletagmanager.com/gtag/js?id=%VITE_GA_MEASUREMENT_ID%";
+        document.head.appendChild(s);
+        gtag('js', new Date());
+        gtag('config', '%VITE_GA_MEASUREMENT_ID%');
+      }
+    </script>
+  </head>
+  <body class="bg-canvas">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,268 @@
+import { ChevronDownIcon } from '@radix-ui/react-icons';
+import { getTimeZones } from '@vvo/tzdb';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { useI18n } from '../lib/i18n';
+
+type Props = {
+  value: string;
+  onChange: (value: string) => void;
+  id?: string;
+};
+
+type TZDBTimeZone = ReturnType<typeof getTimeZones>[number];
+
+type Option = {
+  value: string;
+  city: string;
+  country: string;
+  label: string;
+  secondary: string;
+  offsetLabel: string;
+  searchText: string;
+  featured: boolean;
+};
+
+const FEATURED_TIMEZONES = new Set([
+  'UTC',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Toronto',
+  'America/Vancouver',
+  'America/Mexico_City',
+  'America/Sao_Paulo',
+  'Europe/London',
+  'Europe/Berlin',
+  'Europe/Paris',
+  'Europe/Madrid',
+  'Europe/Rome',
+  'Europe/Amsterdam',
+  'Europe/Warsaw',
+  'Europe/Kyiv',
+  'Asia/Dubai',
+  'Asia/Kolkata',
+  'Asia/Bangkok',
+  'Asia/Singapore',
+  'Asia/Hong_Kong',
+  'Asia/Shanghai',
+  'Asia/Seoul',
+  'Asia/Tokyo',
+  'Australia/Sydney',
+  'Pacific/Auckland'
+]);
+
+function normalizeText(value: string): string {
+  return value.toLowerCase().replace(/[_/()-]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function cityFromTimezoneName(name: string): string {
+  if (name === 'UTC') {
+    return 'UTC';
+  }
+  const parts = name.split('/');
+  return (parts[parts.length - 1] || name).replace(/_/g, ' ');
+}
+
+function formatOffset(minutes: number): string {
+  const sign = minutes >= 0 ? '+' : '-';
+  const absolute = Math.abs(minutes);
+  const hours = Math.floor(absolute / 60)
+    .toString()
+    .padStart(2, '0');
+  const mins = (absolute % 60).toString().padStart(2, '0');
+  return `UTC${sign}${hours}:${mins}`;
+}
+
+function buildOptions(): Option[] {
+  const rawZones = getTimeZones();
+
+  const options = rawZones
+    .map((raw: TZDBTimeZone) => {
+      const value = raw.name;
+      if (!value) {
+        return null;
+      }
+
+      const countryName = raw.countryName || '';
+      const mainCities = raw.mainCities ?? [];
+      const group = raw.group ?? [];
+      const alternativeName = raw.alternativeName ?? '';
+      const abbreviation = raw.abbreviation ?? '';
+      const city = mainCities[0] || cityFromTimezoneName(value);
+      const country = countryName;
+      const offsetMinutes = raw.currentTimeOffsetInMinutes ?? 0;
+      const offsetLabel = formatOffset(offsetMinutes);
+
+      const label = country ? `${city}, ${country}` : city;
+      const secondary = `${value} · ${offsetLabel}`;
+
+      const searchParts = [
+        value,
+        city,
+        country,
+        alternativeName,
+        abbreviation,
+        ...mainCities,
+        ...group,
+        raw.countryCode
+      ];
+
+      return {
+        value,
+        city,
+        country,
+        label,
+        secondary,
+        offsetLabel,
+        searchText: normalizeText(searchParts.filter(Boolean).join(' ')),
+        featured: FEATURED_TIMEZONES.has(value)
+      } satisfies Option;
+    })
+    .filter((option): option is Option => option !== null);
+
+  options.sort((a, b) => {
+    if (a.featured !== b.featured) {
+      return a.featured ? -1 : 1;
+    }
+    return a.label.localeCompare(b.label);
+  });
+
+  return options;
+}
+
+const ALL_OPTIONS = buildOptions();
+
+export function TimezoneSelect({ value, onChange, id }: Props) {
+  const { pick } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const selected = useMemo(() => {
+    return ALL_OPTIONS.find((option) => option.value === value) ?? {
+      value,
+      city: value,
+      country: '',
+      label: value,
+      secondary: value,
+      offsetLabel: '',
+      searchText: normalizeText(value),
+      featured: false
+    };
+  }, [value]);
+
+  const filtered = useMemo(() => {
+    const normalizedQuery = normalizeText(query);
+    if (!normalizedQuery) {
+      const featured = ALL_OPTIONS.filter((option) => option.featured);
+      if (featured.some((option) => option.value === value)) {
+        return featured;
+      }
+      return [selected, ...featured].filter(
+        (option, index, source) => source.findIndex((item) => item.value === option.value) === index
+      );
+    }
+
+    return ALL_OPTIONS.filter((option) => option.searchText.includes(normalizedQuery)).slice(0, 120);
+  }, [query, selected, value]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const timeout = window.setTimeout(() => searchInputRef.current?.focus(), 10);
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener('keydown', onEscape);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative">
+      <button
+        id={id}
+        type="button"
+        onClick={() => {
+          setOpen(true);
+          setQuery('');
+        }}
+        className="inline-flex h-11 w-full items-center justify-between rounded-xl border border-emerald-200 bg-white px-3 text-left text-sm text-ink shadow-sm outline-none transition focus:border-accent"
+      >
+        <span className="truncate">{selected.label}</span>
+        <ChevronDownIcon />
+      </button>
+
+      {open && (
+        <>
+          <button
+            type="button"
+            aria-label={pick('Close timezone picker', 'Закрити вибір часового поясу')}
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 bg-black/20"
+          />
+          <div className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-sm font-semibold text-ink">{pick('Select timezone', 'Оберіть часовий пояс')}</p>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-soft"
+              >
+                {pick('Close', 'Закрити')}
+              </button>
+            </div>
+
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={pick('Search city, country, or timezone', 'Пошук міста, країни або часового поясу')}
+              className="mb-2 h-10 w-full rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
+            />
+
+            <div className="max-h-[58vh] overflow-auto sm:max-h-[260px]">
+              {filtered.length === 0 ? (
+                <p className="px-2 py-2 text-xs text-slate-500">{pick('No matching timezone found.', 'Часовий пояс не знайдено.')}</p>
+              ) : (
+                filtered.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => {
+                      onChange(option.value);
+                      setOpen(false);
+                      setQuery('');
+                    }}
+                    className={`block w-full rounded-lg px-3 py-2 text-left transition hover:bg-soft focus:bg-soft ${
+                      option.value === value ? 'bg-soft' : ''
+                    }`}
+                  >
+                    <span className={`block truncate text-sm ${option.value === value ? 'font-semibold text-ink' : 'text-ink'}`}>
+                      {option.label}
+                    </span>
+                    <span className="block truncate text-[11px] text-slate-500">{option.secondary}</span>
+                  </button>
+                ))
+              )}
+            </div>
+
+            {!query && (
+              <p className="mt-2 px-1 text-[11px] text-slate-500">
+                {pick('Showing common timezones. Start typing for full city/country search.', 'Показано популярні часові пояси. Почніть вводити для повного пошуку за містом/країною.')}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

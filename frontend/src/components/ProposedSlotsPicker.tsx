@@ -1,0 +1,317 @@
+import { Fragment, useEffect, useMemo, useState } from 'react';
+
+import { useI18n } from '../lib/i18n';
+
+type DayColumn = {
+  key: string;
+  label: string;
+};
+
+type Props = {
+  days: DayColumn[];
+  selectedSlots: Set<string>;
+  slotDurationMinutes: number;
+  rangeStart: string;
+  rangeEnd: string;
+  onRangeStartChange: (value: string) => void;
+  onRangeEndChange: (value: string) => void;
+  onSelectedSlotsChange: (next: Set<string>) => void;
+};
+
+const SLOT_KEY_SEP = '__';
+
+function toSlotKey(dayKey: string, time: string): string {
+  return `${dayKey}${SLOT_KEY_SEP}${time}`;
+}
+
+function parseTime(raw: string): number | null {
+  const [h, m] = raw.split(':').map((v) => Number.parseInt(v, 10));
+  if (Number.isNaN(h) || Number.isNaN(m)) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+function formatTime(minutes: number): string {
+  const total = Math.max(0, Math.min(24 * 60, minutes));
+  const h = String(Math.floor(total / 60)).padStart(2, '0');
+  const m = String(total % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function formatDurationLabel(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0 && minutes > 0) {
+    return `${hours}h ${minutes}m`;
+  }
+  if (hours > 0) {
+    return `${hours}h`;
+  }
+  return `${minutes}m`;
+}
+
+function buildRows(start: string, end: string): string[] {
+  const from = parseTime(start);
+  const to = parseTime(end);
+  if (from === null || to === null || to <= from) {
+    return [];
+  }
+  const rows: string[] = [];
+  for (let current = from; current < to; current += 15) {
+    rows.push(formatTime(current));
+  }
+  return rows;
+}
+
+export function ProposedSlotsPicker({
+  days,
+  selectedSlots,
+  slotDurationMinutes,
+  rangeStart,
+  rangeEnd,
+  onRangeStartChange,
+  onRangeEndChange,
+  onSelectedSlotsChange
+}: Props) {
+  const { pick } = useI18n();
+  const [dragging, setDragging] = useState(false);
+  const [dragMode, setDragMode] = useState<'add' | 'remove'>('add');
+
+  const rows = useMemo(() => buildRows(rangeStart, rangeEnd), [rangeStart, rangeEnd]);
+  const selectableTimes = useMemo(() => {
+    const from = parseTime(rangeStart);
+    const to = parseTime(rangeEnd);
+    const set = new Set<string>();
+    if (from === null || to === null || to <= from || slotDurationMinutes < 15 || slotDurationMinutes > 24 * 60) {
+      return set;
+    }
+    for (let current = from; current + slotDurationMinutes <= to; current += 15) {
+      set.add(formatTime(current));
+    }
+    return set;
+  }, [rangeStart, rangeEnd, slotDurationMinutes]);
+
+  const coverageByCell = useMemo(() => {
+    const rowSet = new Set(rows);
+    const map = new Map<
+      string,
+      {
+        start: string;
+        end: string;
+      }
+    >();
+
+    for (const key of selectedSlots) {
+      const parsed = parseProposedSlotKey(key);
+      if (!parsed) {
+        continue;
+      }
+      const startMinutes = parseTime(parsed.time);
+      if (startMinutes === null) {
+        continue;
+      }
+      const endMinutes = startMinutes + slotDurationMinutes;
+      const end = formatTime(endMinutes);
+
+      for (let cursor = startMinutes; cursor < endMinutes; cursor += 15) {
+        const rowTime = formatTime(cursor);
+        if (!rowSet.has(rowTime)) {
+          continue;
+        }
+        const cellKey = toSlotKey(parsed.dayKey, rowTime);
+        if (!map.has(cellKey)) {
+          map.set(cellKey, { start: parsed.time, end });
+        }
+      }
+    }
+
+    return map;
+  }, [rows, selectedSlots, slotDurationMinutes]);
+
+  useEffect(() => {
+    const validDays = new Set(days.map((day) => day.key));
+    const validTimes = selectableTimes;
+    let changed = false;
+    const next = new Set<string>();
+    for (const key of selectedSlots) {
+      const parsed = parseProposedSlotKey(key);
+      if (!parsed) {
+        changed = true;
+        continue;
+      }
+      if (!validDays.has(parsed.dayKey) || !validTimes.has(parsed.time)) {
+        changed = true;
+        continue;
+      }
+      next.add(key);
+    }
+    if (changed) {
+      onSelectedSlotsChange(next);
+    }
+  }, [days, selectableTimes, selectedSlots, onSelectedSlotsChange]);
+
+  const toggleSlot = (dayKey: string, row: string, mode: 'add' | 'remove') => {
+    if (!selectableTimes.has(row)) {
+      return;
+    }
+    const key = toSlotKey(dayKey, row);
+    const nextSelected = mode === 'add';
+    const alreadySelected = selectedSlots.has(key);
+    if (alreadySelected === nextSelected) {
+      return;
+    }
+    const next = new Set(selectedSlots);
+    if (nextSelected) {
+      next.add(key);
+    } else {
+      next.delete(key);
+    }
+    onSelectedSlotsChange(next);
+  };
+
+  return (
+    <section className="rounded-2xl border border-emerald-100 bg-canvas/60 p-3">
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        <label className="grid gap-1 text-xs text-slate-600">
+          <span>{pick('Earliest start time', 'Найраніший час початку')}</span>
+          <input
+            type="time"
+            step={900}
+            value={rangeStart}
+            onChange={(e) => onRangeStartChange(e.target.value)}
+            className="h-10 rounded-lg border border-emerald-200 bg-white px-2"
+          />
+        </label>
+        <label className="grid gap-1 text-xs text-slate-600">
+          <span>{pick('Latest end time', 'Найпізніший час завершення')}</span>
+          <input
+            type="time"
+            step={900}
+            value={rangeEnd}
+            onChange={(e) => onRangeEndChange(e.target.value)}
+            className="h-10 rounded-lg border border-emerald-200 bg-white px-2"
+          />
+        </label>
+      </div>
+      <p className="mb-2 text-[11px] text-slate-500">
+        {pick(
+          'Earliest is the first allowed start. Latest is the end boundary, so selected slots must finish by this time.',
+          'Найраніший — це перший дозволений час початку. Найпізніший — межа завершення, тому обрані слоти мають закінчуватися до цього часу.'
+        )}
+      </p>
+      <p className="mb-3 text-[11px] text-slate-500">
+        {pick('Selected time window', 'Обране вікно часу')}: {rangeStart} {pick('to', 'до')} {rangeEnd}.{' '}
+        {pick('Tap a start time every 15 minutes. Each selected start covers', 'Оберіть час початку кожні 15 хвилин. Кожен старт покриває')}{' '}
+        {formatDurationLabel(slotDurationMinutes)}.
+      </p>
+
+      {days.length === 0 ? (
+        <p className="text-sm text-slate-600">{pick('Add days first, then paint proposed time slots.', 'Спочатку додайте дні, потім позначте запропоновані слоти.')}</p>
+      ) : rows.length === 0 || selectableTimes.size === 0 ? (
+        <p className="text-sm text-rose-700">{pick('Choose a valid time window.', 'Оберіть коректне вікно часу.')}</p>
+      ) : (
+        <div
+          className="overflow-hidden rounded-xl border border-emerald-100 bg-white p-2"
+          onPointerUp={() => setDragging(false)}
+          onPointerCancel={() => setDragging(false)}
+        >
+          <div className="grid gap-1" style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` }}>
+            <div />
+            {days.map((day) => (
+              <div key={day.key} className="rounded-md bg-soft px-1 py-1 text-center text-[10px] font-semibold text-ink sm:text-xs">
+                {day.label}
+              </div>
+            ))}
+
+            {rows.map((row) => (
+              <Fragment key={row}>
+                <div className="flex items-center justify-end pr-1 text-[10px] font-medium text-slate-500 sm:text-xs">{row}</div>
+                {days.map((day) => {
+                  const key = toSlotKey(day.key, row);
+                  const selected = selectedSlots.has(key);
+                  const selectable = selectableTimes.has(row);
+                  const coverage = coverageByCell.get(key);
+                  const covered = !selected && Boolean(coverage);
+                  const rangeLabel = coverage
+                    ? `${coverage.start} ${pick('to', 'до')} ${coverage.end}`
+                    : `${row} ${pick('to', 'до')} ${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
+                  return (
+                    <button
+                      key={`${day.key}-${row}`}
+                      type="button"
+                      className={`relative h-9 rounded-md border transition touch-none ${
+                        selected
+                          ? 'border-teal-700 bg-teal-600'
+                          : covered
+                            ? 'border-teal-200 bg-teal-100'
+                            : selectable
+                              ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
+                              : 'border-slate-100 bg-slate-50'
+                      }`}
+                      disabled={!selectable}
+                      title={
+                        selected
+                          ? `${pick('Start slot', 'Стартовий слот')} ${rangeLabel}`
+                          : covered
+                            ? `${pick('Covered by', 'Покрито')} ${rangeLabel}`
+                            : `${pick('Start slot', 'Стартовий слот')} ${rangeLabel}`
+                      }
+                      onPointerDown={(eventPointer) => {
+                        if (!selectable) {
+                          return;
+                        }
+                        eventPointer.preventDefault();
+                        const mode = selected ? 'remove' : 'add';
+                        setDragMode(mode);
+                        setDragging(true);
+                        toggleSlot(day.key, row, mode);
+                      }}
+                      onPointerEnter={() => {
+                        if (dragging) {
+                          toggleSlot(day.key, row, dragMode);
+                        }
+                      }}
+                      onPointerUp={() => setDragging(false)}
+                    >
+                      {selected && (
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-[9px] font-semibold text-white">{pick('START', 'СТАРТ')}</span>
+                      )}
+                      {covered && !selected && (
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-[9px] font-semibold text-teal-800">
+                          {pick('COVERED', 'ПОКРИТО')}
+                        </span>
+                      )}
+                      {selected && coverage && (
+                        <span className="pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-semibold text-white">{coverage.end}</span>
+                      )}
+                      <span className="sr-only">{day.label} {row}</span>
+                    </button>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-600">
+        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-teal-600" />
+          {pick('Selected start', 'Вибраний старт')}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
+          <span className="h-2.5 w-2.5 rounded-sm bg-teal-100 ring-1 ring-teal-200" />
+          {pick('Covered by selected duration', 'Покрито вибраною тривалістю')}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+export function parseProposedSlotKey(key: string): { dayKey: string; time: string } | null {
+  const parts = key.split(SLOT_KEY_SEP);
+  if (parts.length !== 2) {
+    return null;
+  }
+  return { dayKey: parts[0], time: parts[1] };
+}

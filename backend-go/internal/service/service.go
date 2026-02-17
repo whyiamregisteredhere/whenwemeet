@@ -1,0 +1,689 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"commontime-go/internal/models"
+	"commontime-go/internal/repository"
+	"commontime-go/internal/utils"
+)
+
+const (
+	defaultFallbackTimezone = "UTC"
+	defaultSlotDurationMins = 30
+	minSlotDurationMins     = 15
+	maxSlotDurationMins     = 24 * 60
+	slotStartStepMins       = 15
+	eventTypeOneTime        = "one_time"
+	eventTypeRecurring      = "recurring"
+	voteTypeAvailable       = "available"
+	voteTypeIfNeeded        = "if_needed"
+)
+
+type Service struct {
+	repo repository.EventRepository
+}
+
+func New(repo repository.EventRepository) *Service {
+	return &Service{repo: repo}
+}
+
+type ProposedSlotInput struct {
+	Date    string `json:"date,omitempty"`
+	Weekday *int   `json:"weekday,omitempty"`
+	Time    string `json:"time"`
+}
+
+type CreateEventInput struct {
+	Title               string              `json:"title"`
+	EventType           string              `json:"event_type"`
+	EventTimezone       string              `json:"event_timezone"`
+	SlotDurationMinutes int                 `json:"slot_duration_minutes"`
+	AllowIfNeeded       bool                `json:"allow_if_needed"`
+	ProposedSlots       []ProposedSlotInput `json:"proposed_slots"`
+}
+
+type CreateEventOutput struct {
+	Event          models.Event `json:"event"`
+	Slug           string       `json:"slug"`
+	OrganizerToken string       `json:"organizer_token"`
+}
+
+type EventView struct {
+	Event                  models.Event                     `json:"event"`
+	EventSlots             []models.EventSlot               `json:"event_slots"`
+	Participants           []models.Participant             `json:"participants"`
+	Heatmap                []models.HeatmapSlot             `json:"heatmap"`
+	MyAvailability         []string                         `json:"my_availability,omitempty"`
+	MyIfNeededAvailability []string                         `json:"my_if_needed_availability,omitempty"`
+	SlotVotes              map[string][]SlotVoteParticipant `json:"slot_votes,omitempty"`
+	IsOrganizerView        bool                             `json:"is_organizer_view"`
+}
+
+type CreateParticipantInput struct {
+	Name      string `json:"name"`
+	Timezone  string `json:"timezone"`
+	Anonymous bool   `json:"anonymous"`
+}
+
+type SlotVoteParticipant struct {
+	ParticipantID string `json:"participant_id"`
+	Name          string `json:"name"`
+	Anonymous     bool   `json:"anonymous"`
+}
+
+type CreateParticipantOutput struct {
+	Participant models.Participant `json:"participant"`
+	EditToken   string             `json:"edit_token"`
+}
+
+type ReplaceAvailabilityInput struct {
+	Timezone              string   `json:"timezone"`
+	EditToken             string   `json:"edit_token"`
+	SlotStartsUTC         []string `json:"slot_start_utc"`
+	IfNeededSlotStartsUTC []string `json:"if_needed_slot_start_utc"`
+}
+
+type ReplaceAvailabilityOutput struct {
+	UpdatedSlots int                  `json:"updated_slots"`
+	Heatmap      []models.HeatmapSlot `json:"heatmap"`
+}
+
+type LockEventInput struct {
+	OrganizerToken string `json:"organizer_token"`
+	SlotStartUTC   string `json:"slot_start_utc"`
+}
+
+type LockEventOutput struct {
+	Event models.Event `json:"event"`
+}
+
+type normalizedSlot struct {
+	repoSlot repository.CreateEventSlotInput
+	dayDate  time.Time
+	timeSort int
+}
+
+func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateEventOutput, error) {
+	if strings.TrimSpace(in.Title) == "" {
+		return CreateEventOutput{}, fmt.Errorf("title is required")
+	}
+	mode := normalizeEventType(in.EventType)
+	if mode == "" {
+		return CreateEventOutput{}, fmt.Errorf("event_type must be one_time or recurring")
+	}
+
+	tz := strings.TrimSpace(in.EventTimezone)
+	if tz == "" {
+		tz = defaultFallbackTimezone
+	}
+	loc, err := utils.ParseTimezone(tz)
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+	slotDurationMins, err := normalizeSlotDurationMinutes(in.SlotDurationMinutes)
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+
+	slots, startDate, endDate, dailyStart, dailyEnd, err := normalizeProposedSlots(in.ProposedSlots, mode, loc, slotDurationMins)
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+
+	slug, err := utils.NewSlug()
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+	orgToken, err := utils.NewToken()
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+
+	ev, err := s.repo.CreateEvent(ctx, repository.CreateEventInput{
+		Slug:               slug,
+		Title:              strings.TrimSpace(in.Title),
+		EventType:          mode,
+		EventTimezone:      tz,
+		SlotDurationMins:   slotDurationMins,
+		AllowIfNeeded:      in.AllowIfNeeded,
+		StartDate:          startDate,
+		EndDate:            endDate,
+		DailyStartTime:     dailyStart,
+		DailyEndTime:       dailyEnd,
+		OrganizerTokenHash: utils.HashToken(orgToken),
+		// Keep events long-lived; access recency is tracked via last_accessed_at.
+		ExpiresAt:     time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC),
+		ProposedSlots: slots,
+	})
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+
+	return CreateEventOutput{Event: ev, Slug: slug, OrganizerToken: orgToken}, nil
+}
+
+func (s *Service) GetEvent(ctx context.Context, slug string, participantID string, editToken string, organizerToken string) (EventView, error) {
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return EventView{}, err
+	}
+	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
+		return EventView{}, err
+	}
+
+	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
+	if err != nil {
+		return EventView{}, err
+	}
+
+	participants, err := s.repo.GetParticipants(ctx, ev.ID)
+	if err != nil {
+		return EventView{}, err
+	}
+
+	heatmap, err := s.repo.GetHeatmap(ctx, ev.ID)
+	if err != nil {
+		return EventView{}, err
+	}
+
+	isOrganizerView := false
+	if strings.TrimSpace(organizerToken) != "" {
+		if err := s.repo.VerifyOrganizerToken(ctx, slug, utils.HashToken(organizerToken)); err == nil {
+			isOrganizerView = true
+		}
+	}
+
+	out := EventView{
+		Event:           ev,
+		EventSlots:      eventSlots,
+		Participants:    participants,
+		Heatmap:         heatmap,
+		IsOrganizerView: isOrganizerView,
+	}
+
+	if !isOrganizerView {
+		redacted := make([]models.Participant, len(out.Participants))
+		copy(redacted, out.Participants)
+		for i := range redacted {
+			redacted[i].Name = ""
+		}
+		out.Participants = redacted
+	}
+
+	if participantID != "" && editToken != "" {
+		if err := s.repo.VerifyParticipantToken(ctx, participantID, utils.HashToken(editToken)); err == nil {
+			avail, err := s.repo.GetParticipantAvailability(ctx, participantID)
+			if err != nil {
+				return EventView{}, err
+			}
+			out.MyAvailability = avail
+			ifNeededAvail, err := s.repo.GetParticipantIfNeededAvailability(ctx, participantID)
+			if err != nil {
+				return EventView{}, err
+			}
+			out.MyIfNeededAvailability = ifNeededAvail
+		}
+	}
+
+	if isOrganizerView {
+		slotVoters, err := s.repo.GetSlotVoters(ctx, ev.ID)
+		if err != nil {
+			return EventView{}, err
+		}
+		votes := make(map[string][]SlotVoteParticipant)
+		for _, voter := range slotVoters {
+			name := strings.TrimSpace(voter.ParticipantName)
+			anonymous := name == ""
+			if anonymous {
+				name = "Anonymous"
+			}
+			votes[voter.SlotStartUTC] = append(votes[voter.SlotStartUTC], SlotVoteParticipant{
+				ParticipantID: voter.ParticipantID,
+				Name:          name,
+				Anonymous:     anonymous,
+			})
+		}
+		out.SlotVotes = votes
+	}
+
+	return out, nil
+}
+
+func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateParticipantInput) (CreateParticipantOutput, error) {
+	trimmedName := strings.TrimSpace(in.Name)
+	if !in.Anonymous && trimmedName == "" {
+		return CreateParticipantOutput{}, fmt.Errorf("name is required")
+	}
+	if _, err := utils.ParseTimezone(in.Timezone); err != nil {
+		return CreateParticipantOutput{}, err
+	}
+
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return CreateParticipantOutput{}, err
+	}
+	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
+		return CreateParticipantOutput{}, err
+	}
+
+	token, err := utils.NewToken()
+	if err != nil {
+		return CreateParticipantOutput{}, err
+	}
+
+	storedName := trimmedName
+	if in.Anonymous {
+		storedName = ""
+	}
+
+	p, err := s.repo.CreateParticipant(ctx, repository.CreateParticipantInput{
+		EventID:       ev.ID,
+		Name:          storedName,
+		Timezone:      in.Timezone,
+		EditTokenHash: utils.HashToken(token),
+	})
+	if err != nil {
+		return CreateParticipantOutput{}, err
+	}
+
+	return CreateParticipantOutput{Participant: p, EditToken: token}, nil
+}
+
+func (s *Service) ReplaceAvailability(ctx context.Context, slug string, participantID string, in ReplaceAvailabilityInput) (ReplaceAvailabilityOutput, error) {
+	if in.EditToken == "" {
+		return ReplaceAvailabilityOutput{}, fmt.Errorf("edit_token is required")
+	}
+	if _, err := utils.ParseTimezone(in.Timezone); err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+
+	belongs, err := s.repo.ParticipantBelongsToEvent(ctx, participantID, ev.ID)
+	if err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+	if !belongs {
+		return ReplaceAvailabilityOutput{}, repository.ErrNotFound
+	}
+
+	if err := s.repo.VerifyParticipantToken(ctx, participantID, utils.HashToken(in.EditToken)); err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+
+	if err := s.repo.UpdateParticipantTimezone(ctx, participantID, in.Timezone); err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+
+	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
+	if err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+	allowed := map[string]time.Time{}
+	for _, slot := range eventSlots {
+		slotEnd, err := time.Parse(time.RFC3339, slot.SlotEndUTC)
+		if err != nil {
+			return ReplaceAvailabilityOutput{}, fmt.Errorf("invalid event slot")
+		}
+		allowed[slot.SlotStartUTC] = slotEnd.UTC()
+	}
+
+	votesBySlot := make(map[string]string, len(in.SlotStartsUTC)+len(in.IfNeededSlotStartsUTC))
+	parseAndValidate := func(raw string) (string, time.Time, error) {
+		t, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return "", time.Time{}, fmt.Errorf("invalid slot_start_utc timestamp")
+		}
+		rfc := t.UTC().Format(time.RFC3339)
+		slotEnd, ok := allowed[rfc]
+		if !ok {
+			return "", time.Time{}, fmt.Errorf("slot out of event range")
+		}
+		return rfc, slotEnd, nil
+	}
+
+	for _, v := range in.SlotStartsUTC {
+		rfc, _, err := parseAndValidate(v)
+		if err != nil {
+			return ReplaceAvailabilityOutput{}, err
+		}
+		votesBySlot[rfc] = voteTypeAvailable
+	}
+
+	if ev.AllowIfNeeded {
+		for _, v := range in.IfNeededSlotStartsUTC {
+			rfc, _, err := parseAndValidate(v)
+			if err != nil {
+				return ReplaceAvailabilityOutput{}, err
+			}
+			if _, exists := votesBySlot[rfc]; !exists {
+				votesBySlot[rfc] = voteTypeIfNeeded
+			}
+		}
+	}
+
+	votes := make([]repository.AvailabilityVote, 0, len(votesBySlot))
+	for startUTC, voteType := range votesBySlot {
+		ts, err := time.Parse(time.RFC3339, startUTC)
+		if err != nil {
+			return ReplaceAvailabilityOutput{}, fmt.Errorf("invalid slot_start_utc timestamp")
+		}
+		votes = append(votes, repository.AvailabilityVote{
+			SlotStartUTC: ts.UTC(),
+			SlotEndUTC:   allowed[startUTC].UTC(),
+			VoteType:     voteType,
+		})
+	}
+	sort.Slice(votes, func(i, j int) bool {
+		return votes[i].SlotStartUTC.Before(votes[j].SlotStartUTC)
+	})
+
+	if err := s.repo.ReplaceAvailability(ctx, participantID, votes); err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+
+	heatmap, err := s.repo.GetHeatmap(ctx, ev.ID)
+	if err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+
+	return ReplaceAvailabilityOutput{UpdatedSlots: len(votes), Heatmap: heatmap}, nil
+}
+
+func (s *Service) LockEvent(ctx context.Context, slug string, in LockEventInput) (LockEventOutput, error) {
+	if in.OrganizerToken == "" {
+		return LockEventOutput{}, fmt.Errorf("organizer_token is required")
+	}
+	if in.SlotStartUTC == "" {
+		return LockEventOutput{}, fmt.Errorf("slot_start_utc is required")
+	}
+
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return LockEventOutput{}, err
+	}
+	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
+		return LockEventOutput{}, err
+	}
+
+	start, err := time.Parse(time.RFC3339, in.SlotStartUTC)
+	if err != nil {
+		return LockEventOutput{}, fmt.Errorf("invalid slot_start_utc")
+	}
+
+	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
+	if err != nil {
+		return LockEventOutput{}, err
+	}
+
+	var slotEnd time.Time
+	allowed := false
+	for _, slot := range eventSlots {
+		if slot.SlotStartUTC == start.UTC().Format(time.RFC3339) {
+			slotEnd, err = time.Parse(time.RFC3339, slot.SlotEndUTC)
+			if err != nil {
+				return LockEventOutput{}, fmt.Errorf("invalid event slot")
+			}
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return LockEventOutput{}, fmt.Errorf("slot out of event range")
+	}
+
+	locked, err := s.repo.LockEvent(ctx, slug, utils.HashToken(in.OrganizerToken), start.UTC(), slotEnd.UTC())
+	if err != nil {
+		return LockEventOutput{}, err
+	}
+	return LockEventOutput{Event: locked}, nil
+}
+
+func (s *Service) BuildICSForEvent(ctx context.Context, slug string) (string, string, error) {
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return "", "", err
+	}
+	if !ev.IsLocked || ev.LockedSlotStartUTC == nil || ev.LockedSlotEndUTC == nil {
+		return "", "", errors.New("event is not locked")
+	}
+	start, err := time.Parse(time.RFC3339, *ev.LockedSlotStartUTC)
+	if err != nil {
+		return "", "", err
+	}
+	end, err := time.Parse(time.RFC3339, *ev.LockedSlotEndUTC)
+	if err != nil {
+		return "", "", err
+	}
+	filename := fmt.Sprintf("%s.ics", ev.Slug)
+	return filename, utils.BuildICS(ev.Title, start, end), nil
+}
+
+func normalizeEventType(raw string) string {
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "", eventTypeOneTime:
+		return eventTypeOneTime
+	case eventTypeRecurring:
+		return eventTypeRecurring
+	default:
+		return ""
+	}
+}
+
+func normalizeProposedSlots(inputs []ProposedSlotInput, mode string, loc *time.Location, slotDurationMins int) ([]repository.CreateEventSlotInput, string, string, string, string, error) {
+	if len(inputs) == 0 {
+		return nil, "", "", "", "", fmt.Errorf("proposed_slots must not be empty")
+	}
+
+	normalized := make([]normalizedSlot, 0, len(inputs))
+	daySeen := map[string]struct{}{}
+	daySortMap := map[string]int{}
+	dayLabelMap := map[string]string{}
+	timeMin := 24 * 60
+	timeMax := -1
+	const recurringReferenceMonday = "2026-01-05"
+	referenceMonday, _ := time.ParseInLocation("2006-01-02", recurringReferenceMonday, loc)
+
+	for _, slot := range inputs {
+		hour, minute, err := parseSlotTime(slot.Time)
+		if err != nil {
+			return nil, "", "", "", "", err
+		}
+		timeSort := hour*60 + minute
+
+		var dayDate time.Time
+		var dayKey string
+		var dayLabel string
+		var daySort int
+
+		switch mode {
+		case eventTypeOneTime:
+			if strings.TrimSpace(slot.Date) == "" {
+				return nil, "", "", "", "", fmt.Errorf("date is required for one_time events")
+			}
+			dayDate, err = time.ParseInLocation("2006-01-02", slot.Date, loc)
+			if err != nil {
+				return nil, "", "", "", "", fmt.Errorf("invalid date: %s", slot.Date)
+			}
+			dayKey = dayDate.Format("2006-01-02")
+			dayLabel = dayDate.Format("Mon 2006-01-02")
+			daySort = 0
+		case eventTypeRecurring:
+			if slot.Weekday == nil {
+				return nil, "", "", "", "", fmt.Errorf("weekday is required for recurring events")
+			}
+			if *slot.Weekday < 0 || *slot.Weekday > 6 {
+				return nil, "", "", "", "", fmt.Errorf("weekday must be between 0 and 6")
+			}
+			daySort = *slot.Weekday
+			dayKey = strconv.Itoa(*slot.Weekday)
+			dayLabel = weekdayLabel(*slot.Weekday)
+			offsetFromMonday := (*slot.Weekday + 6) % 7
+			dayDate = referenceMonday.AddDate(0, 0, offsetFromMonday)
+		default:
+			return nil, "", "", "", "", fmt.Errorf("event_type must be one_time or recurring")
+		}
+
+		daySeen[dayKey] = struct{}{}
+		if mode == eventTypeRecurring {
+			daySortMap[dayKey] = daySort
+		} else {
+			daySortMap[dayKey] = 0
+		}
+		dayLabelMap[dayKey] = dayLabel
+		if timeSort < timeMin {
+			timeMin = timeSort
+		}
+		if timeSort > timeMax {
+			timeMax = timeSort
+		}
+
+		localStart := time.Date(dayDate.Year(), dayDate.Month(), dayDate.Day(), hour, minute, 0, 0, loc)
+		localEnd := localStart.Add(time.Duration(slotDurationMins) * time.Minute)
+		if localEnd.Year() != localStart.Year() || localEnd.Month() != localStart.Month() || localEnd.Day() != localStart.Day() {
+			return nil, "", "", "", "", fmt.Errorf("slot duration pushes a slot past day end")
+		}
+		normalized = append(normalized, normalizedSlot{
+			repoSlot: repository.CreateEventSlotInput{
+				SlotStartUTC: localStart.UTC(),
+				SlotEndUTC:   localEnd.UTC(),
+				DayKey:       dayKey,
+				DayLabel:     dayLabel,
+				DaySort:      daySort,
+				TimeKey:      fmt.Sprintf("%02d:%02d", hour, minute),
+				TimeLabel:    fmt.Sprintf("%02d:%02d", hour, minute),
+				TimeSort:     timeSort,
+			},
+			dayDate:  dayDate,
+			timeSort: timeSort,
+		})
+	}
+
+	if mode == eventTypeOneTime && len(daySeen) > 10 {
+		return nil, "", "", "", "", fmt.Errorf("one_time events can include up to 10 days")
+	}
+
+	if mode == eventTypeOneTime {
+		type dayItem struct {
+			key  string
+			date time.Time
+		}
+		days := make([]dayItem, 0, len(daySeen))
+		for key := range daySeen {
+			d, _ := time.ParseInLocation("2006-01-02", key, loc)
+			days = append(days, dayItem{key: key, date: d})
+		}
+		sort.Slice(days, func(i, j int) bool { return days[i].date.Before(days[j].date) })
+		for idx, d := range days {
+			daySortMap[d.key] = idx
+		}
+	}
+
+	uniqueByStart := map[string]repository.CreateEventSlotInput{}
+	for _, slot := range normalized {
+		repoSlot := slot.repoSlot
+		repoSlot.DaySort = daySortMap[repoSlot.DayKey]
+		repoSlot.DayLabel = dayLabelMap[repoSlot.DayKey]
+		uniqueByStart[repoSlot.SlotStartUTC.UTC().Format(time.RFC3339)] = repoSlot
+	}
+
+	out := make([]repository.CreateEventSlotInput, 0, len(uniqueByStart))
+	for _, slot := range uniqueByStart {
+		out = append(out, slot)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].DaySort == out[j].DaySort {
+			if out[i].TimeSort == out[j].TimeSort {
+				return out[i].SlotStartUTC.Before(out[j].SlotStartUTC)
+			}
+			return out[i].TimeSort < out[j].TimeSort
+		}
+		return out[i].DaySort < out[j].DaySort
+	})
+
+	minDate := normalized[0].dayDate
+	maxDate := normalized[0].dayDate
+	for _, slot := range normalized[1:] {
+		if slot.dayDate.Before(minDate) {
+			minDate = slot.dayDate
+		}
+		if slot.dayDate.After(maxDate) {
+			maxDate = slot.dayDate
+		}
+	}
+
+	startDate := minDate.Format("2006-01-02")
+	endDate := maxDate.Format("2006-01-02")
+	dailyStart := formatMinutes(timeMin)
+	dailyEnd := formatMinutes(timeMax + slotDurationMins)
+
+	return out, startDate, endDate, dailyStart, dailyEnd, nil
+}
+
+func parseSlotTime(raw string) (int, int, error) {
+	parts := strings.Split(strings.TrimSpace(raw), ":")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("invalid time: %s", raw)
+	}
+	hour, err := strconv.Atoi(parts[0])
+	if err != nil || hour < 0 || hour > 23 {
+		return 0, 0, fmt.Errorf("invalid time: %s", raw)
+	}
+	minute, err := strconv.Atoi(parts[1])
+	if err != nil || minute < 0 || minute > 59 {
+		return 0, 0, fmt.Errorf("invalid time: %s", raw)
+	}
+	if minute%slotStartStepMins != 0 {
+		return 0, 0, fmt.Errorf("time must be in 15-minute increments")
+	}
+	return hour, minute, nil
+}
+
+func normalizeSlotDurationMinutes(raw int) (int, error) {
+	if raw == 0 {
+		return defaultSlotDurationMins, nil
+	}
+	if raw < minSlotDurationMins {
+		return 0, fmt.Errorf("slot_duration_minutes must be at least %d", minSlotDurationMins)
+	}
+	if raw > maxSlotDurationMins {
+		return 0, fmt.Errorf("slot_duration_minutes must be <= %d", maxSlotDurationMins)
+	}
+	if raw%minSlotDurationMins != 0 {
+		return 0, fmt.Errorf("slot_duration_minutes must be in 15-minute increments")
+	}
+	return raw, nil
+}
+
+func weekdayLabel(weekday int) string {
+	labels := []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+	if weekday < 0 || weekday >= len(labels) {
+		return ""
+	}
+	return labels[weekday]
+}
+
+func formatMinutes(total int) string {
+	if total < 0 {
+		total = 0
+	}
+	if total > 24*60-1 {
+		total = 24*60 - 1
+	}
+	h := total / 60
+	m := total % 60
+	return fmt.Sprintf("%02d:%02d", h, m)
+}

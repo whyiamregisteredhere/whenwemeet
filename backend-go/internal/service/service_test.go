@@ -1,0 +1,988 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"commontime-go/internal/models"
+	"commontime-go/internal/repository"
+	"commontime-go/internal/utils"
+)
+
+type fakeRepo struct {
+	mu              sync.Mutex
+	event           models.Event
+	eventSlots      []models.EventSlot
+	organizerHash   string
+	participants    map[string]models.Participant
+	participantHash map[string]string
+	availability    map[string]map[string]string
+	nextPartID      int
+}
+
+func newFakeRepo(event models.Event, eventSlots []models.EventSlot, organizerToken string) *fakeRepo {
+	return &fakeRepo{
+		event:           event,
+		eventSlots:      eventSlots,
+		organizerHash:   utils.HashToken(organizerToken),
+		participants:    map[string]models.Participant{},
+		participantHash: map[string]string{},
+		availability:    map[string]map[string]string{},
+	}
+}
+
+func (r *fakeRepo) CleanupExpired(context.Context) error              { return nil }
+func (r *fakeRepo) DeleteExpiredBySlug(context.Context, string) error { return nil }
+func (r *fakeRepo) TouchEventAccess(context.Context, string) error    { return nil }
+func (r *fakeRepo) CreateEvent(context.Context, repository.CreateEventInput) (models.Event, error) {
+	return r.event, nil
+}
+func (r *fakeRepo) GetEventBySlug(context.Context, string) (models.Event, error) { return r.event, nil }
+func (r *fakeRepo) VerifyOrganizerToken(_ context.Context, slug string, tokenHash string) error {
+	if slug != r.event.Slug || tokenHash != r.organizerHash {
+		return repository.ErrUnauthorized
+	}
+	return nil
+}
+func (r *fakeRepo) GetEventSlots(context.Context, string) ([]models.EventSlot, error) {
+	return r.eventSlots, nil
+}
+func (r *fakeRepo) CreateParticipant(_ context.Context, in repository.CreateParticipantInput) (models.Participant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.nextPartID++
+	id := fmt.Sprintf("p-%s-%d", in.EventID, r.nextPartID)
+	p := models.Participant{ID: id, EventID: in.EventID, Name: in.Name, Timezone: in.Timezone, CreatedAt: time.Now()}
+	r.participants[p.ID] = p
+	r.participantHash[p.ID] = in.EditTokenHash
+	r.availability[p.ID] = map[string]string{}
+	return p, nil
+}
+func (r *fakeRepo) ParticipantBelongsToEvent(_ context.Context, participantID string, eventID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participants[participantID]
+	return ok && p.EventID == eventID, nil
+}
+func (r *fakeRepo) VerifyParticipantToken(_ context.Context, participantID string, tokenHash string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.participantHash[participantID] != tokenHash {
+		return repository.ErrUnauthorized
+	}
+	return nil
+}
+func (r *fakeRepo) UpdateParticipantTimezone(_ context.Context, participantID string, timezone string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participants[participantID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	p.Timezone = timezone
+	r.participants[participantID] = p
+	return nil
+}
+func (r *fakeRepo) ReplaceAvailability(_ context.Context, participantID string, votes []repository.AvailabilityVote) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	set := map[string]string{}
+	for _, vote := range votes {
+		set[vote.SlotStartUTC.UTC().Format(time.RFC3339)] = vote.VoteType
+	}
+	r.availability[participantID] = set
+	return nil
+}
+func (r *fakeRepo) GetHeatmap(_ context.Context, eventID string) ([]models.HeatmapSlot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	type counts struct {
+		available int
+		ifNeeded  int
+	}
+	slotEndByStart := map[string]string{}
+	for _, slot := range r.eventSlots {
+		slotEndByStart[slot.SlotStartUTC] = slot.SlotEndUTC
+	}
+	counter := map[string]counts{}
+	for pid, votes := range r.availability {
+		if p, ok := r.participants[pid]; ok && p.EventID == eventID {
+			for start, voteType := range votes {
+				row := counter[start]
+				if voteType == voteTypeIfNeeded {
+					row.ifNeeded++
+				} else {
+					row.available++
+				}
+				counter[start] = row
+			}
+		}
+	}
+	out := make([]models.HeatmapSlot, 0, len(counter))
+	for start, row := range counter {
+		t, _ := time.Parse(time.RFC3339, start)
+		end := t.Add(30 * time.Minute).Format(time.RFC3339)
+		if rawEnd, ok := slotEndByStart[start]; ok {
+			end = rawEnd
+		} else if r.event.SlotDurationMins >= 15 {
+			end = t.Add(time.Duration(r.event.SlotDurationMins) * time.Minute).Format(time.RFC3339)
+		}
+		out = append(out, models.HeatmapSlot{
+			SlotStartUTC:   start,
+			SlotEndUTC:     end,
+			Count:          row.available + row.ifNeeded,
+			AvailableCount: row.available,
+			IfNeededCount:  row.ifNeeded,
+		})
+	}
+	return out, nil
+}
+func (r *fakeRepo) GetSlotVoters(_ context.Context, eventID string) ([]repository.SlotVoter, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	out := []repository.SlotVoter{}
+	for pid, votes := range r.availability {
+		p, ok := r.participants[pid]
+		if !ok || p.EventID != eventID {
+			continue
+		}
+		for start := range votes {
+			out = append(out, repository.SlotVoter{
+				SlotStartUTC:    start,
+				ParticipantID:   p.ID,
+				ParticipantName: p.Name,
+			})
+		}
+	}
+	return out, nil
+}
+func (r *fakeRepo) GetParticipants(_ context.Context, eventID string) ([]models.Participant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []models.Participant{}
+	for _, p := range r.participants {
+		if p.EventID == eventID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+func (r *fakeRepo) GetParticipantAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []string{}
+	for start, voteType := range r.availability[participantID] {
+		if voteType == voteTypeAvailable {
+			out = append(out, start)
+		}
+	}
+	return out, nil
+}
+func (r *fakeRepo) GetParticipantIfNeededAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []string{}
+	for start, voteType := range r.availability[participantID] {
+		if voteType == voteTypeIfNeeded {
+			out = append(out, start)
+		}
+	}
+	return out, nil
+}
+func (r *fakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if slug != r.event.Slug || organizerTokenHash != r.organizerHash {
+		return models.Event{}, repository.ErrUnauthorized
+	}
+	if r.event.IsLocked {
+		return models.Event{}, repository.ErrAlreadyLocked
+	}
+	r.event.IsLocked = true
+	start := slotStartUTC.UTC().Format(time.RFC3339)
+	end := slotEndUTC.UTC().Format(time.RFC3339)
+	r.event.LockedSlotStartUTC = &start
+	r.event.LockedSlotEndUTC = &end
+	return r.event, nil
+}
+
+func TestReplaceAvailability_UpdatesHeatmap(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	pOut, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{Name: "Alice", Timezone: "UTC"})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+
+	_, err = svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, ReplaceAvailabilityInput{
+		Timezone:      "UTC",
+		EditToken:     pOut.EditToken,
+		SlotStartsUTC: []string{"2026-01-10T09:00:00Z", "2026-01-10T09:30:00Z"},
+	})
+	if err != nil {
+		t.Fatalf("replace availability: %v", err)
+	}
+
+	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	if len(result.Heatmap) != 2 {
+		t.Fatalf("expected 2 heatmap slots, got %d", len(result.Heatmap))
+	}
+}
+
+func TestReplaceAvailability_ManyParticipantsAggregationAndOverwrite(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Scale Test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+		{SlotStartUTC: "2026-01-10T10:00:00Z", SlotEndUTC: "2026-01-10T10:30:00Z"},
+		{SlotStartUTC: "2026-01-10T10:30:00Z", SlotEndUTC: "2026-01-10T11:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	type participantCreds struct {
+		id    string
+		token string
+	}
+	participants := make([]participantCreds, 0, 24)
+
+	for i := 0; i < 24; i++ {
+		tz := "UTC"
+		if i%2 == 1 {
+			tz = "America/New_York"
+		}
+		pOut, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+			Name:     "User",
+			Timezone: tz,
+		})
+		if err != nil {
+			t.Fatalf("create participant %d: %v", i, err)
+		}
+		participants = append(participants, participantCreds{id: pOut.Participant.ID, token: pOut.EditToken})
+
+		selection := []string{"2026-01-10T09:00:00Z"}
+		if i < 18 {
+			selection = append(selection, "2026-01-10T09:30:00Z")
+		}
+		if i%2 == 0 {
+			selection = append(selection, "2026-01-10T10:00:00Z")
+		}
+		if i%3 == 0 {
+			selection = append(selection, "2026-01-10T10:30:00Z")
+		}
+
+		if _, err := svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, ReplaceAvailabilityInput{
+			Timezone:      tz,
+			EditToken:     pOut.EditToken,
+			SlotStartsUTC: selection,
+		}); err != nil {
+			t.Fatalf("replace availability for participant %d: %v", i, err)
+		}
+	}
+
+	first := participants[0]
+	initial, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "")
+	if err != nil {
+		t.Fatalf("get event after mass voting: %v", err)
+	}
+
+	countByStart := map[string]int{}
+	for _, slot := range initial.Heatmap {
+		countByStart[slot.SlotStartUTC] = slot.Count
+	}
+	if got := countByStart["2026-01-10T09:00:00Z"]; got != 24 {
+		t.Fatalf("slot 09:00 expected 24 votes, got %d", got)
+	}
+	if got := countByStart["2026-01-10T09:30:00Z"]; got != 18 {
+		t.Fatalf("slot 09:30 expected 18 votes, got %d", got)
+	}
+	if got := countByStart["2026-01-10T10:00:00Z"]; got != 12 {
+		t.Fatalf("slot 10:00 expected 12 votes, got %d", got)
+	}
+	if got := countByStart["2026-01-10T10:30:00Z"]; got != 8 {
+		t.Fatalf("slot 10:30 expected 8 votes, got %d", got)
+	}
+
+	overwrite, err := svc.ReplaceAvailability(context.Background(), "abc", first.id, ReplaceAvailabilityInput{
+		Timezone:      "Europe/Berlin",
+		EditToken:     first.token,
+		SlotStartsUTC: []string{"2026-01-10T09:30:00Z"},
+	})
+	if err != nil {
+		t.Fatalf("overwrite availability: %v", err)
+	}
+	if overwrite.UpdatedSlots != 1 {
+		t.Fatalf("expected overwrite updated_slots=1, got %d", overwrite.UpdatedSlots)
+	}
+
+	updated, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "")
+	if err != nil {
+		t.Fatalf("get event after overwrite: %v", err)
+	}
+	updatedCounts := map[string]int{}
+	for _, slot := range updated.Heatmap {
+		updatedCounts[slot.SlotStartUTC] = slot.Count
+	}
+	if got := updatedCounts["2026-01-10T09:00:00Z"]; got != 23 {
+		t.Fatalf("slot 09:00 after overwrite expected 23 votes, got %d", got)
+	}
+	if got := updatedCounts["2026-01-10T09:30:00Z"]; got != 18 {
+		t.Fatalf("slot 09:30 after overwrite expected 18 votes, got %d", got)
+	}
+	if got := updatedCounts["2026-01-10T10:00:00Z"]; got != 11 {
+		t.Fatalf("slot 10:00 after overwrite expected 11 votes, got %d", got)
+	}
+	if got := updatedCounts["2026-01-10T10:30:00Z"]; got != 7 {
+		t.Fatalf("slot 10:30 after overwrite expected 7 votes, got %d", got)
+	}
+
+	if len(updated.MyAvailability) != 1 || updated.MyAvailability[0] != "2026-01-10T09:30:00Z" {
+		t.Fatalf("expected participant my_availability to be overwritten to slot 09:30 only, got %v", updated.MyAvailability)
+	}
+}
+
+func TestReplaceAvailability_WithIfNeededVotes(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "If Needed Test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+		AllowIfNeeded: true,
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	pOut, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{Name: "Alice", Timezone: "UTC"})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+
+	_, err = svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, ReplaceAvailabilityInput{
+		Timezone:              "UTC",
+		EditToken:             pOut.EditToken,
+		SlotStartsUTC:         []string{"2026-01-10T09:00:00Z"},
+		IfNeededSlotStartsUTC: []string{"2026-01-10T09:30:00Z"},
+	})
+	if err != nil {
+		t.Fatalf("replace availability with if needed: %v", err)
+	}
+
+	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	if len(result.MyAvailability) != 1 || len(result.MyIfNeededAvailability) != 1 {
+		t.Fatalf("expected 1 available and 1 if-needed, got %d and %d", len(result.MyAvailability), len(result.MyIfNeededAvailability))
+	}
+}
+
+func TestLockEvent_AtomicBehavior(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Lock Test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org-token")
+	svc := New(repo)
+
+	_, err := svc.LockEvent(context.Background(), "abc", LockEventInput{OrganizerToken: "org-token", SlotStartUTC: "2026-01-10T09:00:00Z"})
+	if err != nil {
+		t.Fatalf("first lock should succeed: %v", err)
+	}
+
+	_, err = svc.LockEvent(context.Background(), "abc", LockEventInput{OrganizerToken: "org-token", SlotStartUTC: "2026-01-10T09:30:00Z"})
+	if err == nil {
+		t.Fatalf("second lock should fail")
+	}
+	if !errorsIs(err, repository.ErrAlreadyLocked) {
+		t.Fatalf("expected ErrAlreadyLocked, got %v", err)
+	}
+}
+
+func TestCreateParticipant_AnonymousWithoutName(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Anonymous Test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:      "",
+		Timezone:  "UTC",
+		Anonymous: true,
+	})
+	if err != nil {
+		t.Fatalf("create anonymous participant: %v", err)
+	}
+	if out.Participant.Name != "" {
+		t.Fatalf("expected stored anonymous name to be empty, got %q", out.Participant.Name)
+	}
+}
+
+func TestReplaceAvailability_CrossTimezoneParticipantUsesEventUTCSlots(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Cross timezone",
+		EventType:     "one_time",
+		EventTimezone: "Europe/Berlin",
+	}
+	// Organizer slot 09:00 Berlin in winter corresponds to 08:00 UTC.
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T08:00:00Z", SlotEndUTC: "2026-01-10T08:30:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	pOut, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:     "West Coast",
+		Timezone: "America/Los_Angeles",
+	})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+
+	_, err = svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, ReplaceAvailabilityInput{
+		Timezone:      "America/Los_Angeles",
+		EditToken:     pOut.EditToken,
+		SlotStartsUTC: []string{"2026-01-10T08:00:00Z"},
+	})
+	if err != nil {
+		t.Fatalf("replace availability should accept event UTC slot: %v", err)
+	}
+
+	_, err = svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, ReplaceAvailabilityInput{
+		Timezone:      "America/Los_Angeles",
+		EditToken:     pOut.EditToken,
+		SlotStartsUTC: []string{"2026-01-10T09:00:00Z"},
+	})
+	if err == nil {
+		t.Fatalf("expected slot out of event range for non-event UTC slot")
+	}
+}
+
+func TestCreateEvent_OneTimeDayLimit(t *testing.T) {
+	event := models.Event{ID: "e1", Slug: "abc", Title: "X", EventType: "one_time", EventTimezone: "UTC"}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	inputs := make([]ProposedSlotInput, 0, 11)
+	for i := 0; i < 11; i++ {
+		inputs = append(inputs, ProposedSlotInput{Date: time.Date(2026, 1, 1+i, 0, 0, 0, 0, time.UTC).Format("2006-01-02"), Time: "09:00"})
+	}
+
+	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
+		Title:         "Too many",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+		ProposedSlots: inputs,
+	})
+	if err == nil {
+		t.Fatalf("expected validation error for >10 days")
+	}
+}
+
+func TestNormalizeProposedSlots_CustomDuration(t *testing.T) {
+	slots, startDate, endDate, dailyStart, dailyEnd, err := normalizeProposedSlots(
+		[]ProposedSlotInput{{Date: "2026-01-10", Time: "09:15"}},
+		eventTypeOneTime,
+		time.UTC,
+		45,
+	)
+	if err != nil {
+		t.Fatalf("normalizeProposedSlots error: %v", err)
+	}
+	if len(slots) != 1 {
+		t.Fatalf("expected 1 slot, got %d", len(slots))
+	}
+	if got := slots[0].SlotStartUTC.Format(time.RFC3339); got != "2026-01-10T09:15:00Z" {
+		t.Fatalf("unexpected slot start: %s", got)
+	}
+	if got := slots[0].SlotEndUTC.Format(time.RFC3339); got != "2026-01-10T10:00:00Z" {
+		t.Fatalf("unexpected slot end: %s", got)
+	}
+	if startDate != "2026-01-10" || endDate != "2026-01-10" {
+		t.Fatalf("unexpected date bounds: %s %s", startDate, endDate)
+	}
+	if dailyStart != "09:15" || dailyEnd != "10:00" {
+		t.Fatalf("unexpected daily window: %s-%s", dailyStart, dailyEnd)
+	}
+}
+
+func TestNormalizeProposedSlots_RejectsCrossDaySlot(t *testing.T) {
+	_, _, _, _, _, err := normalizeProposedSlots(
+		[]ProposedSlotInput{{Date: "2026-01-10", Time: "23:30"}},
+		eventTypeOneTime,
+		time.UTC,
+		45,
+	)
+	if err == nil {
+		t.Fatalf("expected cross-day slot validation error")
+	}
+}
+
+func TestNormalizeSlotDurationMinutes_Validation(t *testing.T) {
+	if got, err := normalizeSlotDurationMinutes(0); err != nil || got != 30 {
+		t.Fatalf("expected default duration 30, got %d, err=%v", got, err)
+	}
+	if _, err := normalizeSlotDurationMinutes(20); err == nil {
+		t.Fatalf("expected invalid duration for 20")
+	}
+	if got, err := normalizeSlotDurationMinutes(75); err != nil || got != 75 {
+		t.Fatalf("expected 75 to be valid, got %d, err=%v", got, err)
+	}
+}
+
+func TestLockEvent_ConcurrentOnlyOneSucceeds(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Concurrent lock",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org-token")
+	svc := New(repo)
+
+	const workers = 16
+	var success atomic.Int32
+	errCh := make(chan error, workers)
+	var wg sync.WaitGroup
+
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := svc.LockEvent(context.Background(), "abc", LockEventInput{
+				OrganizerToken: "org-token",
+				SlotStartUTC:   "2026-01-10T09:00:00Z",
+			})
+			if err == nil {
+				success.Add(1)
+				return
+			}
+			if !errorsIs(err, repository.ErrAlreadyLocked) {
+				errCh <- err
+			}
+		}()
+	}
+
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("unexpected lock error: %v", err)
+	}
+
+	if got := success.Load(); got != 1 {
+		t.Fatalf("expected exactly one successful lock, got %d", got)
+	}
+}
+
+func TestReplaceAvailability_ConcurrentParticipants(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Concurrent availability",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	type participantCreds struct {
+		id    string
+		token string
+	}
+	const participantCount = 30
+	participants := make([]participantCreds, 0, participantCount)
+	for i := 0; i < participantCount; i++ {
+		out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+			Name:     "User",
+			Timezone: "UTC",
+		})
+		if err != nil {
+			t.Fatalf("create participant %d: %v", i, err)
+		}
+		participants = append(participants, participantCreds{
+			id:    out.Participant.ID,
+			token: out.EditToken,
+		})
+	}
+
+	errCh := make(chan error, participantCount)
+	var wg sync.WaitGroup
+	for _, participant := range participants {
+		p := participant
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := svc.ReplaceAvailability(context.Background(), "abc", p.id, ReplaceAvailabilityInput{
+				Timezone:      "UTC",
+				EditToken:     p.token,
+				SlotStartsUTC: []string{"2026-01-10T09:00:00Z"},
+			})
+			if err != nil {
+				errCh <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("unexpected replace availability error: %v", err)
+	}
+
+	first := participants[0]
+	view, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "")
+	if err != nil {
+		t.Fatalf("get event after concurrent updates: %v", err)
+	}
+	countByStart := map[string]int{}
+	for _, slot := range view.Heatmap {
+		countByStart[slot.SlotStartUTC] = slot.Count
+	}
+	if got := countByStart["2026-01-10T09:00:00Z"]; got != participantCount {
+		t.Fatalf("expected %d votes on 09:00, got %d", participantCount, got)
+	}
+}
+
+func TestReplaceAvailability_IdempotentSamePayload(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Idempotent replace",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	pOut, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:     "Alice",
+		Timezone: "UTC",
+	})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+
+	input := ReplaceAvailabilityInput{
+		Timezone:      "UTC",
+		EditToken:     pOut.EditToken,
+		SlotStartsUTC: []string{"2026-01-10T09:00:00Z"},
+	}
+	first, err := svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, input)
+	if err != nil {
+		t.Fatalf("first replace availability: %v", err)
+	}
+	second, err := svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, input)
+	if err != nil {
+		t.Fatalf("second replace availability: %v", err)
+	}
+	if first.UpdatedSlots != 1 || second.UpdatedSlots != 1 {
+		t.Fatalf("expected updated_slots=1 for both calls, got %d and %d", first.UpdatedSlots, second.UpdatedSlots)
+	}
+
+	view, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	countByStart := map[string]int{}
+	for _, slot := range view.Heatmap {
+		countByStart[slot.SlotStartUTC] = slot.Count
+	}
+	if got := countByStart["2026-01-10T09:00:00Z"]; got != 1 {
+		t.Fatalf("expected a single vote after idempotent replaces, got %d", got)
+	}
+}
+
+func TestGetEvent_ZeroParticipantsAndZeroVotes(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "No votes yet",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	view, err := svc.GetEvent(context.Background(), "abc", "", "", "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	if len(view.Participants) != 0 {
+		t.Fatalf("expected no participants, got %d", len(view.Participants))
+	}
+	if len(view.Heatmap) != 0 {
+		t.Fatalf("expected no heatmap rows, got %d", len(view.Heatmap))
+	}
+}
+
+func TestHeatmap_FiftyParticipants_AllSameSlot(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "All same slot",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	type participantCreds struct {
+		id    string
+		token string
+	}
+	const participantCount = 50
+	participants := make([]participantCreds, 0, participantCount)
+
+	for i := 0; i < participantCount; i++ {
+		out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+			Name:     "User",
+			Timezone: "UTC",
+		})
+		if err != nil {
+			t.Fatalf("create participant %d: %v", i, err)
+		}
+		participants = append(participants, participantCreds{id: out.Participant.ID, token: out.EditToken})
+		_, err = svc.ReplaceAvailability(context.Background(), "abc", out.Participant.ID, ReplaceAvailabilityInput{
+			Timezone:      "UTC",
+			EditToken:     out.EditToken,
+			SlotStartsUTC: []string{"2026-01-10T09:00:00Z"},
+		})
+		if err != nil {
+			t.Fatalf("replace availability for participant %d: %v", i, err)
+		}
+	}
+
+	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	countByStart := heatmapCountByStart(view.Heatmap)
+	if got := countByStart["2026-01-10T09:00:00Z"]; got != participantCount {
+		t.Fatalf("expected %d votes on 09:00, got %d", participantCount, got)
+	}
+}
+
+func TestHeatmap_FiftyParticipants_AllDifferentSlots(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "All different slots",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	base := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+	slots := makeSequentialSlots(base, 50, 30)
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	type participantCreds struct {
+		id    string
+		token string
+	}
+	participants := make([]participantCreds, 0, 50)
+	for i := 0; i < 50; i++ {
+		out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+			Name:     "User",
+			Timezone: "UTC",
+		})
+		if err != nil {
+			t.Fatalf("create participant %d: %v", i, err)
+		}
+		participants = append(participants, participantCreds{id: out.Participant.ID, token: out.EditToken})
+
+		slot := slots[i].SlotStartUTC
+		_, err = svc.ReplaceAvailability(context.Background(), "abc", out.Participant.ID, ReplaceAvailabilityInput{
+			Timezone:      "UTC",
+			EditToken:     out.EditToken,
+			SlotStartsUTC: []string{slot},
+		})
+		if err != nil {
+			t.Fatalf("replace availability for participant %d: %v", i, err)
+		}
+	}
+
+	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	countByStart := heatmapCountByStart(view.Heatmap)
+	if len(countByStart) != 50 {
+		t.Fatalf("expected 50 unique voted slots, got %d", len(countByStart))
+	}
+	for slotStart, count := range countByStart {
+		if count != 1 {
+			t.Fatalf("expected each slot to have exactly 1 vote, slot %s has %d", slotStart, count)
+		}
+	}
+}
+
+func TestHeatmap_FiftyParticipants_OverlappingPatternHighlightsBestSlot(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Overlapping pattern",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"}, // A
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"}, // B
+		{SlotStartUTC: "2026-01-10T10:00:00Z", SlotEndUTC: "2026-01-10T10:30:00Z"}, // C
+		{SlotStartUTC: "2026-01-10T10:30:00Z", SlotEndUTC: "2026-01-10T11:00:00Z"}, // D
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	type participantCreds struct {
+		id    string
+		token string
+	}
+	participants := make([]participantCreds, 0, 50)
+	for i := 0; i < 50; i++ {
+		out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+			Name:     "User",
+			Timezone: "UTC",
+		})
+		if err != nil {
+			t.Fatalf("create participant %d: %v", i, err)
+		}
+		participants = append(participants, participantCreds{id: out.Participant.ID, token: out.EditToken})
+
+		selection := []string{}
+		switch {
+		case i < 25:
+			selection = []string{"2026-01-10T09:00:00Z", "2026-01-10T09:30:00Z"} // A + B
+		case i < 40:
+			selection = []string{"2026-01-10T09:00:00Z"} // A
+		default:
+			selection = []string{"2026-01-10T10:00:00Z"} // C
+		}
+
+		_, err = svc.ReplaceAvailability(context.Background(), "abc", out.Participant.ID, ReplaceAvailabilityInput{
+			Timezone:      "UTC",
+			EditToken:     out.EditToken,
+			SlotStartsUTC: selection,
+		})
+		if err != nil {
+			t.Fatalf("replace availability for participant %d: %v", i, err)
+		}
+	}
+
+	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	countByStart := heatmapCountByStart(view.Heatmap)
+	if got := countByStart["2026-01-10T09:00:00Z"]; got != 40 {
+		t.Fatalf("expected slot A to have 40 votes, got %d", got)
+	}
+	if got := countByStart["2026-01-10T09:30:00Z"]; got != 25 {
+		t.Fatalf("expected slot B to have 25 votes, got %d", got)
+	}
+	if got := countByStart["2026-01-10T10:00:00Z"]; got != 10 {
+		t.Fatalf("expected slot C to have 10 votes, got %d", got)
+	}
+	if got := countByStart["2026-01-10T10:30:00Z"]; got != 0 {
+		t.Fatalf("expected slot D to have 0 votes, got %d", got)
+	}
+
+	bestSlot := ""
+	bestCount := -1
+	for slotStart, count := range countByStart {
+		if count > bestCount {
+			bestSlot = slotStart
+			bestCount = count
+		}
+	}
+	if bestSlot != "2026-01-10T09:00:00Z" || bestCount != 40 {
+		t.Fatalf("expected best slot to be 09:00 with 40 votes, got %s with %d", bestSlot, bestCount)
+	}
+}
+
+func makeSequentialSlots(start time.Time, count int, stepMinutes int) []models.EventSlot {
+	out := make([]models.EventSlot, 0, count)
+	for i := 0; i < count; i++ {
+		slotStart := start.Add(time.Duration(i*stepMinutes) * time.Minute).UTC()
+		slotEnd := slotStart.Add(time.Duration(stepMinutes) * time.Minute)
+		out = append(out, models.EventSlot{
+			SlotStartUTC: slotStart.Format(time.RFC3339),
+			SlotEndUTC:   slotEnd.Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
+func heatmapCountByStart(heatmap []models.HeatmapSlot) map[string]int {
+	out := make(map[string]int, len(heatmap))
+	for _, row := range heatmap {
+		out[row.SlotStartUTC] = row.Count
+	}
+	return out
+}
+
+func errorsIs(err error, target error) bool {
+	return err != nil && target != nil && err.Error() == target.Error()
+}

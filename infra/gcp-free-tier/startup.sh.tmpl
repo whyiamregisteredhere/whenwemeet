@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euxo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get update
+apt-get install -y docker.io docker-compose-plugin ca-certificates curl
+systemctl enable --now docker
+
+if id -u "${ssh_username}" >/dev/null 2>&1; then
+  usermod -aG docker "${ssh_username}"
+fi
+
+mkdir -p "${app_root}/releases"
+mkdir -p "${app_root}/shared"
+if id -u "${ssh_username}" >/dev/null 2>&1; then
+  chown -R "${ssh_username}:${ssh_username}" "${app_root}"
+fi
