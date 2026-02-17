@@ -435,16 +435,23 @@ export function CreateEventPage() {
       setError(pick('Failed to delete event', 'Не вдалося видалити подію'));
       return;
     }
+    const previousOrganizerEvents = loadOrganizerEvents();
+    const previousParticipantEvents = loadParticipantEvents();
+    removeOrganizerEvent(slug);
+    removeParticipantEvent(slug);
+    setOrganizerEvents(loadOrganizerEvents());
+    setParticipantEvents(loadParticipantEvents());
     try {
       await deleteEvent(slug, organizerToken);
-      removeOrganizerEvent(slug);
-      removeParticipantEvent(slug);
       trackEvent('event_deleted', { event_slug: slug });
-      setOrganizerEvents(loadOrganizerEvents());
-      setParticipantEvents(loadParticipantEvents());
     } catch (err) {
       trackApiError('/api/events/:slug', err);
-      setError(err instanceof Error ? err.message : pick('Failed to delete event', 'Не вдалося видалити подію'));
+      const message = err instanceof Error ? err.message : '';
+      if (!isMissingEventError(message)) {
+        setError(message || pick('Failed to delete event', 'Не вдалося видалити подію'));
+        setOrganizerEvents(previousOrganizerEvents);
+        setParticipantEvents(previousParticipantEvents);
+      }
     }
   }
 
