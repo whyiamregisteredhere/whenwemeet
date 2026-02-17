@@ -1,4 +1,15 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  loadOrganizerEvents,
+  loadOrganizerToken,
+  loadParticipantCredentials,
+  loadParticipantEvents,
+  removeOrganizerEvent,
+  removeParticipantEvent,
+  saveOrganizerEvent,
+  saveParticipantCredentials,
+  saveParticipantEvent
+} from '../lib/sessionStore';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatInTimeZone } from 'date-fns-tz';
 
@@ -8,14 +19,6 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
-import {
-  loadOrganizerEvents,
-  loadOrganizerToken,
-  removeOrganizerEvent,
-  saveOrganizerEvent,
-  loadParticipantCredentials,
-  saveParticipantCredentials
-} from '../lib/sessionStore';
 import { buildInviteText } from '../lib/invite';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
@@ -70,13 +73,34 @@ function formatSlotChoice(
   locale: Locale,
   pick: (en: string, uk: string) => string
 ): string {
-  const localDateTime = formatInTimeZone(new Date(slot.slot_start_utc), timezone, 'EEE d MMM HH:mm', {
+  const startDate = new Date(slot.slot_start_utc);
+  const endDate = new Date(slot.slot_end_utc);
+  const dayLabel = formatInTimeZone(startDate, timezone, 'EEE d MMM', {
     locale: getDateFnsLocale(locale)
   });
+  const startLabel = formatInTimeZone(startDate, timezone, 'HH:mm');
+  const endLabel = formatInTimeZone(endDate, timezone, 'HH:mm');
+  const baseLabel = `${dayLabel} ${startLabel}-${endLabel}`;
   if (!counts) {
-    return `${localDateTime}`;
+    return baseLabel;
   }
-  return `${localDateTime} (${counts.count} ${pick('available', 'доступно')})`;
+  return `${baseLabel} (${counts.count} ${pick('available', 'доступно')})`;
+}
+
+function formatSlotRange(
+  slotStartUtc: string,
+  slotDurationMinutes: number,
+  timezone: string,
+  locale: Locale
+): string {
+  const startDate = new Date(slotStartUtc);
+  const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
+  const dayLabel = formatInTimeZone(startDate, timezone, 'EEE d MMM', {
+    locale: getDateFnsLocale(locale)
+  });
+  const startLabel = formatInTimeZone(startDate, timezone, 'HH:mm');
+  const endLabel = formatInTimeZone(endDate, timezone, 'HH:mm');
+  return `${dayLabel} ${startLabel}-${endLabel}`;
 }
 
 function buildBestTimesSummary(
@@ -189,10 +213,11 @@ export function EventPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const [joinName, setJoinName] = useState('');
-  const [joinAnonymous, setJoinAnonymous] = useState(false);
+  const [joinNameError, setJoinNameError] = useState(false);
   const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
+  const [participantEvents, setParticipantEvents] = useState(() => loadParticipantEvents());
 
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
@@ -211,6 +236,7 @@ export function EventPage() {
   });
   const indexedOrganizerEventRef = useRef(false);
   const joinSectionRef = useRef<HTMLElement | null>(null);
+  const joinNameRef = useRef<HTMLInputElement | null>(null);
   const refreshRef = useRef(refresh);
   const credentialsRef = useRef<Credentials | null>(credentials);
   const interactionRef = useRef({ dirty: false, saving: false, locking: false });
@@ -276,6 +302,18 @@ export function EventPage() {
         });
         setOrganizerEvents(loadOrganizerEvents());
         indexedOrganizerEventRef.current = true;
+      }
+
+      if (currentCreds && !data.is_organizer_view) {
+        const shareUrl = `${window.location.origin}/e/${data.event.slug}`;
+        saveParticipantEvent({
+          slug: data.event.slug,
+          title: data.event.title,
+          eventType: data.event.event_type,
+          shareUrl,
+          joinedAt: data.participants.find((p) => p.id === currentCreds.participantId)?.created_at
+        });
+        setParticipantEvents(loadParticipantEvents());
       }
 
       if (currentCreds && syncMine) {
@@ -505,17 +543,28 @@ export function EventPage() {
     return () => window.clearTimeout(handle);
   }, [slug, credentials, dirty, selectedSlots, participantTimezone, view]);
 
-  async function onJoin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!slug) {
-      return;
+  async function ensureParticipant(): Promise<Credentials | null> {
+    if (credentials) {
+      return credentials;
     }
+    if (!slug) {
+      return null;
+    }
+    const trimmedName = joinName.trim();
+    if (!trimmedName) {
+      setError(pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'));
+      setJoinNameError(true);
+      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.setTimeout(() => joinNameRef.current?.focus(), 50);
+      return null;
+    }
+    setJoinNameError(false);
     setError(null);
     try {
       const joined = await createParticipant(slug, {
-        name: joinAnonymous ? '' : joinName,
+        name: trimmedName,
         timezone: participantTimezone,
-        anonymous: joinAnonymous
+        anonymous: false
       });
       const newCreds = {
         participantId: joined.participant.id,
@@ -523,19 +572,51 @@ export function EventPage() {
       };
       saveParticipantCredentials(slug, newCreds);
       setCredentials(newCreds);
+      if (view) {
+        const shareUrl = `${window.location.origin}/e/${view.event.slug}`;
+        saveParticipantEvent({
+          slug: view.event.slug,
+          title: view.event.title,
+          eventType: view.event.event_type,
+          shareUrl
+        });
+        setParticipantEvents(loadParticipantEvents());
+      }
       await refresh(newCreds, { setBusy: true, syncMine: true });
       trackEvent('participant_joined', {
         event_slug: slug,
-        anonymous: joinAnonymous,
+        anonymous: false,
         event_type: view?.event.event_type || 'unknown'
       });
+      return newCreds;
     } catch (err) {
       trackApiError('/api/events/:slug/participants', err);
       setError(err instanceof Error ? err.message : pick('Failed to join event', 'Не вдалося приєднатися до події'));
+      return null;
     }
   }
 
-  function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {
+  function onRemoveParticipantEvent(slug: string, titleText: string) {
+    const confirmed = window.confirm(
+      `${pick('Remove from your list?', 'Видалити з вашого списку?')}
+${titleText}
+${pick('This does not remove your vote.', 'Це не видаляє ваш голос.')}`
+    );
+    if (!confirmed) {
+      return;
+    }
+    removeParticipantEvent(slug);
+    trackEvent('participant_event_removed_local', { event_slug: slug });
+    setParticipantEvents(loadParticipantEvents());
+  }
+
+  async function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {
+    if (!credentials) {
+      const joined = await ensureParticipant();
+      if (!joined) {
+        return;
+      }
+    }
     setSelectedSlots((prev) => {
       const next = new Set(prev);
       if (nextState === 'available') {
@@ -806,6 +887,41 @@ export function EventPage() {
           </details>
         )}
 
+        {isParticipantView && participantEvents.length > 0 && (
+          <details className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel" open>
+            <summary className="cursor-pointer text-sm font-semibold text-ink">{pick('My votes', 'Мої голоси')} ({participantEvents.length})</summary>
+            <p className="mt-2 text-xs text-slate-500">{pick('Saved on this browser', 'Збережено у цьому браузері')}</p>
+            <div className="mt-3 grid gap-2">
+              {participantEvents.map((eventItem) => (
+                <div key={eventItem.slug} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{eventItem.title}</p>
+                    <p className="text-xs text-slate-500">
+                      {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
+                      {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                    </p>
+                  </div>
+                  <div className="ml-3 flex items-center gap-2">
+                    <Link
+                      to={`/e/${eventItem.slug}`}
+                      className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+                    >
+                      {pick('Open', 'Відкрити')}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveParticipantEvent(eventItem.slug, eventItem.title)}
+                      className="inline-flex h-9 items-center rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700"
+                    >
+                      {pick('Delete', 'Видалити')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+
         {isOrganizerView && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share event', 'Поділитися подією')}</p>
@@ -909,48 +1025,35 @@ export function EventPage() {
 
         </section>
 
-        {isParticipantView && (
-          <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Participant quick guide', 'Коротко для учасника')}</p>
-            <p className="mt-1 text-sm text-slate-700">
-              {pick('Join first, then tap or drag slots to vote. Brighter cells mean better overlap.', 'Спочатку приєднайтесь, далі натискайте або протягуйте по слотах для голосування. Яскравіші клітинки означають кращий перетин доступності.')}
-            </p>
-            {!credentials && (
-              <button
-                type="button"
-                onClick={() => joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="mt-3 inline-flex h-10 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-white"
-              >
-                {pick('Join and vote', 'Приєднатися та голосувати')}
-              </button>
-            )}
-          </section>
-        )}
-
         {!credentials && (
           <section ref={joinSectionRef} className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
-            <h2 className="font-display text-xl">{pick('Join event', 'Приєднатися')}</h2>
-            <p className="mt-2 text-xs text-slate-600">{pick('You can already view group availability below. Join to vote.', 'Ви вже можете бачити доступність групи нижче. Приєднайтесь, щоб голосувати.')}</p>
-            <form className="mt-4 grid gap-3" onSubmit={onJoin}>
+            <h2 className="font-display text-xl">{pick('Your details', 'Ваші дані')}</h2>
+            <p className="mt-2 text-xs text-slate-600">
+              {pick('Enter your name to start voting. We will show it to the organizer.', 'Введіть імʼя, щоб голосувати. Ми покажемо його організатору.')}
+            </p>
+            <div className="mt-4 grid gap-3">
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">{pick('Your name', "Ваше ім'я")}</span>
                 <input
-                  required={!joinAnonymous}
+                  required
                   value={joinName}
-                  onChange={(e) => setJoinName(e.target.value)}
-                  disabled={joinAnonymous}
-                  className="h-11 rounded-xl border border-emerald-200 px-3 outline-none focus:border-accent disabled:bg-slate-100"
-                  placeholder={joinAnonymous ? pick('Anonymous', 'Анонімно') : pick('Alex', 'Олексій')}
+                  onChange={(e) => {
+                    setJoinName(e.target.value);
+                    if (joinNameError && e.target.value.trim()) {
+                      setJoinNameError(false);
+                    }
+                  }}
+                  ref={joinNameRef}
+                  className={`h-11 rounded-xl border px-3 outline-none focus:border-accent ${
+                    joinNameError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
+                  }`}
+                  placeholder={pick('Alex', 'Олексій')}
                 />
-              </label>
-              <label className="flex items-center gap-2 rounded-lg bg-soft px-3 py-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={joinAnonymous}
-                  onChange={(eventInput) => setJoinAnonymous(eventInput.target.checked)}
-                  className="h-4 w-4 rounded border-emerald-300 text-accent focus:ring-accent"
-                />
-                {pick('Vote anonymously (do not save my name)', "Голосувати анонімно (не зберігати моє ім'я)")}
+                {joinNameError && (
+                  <span className="text-xs text-rose-600">
+                    {pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')}
+                  </span>
+                )}
               </label>
               <label className="grid gap-1 text-sm">
                 <span className="font-medium">{pick('Your timezone', 'Ваш часовий пояс')}</span>
@@ -967,8 +1070,10 @@ export function EventPage() {
                   }}
                 />
               </label>
-              <button className="h-11 rounded-xl bg-accent text-sm font-semibold text-white">{pick('Join and edit', 'Приєднатися та редагувати')}</button>
-            </form>
+              <p className="text-xs text-slate-600">
+                {pick('Tip: once you tap a slot, your vote is saved automatically.', 'Порада: коли ви натиснете на слот, голос збережеться автоматично.')}
+              </p>
+            </div>
           </section>
         )}
 
@@ -980,8 +1085,10 @@ export function EventPage() {
           heatmap={view.heatmap}
           participantCount={participantCount}
           isEventLocked={view.event.is_locked}
-          isReadOnly={!credentials}
-          onSetSlot={onSetSlot}
+          isReadOnly={!votingOpen}
+          onSetSlot={(slotStartUTC, nextState) => {
+            void onSetSlot(slotStartUTC, nextState);
+          }}
           lockedSlotStartUTC={view.event.locked_slot_start_utc}
         />
 
@@ -996,33 +1103,15 @@ export function EventPage() {
               {pick('No votes yet. Share the link to collect responses.', 'Поки немає голосів. Поділіться посиланням, щоб зібрати відповіді.')}
             </p>
           ) : view.event.event_type === 'one_time' ? (
-            <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <div>
-                <p className="text-xs font-semibold text-slate-700">{pick('Top overall', 'Топ загалом')}</p>
-                <ul className="mt-1 space-y-1 text-xs text-slate-700">
-                  {bestTimes.overallTop.map((slot) => (
-                    <li key={`overall-${slot.slot_start_utc}`}>
-                      {slot.day_label} {slot.start_label}-{slot.end_label} - {slot.count}/{participantCount || 0} ({slot.percent}%)
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-700">{pick('Best per day', 'Найкраще по днях')}</p>
-                <ul className="mt-1 space-y-1 text-xs text-slate-700">
-                  {bestTimes.groupedByDay.map((group) => {
-                    const slot = group.slots[0];
-                    if (!slot) {
-                      return null;
-                    }
-                    return (
-                      <li key={`day-${group.day_key}`}>
-                        {slot.day_label} {slot.start_label}-{slot.end_label} - {slot.count}/{participantCount || 0} ({slot.percent}%)
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+            <div className="mt-2">
+              <p className="text-xs font-semibold text-slate-700">{pick('Top overall', 'Топ загалом')}</p>
+              <ul className="mt-1 space-y-1 text-xs text-slate-700">
+                {bestTimes.overallTop.map((slot) => (
+                  <li key={`overall-${slot.slot_start_utc}`}>
+                    {slot.day_label} {slot.start_label}-{slot.end_label} - {slot.count}/{participantCount || 0} ({slot.percent}%)
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : (
             <div className="mt-2">
@@ -1106,8 +1195,7 @@ export function EventPage() {
                   {lockSlot && (
                     <p className="mt-2 text-xs text-slate-600">
                       {pick('Selected lock slot', 'Обраний слот для фіксації')}:{' '}
-                      {formatInTimeZone(new Date(lockSlot), participantTimezone, 'EEE d MMM HH:mm', { locale: getDateFnsLocale(locale) })} (
-                      {participantTimezone})
+                      {formatSlotRange(lockSlot, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
                     </p>
                   )}
                 </details>
@@ -1159,8 +1247,7 @@ export function EventPage() {
                 <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
                   <p className="font-semibold">{pick('Final time locked', 'Фінальний час зафіксовано')}</p>
                   <p className="mt-1">
-                    {formatInTimeZone(new Date(view.event.locked_slot_start_utc), participantTimezone, 'EEE d MMM HH:mm', { locale: getDateFnsLocale(locale) })} (
-                    {participantTimezone})
+                    {formatSlotRange(view.event.locked_slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
                   </p>
                   <a
                     href={icsUrl(slug)}

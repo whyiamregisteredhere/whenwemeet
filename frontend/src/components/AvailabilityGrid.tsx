@@ -94,6 +94,14 @@ export function AvailabilityGrid({
     matrix[`${cell.dayKey}|${cell.timeKey}`] = cell.slotStartUTC;
   }
 
+  const formatTimeRange = (slotStartUTC: string): string => {
+    const start = new Date(slotStartUTC);
+    const end = new Date(start.getTime() + slotLengthMinutes * 60_000);
+    const startLabel = formatInTimeZone(start, participantTimezone, 'HH:mm');
+    const endLabel = formatInTimeZone(end, participantTimezone, 'HH:mm');
+    return `${startLabel}-${endLabel}`;
+  };
+
   const getSlotCounts = (slotStartUTC: string): SlotCounts => {
     const row = heatmapBySlot.get(slotStartUTC);
     if (!row) {
@@ -136,7 +144,7 @@ export function AvailabilityGrid({
       return 'text-slate-500';
     }
     const normalized = score / maxScore;
-    return normalized >= 0.6 ? 'text-white' : 'text-teal-900';
+    return normalized >= 0.45 ? 'text-white drop-shadow-sm' : 'text-teal-900';
   };
 
   const setTappedDetails = (slotStartUTC: string, total: number) => {
@@ -216,7 +224,7 @@ export function AvailabilityGrid({
           const row = grid.rowTimes[rowIndex];
           const firstDayWithSlot = grid.days.find((day) => matrix[`${day.key}|${row.key}`]);
           const firstSlot = firstDayWithSlot ? matrix[`${firstDayWithSlot.key}|${row.key}`] : undefined;
-          const localLabel = firstSlot ? formatTimeInTimezone(firstSlot, participantTimezone) : row.label;
+          const localLabel = firstSlot ? formatTimeRange(firstSlot) : row.label;
 
           return (
             <Fragment key={`row-${row.key}`}>
@@ -248,11 +256,17 @@ export function AvailabilityGrid({
                   className += ' ring-2 ring-accent ring-offset-1';
                 }
 
+                const countClass = locked
+                  ? 'text-amber-900'
+                  : selectedState === 'available'
+                    ? 'text-white drop-shadow-sm'
+                    : countTextClass(counts.score);
+
                 return (
                   <button
                     key={`${day.key}-${row.key}`}
                     type="button"
-                    aria-label={`${day.label} ${row.label}`}
+                    aria-label={`${day.label} ${localLabel}`}
                     className={className}
                     disabled={isEventLocked || isReadOnly}
                     title={`${counts.total} ${pick('available', 'доступно')}, ${participantCount} ${pick('participants', 'учасників')}`}
@@ -289,7 +303,7 @@ export function AvailabilityGrid({
                     {selectedState === 'available' && !locked && (
                       <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-teal-900">✓</span>
                     )}
-                    <span className={`pointer-events-none text-[10px] font-semibold ${locked ? 'text-amber-900' : countTextClass(counts.score)}`}>
+                    <span className={`pointer-events-none text-[10px] font-semibold ${countClass}`}>
                       {isDimmed ? '·' : counts.total}
                     </span>
                     <span className="sr-only">{counts.total} {pick('available', 'доступно')}</span>

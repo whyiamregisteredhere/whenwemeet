@@ -236,6 +236,9 @@ export function ProposedSlotsPicker({
                   const rangeLabel = coverage
                     ? `${coverage.start} ${pick('to', 'до')} ${coverage.end}`
                     : `${row} ${pick('to', 'до')} ${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
+                  const selectedRangeLabel = coverage
+                    ? `${coverage.start}-${coverage.end}`
+                    : `${row}-${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
                   return (
                     <button
                       key={`${day.key}-${row}`}
@@ -282,8 +285,10 @@ export function ProposedSlotsPicker({
                           {pick('COVERED', 'ПОКРИТО')}
                         </span>
                       )}
-                      {selected && coverage && (
-                        <span className="pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-semibold text-white">{coverage.end}</span>
+                      {selected && (
+                        <span className="pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-semibold text-white">
+                          {selectedRangeLabel}
+                        </span>
                       )}
                       <span className="sr-only">{day.label} {row}</span>
                     </button>

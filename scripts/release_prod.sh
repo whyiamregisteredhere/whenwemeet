@@ -49,13 +49,6 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-BACKEND_GO_IMAGE_VALUE="$(awk -F= '/^BACKEND_GO_IMAGE=/{print $2}' "$ENV_FILE" | tail -n 1 | tr -d '\r')"
-FRONTEND_IMAGE_VALUE="$(awk -F= '/^FRONTEND_IMAGE=/{print $2}' "$ENV_FILE" | tail -n 1 | tr -d '\r')"
-if [[ -z "$BACKEND_GO_IMAGE_VALUE" || -z "$FRONTEND_IMAGE_VALUE" ]]; then
-  echo "BACKEND_GO_IMAGE and FRONTEND_IMAGE must be set in $ENV_FILE" >&2
-  exit 1
-fi
-
 SSH_TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
 SSH_OPTS=(-i "$DEPLOY_SSH_KEY" -p "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new)
 SCP_OPTS=(-i "$DEPLOY_SSH_KEY" -P "$DEPLOY_PORT" -o StrictHostKeyChecking=accept-new)
@@ -85,11 +78,19 @@ set -euo pipefail
 ln -sfn "$APP_ROOT/releases/$RELEASE_ID" "$APP_ROOT/current"
 cd "$APP_ROOT/current"
 
-docker compose -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env" pull
-docker compose -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env" up -d --remove-orphans
+docker compose -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env" up -d --build --remove-orphans
 
 if [[ "$KEEP_RELEASES" =~ ^[0-9]+$ ]] && [[ "$KEEP_RELEASES" -gt 0 ]]; then
-  ls -1dt "$APP_ROOT"/releases/* 2>/dev/null | tail -n +$((KEEP_RELEASES + 1)) | xargs -r rm -rf
+  current_path="$(readlink -f "$APP_ROOT/current" || true)"
+  count=0
+  while IFS= read -r release_path; do
+    [[ -z "$release_path" ]] && continue
+    [[ "$release_path" == "$current_path" ]] && continue
+    count=$((count + 1))
+    if [[ "$count" -gt "$KEEP_RELEASES" ]]; then
+      rm -rf "$release_path"
+    fi
+  done < <(ls -1dt "$APP_ROOT"/releases/* 2>/dev/null)
 fi
 EOF
 

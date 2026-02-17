@@ -447,8 +447,64 @@ export function CreateEventPage() {
           <p className="mt-3 text-sm font-semibold text-emerald-800">{HERO_SLOGAN_BY_LOCALE[locale]}</p>
         </header>
 
+        {created && (
+          <section
+            ref={createdSectionRef}
+            tabIndex={-1}
+            aria-live="polite"
+            className="mb-4 rounded-3xl border border-emerald-200 bg-white p-5 shadow-panel outline-none focus:ring-2 focus:ring-emerald-400"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+              {pick('Event created', 'Подію створено')}
+            </p>
+            <h3 className="mt-1 font-display text-lg">{pick('Event ready', 'Подія готова')}</h3>
+            <p className="mt-2 text-sm text-slate-700">
+              {pick(
+                'Share the link with participants, then open the event to watch responses live.',
+                'Поділіться посиланням з учасниками, потім відкрийте подію, щоб бачити відповіді наживо.'
+              )}
+            </p>
+            <p className="mt-2 text-sm text-slate-600">{pick('Share this link:', 'Поділіться цим посиланням:')}</p>
+            <p className="mt-1 break-all rounded-lg bg-soft px-3 py-2 text-sm">{created.share_url}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                ref={copyLinkButtonRef}
+                type="button"
+                onClick={onCopyLink}
+                className="h-9 rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+              >
+                {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+              </button>
+              <Link
+                to={`/e/${created.slug}`}
+                className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+              >
+                {pick('Open event', 'Відкрити подію')}
+              </Link>
+              {copyStatus === 'error' && <span className="text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</span>}
+            </div>
+            <details className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-emerald-800">
+                {pick('Organizer token (advanced)', 'Токен організатора (додатково)')}
+              </summary>
+              <p className="mt-2 text-xs text-slate-600">
+                {pick(
+                  'This is stored on this browser and lets you lock a final time if needed. You typically don’t need to copy it.',
+                  'Токен збережено в цьому браузері й дозволяє зафіксувати фінальний час за потреби. Зазвичай копіювати його не потрібно.'
+                )}
+              </p>
+              <code className="mt-2 block break-all rounded bg-slate-900 px-2 py-1 text-xs text-emerald-200">
+                {created.organizer_token}
+              </code>
+            </details>
+          </section>
+        )}
+
         {organizerEvents.length > 0 && (
-          <details className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+          <details
+            className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+            open={Boolean(created)}
+          >
             <summary className="cursor-pointer text-sm font-semibold text-ink">
               {pick('Your events', 'Ваші події')} ({organizerEvents.length})
             </summary>
@@ -484,9 +540,10 @@ export function CreateEventPage() {
           </details>
         )}
 
-        <section className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
-          <h2 className="font-display text-xl">{pick('Create event', 'Створити подію')}</h2>
-          <form id="create-event-form" className="mt-4 grid gap-4" onSubmit={onSubmit}>
+        {!created && (
+          <section className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
+            <h2 className="font-display text-xl">{pick('Create event', 'Створити подію')}</h2>
+            <form id="create-event-form" className="mt-4 grid gap-4" onSubmit={onSubmit}>
             <label className="grid gap-1 text-sm">
               <span className="font-medium">{pick('Title', 'Назва')}</span>
               <input
@@ -593,7 +650,6 @@ export function CreateEventPage() {
 
             {eventType === 'one_time' ? (
               <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
-                <p className="text-sm font-medium">{pick('Pick up to 10 days', 'Оберіть до 10 днів')}</p>
                 <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
                   <input
                     type="date"
@@ -683,41 +739,7 @@ export function CreateEventPage() {
                 {loading ? pick('Creating...', 'Створення...') : pick('Create event', 'Створити подію')}
               </button>
             </div>
-          </form>
-        </section>
-
-        {created && (
-          <section ref={createdSectionRef} aria-live="polite" className="mt-6 rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
-            <h3 className="font-display text-lg">{pick('Event ready', 'Подія готова')}</h3>
-            <p className="mt-2 text-sm text-slate-700">
-              {pick(
-                'Share the link with participants, then open event to watch responses.',
-                'Поділіться посиланням з учасниками, потім відкрийте подію, щоб бачити відповіді.'
-              )}
-            </p>
-            <p className="mt-2 text-sm text-slate-600">{pick('Share this link:', 'Поділіться цим посиланням:')}</p>
-            <p className="mt-1 break-all rounded-lg bg-soft px-3 py-2 text-sm">{created.share_url}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                ref={copyLinkButtonRef}
-                type="button"
-                onClick={onCopyLink}
-                className="h-9 rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
-              >
-                {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-              </button>
-              <Link
-                to={`/e/${created.slug}`}
-                className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
-              >
-                {pick('Open event', 'Відкрити подію')}
-              </Link>
-              {copyStatus === 'error' && <span className="text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</span>}
-            </div>
-            <details className="mt-3 rounded-xl border border-emerald-100 bg-canvas/60 p-3">
-              <summary className="cursor-pointer text-xs font-semibold text-slate-600">{pick('Organizer token (stored locally):', 'Токен організатора (збережено локально):')}</summary>
-              <code className="mt-2 block break-all rounded bg-slate-100 px-2 py-1 text-xs">{created.organizer_token}</code>
-            </details>
+            </form>
           </section>
         )}
 

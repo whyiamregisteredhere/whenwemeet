@@ -29,10 +29,9 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     heroSubtitle: 'Visual scheduling for one-time and recurring plans. Built for speed, clarity, and low friction.',
     goalTitle: 'Goal and audience',
     goalBody:
-      'whenwemeet.io helps small groups quickly find common time, both in one timezone and across multiple timezones. It is made for disconnected people who are not in the same company, messenger, or calendar system.',
+      'whenwemeet.io helps people quickly find a time that works, in one timezone or across many. It is designed for easy, positive scheduling with a shared visual view.',
     differenceTitle: 'Why it feels simpler',
     differenceItems: [
-      'One shared visual grid instead of long poll forms.',
       'Participants can vote in one tap without sign-up.',
       'Timezone conversion is automatic and precise.',
       'Heatmap color intensity makes the best slots obvious.'
@@ -58,7 +57,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participant: focused voting view with minimal controls.'
     ],
     freeTitle: 'Free forever',
-    freeBody: 'whenwemeet.io is free forever and available to anyone for any lawful purpose.',
+    freeBody: 'whenwemeet.io is free forever and available to anyone.',
     supportTitle: 'Support and contact',
     supportPrefix: 'Questions, feedback, or partnership inquiries:'
   },
@@ -67,10 +66,9 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     heroSubtitle: 'Знайдіть спільний час без зайвих кроків — для одноразових зустрічей і регулярних подій.',
     goalTitle: 'Мета та аудиторія',
     goalBody:
-      'whenwemeet.io допомагає малим групам швидко знайти спільний час як в одному часовому поясі, так і між різними поясами. Сервіс створений для людей, які не в одній компанії, месенджері чи календарі.',
+      'whenwemeet.io допомагає людям швидко знайти зручний час в одному або кількох часових поясах. Сервіс створений для простого й приємного планування зі спільним візуальним переглядом.',
     differenceTitle: 'Чому це простіше',
     differenceItems: [
-      'Одна спільна візуальна сітка замість довгих форм опитування.',
       'Учасники голосують в один дотик без реєстрації.',
       'Конвертація часових поясів автоматична і точна.',
       'Інтенсивність кольору теплокарти одразу показує найкращі слоти.'
@@ -96,7 +94,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Учасник: сфокусований режим голосування з мінімумом керування.'
     ],
     freeTitle: 'Безкоштовно назавжди',
-    freeBody: 'whenwemeet.io безкоштовний назавжди, щоб допомогти вам швидко знайти спільний час для будь-яких подій.',
+    freeBody: 'whenwemeet.io безкоштовний назавжди і доступний для всіх.',
     supportTitle: 'Підтримка та контакт',
     supportPrefix: 'Питання, відгуки чи пропозиції співпраці:'
   },
@@ -105,10 +103,9 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     heroSubtitle: 'Planificación visual para eventos únicos y recurrentes. Rápida, clara y sin fricción.',
     goalTitle: 'Objetivo y audiencia',
     goalBody:
-      'whenwemeet.io ayuda a grupos pequeños a encontrar rápidamente una hora en común, tanto en un solo huso horario como entre varios. Está pensado para personas desconectadas que no comparten empresa, mensajería ni calendario.',
+      'whenwemeet.io ayuda a las personas a encontrar rápidamente un horario que funcione, en un solo huso o entre varios. Está diseñado para una planificación sencilla y positiva con una vista visual compartida.',
     differenceTitle: 'Por qué se siente más simple',
     differenceItems: [
-      'Una sola cuadrícula visual compartida en lugar de formularios largos.',
       'Los participantes votan con un toque, sin registro.',
       'La conversión de zonas horarias es automática y precisa.',
       'La intensidad del mapa de calor hace evidentes los mejores horarios.'
@@ -134,7 +131,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participante: vista de votación enfocada con controles mínimos.'
     ],
     freeTitle: 'Gratis para siempre',
-    freeBody: 'whenwemeet.io es gratis para siempre y está disponible para cualquier persona con cualquier fin legal.',
+    freeBody: 'whenwemeet.io es gratis para siempre y está disponible para cualquier persona.',
     supportTitle: 'Soporte y contacto',
     supportPrefix: 'Preguntas, comentarios o propuestas de colaboración:'
   },
@@ -143,10 +140,9 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     heroSubtitle: 'Planification visuelle pour des événements ponctuels et récurrents. Rapide, claire, sans friction.',
     goalTitle: 'Objectif et public',
     goalBody:
-      'whenwemeet.io aide les petits groupes à trouver rapidement un créneau commun, dans un seul fuseau horaire ou entre plusieurs fuseaux. Le service vise des personnes non connectées entre elles via la même entreprise, messagerie ou calendrier.',
+      'whenwemeet.io aide à trouver rapidement un créneau qui convient, dans un seul fuseau horaire ou entre plusieurs. Conçu pour une planification simple et agréable avec une vue visuelle partagée.',
     differenceTitle: 'Pourquoi c’est plus simple',
     differenceItems: [
-      'Une seule grille visuelle partagée au lieu de longs formulaires.',
       'Les participants votent en un geste, sans inscription.',
       'La conversion des fuseaux horaires est automatique et précise.',
       'L’intensité de la heatmap rend les meilleurs créneaux évidents.'
@@ -172,7 +168,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participant : interface de vote simplifiée avec peu de contrôles.'
     ],
     freeTitle: 'Gratuit pour toujours',
-    freeBody: 'whenwemeet.io est gratuit pour toujours et accessible à tous pour tout usage légal.',
+    freeBody: 'whenwemeet.io est gratuit pour toujours et accessible à tous.',
     supportTitle: 'Support et contact',
     supportPrefix: 'Questions, retours ou propositions de partenariat :'
   },
@@ -181,10 +177,9 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     heroSubtitle: 'Visuelle Terminfindung für einmalige und wiederkehrende Termine. Schnell, klar und ohne Reibung.',
     goalTitle: 'Zielgruppe und Zweck',
     goalBody:
-      'whenwemeet.io hilft kleinen Gruppen, schnell eine gemeinsame Zeit zu finden, sowohl in einer Zeitzone als auch über mehrere Zeitzonen hinweg. Es ist für Menschen gedacht, die nicht im gleichen Unternehmen, Messenger oder Kalender sind.',
+      'whenwemeet.io hilft dabei, schnell eine passende Zeit zu finden, in einer Zeitzone oder über mehrere hinweg. Es ist für eine einfache, positive Planung mit einer gemeinsamen visuellen Ansicht gedacht.',
     differenceTitle: 'Warum es einfacher wirkt',
     differenceItems: [
-      'Ein gemeinsames visuelles Raster statt langer Umfrageformulare.',
       'Teilnehmer stimmen mit einem Tipp ab, ohne Registrierung.',
       'Zeitzonen-Umrechnung erfolgt automatisch und korrekt.',
       'Die Heatmap-Intensität zeigt die besten Zeiten sofort.'
@@ -210,7 +205,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Teilnehmer: fokussierte Abstimmungsansicht mit minimalen Bedienelementen.'
     ],
     freeTitle: 'Für immer kostenlos',
-    freeBody: 'whenwemeet.io ist für immer kostenlos und kann von allen für jeden rechtmäßigen Zweck genutzt werden.',
+    freeBody: 'whenwemeet.io ist für immer kostenlos und für alle verfügbar.',
     supportTitle: 'Support und Kontakt',
     supportPrefix: 'Fragen, Feedback oder Partnerschaftsanfragen:'
   },
@@ -219,10 +214,9 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     heroSubtitle: 'Agendamento visual para eventos únicos e recorrentes. Rápido, claro e sem atrito.',
     goalTitle: 'Objetivo e público',
     goalBody:
-      'O whenwemeet.io ajuda pequenos grupos a encontrar rapidamente um horário em comum, no mesmo fuso ou entre fusos diferentes. Foi feito para pessoas desconectadas entre si, sem depender da mesma empresa, mensageiro ou calendário.',
+      'O whenwemeet.io ajuda as pessoas a encontrar rapidamente um horário que funcione, em um fuso ou entre vários. Foi feito para um planejamento simples e positivo com uma visão visual compartilhada.',
     differenceTitle: 'Por que é mais simples',
     differenceItems: [
-      'Uma grade visual compartilhada em vez de formulários longos.',
       'Participantes votam com um toque, sem cadastro.',
       'A conversão de fuso horário é automática e precisa.',
       'A intensidade da cor no mapa de calor destaca os melhores horários.'
@@ -248,7 +242,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participante: visão de votação focada, com controles mínimos.'
     ],
     freeTitle: 'Grátis para sempre',
-    freeBody: 'O whenwemeet.io é grátis para sempre e pode ser usado por qualquer pessoa para qualquer finalidade legal.',
+    freeBody: 'O whenwemeet.io é grátis para sempre e está disponível para qualquer pessoa.',
     supportTitle: 'Suporte e contato',
     supportPrefix: 'Dúvidas, feedback ou propostas de parceria:'
   },
@@ -257,10 +251,9 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     heroSubtitle: '面向一次性和周期性安排的可视化排期工具。快速、清晰、低门槛。',
     goalTitle: '目标与适用人群',
     goalBody:
-      'whenwemeet.io 帮助小团队快速找到共同时间，既适用于同一时区，也适用于跨时区协作。它面向彼此没有统一组织、聊天工具或日历系统的人群。',
+      'whenwemeet.io 帮助大家快速找到合适时间，适用于同一时区或跨时区。它旨在提供简单、积极的排期体验，并配有共享的可视化视图。',
     differenceTitle: '为什么更简单',
     differenceItems: [
-      '用一张共享时间网格替代冗长投票表单。',
       '参与者一键投票，无需注册。',
       '时区换算自动且准确。',
       '热力图亮度可直接显示最佳时段。'
@@ -283,7 +276,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     rolesTitle: '组织者与参与者',
     roleItems: ['组织者：分享工具、可选锁定功能、投票详情。', '参与者：更聚焦的投票视图，操作更少。'],
     freeTitle: '永久免费',
-    freeBody: 'whenwemeet.io 永久免费，任何人都可在任何合法用途下使用。',
+    freeBody: 'whenwemeet.io 永久免费，任何人都可使用。',
     supportTitle: '支持与联系',
     supportPrefix: '问题、反馈或合作建议：'
   }

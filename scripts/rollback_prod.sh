@@ -72,8 +72,7 @@ fi
 
 ln -sfn "$target_path" "$APP_ROOT/current"
 cd "$APP_ROOT/current"
-docker compose -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env" pull
-docker compose -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env" up -d --remove-orphans
+docker compose -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env" up -d --build --remove-orphans
 basename "$target_path"
 EOF
 )"

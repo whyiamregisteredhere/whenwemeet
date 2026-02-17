@@ -12,7 +12,17 @@ export type OrganizerEventSummary = {
   updatedAt: string;
 };
 
+export type ParticipantEventSummary = {
+  slug: string;
+  title: string;
+  eventType: 'one_time' | 'recurring';
+  shareUrl: string;
+  joinedAt: string;
+  updatedAt: string;
+};
+
 const ORGANIZER_EVENTS_LIMIT = 20;
+const PARTICIPANT_EVENTS_LIMIT = 30;
 const ORGANIZER_COOKIE_DAYS = 3650;
 
 function participantStorageKey(slug: string): string {
@@ -25,6 +35,10 @@ function organizerStorageKey(slug: string): string {
 
 function organizerEventsStorageKey(): string {
   return 'commontime:org:events';
+}
+
+function participantEventsStorageKey(): string {
+  return 'commontime:participant:events';
 }
 
 function cookieName(key: string): string {
@@ -177,9 +191,43 @@ function normalizeOrganizerEventRecord(raw: unknown): OrganizerEventSummary | nu
   };
 }
 
+function normalizeParticipantEventRecord(raw: unknown): ParticipantEventSummary | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  const slug = typeof record.slug === 'string' ? record.slug.trim() : '';
+  if (!slug) {
+    return null;
+  }
+  const title = typeof record.title === 'string' ? record.title.trim() : '';
+  const eventType = record.eventType === 'recurring' ? 'recurring' : 'one_time';
+  const shareUrl = typeof record.shareUrl === 'string' ? record.shareUrl.trim() : '';
+  const joinedAt = typeof record.joinedAt === 'string' ? record.joinedAt : '';
+  const updatedAt = typeof record.updatedAt === 'string' ? record.updatedAt : '';
+  if (!shareUrl) {
+    return null;
+  }
+  return {
+    slug,
+    title: title || 'Untitled event',
+    eventType,
+    shareUrl,
+    joinedAt: joinedAt || new Date(0).toISOString(),
+    updatedAt: updatedAt || new Date(0).toISOString()
+  };
+}
+
 function writeOrganizerEvents(list: OrganizerEventSummary[]): void {
   const key = organizerEventsStorageKey();
   const payload = JSON.stringify(list.slice(0, ORGANIZER_EVENTS_LIMIT));
+  writeLocalStorage(key, payload);
+  writeCookie(key, payload, ORGANIZER_COOKIE_DAYS);
+}
+
+function writeParticipantEvents(list: ParticipantEventSummary[]): void {
+  const key = participantEventsStorageKey();
+  const payload = JSON.stringify(list.slice(0, PARTICIPANT_EVENTS_LIMIT));
   writeLocalStorage(key, payload);
   writeCookie(key, payload, ORGANIZER_COOKIE_DAYS);
 }
@@ -200,6 +248,39 @@ export function loadOrganizerEvents(): OrganizerEventSummary[] {
         .filter((item): item is OrganizerEventSummary => item !== null)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, ORGANIZER_EVENTS_LIMIT);
+      return cleaned;
+    } catch {
+      return [];
+    }
+  };
+
+  const local = parse(readLocalStorage(key));
+  if (local.length > 0) {
+    return local;
+  }
+  const cookie = parse(readCookie(key));
+  if (cookie.length > 0) {
+    writeLocalStorage(key, JSON.stringify(cookie));
+  }
+  return cookie;
+}
+
+export function loadParticipantEvents(): ParticipantEventSummary[] {
+  const key = participantEventsStorageKey();
+  const parse = (raw: string | null): ParticipantEventSummary[] => {
+    if (!raw) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown[];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      const cleaned = parsed
+        .map((item) => normalizeParticipantEventRecord(item))
+        .filter((item): item is ParticipantEventSummary => item !== null)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, PARTICIPANT_EVENTS_LIMIT);
       return cleaned;
     } catch {
       return [];
@@ -250,6 +331,39 @@ export function saveOrganizerEvent(summary: {
   writeOrganizerEvents(merged);
 }
 
+export function saveParticipantEvent(summary: {
+  slug: string;
+  title: string;
+  eventType: 'one_time' | 'recurring';
+  shareUrl: string;
+  joinedAt?: string;
+}): void {
+  const now = new Date().toISOString();
+  const nextRecord: ParticipantEventSummary = {
+    slug: summary.slug.trim(),
+    title: summary.title.trim() || 'Untitled event',
+    eventType: summary.eventType,
+    shareUrl: summary.shareUrl.trim(),
+    joinedAt: summary.joinedAt || now,
+    updatedAt: now
+  };
+  if (!nextRecord.slug || !nextRecord.shareUrl) {
+    return;
+  }
+
+  const existing = loadParticipantEvents();
+  const same = existing.find((item) => item.slug === nextRecord.slug);
+  if (same) {
+    nextRecord.joinedAt = same.joinedAt;
+  }
+
+  const merged = [nextRecord, ...existing.filter((item) => item.slug !== nextRecord.slug)]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, PARTICIPANT_EVENTS_LIMIT);
+
+  writeParticipantEvents(merged);
+}
+
 export function removeOrganizerEvent(slug: string): void {
   const normalizedSlug = slug.trim();
   if (!normalizedSlug) {
@@ -259,4 +373,14 @@ export function removeOrganizerEvent(slug: string): void {
   const remaining = loadOrganizerEvents().filter((item) => item.slug !== normalizedSlug);
   writeOrganizerEvents(remaining);
   clearOrganizerToken(normalizedSlug);
+}
+
+export function removeParticipantEvent(slug: string): void {
+  const normalizedSlug = slug.trim();
+  if (!normalizedSlug) {
+    return;
+  }
+
+  const remaining = loadParticipantEvents().filter((item) => item.slug !== normalizedSlug);
+  writeParticipantEvents(remaining);
 }

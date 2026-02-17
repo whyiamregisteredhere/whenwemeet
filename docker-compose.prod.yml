@@ -15,7 +15,8 @@ services:
       retries: 20
 
   backend-go:
-    image: ${BACKEND_GO_IMAGE}
+    build:
+      context: ./backend-go
     restart: unless-stopped
     environment:
       SERVER_PORT: 8080
@@ -31,8 +32,31 @@ services:
     expose:
       - "8080"
 
+  backend-python:
+    build:
+      context: ./backend-python
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8081
+      DATABASE_URL: ${PY_DATABASE_URL}
+      CORS_ORIGINS: ${GO_CORS_ORIGINS}
+      RATE_LIMIT_PER_MIN: ${PY_RATE_LIMIT_PER_MIN:-300}
+      MAX_BODY_BYTES: ${PY_MAX_BODY_BYTES:-131072}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "8081"
+
   frontend:
-    image: ${FRONTEND_IMAGE}
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        VITE_APP_BASE_URL: ${VITE_APP_BASE_URL}
+        VITE_ANALYTICS_ENABLED: ${VITE_ANALYTICS_ENABLED}
+        VITE_GA_MEASUREMENT_ID: ${VITE_GA_MEASUREMENT_ID}
+        VITE_ANALYTICS_RESPECT_DNT: ${VITE_ANALYTICS_RESPECT_DNT}
     restart: unless-stopped
     depends_on:
       - backend-go
@@ -44,6 +68,7 @@ services:
     restart: unless-stopped
     depends_on:
       - backend-go
+      - backend-python
       - frontend
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
