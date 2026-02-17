@@ -5,6 +5,7 @@ import {
   loadOrganizerToken,
   loadParticipantCredentials,
   loadParticipantEvents,
+  clearParticipantCredentials,
   removeOrganizerEvent,
   removeParticipantEvent,
   saveOrganizerEvent,
@@ -456,7 +457,17 @@ export function EventPage() {
         });
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
-        setError(err instanceof Error ? err.message : pick('Failed to save availability', 'Не вдалося зберегти доступність'));
+        const message = err instanceof Error ? err.message : '';
+        if (message.toLowerCase().includes('not found')) {
+          clearParticipantCredentials(slug);
+          setCredentials(null);
+          setSelectedSlots(new Set());
+          setDirty(false);
+          setError(pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'));
+          refresh(null, { setBusy: false, syncMine: false, suppressErrors: true });
+          return;
+        }
+        setError(message || pick('Failed to save availability', 'Не вдалося зберегти доступність'));
       } finally {
         setSaving(false);
       }

@@ -168,6 +168,12 @@ export function loadParticipantCredentials(slug: string): ParticipantCredentials
   return null;
 }
 
+export function clearParticipantCredentials(slug: string): void {
+  const key = participantStorageKey(slug);
+  removeLocalStorage(key);
+  removeCookie(key);
+}
+
 function normalizeOrganizerEventRecord(raw: unknown): OrganizerEventSummary | null {
   if (!raw || typeof raw !== 'object') {
     return null;
