@@ -1257,17 +1257,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
       </div>
 
-      {!credentials && (
-        <div className="fixed inset-x-3 bottom-3 z-40 sm:hidden">
-          <button
-            type="button"
-            onClick={() => joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            className="h-12 w-full rounded-xl bg-accent text-sm font-semibold text-white shadow-panel"
-          >
-            {pick('Join and vote', 'Приєднатися та голосувати')}
-          </button>
-        </div>
-      )}
+      // ...existing code...
     </main>
   );
 }
