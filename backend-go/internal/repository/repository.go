@@ -83,6 +83,8 @@ type EventRepository interface {
 	GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error)
 	GetParticipantAvailability(ctx context.Context, participantID string) ([]string, error)
 	GetParticipantIfNeededAvailability(ctx context.Context, participantID string) ([]string, error)
+	HideParticipantEvent(ctx context.Context, participantID string, eventID string) error
+	IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error)
 	LockEvent(ctx context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error)
 }
 
@@ -439,6 +441,28 @@ func (r *PostgresRepo) GetParticipantIfNeededAvailability(ctx context.Context, p
 		out = append(out, start.UTC().Format(time.RFC3339))
 	}
 	return out, rows.Err()
+}
+
+func (r *PostgresRepo) HideParticipantEvent(ctx context.Context, participantID string, eventID string) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO participant_event_hides (participant_id, event_id)
+		VALUES ($1, $2)
+		ON CONFLICT (participant_id, event_id) DO UPDATE SET hidden_at = NOW()
+	`, participantID, eventID)
+	return err
+}
+
+func (r *PostgresRepo) IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error) {
+	var hidden bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM participant_event_hides WHERE participant_id = $1 AND event_id = $2
+		)
+	`, participantID, eventID).Scan(&hidden)
+	if err != nil {
+		return false, err
+	}
+	return hidden, nil
 }
 
 func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error) {

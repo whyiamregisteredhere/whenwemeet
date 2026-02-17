@@ -99,6 +99,7 @@ type EventState = {
   eventSlots: EventSlot[];
   participants: Map<string, { participant: Participant; editToken: string }>;
   availabilityByParticipant: Map<string, string[]>;
+  hiddenParticipants: Set<string>;
 };
 
 type SeedSlot = {
@@ -326,7 +327,8 @@ export class MockApiServer {
       organizerToken: this.nextId('org-token'),
       eventSlots,
       participants: new Map(),
-      availabilityByParticipant: new Map()
+      availabilityByParticipant: new Map(),
+      hiddenParticipants: new Set()
     };
   }
 
@@ -353,6 +355,11 @@ export class MockApiServer {
 
     if (method === 'PUT' && /^\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(path)) {
       await this.handleReplaceAvailability(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/participants\/[^/]+\/hide$/.test(path)) {
+      await this.handleHideParticipant(route);
       return;
     }
 
@@ -435,6 +442,10 @@ export class MockApiServer {
     if (participantId || editToken) {
       if (!participantId || !editToken) {
         await this.error(route, 401, 'participant_id and edit_token are required together');
+        return;
+      }
+      if (state.hiddenParticipants.has(participantId)) {
+        await this.error(route, 404, 'not found');
         return;
       }
       const record = state.participants.get(participantId);
@@ -535,6 +546,37 @@ export class MockApiServer {
       updated_slots: nextSlots.length,
       heatmap: this.buildHeatmap(state)
     });
+  }
+
+  private async handleHideParticipant(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const match = requestUrl.pathname.match(/^\/api\/events\/[^/]+\/participants\/([^/]+)\/hide$/);
+    const participantId = match ? decodeURIComponent(match[1]) : '';
+    if (!participantId) {
+      await this.error(route, 400, 'Invalid participant');
+      return;
+    }
+
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+
+    const payload = this.parseJson<AvailabilityInput>(route);
+    const record = state.participants.get(participantId);
+    if (!record || !payload.edit_token || payload.edit_token !== record.editToken) {
+      await this.error(route, 401, 'Invalid edit token');
+      return;
+    }
+
+    state.hiddenParticipants.add(participantId);
+    await this.json(route, 200, { status: 'hidden' });
   }
 
   private async handleLockEvent(route: Route): Promise<void> {

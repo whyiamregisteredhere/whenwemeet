@@ -95,6 +95,10 @@ type ReplaceAvailabilityOutput struct {
 	Heatmap      []models.HeatmapSlot `json:"heatmap"`
 }
 
+type HideParticipantInput struct {
+	EditToken string `json:"edit_token"`
+}
+
 type LockEventInput struct {
 	OrganizerToken string `json:"organizer_token"`
 	SlotStartUTC   string `json:"slot_start_utc"`
@@ -219,6 +223,13 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 
 	if participantID != "" && editToken != "" {
 		if err := s.repo.VerifyParticipantToken(ctx, participantID, utils.HashToken(editToken)); err == nil {
+			hidden, err := s.repo.IsParticipantEventHidden(ctx, participantID, ev.ID)
+			if err != nil {
+				return EventView{}, err
+			}
+			if hidden {
+				return EventView{}, repository.ErrNotFound
+			}
 			avail, err := s.repo.GetParticipantAvailability(ctx, participantID)
 			if err != nil {
 				return EventView{}, err
@@ -323,6 +334,13 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 	if err := s.repo.VerifyParticipantToken(ctx, participantID, utils.HashToken(in.EditToken)); err != nil {
 		return ReplaceAvailabilityOutput{}, err
 	}
+	hidden, err := s.repo.IsParticipantEventHidden(ctx, participantID, ev.ID)
+	if err != nil {
+		return ReplaceAvailabilityOutput{}, err
+	}
+	if hidden {
+		return ReplaceAvailabilityOutput{}, repository.ErrNotFound
+	}
 
 	if err := s.repo.UpdateParticipantTimezone(ctx, participantID, in.Timezone); err != nil {
 		return ReplaceAvailabilityOutput{}, err
@@ -401,6 +419,34 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 	}
 
 	return ReplaceAvailabilityOutput{UpdatedSlots: len(votes), Heatmap: heatmap}, nil
+}
+
+func (s *Service) HideParticipantEvent(ctx context.Context, slug string, participantID string, in HideParticipantInput) error {
+	if in.EditToken == "" {
+		return fmt.Errorf("edit_token is required")
+	}
+
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
+		return err
+	}
+
+	belongs, err := s.repo.ParticipantBelongsToEvent(ctx, participantID, ev.ID)
+	if err != nil {
+		return err
+	}
+	if !belongs {
+		return repository.ErrNotFound
+	}
+
+	if err := s.repo.VerifyParticipantToken(ctx, participantID, utils.HashToken(in.EditToken)); err != nil {
+		return err
+	}
+
+	return s.repo.HideParticipantEvent(ctx, participantID, ev.ID)
 }
 
 func (s *Service) LockEvent(ctx context.Context, slug string, in LockEventInput) (LockEventOutput, error) {

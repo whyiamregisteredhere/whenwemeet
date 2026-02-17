@@ -41,6 +41,10 @@ function participantEventsStorageKey(): string {
   return 'commontime:participant:events';
 }
 
+function participantHiddenEventsStorageKey(): string {
+  return 'commontime:participant:hidden';
+}
+
 function cookieName(key: string): string {
   return `ct_${encodeURIComponent(key)}`;
 }
@@ -232,6 +236,13 @@ function writeParticipantEvents(list: ParticipantEventSummary[]): void {
   writeCookie(key, payload, ORGANIZER_COOKIE_DAYS);
 }
 
+function writeParticipantHiddenEvents(list: string[]): void {
+  const key = participantHiddenEventsStorageKey();
+  const payload = JSON.stringify(list);
+  writeLocalStorage(key, payload);
+  writeCookie(key, payload, ORGANIZER_COOKIE_DAYS);
+}
+
 export function loadOrganizerEvents(): OrganizerEventSummary[] {
   const key = organizerEventsStorageKey();
   const parse = (raw: string | null): OrganizerEventSummary[] => {
@@ -298,6 +309,34 @@ export function loadParticipantEvents(): ParticipantEventSummary[] {
   return cookie;
 }
 
+function loadParticipantHiddenEvents(): string[] {
+  const key = participantHiddenEventsStorageKey();
+  const parse = (raw: string | null): string[] => {
+    if (!raw) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown[];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    } catch {
+      return [];
+    }
+  };
+
+  const local = parse(readLocalStorage(key));
+  if (local.length > 0) {
+    return local;
+  }
+  const cookie = parse(readCookie(key));
+  if (cookie.length > 0) {
+    writeLocalStorage(key, JSON.stringify(cookie));
+  }
+  return cookie;
+}
+
 export function saveOrganizerEvent(summary: {
   slug: string;
   title: string;
@@ -337,17 +376,29 @@ export function saveParticipantEvent(summary: {
   eventType: 'one_time' | 'recurring';
   shareUrl: string;
   joinedAt?: string;
+  force?: boolean;
 }): void {
+  const normalizedSlug = summary.slug.trim();
+  if (!normalizedSlug) {
+    return;
+  }
+  const hidden = new Set(loadParticipantHiddenEvents());
+  if (summary.force) {
+    hidden.delete(normalizedSlug);
+    writeParticipantHiddenEvents([...hidden]);
+  } else if (hidden.has(normalizedSlug)) {
+    return;
+  }
   const now = new Date().toISOString();
   const nextRecord: ParticipantEventSummary = {
-    slug: summary.slug.trim(),
+    slug: normalizedSlug,
     title: summary.title.trim() || 'Untitled event',
     eventType: summary.eventType,
     shareUrl: summary.shareUrl.trim(),
     joinedAt: summary.joinedAt || now,
     updatedAt: now
   };
-  if (!nextRecord.slug || !nextRecord.shareUrl) {
+  if (!nextRecord.shareUrl) {
     return;
   }
 
@@ -383,4 +434,7 @@ export function removeParticipantEvent(slug: string): void {
 
   const remaining = loadParticipantEvents().filter((item) => item.slug !== normalizedSlug);
   writeParticipantEvents(remaining);
+  const hidden = new Set(loadParticipantHiddenEvents());
+  hidden.add(normalizedSlug);
+  writeParticipantHiddenEvents([...hidden]);
 }

@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { createParticipant, eventUpdatesUrl, getEvent, icsUrl, lockEvent, replaceAvailability } from '../api/client';
+import { createParticipant, eventUpdatesUrl, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -498,7 +498,8 @@ export function EventPage() {
           slug: view.event.slug,
           title: view.event.title,
           eventType: view.event.event_type,
-          shareUrl
+          shareUrl,
+          force: true
         });
         setParticipantEvents(loadParticipantEvents());
       }
@@ -528,6 +529,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     removeParticipantEvent(slug);
     trackEvent('participant_event_removed_local', { event_slug: slug });
     setParticipantEvents(loadParticipantEvents());
+    const creds = credentials ?? loadParticipantCredentials(slug);
+    if (!creds) {
+      return;
+    }
+    hideParticipantEvent(slug, creds.participantId, creds.editToken).catch((err) => {
+      trackApiError('/api/events/:slug/participants/:participant_id/hide', err);
+    });
   }
 
   async function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {

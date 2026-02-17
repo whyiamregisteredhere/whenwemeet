@@ -34,6 +34,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/events/:slug/stream", h.streamEvent)
 		api.POST("/events/:slug/participants", h.createParticipant)
 		api.PUT("/events/:slug/participants/:participant_id/availability", h.replaceAvailability)
+		api.POST("/events/:slug/participants/:participant_id/hide", h.hideParticipantEvent)
 		api.POST("/events/:slug/lock", h.lockEvent)
 		api.GET("/events/:slug/ics", h.downloadICS)
 	}
@@ -111,6 +112,21 @@ func (h *Handler) replaceAvailability(c *gin.Context) {
 	}
 	h.streams.Publish(slug)
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) hideParticipantEvent(c *gin.Context) {
+	slug := c.Param("slug")
+	participantID := c.Param("participant_id")
+	var req service.HideParticipantInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	if err := h.svc.HideParticipantEvent(c.Request.Context(), slug, participantID, req); err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "hidden"})
 }
 
 func (h *Handler) lockEvent(c *gin.Context) {

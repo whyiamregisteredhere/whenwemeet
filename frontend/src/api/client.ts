@@ -84,6 +84,17 @@ export function replaceAvailability(
   });
 }
 
+export function hideParticipantEvent(
+  slug: string,
+  participantId: string,
+  editToken: string
+): Promise<{ status: string }> {
+  return request(`/api/events/${slug}/participants/${participantId}/hide`, {
+    method: 'POST',
+    body: JSON.stringify({ edit_token: editToken })
+  });
+}
+
 export function lockEvent(
   slug: string,
   organizerToken: string,

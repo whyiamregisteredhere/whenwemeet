@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 
-import { createEvent } from '../api/client';
+import { createEvent, hideParticipantEvent } from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -11,6 +11,7 @@ import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import {
   loadOrganizerEvents,
+  loadParticipantCredentials,
   loadParticipantEvents,
   removeOrganizerEvent,
   removeParticipantEvent,
@@ -436,6 +437,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     removeParticipantEvent(slug);
     trackEvent('participant_event_removed_local', { event_slug: slug });
     setParticipantEvents(loadParticipantEvents());
+    const creds = loadParticipantCredentials(slug);
+    if (!creds) {
+      return;
+    }
+    hideParticipantEvent(slug, creds.participantId, creds.editToken).catch((err) => {
+      trackApiError('/api/events/:slug/participants/:participant_id/hide', err);
+    });
   }
 
   return (

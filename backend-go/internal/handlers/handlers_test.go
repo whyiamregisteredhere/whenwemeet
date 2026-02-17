@@ -34,6 +34,7 @@ type handlersFakeRepo struct {
 	participantsByID     map[string]models.Participant
 	participantTokenHash map[string]string
 	availabilityByPartID map[string]map[string]string
+	hiddenByParticipant  map[string]map[string]bool
 
 	nextEventID       int
 	nextParticipantID int
@@ -48,6 +49,7 @@ func newHandlersFakeRepo() *handlersFakeRepo {
 		participantsByID:     map[string]models.Participant{},
 		participantTokenHash: map[string]string{},
 		availabilityByPartID: map[string]map[string]string{},
+		hiddenByParticipant:  map[string]map[string]bool{},
 	}
 }
 
@@ -309,6 +311,26 @@ func (r *handlersFakeRepo) GetParticipantIfNeededAvailability(_ context.Context,
 		}
 	}
 	return out, nil
+}
+
+func (r *handlersFakeRepo) HideParticipantEvent(_ context.Context, participantID string, eventID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.hiddenByParticipant[participantID]; !ok {
+		r.hiddenByParticipant[participantID] = map[string]bool{}
+	}
+	r.hiddenByParticipant[participantID][eventID] = true
+	return nil
+}
+
+func (r *handlersFakeRepo) IsParticipantEventHidden(_ context.Context, participantID string, eventID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	byEvent, ok := r.hiddenByParticipant[participantID]
+	if !ok {
+		return false, nil
+	}
+	return byEvent[eventID], nil
 }
 
 func (r *handlersFakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error) {
