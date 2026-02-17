@@ -51,12 +51,16 @@ function makeEventView(params?: {
   myAvailability?: string[];
   participantTimezone?: string;
   participantID?: string;
+  isOrganizerView?: boolean;
+  slotVotes?: EventView['slot_votes'];
 }): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
   const participantCount = params?.participantCount ?? 3;
   const myAvailability = params?.myAvailability ?? [];
   const participantTimezone = params?.participantTimezone ?? 'UTC';
   const participantID = params?.participantID ?? 'p1';
+  const isOrganizerView = params?.isOrganizerView ?? false;
+  const slotVotes = params?.slotVotes ?? {};
 
   return {
     event: {
@@ -108,8 +112,8 @@ function makeEventView(params?: {
     ],
     my_availability: myAvailability,
     my_if_needed_availability: [],
-    is_organizer_view: false,
-    slot_votes: {}
+    is_organizer_view: isOrganizerView,
+    slot_votes: slotVotes
   };
 }
 
@@ -273,6 +277,30 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const openLinks = within(myVotesPanel).getAllByRole('link', { name: 'Open' });
     expect(openLinks.some((link) => link.getAttribute('href') === '/e/abc')).toBe(false);
     expect(openLinks.some((link) => link.getAttribute('href') === '/e/def')).toBe(true);
+  });
+
+  it('shows slot voter names for organizers', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmapCount: 2,
+        participantCount: 2,
+        isOrganizerView: true,
+        slotVotes: {
+          [SLOT_START]: [
+            { participant_id: 'p1', name: 'Alice', anonymous: false },
+            { participant_id: 'p2', name: '', anonymous: true }
+          ]
+        }
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByText('Slot voters')).toBeInTheDocument();
+    expect(screen.getByText('Voters: 2')).toBeInTheDocument();
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(screen.getByText('Anonymous')).toBeInTheDocument();
   });
 
   it('skips live refresh while edits are dirty, then refreshes after save', async () => {
