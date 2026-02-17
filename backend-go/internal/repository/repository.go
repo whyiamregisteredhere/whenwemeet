@@ -380,7 +380,7 @@ func (r *PostgresRepo) GetSlotVoters(ctx context.Context, eventID string) ([]Slo
 
 func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, event_id, name, timezone, created_at
+		SELECT participants.id, participants.event_id, participants.name, participants.timezone, participants.created_at
 		FROM participants
 		LEFT JOIN participant_event_hides h
 			ON h.participant_id = participants.id AND h.event_id = participants.event_id
