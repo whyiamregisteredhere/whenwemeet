@@ -31,26 +31,6 @@ type Credentials = {
 
 type SlotVoteState = 'none' | 'available';
 type LiveSyncTransport = 'sse' | 'polling';
-type SummarySlot = {
-  slot_start_utc: string;
-  day_key: string;
-  day_label: string;
-  day_sort: number;
-  start_label: string;
-  end_label: string;
-  count: number;
-  percent: number;
-};
-type BestTimesSummary = {
-  hasVotes: boolean;
-  overallTop: SummarySlot[];
-  groupedByDay: Array<{
-    day_key: string;
-    day_label: string;
-    day_sort: number;
-    slots: SummarySlot[];
-  }>;
-};
 
 const LIVE_REFRESH_MS = 8000;
 
@@ -103,76 +83,6 @@ function formatSlotRange(
   return `${dayLabel} ${startLabel}-${endLabel}`;
 }
 
-function buildBestTimesSummary(
-  eventType: 'one_time' | 'recurring',
-  eventSlots: EventSlot[],
-  heatmap: HeatmapSlot[],
-  participantTimezone: string,
-  participantCount: number,
-  locale: Locale
-): BestTimesSummary {
-  const countMap = new Map(heatmap.map((slot) => [slot.slot_start_utc, slot.count]));
-  const denominator = participantCount > 0 ? participantCount : 0;
-  const normalized: SummarySlot[] = eventSlots
-    .map((slot) => {
-      const count = countMap.get(slot.slot_start_utc) || 0;
-      const startDate = new Date(slot.slot_start_utc);
-      const endDate = new Date(slot.slot_end_utc);
-
-      const dayKey = eventType === 'one_time'
-        ? formatInTimeZone(startDate, participantTimezone, 'yyyy-MM-dd')
-        : formatInTimeZone(startDate, participantTimezone, 'i');
-      const dayLabel = eventType === 'one_time'
-        ? formatInTimeZone(startDate, participantTimezone, 'EEE d MMM', { locale: getDateFnsLocale(locale) })
-        : formatInTimeZone(startDate, participantTimezone, 'EEE', { locale: getDateFnsLocale(locale) });
-      const daySort = eventType === 'one_time'
-        ? Number.parseInt(dayKey.replace(/-/g, ''), 10)
-        : Number.parseInt(dayKey, 10);
-
-      return {
-        slot_start_utc: slot.slot_start_utc,
-        day_key: dayKey,
-        day_label: dayLabel,
-        day_sort: Number.isNaN(daySort) ? 0 : daySort,
-        start_label: formatInTimeZone(startDate, participantTimezone, 'HH:mm'),
-        end_label: formatInTimeZone(endDate, participantTimezone, 'HH:mm'),
-        count,
-        percent: denominator > 0 ? Math.round((count / denominator) * 100) : 0
-      };
-    })
-    .filter((item) => item.count > 0)
-    .sort((a, b) => (b.count - a.count) || a.slot_start_utc.localeCompare(b.slot_start_utc));
-
-  if (normalized.length === 0) {
-    return {
-      hasVotes: false,
-      overallTop: [],
-      groupedByDay: []
-    };
-  }
-
-  const byDayMap = new Map<string, Array<SummarySlot>>();
-  for (const item of normalized) {
-    const current = byDayMap.get(item.day_key) || [];
-    current.push(item);
-    byDayMap.set(item.day_key, current);
-  }
-
-  const groupedByDay = [...byDayMap.entries()]
-    .map(([dayKey, slots]) => ({
-      day_key: dayKey,
-      day_label: slots[0]?.day_label || dayKey,
-      day_sort: slots[0]?.day_sort || 0,
-      slots: slots.slice(0, eventType === 'recurring' ? 2 : 1)
-    }))
-    .sort((a, b) => a.day_sort - b.day_sort);
-
-  return {
-    hasVotes: true,
-    overallTop: normalized.slice(0, 3),
-    groupedByDay
-  };
-}
 
 async function copyToClipboard(value: string): Promise<boolean> {
   try {
@@ -796,14 +706,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     return a.day_sort - b.day_sort;
   });
   const isParticipantView = !isOrganizerView;
-  const bestTimes = buildBestTimesSummary(
-    view.event.event_type,
-    view.event_slots,
-    view.heatmap,
-    participantTimezone,
-    participantCount,
-    locale
-  );
 
   return (
     <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6">
@@ -1096,39 +998,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <p className="mt-1 text-xs text-emerald-700">{saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}</p>
         )}
 
-        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Best times right now', 'Найкращі слоти зараз')}</p>
-          {!bestTimes.hasVotes ? (
-            <p className="mt-2 text-sm text-slate-600">
-              {pick('No votes yet. Share the link to collect responses.', 'Поки немає голосів. Поділіться посиланням, щоб зібрати відповіді.')}
-            </p>
-          ) : view.event.event_type === 'one_time' ? (
-            <div className="mt-2">
-              <p className="text-xs font-semibold text-slate-700">{pick('Top overall', 'Топ загалом')}</p>
-              <ul className="mt-1 space-y-1 text-xs text-slate-700">
-                {bestTimes.overallTop.map((slot) => (
-                  <li key={`overall-${slot.slot_start_utc}`}>
-                    {slot.day_label} {slot.start_label}-{slot.end_label} - {slot.count}/{participantCount || 0} ({slot.percent}%)
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <div className="mt-2">
-              <p className="text-xs font-semibold text-slate-700">{pick('Best by weekday', 'Найкраще за днями тижня')}</p>
-              <ul className="mt-1 space-y-1 text-xs text-slate-700">
-                {bestTimes.groupedByDay.map((group) => (
-                  <li key={`weekday-${group.day_key}`}>
-                    {group.day_label}:{' '}
-                    {group.slots
-                      .map((slot) => `${slot.start_label}-${slot.end_label} - ${slot.count}/${participantCount || 0} (${slot.percent}%)`)
-                      .join(' | ')}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
 
         {credentials && (
           <>
@@ -1201,47 +1070,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </details>
               )}
 
-              {isOrganizerView && (
-                <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{pick('Organizer vote details', 'Деталі голосування організатора')}</p>
-                  <p className="mt-1 text-xs text-slate-600">{pick('See who can make each slot. Anonymous voters are shown as Anonymous.', 'Подивіться, хто може кожен слот. Анонімні голоси показуються як Анонімно.')}</p>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
-                    <select
-                      value={lockSlot}
-                      onChange={(e) => setLockSlot(e.target.value)}
-                      className="h-11 rounded-xl border border-emerald-200 px-3"
-                    >
-                      <option value="">{pick('Select slot to inspect', 'Оберіть слот для перегляду')}</option>
-                      {slotChoices.map((slot) => (
-                        <option key={slot.slot_start_utc} value={slot.slot_start_utc}>
-                          {formatSlotChoice(slot, countMap.get(slot.slot_start_utc), participantTimezone, locale, pick)}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="self-center text-xs text-slate-600">
-                      {selectedSlotVoters.length} {pick('voter(s)', 'голосів')}
-                    </p>
-                  </div>
-                  {lockSlot && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {selectedSlotVoters.length === 0 ? (
-                        <p className="text-xs text-slate-600">{pick('No voters for this slot yet.', 'Для цього слота ще немає голосів.')}</p>
-                      ) : (
-                        selectedSlotVoters.map((voter) => (
-                          <span
-                            key={`${lockSlot}-${voter.participant_id}`}
-                            className={`rounded-full px-2 py-1 text-xs ${
-                              voter.anonymous ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-900'
-                            }`}
-                          >
-                            {voter.anonymous ? pick('Anonymous', 'Анонімно') : voter.name}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
 
               {view.event.is_locked && view.event.locked_slot_start_utc && (
                 <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">

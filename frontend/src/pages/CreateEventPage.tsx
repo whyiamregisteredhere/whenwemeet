@@ -9,7 +9,14 @@ import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
-import { loadOrganizerEvents, removeOrganizerEvent, saveOrganizerEvent, saveOrganizerToken } from '../lib/sessionStore';
+import {
+  loadOrganizerEvents,
+  loadParticipantEvents,
+  removeOrganizerEvent,
+  removeParticipantEvent,
+  saveOrganizerEvent,
+  saveOrganizerToken
+} from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
 
 function todayISO(): string {
@@ -93,6 +100,7 @@ export function CreateEventPage() {
   } | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
+  const [participantEvents, setParticipantEvents] = useState(() => loadParticipantEvents());
   const weekdayOrder = useMemo(() => new Map(WEEKDAYS.map((day, index) => [day, index])), []);
   const weekdayLabel = (weekday: number): string => {
     switch (weekday) {
@@ -416,6 +424,20 @@ export function CreateEventPage() {
     setOrganizerEvents(loadOrganizerEvents());
   }
 
+  function onRemoveParticipantEvent(slug: string, titleText: string) {
+    const confirmed = window.confirm(
+      `${pick('Remove from your list?', 'Видалити з вашого списку?')}
+${titleText}
+${pick('This does not remove your vote.', 'Це не видаляє ваш голос.')}`
+    );
+    if (!confirmed) {
+      return;
+    }
+    removeParticipantEvent(slug);
+    trackEvent('participant_event_removed_local', { event_slug: slug });
+    setParticipantEvents(loadParticipantEvents());
+  }
+
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6">
       <div className="mx-auto max-w-4xl">
@@ -492,9 +514,15 @@ export function CreateEventPage() {
             open={Boolean(created)}
           >
             <summary className="cursor-pointer text-sm font-semibold text-ink">
-              {pick('Your events', 'Ваші події')} ({organizerEvents.length})
+              {pick('Events you created', 'Події, які ви створили')} ({organizerEvents.length})
             </summary>
-            <p className="mt-2 text-xs text-slate-500">{pick('Saved on this browser', 'Збережено у цьому браузері')}</p>
+            <p className="mt-2 text-xs text-slate-500">
+              {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
+              {pick(
+                'If you delete an event, the link stops working for everyone.',
+                'Якщо ви видалите подію, посилання перестане працювати для всіх.'
+              )}
+            </p>
             <div className="mt-3 grid gap-2">
               {organizerEvents.map((eventItem) => (
                 <div key={eventItem.slug} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2">
@@ -515,6 +543,49 @@ export function CreateEventPage() {
                     <button
                       type="button"
                       onClick={() => onRemoveOrganizerEvent(eventItem.slug, eventItem.title)}
+                      className="inline-flex h-9 items-center rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700"
+                    >
+                      {pick('Delete', 'Видалити')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+
+        {participantEvents.length > 0 && (
+          <details className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+            <summary className="cursor-pointer text-sm font-semibold text-ink">
+              {pick('Events you joined', 'Події, де ви голосували')} ({participantEvents.length})
+            </summary>
+            <p className="mt-2 text-xs text-slate-500">
+              {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
+              {pick(
+                'Removing here only clears the list; your votes stay recorded.',
+                'Видалення тут лише прибирає зі списку; ваші голоси зберігаються.'
+              )}
+            </p>
+            <div className="mt-3 grid gap-2">
+              {participantEvents.map((eventItem) => (
+                <div key={eventItem.slug} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{eventItem.title}</p>
+                    <p className="text-xs text-slate-500">
+                      {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
+                      {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                    </p>
+                  </div>
+                  <div className="ml-3 flex items-center gap-2">
+                    <Link
+                      to={`/e/${eventItem.slug}`}
+                      className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+                    >
+                      {pick('Open', 'Відкрити')}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveParticipantEvent(eventItem.slug, eventItem.title)}
                       className="inline-flex h-9 items-center rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700"
                     >
                       {pick('Delete', 'Видалити')}
