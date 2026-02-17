@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   loadOrganizerEvents,
   loadOrganizerToken,
@@ -9,8 +11,6 @@ import {
   saveParticipantCredentials,
   saveParticipantEvent
 } from '../lib/sessionStore';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
 import { formatInTimeZone } from 'date-fns-tz';
 
 import { createParticipant, deleteEvent, eventUpdatesUrl, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability } from '../api/client';
@@ -113,6 +113,7 @@ export function EventPage() {
   const { locale, pick } = useI18n();
   const params = useParams();
   const slug = params.slug ?? '';
+  const navigate = useNavigate();
   const initialTimezoneDetection = useMemo(() => detectTimezone(), []);
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
@@ -296,6 +297,12 @@ export function EventPage() {
       event_type: view.event.event_type
     });
   }, [slug, view]);
+
+  useEffect(() => {
+    if (!loading && !view && isMissingEventError(error)) {
+      navigate('/', { replace: true });
+    }
+  }, [error, loading, navigate, view]);
 
   useEffect(() => {
     if (!slug || liveModeTrackedRef.current === liveTransport) {
@@ -664,8 +671,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       trackEvent('event_deleted', { event_slug: slugToRemove });
       setOrganizerEvents(loadOrganizerEvents());
       if (slugToRemove === slug) {
-        setView(null);
-        setError('not found');
+        navigate('/', { replace: true });
       }
     } catch (err) {
       trackApiError('/api/events/:slug', err);

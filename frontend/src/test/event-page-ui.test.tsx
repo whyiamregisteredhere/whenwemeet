@@ -119,6 +119,7 @@ function renderEventPage(path = '/e/abc') {
       <ThemeProvider>
         <I18nProvider>
           <Routes>
+            <Route path="/" element={<div>Create event</div>} />
             <Route path="/e/:slug" element={<EventPage />} />
           </Routes>
         </I18nProvider>
@@ -235,17 +236,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(mockedGetEvent).toHaveBeenCalledTimes(2);
   });
 
-  it('shows a dedicated not-found/deleted event state', async () => {
+  it('redirects to the create page when the event is missing', async () => {
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockRejectedValueOnce(new Error('not found'));
 
     renderEventPage('/e/missing');
 
-    expect(await screen.findByText('Event not found')).toBeInTheDocument();
-    expect(
-      screen.getByText('This event link is no longer available. It may have been deleted, expired, or the URL is incorrect.')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Create new event' })).toBeInTheDocument();
+    expect(await screen.findByText('Create event')).toBeInTheDocument();
   });
 
   it('shows current badge in My votes for the active event', async () => {
