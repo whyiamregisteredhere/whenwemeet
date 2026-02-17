@@ -483,20 +483,6 @@ export function CreateEventPage() {
               </Link>
               {copyStatus === 'error' && <span className="text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</span>}
             </div>
-            <details className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
-              <summary className="cursor-pointer text-xs font-semibold text-emerald-800">
-                {pick('Organizer token (advanced)', 'Токен організатора (додатково)')}
-              </summary>
-              <p className="mt-2 text-xs text-slate-600">
-                {pick(
-                  'This is stored on this browser and lets you lock a final time if needed. You typically don’t need to copy it.',
-                  'Токен збережено в цьому браузері й дозволяє зафіксувати фінальний час за потреби. Зазвичай копіювати його не потрібно.'
-                )}
-              </p>
-              <code className="mt-2 block break-all rounded bg-slate-900 px-2 py-1 text-xs text-emerald-200">
-                {created.organizer_token}
-              </code>
-            </details>
           </section>
         )}
 
