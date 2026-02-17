@@ -40,9 +40,9 @@ func main() {
 	}
 	defer pool.Close()
 
-	migrationPath, err := resolveMigrationPath()
+	migrationPaths, err := resolveMigrationPaths()
 	if err != nil {
-		logger.Error("failed to find migration file", "error", err)
+		logger.Error("failed to find migration files", "error", err)
 		os.Exit(1)
 	}
 
@@ -53,9 +53,11 @@ func main() {
 				logger.Error("usage", "command", "server migrate up")
 				os.Exit(1)
 			}
-			if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
-				logger.Error("migration failed", "error", err)
-				os.Exit(1)
+			for _, migrationPath := range migrationPaths {
+				if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
+					logger.Error("migration failed", "error", err, "path", migrationPath)
+					os.Exit(1)
+				}
 			}
 			logger.Info("migrations complete")
 			return
@@ -70,9 +72,11 @@ func main() {
 		}
 	}
 
-	if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
-		logger.Error("startup migration failed", "error", err)
-		os.Exit(1)
+	for _, migrationPath := range migrationPaths {
+		if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
+			logger.Error("startup migration failed", "error", err, "path", migrationPath)
+			os.Exit(1)
+		}
 	}
 
 	repo := repository.NewPostgresRepo(pool)
@@ -108,16 +112,32 @@ func main() {
 	}
 }
 
-func resolveMigrationPath() (string, error) {
+func resolveMigrationPaths() ([]string, error) {
+	files := []string{
+		"0001_init.sql",
+		"0002_participant_event_hides.sql",
+	}
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		path, err := resolveMigrationPath(file)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
+}
+
+func resolveMigrationPath(file string) (string, error) {
 	candidates := []string{
-		"migrations/0001_init.sql",
-		filepath.Join("backend-go", "migrations", "0001_init.sql"),
-		"/app/migrations/0001_init.sql",
+		filepath.Join("migrations", file),
+		filepath.Join("backend-go", "migrations", file),
+		filepath.Join("/app/migrations", file),
 	}
 	for _, p := range candidates {
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
 	}
-	return "", fmt.Errorf("migration file not found")
+	return "", fmt.Errorf("migration file not found: %s", file)
 }
