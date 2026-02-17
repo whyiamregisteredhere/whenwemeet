@@ -48,6 +48,124 @@ async function voteFirstSlot(page: Page): Promise<void> {
 }
 
 test.describe('Playwright multi-user flows', () => {
+  test('create event validation errors and success path', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, 'UTC');
+
+    try {
+      await session.page.goto('/');
+      await session.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(session.page.getByLabel('Title')).toHaveAttribute('required', '');
+
+      await session.page.getByLabel('Title').fill('Validation checks');
+      await session.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(session.page.getByText('Paint at least one proposed time slot.')).toBeVisible();
+
+      await session.page.locator('button[title^="Start slot"]').first().click();
+      await session.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
+  test('event not found shows error state', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, 'UTC');
+
+    try {
+      await session.page.goto('/e/not-found-slug');
+      await expect(session.page.getByRole('heading', { name: 'Event not found' })).toBeVisible();
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
+  test('locked event disables voting for participants', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'Europe/Berlin');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Lock disables');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      await organizer.page.locator('button[title*="available"]').first().click();
+      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+
+      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await organizer.page.getByRole('button', { name: 'Lock final time' }).click();
+      await expect(organizer.page.getByText('Final time locked')).toBeVisible();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+      await joinAsParticipant(participant.page, 'Lock check');
+      await expect(participant.page.getByText('Time selected')).toBeVisible();
+
+      const slotButton = participant.page.locator('button[title*="available"]').first();
+      await expect(slotButton).toBeDisabled();
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
+
+  test('lock button is available for organizers', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Lock disabled');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      await organizer.page.locator('button[title*="available"]').first().click();
+      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await expect(organizer.page.getByRole('button', { name: 'Lock final time' })).toBeEnabled();
+    } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('invalid participant credentials show unauthorized error', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'America/Toronto');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Invalid creds');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      const slug = new URL(eventURL).pathname.split('/').pop() || '';
+
+      await participant.page.goto(eventURL);
+      await participant.page.evaluate((eventSlug) => {
+        const key = `commontime:participant:${eventSlug}`;
+        const payload = JSON.stringify({ participantId: 'bad-id', editToken: 'bad-token' });
+        localStorage.setItem(key, payload);
+      }, slug);
+
+      await participant.page.reload();
+      await expect(participant.page.getByText(/Invalid participant credentials|unauthorized/i)).toBeVisible();
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
   test('requires name before voting and allows voting after providing it', async ({ browser }) => {
     const api = new MockApiServer();
 
