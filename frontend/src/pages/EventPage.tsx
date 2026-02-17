@@ -129,7 +129,14 @@ export function EventPage() {
   const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
-  const [participantEvents, setParticipantEvents] = useState(() => loadParticipantEvents());
+  const [participantEventsRaw, setParticipantEvents] = useState(() => loadParticipantEvents());
+
+  // Filter participant events to exclude any that are also in organizer events
+  const organizerSlugs = useMemo(() => new Set(organizerEvents.map(e => e.slug)), [organizerEvents]);
+  const participantEvents = useMemo(
+    () => participantEventsRaw.filter(e => !organizerSlugs.has(e.slug)),
+    [participantEventsRaw, organizerSlugs]
+  );
 
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
