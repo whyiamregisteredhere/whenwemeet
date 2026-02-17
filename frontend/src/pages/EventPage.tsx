@@ -917,12 +917,30 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </p>
             </>
           ) : (
-            <p className="mt-1 text-sm text-amber-900">
-              {pick('Organizer selected final time', 'Організатор обрав фінальний час')}:{' '}
-              {view.event.locked_slot_start_utc
-                ? `${formatInTimeZone(new Date(view.event.locked_slot_start_utc), participantTimezone, 'EEE d MMM HH:mm', { locale: getDateFnsLocale(locale) })} (${participantTimezone})`
-                : pick('Locked', 'Зафіксовано')}
-            </p>
+            <div className="mt-1 text-sm text-amber-900">
+              <p>
+                {pick('Organizer selected final time', 'Організатор обрав фінальний час')}
+                {view.event.locked_slot_start_utc ? ':' : ''}
+              </p>
+              {view.event.locked_slot_start_utc ? (
+                <div className="mt-1 space-y-1 text-amber-900">
+                  <p className="text-xs uppercase tracking-wide text-amber-800">
+                    {pick('Organizer timezone', 'Часовий пояс організатора')}: {view.event.event_timezone}
+                  </p>
+                  <p className="text-sm font-semibold">
+                    {formatSlotRange(view.event.locked_slot_start_utc, view.event.slot_duration_minutes, view.event.event_timezone, locale)} ({view.event.event_timezone})
+                  </p>
+                  <p className="text-xs uppercase tracking-wide text-amber-800">
+                    {pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}
+                  </p>
+                  <p className="text-sm font-semibold">
+                    {formatSlotRange(view.event.locked_slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
+                  </p>
+                </div>
+              ) : (
+                <p>{pick('Locked', 'Зафіксовано')}</p>
+              )}
+            </div>
           )}
 
         </section>
