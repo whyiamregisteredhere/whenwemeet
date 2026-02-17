@@ -688,7 +688,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <select
                     value={slotDurationHours}
                     onChange={(e) => setSlotDuration(Number.parseInt(e.target.value, 10), slotDurationRemainder)}
-                    className="h-11 rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent"
+                    className="h-11 rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent w-full max-w-full"
+                    style={{ maxWidth: '100vw' }}
                   >
                     {hourOptions.map((hour) => (
                       <option key={hour} value={hour}>
@@ -703,7 +704,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     value={slotDurationRemainder}
                     onChange={(e) => setSlotDuration(slotDurationHours, Number.parseInt(e.target.value, 10))}
                     disabled={minuteOptions.length <= 1}
-                    className="h-11 rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent disabled:bg-slate-100"
+                    className="h-11 rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent disabled:bg-slate-100 w-full max-w-full"
+                    style={{ maxWidth: '100vw' }}
                   >
                     {minuteOptions.map((minute) => (
                       <option key={minute} value={minute}>
