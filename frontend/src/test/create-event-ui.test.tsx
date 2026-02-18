@@ -127,4 +127,24 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('link', { name: '000yube@gmail.com' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
   });
 
+  it('updates event timezone and closes picker after selection', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const timezoneTrigger = screen.getByRole('button', { name: 'Event timezone' });
+    await user.click(timezoneTrigger);
+    expect(screen.getByPlaceholderText('Search city, country, or timezone')).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Search city, country, or timezone'), 'tokyo');
+    const tokyoLabel = await screen.findByText(/Tokyo, Japan/i);
+    const tokyoOptionButton = tokyoLabel.closest('button');
+    if (!tokyoOptionButton) {
+      throw new Error('Expected Tokyo timezone option button');
+    }
+    await user.click(tokyoOptionButton);
+
+    expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Tokyo/i);
+    expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
+  });
+
 });

@@ -92,6 +92,48 @@ test.describe('Playwright multi-user flows', () => {
     }
   });
 
+  test('timezone picker selection updates value and closes on create and participant pages', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'UTC');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByRole('button', { name: 'Event timezone' }).click();
+      await organizer.page.getByPlaceholder('Search city, country, or timezone').fill('tokyo');
+      await organizer.page
+        .getByText('Asia/Tokyo · UTC+09:00')
+        .locator('xpath=ancestor::button[1]')
+        .click();
+      await expect(organizer.page.getByRole('button', { name: 'Event timezone' })).toContainText('Tokyo');
+      await expect(organizer.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
+
+      await organizer.page.getByLabel('Title').fill('Timezone regression');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+
+      const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
+      await joinSection.getByRole('button').first().click();
+      await participant.page.getByPlaceholder('Search city, country, or timezone').fill('berlin');
+      await participant.page
+        .getByText('Europe/Berlin · UTC+01:00')
+        .locator('xpath=ancestor::button[1]')
+        .click();
+
+      await expect(joinSection.getByRole('button').first()).toContainText('Berlin');
+      await expect(participant.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
+
   test('event not found shows error state', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, 'UTC');

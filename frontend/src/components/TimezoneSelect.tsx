@@ -139,6 +139,14 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const ignoreOpenUntilRef = useRef(0);
+
+  function closePicker() {
+    setOpen(false);
+    setQuery('');
+    // Prevent immediate click-through reopening the trigger.
+    ignoreOpenUntilRef.current = Date.now() + 250;
+  }
 
   const selected = useMemo(() => {
     return ALL_OPTIONS.find((option) => option.value === value) ?? {
@@ -175,7 +183,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
     const timeout = window.setTimeout(() => searchInputRef.current?.focus(), 10);
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setOpen(false);
+        closePicker();
       }
     };
     document.addEventListener('keydown', onEscape);
@@ -191,6 +199,9 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
         id={id}
         type="button"
         onClick={() => {
+          if (Date.now() < ignoreOpenUntilRef.current) {
+            return;
+          }
           setOpen(true);
           setQuery('');
         }}
@@ -205,7 +216,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
           <button
             type="button"
             aria-label={pick('Close timezone picker', 'Закрити вибір часового поясу')}
-            onClick={() => setOpen(false)}
+            onClick={closePicker}
             className="fixed inset-0 z-40 bg-black/20"
           />
           <div className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl">
@@ -213,7 +224,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
               <p className="text-sm font-semibold text-ink">{pick('Select timezone', 'Оберіть часовий пояс')}</p>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closePicker}
                 className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-soft"
               >
                 {pick('Close', 'Закрити')}
@@ -239,8 +250,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                     type="button"
                     onClick={() => {
                       onChange(option.value);
-                      setOpen(false);
-                      setQuery('');
+                      closePicker();
                     }}
                     className={`block w-full rounded-lg px-3 py-2 text-left transition hover:bg-soft focus:bg-soft ${
                       option.value === value ? 'bg-soft' : ''

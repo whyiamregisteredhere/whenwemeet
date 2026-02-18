@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -479,5 +479,34 @@ describe('EventPage multi-user + multitasking behavior', () => {
       throw new Error('Expected availability slot button');
     }
     expect(slotButton).toBeVisible();
+  });
+
+  it('updates participant timezone and closes picker before joining', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const joinSection = screen.getByText('Your name:').closest('section');
+    if (!joinSection) {
+      throw new Error('Expected join section');
+    }
+
+    const timezoneTrigger = within(joinSection).getAllByRole('button')[0];
+    await user.click(timezoneTrigger);
+
+    const searchInput = screen.getByPlaceholderText('Search city, country, or timezone');
+    await user.type(searchInput, 'tokyo');
+    const tokyoLabel = await screen.findByText(/Tokyo, Japan/i);
+    const tokyoOptionButton = tokyoLabel.closest('button');
+    if (!tokyoOptionButton) {
+      throw new Error('Expected Tokyo timezone option button');
+    }
+    await user.click(tokyoOptionButton);
+
+    expect(within(joinSection).getAllByRole('button')[0]).toHaveTextContent(/Tokyo/i);
+    expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
   });
 });
