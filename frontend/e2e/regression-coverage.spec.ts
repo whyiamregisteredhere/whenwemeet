@@ -214,16 +214,34 @@ test.describe('Regression coverage', () => {
       const selectedOption = session.page.locator('button[data-selected="true"]').first();
       await expect(selectedOption).toBeVisible();
 
-      const contrastOk = await selectedOption.evaluate((el) => {
+      const contrastRatio = await selectedOption.evaluate((el) => {
+        const parseRGB = (value: string): [number, number, number] => {
+          const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+          if (!match) {
+            return [0, 0, 0];
+          }
+          return [Number.parseInt(match[1], 10), Number.parseInt(match[2], 10), Number.parseInt(match[3], 10)];
+        };
+        const toLuminance = ([r, g, b]: [number, number, number]): number => {
+          const channel = [r, g, b].map((v) => {
+            const s = v / 255;
+            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * channel[0] + 0.7152 * channel[1] + 0.0722 * channel[2];
+        };
+        const ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
         const rowStyle = window.getComputedStyle(el);
         const label = el.querySelector('span');
         if (!label) {
-          return false;
+          return 0;
         }
         const textColor = window.getComputedStyle(label).color;
-        return rowStyle.backgroundColor !== textColor;
+        const bgLum = toLuminance(parseRGB(rowStyle.backgroundColor));
+        const textLum = toLuminance(parseRGB(textColor));
+        return ratio(bgLum, textLum);
       });
-      expect(contrastOk).toBe(true);
+      expect(contrastRatio).toBeGreaterThanOrEqual(4.5);
     } finally {
       await session.context.close().catch(() => undefined);
     }
