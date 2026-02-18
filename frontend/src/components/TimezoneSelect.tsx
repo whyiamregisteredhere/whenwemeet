@@ -247,6 +247,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                 <p className="px-2 py-2 text-xs text-slate-500">{pick('No matching timezone found.', 'Часовий пояс не знайдено.')}</p>
               ) : (
                 filtered.map((option) => (
+                  // Keep explicit solid colors so iOS Safari never falls back to unreadable white/gray combos.
                   <button
                     key={option.value}
                     type="button"
@@ -261,18 +262,36 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                         : 'text-slate-800 hover:bg-slate-100 focus:bg-slate-100 active:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus:bg-slate-700 dark:active:bg-slate-700'
                     }`}
                     style={
-                      option.value === value
-                        ? {
-                            backgroundColor: theme === 'dark' ? '#1f2937' : '#eefcf8',
-                            color: theme === 'dark' ? '#f8fafc' : '#0f172a',
-                            WebkitTapHighlightColor: 'transparent'
-                          }
-                        : { WebkitTapHighlightColor: 'transparent' }
+                      {
+                        backgroundColor: option.value === value
+                          ? theme === 'dark'
+                            ? '#1f2937'
+                            : '#eefcf8'
+                          : theme === 'dark'
+                            ? '#0f172a'
+                            : '#ffffff',
+                        color: option.value === value
+                          ? theme === 'dark'
+                            ? '#f8fafc'
+                            : '#0f172a'
+                          : theme === 'dark'
+                            ? '#e5e7eb'
+                            : '#1f2937',
+                        WebkitTapHighlightColor: 'transparent'
+                      }
                     }
                   >
                     <span
                       className={`block truncate text-sm ${option.value === value ? 'font-semibold' : ''}`}
-                      style={option.value === value ? { color: theme === 'dark' ? '#f8fafc' : '#0f172a' } : undefined}
+                      style={{
+                        color: option.value === value
+                          ? theme === 'dark'
+                            ? '#f8fafc'
+                            : '#0f172a'
+                          : theme === 'dark'
+                            ? '#e5e7eb'
+                            : '#1f2937'
+                      }}
                     >
                       {option.label}
                     </span>
@@ -280,7 +299,15 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                       className={`block truncate text-[11px] ${
                         option.value === value ? 'text-slate-600 dark:text-slate-200' : 'text-slate-500 dark:text-slate-300'
                       }`}
-                      style={option.value === value ? { color: theme === 'dark' ? '#d1d5db' : '#475569' } : undefined}
+                      style={{
+                        color: option.value === value
+                          ? theme === 'dark'
+                            ? '#d1d5db'
+                            : '#475569'
+                          : theme === 'dark'
+                            ? '#94a3b8'
+                            : '#64748b'
+                      }}
                     >
                       {option.secondary}
                     </span>
