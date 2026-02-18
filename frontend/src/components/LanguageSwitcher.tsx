@@ -3,11 +3,13 @@ import { SUPPORTED_LOCALES, type Locale, useI18n } from '../lib/i18n';
 const LOCALE_LABEL: Record<Locale, string> = {
   en: 'English',
   uk: 'Українська',
+  'zh-Hans': '简体中文',
   es: 'Español',
+  hi: 'हिन्दी',
   fr: 'Français',
   de: 'Deutsch',
   'pt-BR': 'Português (Brasil)',
-  'zh-Hans': '简体中文'
+  pl: 'Polski'
 };
 
 function isLocale(value: string): value is Locale {

@@ -135,6 +135,43 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     supportTitle: 'Soporte y contacto',
     supportPrefix: 'Preguntas, comentarios o propuestas de colaboración:'
   },
+  hi: {
+    heroTitle: 'whenwemeet.io के बारे में',
+    heroSubtitle: 'एकल और आवर्ती योजनाओं के लिए विज़ुअल शेड्यूलिंग। तेज, स्पष्ट और कम रुकावट वाली।',
+    goalTitle: 'उद्देश्य और उपयोगकर्ता',
+    goalBody:
+      'whenwemeet.io लोगों को एक या कई टाइमज़ोन में जल्दी से उपयुक्त समय खोजने में मदद करता है। यह साझा विज़ुअल दृश्य के साथ आसान और सकारात्मक शेड्यूलिंग के लिए बनाया गया है।',
+    differenceTitle: 'यह आसान क्यों लगता है',
+    differenceItems: [
+      'प्रतिभागी बिना साइन-अप एक टैप में वोट कर सकते हैं।',
+      'टाइमज़ोन रूपांतरण स्वचालित और सटीक है।',
+      'हीटमैप की रंग-तीव्रता सबसे अच्छे स्लॉट तुरंत दिखाती है।'
+    ],
+    howTitle: 'यह कैसे काम करता है',
+    howSteps: [
+      'आयोजक इवेंट बनाता है और प्रस्तावित शुरूआती समय चिह्नित करता है।',
+      'एक लिंक प्रतिभागियों के साथ साझा किया जाता है।',
+      'प्रतिभागी टाइमज़ोन चुनकर स्लॉट पर टैप/ड्रैग करके वोट करते हैं।',
+      'लाइव हीटमैप और काउंट दिखाते हैं कि ओवरलैप कहाँ सबसे अधिक है।',
+      'आयोजक चाहें तो अंतिम स्लॉट लॉक कर सकता है, या पेज के बाहर निर्णय ले सकता है।'
+    ],
+    storageTitle: 'स्टोरेज और स्थायित्व',
+    storageItems: [
+      'इवेंट डेटा और वोट सर्वर पर संग्रहीत होते हैं, इसलिए वही लिंक अलग ब्राउज़र और डिवाइस पर काम करता है।',
+      'सारी उपलब्धता UTC में संग्रहीत होती है और केवल डिस्प्ले के लिए परिवर्तित होती है।',
+      'आयोजक और प्रतिभागी एडिट टोकन तेज़ वापसी के लिए ब्राउज़र में लोकली सेव होते हैं।',
+      'इवेंट लंबे समय तक उपलब्ध रहते हैं और रखरखाव के लिए last-access ट्रैकिंग रखते हैं।'
+    ],
+    rolesTitle: 'आयोजक बनाम प्रतिभागी',
+    roleItems: [
+      'आयोजक: शेयरिंग टूल्स, वैकल्पिक लॉक, और वोट विवरण।',
+      'प्रतिभागी: न्यूनतम नियंत्रण के साथ केंद्रित वोटिंग दृश्य।'
+    ],
+    freeTitle: 'हमेशा मुफ्त',
+    freeBody: 'whenwemeet.io हमेशा मुफ्त है और सभी के लिए उपलब्ध है।',
+    supportTitle: 'सहायता और संपर्क',
+    supportPrefix: 'प्रश्न, प्रतिक्रिया या साझेदारी पूछताछ:'
+  },
   fr: {
     heroTitle: 'À propos de whenwemeet.io',
     heroSubtitle: 'Planification visuelle pour des événements ponctuels et récurrents. Rapide, claire, sans friction.',
@@ -171,6 +208,43 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     freeBody: 'whenwemeet.io est gratuit pour toujours et accessible à tous.',
     supportTitle: 'Support et contact',
     supportPrefix: 'Questions, retours ou propositions de partenariat :'
+  },
+  pl: {
+    heroTitle: 'O whenwemeet.io',
+    heroSubtitle: 'Wizualne planowanie spotkań jednorazowych i cyklicznych. Szybko, jasno i bez zbędnych kroków.',
+    goalTitle: 'Cel i odbiorcy',
+    goalBody:
+      'whenwemeet.io pomaga szybko znaleźć pasujący termin w jednej lub wielu strefach czasowych. Został zaprojektowany do prostego i wygodnego planowania ze wspólnym widokiem wizualnym.',
+    differenceTitle: 'Dlaczego to jest prostsze',
+    differenceItems: [
+      'Uczestnicy głosują jednym kliknięciem, bez rejestracji.',
+      'Konwersja stref czasowych jest automatyczna i dokładna.',
+      'Intensywność kolorów heatmapy od razu pokazuje najlepsze terminy.'
+    ],
+    howTitle: 'Jak to działa',
+    howSteps: [
+      'Organizator tworzy wydarzenie i zaznacza proponowane godziny startu.',
+      'Jeden link jest udostępniany uczestnikom.',
+      'Uczestnicy wybierają strefę czasową i głosują przez kliknięcie lub przeciąganie slotów.',
+      'Heatmapa na żywo i liczniki pokazują największe nakładanie się dostępności.',
+      'Organizator może opcjonalnie zablokować finalny slot lub podjąć decyzję poza stroną.'
+    ],
+    storageTitle: 'Przechowywanie i trwałość',
+    storageItems: [
+      'Dane wydarzeń i głosy są zapisywane po stronie serwera, więc ten sam link działa na różnych przeglądarkach i urządzeniach.',
+      'Cała dostępność jest zapisywana w UTC i konwertowana tylko do wyświetlania.',
+      'Tokeny edycji organizatora i uczestnika są zapisywane lokalnie w przeglądarce.',
+      'Wydarzenia są długowieczne i mają śledzenie ostatniego dostępu do utrzymania.'
+    ],
+    rolesTitle: 'Organizator vs uczestnik',
+    roleItems: [
+      'Organizator: narzędzia udostępniania, opcjonalna blokada i szczegóły głosów.',
+      'Uczestnik: skupiony widok głosowania z minimalną liczbą kontrolek.'
+    ],
+    freeTitle: 'Zawsze za darmo',
+    freeBody: 'whenwemeet.io jest darmowy na zawsze i dostępny dla każdego.',
+    supportTitle: 'Wsparcie i kontakt',
+    supportPrefix: 'Pytania, opinie lub zapytania o współpracę:'
   },
   de: {
     heroTitle: 'Über whenwemeet.io',

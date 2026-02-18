@@ -37,9 +37,11 @@ const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   en: 'Share link. Collect votes. Pick the slot.',
   uk: 'Поділіться посиланням. Зберіть голоси. Оберіть слот.',
   es: 'Comparte el enlace. Reúne votos. Elige el horario.',
+  hi: 'लिंक साझा करें। वोट इकट्ठा करें। समय चुनें।',
   fr: 'Partagez le lien. Collectez les votes. Choisissez le créneau.',
   de: 'Link teilen. Stimmen sammeln. Slot auswählen.',
   'pt-BR': 'Compartilhe o link. Reúna votos. Escolha o horário.',
+  pl: 'Udostępnij link. Zbierz głosy. Wybierz termin.',
   'zh-Hans': '分享链接，收集投票，选定时段。'
 };
 

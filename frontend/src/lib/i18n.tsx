@@ -1,10 +1,10 @@
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import type { Locale as DateFnsLocale } from 'date-fns';
-import { de, enUS, es, fr, ptBR, uk, zhCN } from 'date-fns/locale';
+import { de, enUS, es, fr, hi, pl, ptBR, uk, zhCN } from 'date-fns/locale';
 import { TRANSLATIONS_BY_LOCALE } from './translations';
 
-export type Locale = 'en' | 'uk' | 'es' | 'fr' | 'de' | 'pt-BR' | 'zh-Hans';
-export const SUPPORTED_LOCALES: ReadonlyArray<Locale> = ['en', 'uk', 'es', 'fr', 'de', 'pt-BR', 'zh-Hans'];
+export type Locale = 'en' | 'uk' | 'zh-Hans' | 'es' | 'hi' | 'fr' | 'de' | 'pt-BR' | 'pl';
+export const SUPPORTED_LOCALES: ReadonlyArray<Locale> = ['en', 'uk', 'zh-Hans', 'es', 'hi', 'fr', 'de', 'pt-BR', 'pl'];
 
 type I18nValue = {
   locale: Locale;
@@ -35,6 +35,12 @@ function normalizeLocale(value: string): Locale | null {
   }
   if (normalized === 'de' || normalized.startsWith('de-')) {
     return 'de';
+  }
+  if (normalized === 'hi' || normalized.startsWith('hi-')) {
+    return 'hi';
+  }
+  if (normalized === 'pl' || normalized.startsWith('pl-')) {
+    return 'pl';
   }
   if (normalized === 'pt-br' || normalized === 'pt' || normalized.startsWith('pt-')) {
     return 'pt-BR';
@@ -93,6 +99,10 @@ export function getIntlLocale(locale: Locale): string {
       return 'fr-FR';
     case 'de':
       return 'de-DE';
+    case 'hi':
+      return 'hi-IN';
+    case 'pl':
+      return 'pl-PL';
     case 'pt-BR':
       return 'pt-BR';
     case 'zh-Hans':
@@ -112,6 +122,10 @@ export function getDateFnsLocale(locale: Locale): DateFnsLocale {
       return fr;
     case 'de':
       return de;
+    case 'hi':
+      return hi;
+    case 'pl':
+      return pl;
     case 'pt-BR':
       return ptBR;
     case 'zh-Hans':
