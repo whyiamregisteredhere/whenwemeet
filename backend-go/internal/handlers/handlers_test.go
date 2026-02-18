@@ -42,6 +42,11 @@ type handlersFakeRepo struct {
 
 	nextEventID       int
 	nextParticipantID int
+
+	getEventBySlugCalls int
+	getEventSlotsCalls  int
+	getParticipantsCall int
+	getHeatmapCalls     int
 }
 
 func newHandlersFakeRepo() *handlersFakeRepo {
@@ -120,6 +125,7 @@ func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEv
 func (r *handlersFakeRepo) GetEventBySlug(_ context.Context, slug string) (models.Event, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.getEventBySlugCalls++
 	ev, ok := r.eventBySlug[slug]
 	if !ok {
 		return models.Event{}, repository.ErrNotFound
@@ -139,6 +145,7 @@ func (r *handlersFakeRepo) VerifyOrganizerToken(_ context.Context, slug string, 
 func (r *handlersFakeRepo) GetEventSlots(_ context.Context, eventID string) ([]models.EventSlot, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.getEventSlotsCalls++
 	slots, ok := r.eventSlotsByEventID[eventID]
 	if !ok {
 		return nil, repository.ErrNotFound
@@ -234,6 +241,7 @@ func (r *handlersFakeRepo) ReplaceAvailability(_ context.Context, participantID 
 func (r *handlersFakeRepo) GetHeatmap(_ context.Context, eventID string) ([]models.HeatmapSlot, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.getHeatmapCalls++
 
 	slotEndByStart := map[string]string{}
 	for _, slot := range r.eventSlotsByEventID[eventID] {
@@ -306,6 +314,7 @@ func (r *handlersFakeRepo) GetSlotVoters(_ context.Context, eventID string) ([]r
 func (r *handlersFakeRepo) GetParticipants(_ context.Context, eventID string) ([]models.Participant, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.getParticipantsCall++
 
 	out := []models.Participant{}
 	for _, participant := range r.participantsByID {
@@ -418,6 +427,16 @@ func newHandlersTestRouter() *gin.Engine {
 	r := gin.New()
 	h.Register(r)
 	return r
+}
+
+func newHandlersTestRouterWithRepo() (*gin.Engine, *handlersFakeRepo) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := New(svc)
+	r := gin.New()
+	h.Register(r)
+	return r, repo
 }
 
 func performRequest(r *gin.Engine, method string, path string, body string) *httptest.ResponseRecorder {
@@ -626,5 +645,50 @@ func TestGetEvent_PublicViewRedactsParticipantNames(t *testing.T) {
 	}
 	if parsed.Participants[0].Name != "" {
 		t.Fatalf("public view should redact participant names, got %q", parsed.Participants[0].Name)
+	}
+}
+
+func TestStreamEvent_UsesLightweightValidationPath(t *testing.T) {
+	r, repo := newHandlersTestRouterWithRepo()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/events/%s/stream", slug), nil).WithContext(ctx)
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+
+	go func() {
+		r.ServeHTTP(w, req)
+		close(done)
+	}()
+
+	time.Sleep(80 * time.Millisecond)
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stream handler did not stop after context cancel")
+	}
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "event: ready") {
+		t.Fatalf("expected SSE ready event, got %s", w.Body.String())
+	}
+	if repo.getEventBySlugCalls == 0 {
+		t.Fatal("expected stream validation to check event existence")
+	}
+	if repo.getEventSlotsCalls != 0 {
+		t.Fatalf("expected no event slot load on stream setup, got %d calls", repo.getEventSlotsCalls)
+	}
+	if repo.getParticipantsCall != 0 {
+		t.Fatalf("expected no participant load on stream setup, got %d calls", repo.getParticipantsCall)
+	}
+	if repo.getHeatmapCalls != 0 {
+		t.Fatalf("expected no heatmap load on stream setup, got %d calls", repo.getHeatmapCalls)
 	}
 }

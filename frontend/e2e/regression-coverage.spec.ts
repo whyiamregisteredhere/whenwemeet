@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test';
 
 import { MockApiServer } from './support/mockApi';
 
+const LOAD_TEST_PARTICIPANTS = Number.parseInt(process.env.E2E_PARTICIPANT_COUNT || '20', 10);
+const LOAD_TEST_TOTAL = Number.isFinite(LOAD_TEST_PARTICIPANTS) && LOAD_TEST_PARTICIPANTS > 0 ? LOAD_TEST_PARTICIPANTS : 20;
+
 type Session = {
   context: BrowserContext;
   page: Page;
@@ -122,7 +125,7 @@ test.describe('Regression coverage', () => {
       }
 
       await organizer.page.evaluate(
-        async ({ eventSlug, zones }) => {
+        async ({ eventSlug, zones, totalParticipants }) => {
           const eventResponse = await fetch(`/api/events/${eventSlug}`);
           if (!eventResponse.ok) {
             throw new Error(`Failed to load event ${eventResponse.status}`);
@@ -133,7 +136,7 @@ test.describe('Regression coverage', () => {
             throw new Error('No slot available to vote');
           }
 
-          for (let i = 0; i < 20; i += 1) {
+          for (let i = 0; i < totalParticipants; i += 1) {
             const timezone = zones[i % zones.length];
             const participantResponse = await fetch(`/api/events/${eventSlug}/participants`, {
               method: 'POST',
@@ -166,12 +169,12 @@ test.describe('Regression coverage', () => {
             }
           }
         },
-        { eventSlug: slug, zones: participantTimezones }
+        { eventSlug: slug, zones: participantTimezones, totalParticipants: LOAD_TEST_TOTAL }
       );
 
       await organizer.page.reload();
-      await expect(organizer.page.locator('button[title*="20 available"]').first()).toBeVisible({ timeout: 15000 });
-      await expect(organizer.page.getByText('Voters: 20')).toBeVisible({ timeout: 15000 });
+      await expect(organizer.page.locator(`button[title*="${LOAD_TEST_TOTAL} available"]`).first()).toBeVisible({ timeout: 15000 });
+      await expect(organizer.page.getByText(`Voters: ${LOAD_TEST_TOTAL}`)).toBeVisible({ timeout: 15000 });
     } finally {
       await organizer.context.close().catch(() => undefined);
     }

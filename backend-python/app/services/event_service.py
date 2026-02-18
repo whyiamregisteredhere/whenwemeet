@@ -122,7 +122,7 @@ class EventService:
             seen.add(key)
             parsed.append(value)
 
-        self.repo.replace_availability(participant_id, parsed)
+        self.repo.replace_availability(participant_id, parsed, event.slot_duration_minutes)
         heatmap = self.repo.get_heatmap(event.id)
         return {
             "updated_slots": len(parsed),

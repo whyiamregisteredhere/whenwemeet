@@ -298,6 +298,14 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 	return out, nil
 }
 
+func (s *Service) ValidateEventStream(ctx context.Context, slug string) error {
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return err
+	}
+	return s.repo.TouchEventAccess(ctx, ev.ID)
+}
+
 func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateParticipantInput) (CreateParticipantOutput, error) {
 	trimmedName := strings.TrimSpace(in.Name)
 	if !in.Anonymous && trimmedName == "" {

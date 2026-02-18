@@ -18,8 +18,8 @@ func (h *Handler) streamEvent(c *gin.Context) {
 		return
 	}
 
-	// Validate that the event exists and is not expired.
-	if _, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", ""); err != nil {
+	// Validate event visibility without loading full event view payload.
+	if err := h.svc.ValidateEventStream(c.Request.Context(), slug); err != nil {
 		h.handleErr(c, err)
 		return
 	}

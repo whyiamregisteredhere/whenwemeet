@@ -22,6 +22,7 @@ class FakeEvent:
     end_date: dt.date
     daily_start_time: dt.time
     daily_end_time: dt.time
+    slot_duration_minutes: int = 30
     is_locked: bool = False
     locked_slot_start_utc: dt.datetime | None = None
     locked_slot_end_utc: dt.datetime | None = None
@@ -100,7 +101,7 @@ class FakeRepo:
             raise NotFoundError("participant not found")
         participant.timezone = timezone
 
-    def replace_availability(self, participant_id: str, slot_starts: list[dt.datetime]) -> None:
+    def replace_availability(self, participant_id: str, slot_starts: list[dt.datetime], slot_duration_minutes: int) -> None:
         self.availability[participant_id] = {v.isoformat().replace("+00:00", "Z") for v in slot_starts}
 
     def get_heatmap(self, event_id: uuid.UUID) -> list[FakeHeatmapSlot]:
@@ -113,7 +114,7 @@ class FakeRepo:
         out: list[FakeHeatmapSlot] = []
         for slot, count in counts.items():
             start = dt.datetime.fromisoformat(slot.replace("Z", "+00:00"))
-            end = (start + dt.timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
+            end = (start + dt.timedelta(minutes=self.event.slot_duration_minutes)).isoformat().replace("+00:00", "Z")
             out.append(FakeHeatmapSlot(slot_start_utc=slot, slot_end_utc=end, count=count))
         return out
 
@@ -162,6 +163,25 @@ def test_replace_availability_updates_heatmap() -> None:
 
     assert result["updated_slots"] == 2
     assert len(result["heatmap"]) == 2
+
+
+def test_replace_availability_uses_event_slot_duration_for_heatmap() -> None:
+    svc, repo = make_service()
+    repo.event.slot_duration_minutes = 45
+    created = svc.create_participant("abc", CreateParticipantRequest(name="Alice", timezone="UTC"))
+
+    result = svc.replace_availability(
+        "abc",
+        created["participant"]["id"],
+        ReplaceAvailabilityRequest(
+            timezone="UTC",
+            edit_token=created["edit_token"],
+            slot_start_utc=["2026-01-10T09:00:00Z"],
+        ),
+    )
+
+    assert result["updated_slots"] == 1
+    assert result["heatmap"][0]["slot_end_utc"] == "2026-01-10T09:45:00Z"
 
 
 def test_lock_event_atomic_logic() -> None:

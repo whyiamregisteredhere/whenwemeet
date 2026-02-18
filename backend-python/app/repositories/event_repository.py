@@ -143,7 +143,7 @@ class EventRepository:
         self.db.refresh(participant)
         return participant
 
-    def replace_availability(self, participant_id: str, slot_starts: list[dt.datetime]) -> None:
+    def replace_availability(self, participant_id: str, slot_starts: list[dt.datetime], slot_duration_minutes: int) -> None:
         with self.db.begin():
             self.db.execute(delete(Availability).where(Availability.participant_id == participant_id))
             for slot_start in slot_starts:
@@ -152,7 +152,7 @@ class EventRepository:
                         id=uuid.uuid4(),
                         participant_id=participant_id,
                         slot_start_utc=slot_start,
-                        slot_end_utc=slot_start + dt.timedelta(minutes=30),
+                        slot_end_utc=slot_start + dt.timedelta(minutes=slot_duration_minutes),
                     )
                 )
 
