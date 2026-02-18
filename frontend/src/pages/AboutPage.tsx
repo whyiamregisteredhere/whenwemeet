@@ -57,7 +57,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participant: focused voting view with minimal controls.'
     ],
     freeTitle: 'Free forever',
-    freeBody: 'whenwemeet.io is free forever and available to anyone.',
+    freeBody: 'whenwemeet.io is free forever.',
     supportTitle: 'Support and contact',
     supportPrefix: 'Questions, feedback, or partnership inquiries:'
   },
@@ -94,7 +94,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Учасник: сфокусований режим голосування з мінімумом керування.'
     ],
     freeTitle: 'Безкоштовно назавжди',
-    freeBody: 'whenwemeet.io безкоштовний назавжди і доступний для всіх.',
+    freeBody: 'whenwemeet.io безкоштовний назавжди.',
     supportTitle: 'Підтримка та контакт',
     supportPrefix: 'Питання, відгуки чи пропозиції співпраці:'
   },
@@ -131,7 +131,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participante: vista de votación enfocada con controles mínimos.'
     ],
     freeTitle: 'Gratis para siempre',
-    freeBody: 'whenwemeet.io es gratis para siempre y está disponible para cualquier persona.',
+    freeBody: 'whenwemeet.io es gratis para siempre.',
     supportTitle: 'Soporte y contacto',
     supportPrefix: 'Preguntas, comentarios o propuestas de colaboración:'
   },
@@ -168,7 +168,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'प्रतिभागी: न्यूनतम नियंत्रण के साथ केंद्रित वोटिंग दृश्य।'
     ],
     freeTitle: 'हमेशा मुफ्त',
-    freeBody: 'whenwemeet.io हमेशा मुफ्त है और सभी के लिए उपलब्ध है।',
+    freeBody: 'whenwemeet.io हमेशा मुफ्त है।',
     supportTitle: 'सहायता और संपर्क',
     supportPrefix: 'प्रश्न, प्रतिक्रिया या साझेदारी पूछताछ:'
   },
@@ -205,7 +205,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participant : interface de vote simplifiée avec peu de contrôles.'
     ],
     freeTitle: 'Gratuit pour toujours',
-    freeBody: 'whenwemeet.io est gratuit pour toujours et accessible à tous.',
+    freeBody: 'whenwemeet.io est gratuit pour toujours.',
     supportTitle: 'Support et contact',
     supportPrefix: 'Questions, retours ou propositions de partenariat :'
   },
@@ -242,7 +242,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Uczestnik: skupiony widok głosowania z minimalną liczbą kontrolek.'
     ],
     freeTitle: 'Zawsze za darmo',
-    freeBody: 'whenwemeet.io jest darmowy na zawsze i dostępny dla każdego.',
+    freeBody: 'whenwemeet.io jest darmowy na zawsze.',
     supportTitle: 'Wsparcie i kontakt',
     supportPrefix: 'Pytania, opinie lub zapytania o współpracę:'
   },
@@ -279,7 +279,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Teilnehmer: fokussierte Abstimmungsansicht mit minimalen Bedienelementen.'
     ],
     freeTitle: 'Für immer kostenlos',
-    freeBody: 'whenwemeet.io ist für immer kostenlos und für alle verfügbar.',
+    freeBody: 'whenwemeet.io ist für immer kostenlos.',
     supportTitle: 'Support und Kontakt',
     supportPrefix: 'Fragen, Feedback oder Partnerschaftsanfragen:'
   },
@@ -316,7 +316,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
       'Participante: visão de votação focada, com controles mínimos.'
     ],
     freeTitle: 'Grátis para sempre',
-    freeBody: 'O whenwemeet.io é grátis para sempre e está disponível para qualquer pessoa.',
+    freeBody: 'O whenwemeet.io é grátis para sempre.',
     supportTitle: 'Suporte e contato',
     supportPrefix: 'Dúvidas, feedback ou propostas de parceria:'
   },
@@ -350,7 +350,7 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
     rolesTitle: '组织者与参与者',
     roleItems: ['组织者：分享工具、可选锁定功能、投票详情。', '参与者：更聚焦的投票视图，操作更少。'],
     freeTitle: '永久免费',
-    freeBody: 'whenwemeet.io 永久免费，任何人都可使用。',
+    freeBody: 'whenwemeet.io 永久免费。',
     supportTitle: '支持与联系',
     supportPrefix: '问题、反馈或合作建议：'
   }
