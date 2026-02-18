@@ -1227,10 +1227,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         <div
           className={`transition-opacity duration-200 ${
-            credentials ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            credentials || isOrganizerView ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
-            {isOrganizerView && (!view.event.is_locked || lockedSlotStartUTCList.length > 0) && (
+            {isOrganizerView && (
               <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
                 {!view.event.is_locked && (
                   <details className="rounded-xl border border-amber-200 bg-amber-50 p-3">

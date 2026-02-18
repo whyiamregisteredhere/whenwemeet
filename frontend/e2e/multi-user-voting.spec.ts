@@ -212,7 +212,8 @@ test.describe('Playwright multi-user flows', () => {
 
       await expect(organizer.page.getByText('Final times locked')).toBeVisible();
       await expect(organizer.page.getByRole('link', { name: 'Download ICS' })).toBeVisible();
-      await expect(organizer.page.getByText(/\(UTC\)/)).toHaveCount(2);
+      const finalTimesPanel = organizer.page.locator('div.rounded-xl.border.border-amber-300.bg-amber-50').first();
+      await expect(finalTimesPanel.getByText(/\(UTC\)/)).toHaveCount(2);
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
