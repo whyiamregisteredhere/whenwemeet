@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '../lib/theme';
 import { I18nProvider } from '../lib/i18n';
 import { CreateEventPage } from '../pages/CreateEventPage';
+import { saveOrganizerEvent, saveParticipantEvent } from '../lib/sessionStore';
 
 function renderCreatePage(initialPath = '/') {
   return render(
@@ -64,6 +65,26 @@ describe('CreateEventPage UI behavior', () => {
     const hoursOptions = within(hoursSelect).getAllByRole('option').map((option) => option.textContent?.trim());
     expect(hoursOptions).toContain('12');
     expect(hoursOptions).not.toContain('24');
+  });
+
+  it('does not duplicate organizer-created events in Events you joined', () => {
+    saveOrganizerEvent({
+      slug: 'same-event',
+      title: 'Team Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/same-event'
+    });
+    saveParticipantEvent({
+      slug: 'same-event',
+      title: 'Team Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/same-event'
+    });
+
+    renderCreatePage();
+
+    expect(screen.getByText(/Events you created \(1\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Events you joined/)).not.toBeInTheDocument();
   });
 
 });

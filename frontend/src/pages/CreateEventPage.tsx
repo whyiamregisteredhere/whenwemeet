@@ -110,7 +110,12 @@ export function CreateEventPage() {
   } | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
-  const [participantEvents, setParticipantEvents] = useState(() => loadParticipantEvents());
+  const [participantEventsRaw, setParticipantEvents] = useState(() => loadParticipantEvents());
+  const organizerSlugs = useMemo(() => new Set(organizerEvents.map((eventItem) => eventItem.slug)), [organizerEvents]);
+  const participantEvents = useMemo(
+    () => participantEventsRaw.filter((eventItem) => !organizerSlugs.has(eventItem.slug)),
+    [participantEventsRaw, organizerSlugs]
+  );
   const weekdayOrder = useMemo(() => new Map(WEEKDAYS.map((day, index) => [day, index])), []);
   const weekdayLabel = (weekday: number): string => {
     switch (weekday) {
