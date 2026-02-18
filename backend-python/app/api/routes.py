@@ -26,8 +26,8 @@ router = APIRouter()
 settings = load_settings()
 security = HTTPBasic()
 
-ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "when2plan-admin-2026"
+ADMIN_USERNAME = "admin"  # TODO: Move to environment variable or config
+ADMIN_PASSWORD = "changeme"  # TODO: Move to environment variable or config
 
 
 def get_service(db: Session = Depends(get_db)) -> EventService:
