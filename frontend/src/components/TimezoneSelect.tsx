@@ -3,6 +3,7 @@ import { getTimeZones } from '@vvo/tzdb';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '../lib/i18n';
+import { useTheme } from '../lib/theme';
 
 type Props = {
   value: string;
@@ -136,6 +137,7 @@ const ALL_OPTIONS = buildOptions();
 
 export function TimezoneSelect({ value, onChange, id }: Props) {
   const { pick } = useI18n();
+  const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -217,9 +219,9 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
             type="button"
             aria-label={pick('Close timezone picker', 'Закрити вибір часового поясу')}
             onClick={closePicker}
-            className="fixed inset-0 z-40 bg-black/20"
+            className="fixed inset-0 z-40 bg-black/30"
           />
-          <div className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl">
+          <div className="timezone-picker-panel fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl">
             <div className="mb-2 flex items-center justify-between">
               <p className="text-sm font-semibold text-ink">{pick('Select timezone', 'Оберіть часовий пояс')}</p>
               <button
@@ -253,19 +255,32 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                       onChange(option.value);
                       closePicker();
                     }}
-                    className={`block w-full rounded-lg px-3 py-2 text-left transition focus:outline-none ${
+                    className={`timezone-option block w-full rounded-lg px-3 py-2 text-left transition focus:outline-none ${
                       option.value === value
-                        ? 'bg-emerald-50 text-slate-900 hover:bg-emerald-100 focus:bg-emerald-100 active:bg-emerald-100 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600 dark:focus:bg-slate-600 dark:active:bg-slate-600'
+                        ? 'timezone-option-selected bg-emerald-50 text-slate-900 hover:bg-emerald-100 focus:bg-emerald-100 active:bg-emerald-100 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600 dark:focus:bg-slate-600 dark:active:bg-slate-600'
                         : 'text-slate-800 hover:bg-slate-100 focus:bg-slate-100 active:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus:bg-slate-700 dark:active:bg-slate-700'
                     }`}
+                    style={
+                      option.value === value
+                        ? {
+                            backgroundColor: theme === 'dark' ? '#1f2937' : '#eefcf8',
+                            color: theme === 'dark' ? '#f8fafc' : '#0f172a',
+                            WebkitTapHighlightColor: 'transparent'
+                          }
+                        : { WebkitTapHighlightColor: 'transparent' }
+                    }
                   >
-                    <span className={`block truncate text-sm ${option.value === value ? 'font-semibold' : ''}`}>
+                    <span
+                      className={`block truncate text-sm ${option.value === value ? 'font-semibold' : ''}`}
+                      style={option.value === value ? { color: theme === 'dark' ? '#f8fafc' : '#0f172a' } : undefined}
+                    >
                       {option.label}
                     </span>
                     <span
                       className={`block truncate text-[11px] ${
                         option.value === value ? 'text-slate-600 dark:text-slate-200' : 'text-slate-500 dark:text-slate-300'
                       }`}
+                      style={option.value === value ? { color: theme === 'dark' ? '#d1d5db' : '#475569' } : undefined}
                     >
                       {option.secondary}
                     </span>

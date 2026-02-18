@@ -193,6 +193,44 @@ html.dark .shadow-panel {
   box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55) !important;
 }
 
+/* Timezone picker: keep solid colors and strong contrast (no gradients). */
+.timezone-picker-panel {
+  background-image: none !important;
+}
+
+.timezone-option {
+  background-image: none !important;
+}
+
+.timezone-option-selected {
+  background-image: none !important;
+  background-color: #eefcf8 !important;
+  color: #0f172a !important;
+}
+
+html.dark .timezone-picker-panel {
+  background-image: none !important;
+  background-color: rgba(15, 23, 42, 0.98) !important;
+}
+
+html.dark .timezone-option {
+  background-image: none !important;
+}
+
+html.dark .timezone-option-selected {
+  background-image: none !important;
+  background-color: #1f2937 !important;
+  color: #f8fafc !important;
+}
+
+html.dark .timezone-option-selected span:first-child {
+  color: #f8fafc !important;
+}
+
+html.dark .timezone-option-selected span:last-child {
+  color: #d1d5db !important;
+}
+
 html {
   overflow-anchor: none;
 }
