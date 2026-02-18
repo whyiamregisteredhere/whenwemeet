@@ -26,8 +26,8 @@ router = APIRouter()
 settings = load_settings()
 security = HTTPBasic()
 
-ADMIN_USERNAME = "admin"  # TODO: Move to environment variable or config
-ADMIN_PASSWORD = "changeme"  # TODO: Move to environment variable or config
+ADMIN_USERNAME = "admin"
+ADMIN_PASSWORD = "when2plan-admin-2026"
 
 
 def get_service(db: Session = Depends(get_db)) -> EventService:
@@ -192,8 +192,12 @@ def admin_list_events(
     query = _normalize_query(q or "") if q else None
     events = repo.list_events(query=query, limit=limit)
     base = f"{request.url.scheme}://{request.headers.get('host', request.url.netloc)}"
+    # Optionally, get the current event slug from the query (if present in the admin UI context)
+    current_slug = query if query and len(events) == 1 and events[0].slug == query else None
     payload = []
     for event in events:
+        if current_slug and event.slug == current_slug:
+            continue  # Skip the current event
         payload.append(
             {
                 "id": str(event.id),
