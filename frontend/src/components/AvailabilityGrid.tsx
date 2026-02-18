@@ -277,6 +277,7 @@ export function AvailabilityGrid({
                             backgroundColor: slotBackground(counts.score)
                           }
                     }
+                    tabIndex={-1}
                     onPointerDown={(eventPointer) => {
                       if (isEventLocked || isReadOnly) {
                         return;
@@ -296,8 +297,9 @@ export function AvailabilityGrid({
                     onPointerUp={() => {
                       setDragging(false);
                     }}
-                    onClick={() => {
+                    onClick={event => {
                       setTappedDetails(slotStartUTC, counts.total);
+                      event.currentTarget.blur();
                     }}
                   >
                     {selectedState === 'available' && !locked && (
