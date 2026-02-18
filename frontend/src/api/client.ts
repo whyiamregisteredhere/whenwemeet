@@ -5,7 +5,9 @@ import type {
   CreateParticipantResponse,
   EventView,
   ReplaceAvailabilityPayload,
-  ReplaceAvailabilityResponse
+  ReplaceAvailabilityResponse,
+  UpdateParticipantPayload,
+  UpdateParticipantResponse
 } from '../types/api';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -69,6 +71,17 @@ export function createParticipant(
 ): Promise<CreateParticipantResponse> {
   return request(`/api/events/${slug}/participants`, {
     method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateParticipant(
+  slug: string,
+  participantId: string,
+  payload: UpdateParticipantPayload
+): Promise<UpdateParticipantResponse> {
+  return request(`/api/events/${slug}/participants/${participantId}`, {
+    method: 'PATCH',
     body: JSON.stringify(payload)
   });
 }

@@ -14,7 +14,7 @@ import {
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { createParticipant, deleteEvent, eventUpdatesUrl, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability } from '../api/client';
+import { createParticipant, deleteEvent, eventUpdatesUrl, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, updateParticipant } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -146,6 +146,10 @@ export function EventPage() {
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+  const [nameSaveError, setNameSaveError] = useState<string | null>(null);
+  const [savingName, setSavingName] = useState(false);
 
   const [lockSlot, setLockSlot] = useState('');
   const [locking, setLocking] = useState(false);
@@ -167,6 +171,10 @@ export function EventPage() {
   const openedEventSlugRef = useRef<string | null>(null);
   const liveModeTrackedRef = useRef<LiveSyncTransport | null>(null);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
+  const currentParticipant = useMemo(
+    () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
+    [credentials, view]
+  );
 
   useEffect(() => {
     console.log('[EventPage] useEffect: timezone detection', { detected: initialTimezoneDetection.detected });
@@ -191,6 +199,12 @@ export function EventPage() {
   useEffect(() => {
     indexedOrganizerEventRef.current = false;
   }, [slug]);
+
+  useEffect(() => {
+    if (!editingName) {
+      setNameDraft(currentParticipant?.name || '');
+    }
+  }, [currentParticipant?.name, editingName]);
 
   async function refresh(
     currentCreds: Credentials | null,
@@ -794,6 +808,59 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     return a.day_sort - b.day_sort;
   });
   const isParticipantView = !isOrganizerView;
+  const currentParticipantName = currentParticipant?.name?.trim() || pick('Anonymous', 'Анонім');
+
+  async function onSaveName() {
+    if (!slug || !credentials) {
+      return;
+    }
+    const trimmed = nameDraft.trim();
+    if (!trimmed) {
+      setNameSaveError(pick('Name cannot be empty.', "Ім'я не може бути порожнім."));
+      return;
+    }
+    if (trimmed === (currentParticipant?.name?.trim() || '')) {
+      setEditingName(false);
+      setNameSaveError(null);
+      return;
+    }
+    try {
+      setSavingName(true);
+      setNameSaveError(null);
+      const updated = await updateParticipant(slug, credentials.participantId, {
+        name: trimmed,
+        edit_token: credentials.editToken
+      });
+      setView((prev) => {
+        if (!prev) {
+          return prev;
+        }
+        return {
+          ...prev,
+          participants: prev.participants.map((participant) =>
+            participant.id === updated.participant.id ? { ...participant, name: updated.participant.name } : participant
+          ),
+          slot_votes: Object.fromEntries(
+            Object.entries(prev.slot_votes || {}).map(([slotStartUTC, voters]) => [
+              slotStartUTC,
+              voters.map((voter) =>
+                voter.participant_id === updated.participant.id
+                  ? { ...voter, name: updated.participant.name }
+                  : voter
+              )
+            ])
+          )
+        };
+      });
+      setEditingName(false);
+      trackEvent('participant_name_updated', { event_slug: slug });
+    } catch (err) {
+      trackApiError('/api/events/:slug/participants/:participant_id', err);
+      setNameSaveError(err instanceof Error ? err.message : pick('Failed to update name.', "Не вдалося оновити ім'я."));
+    } finally {
+      setSavingName(false);
+    }
+  }
 
   console.log('[EventPage] render: about to return main', { credentials, view, loading, error });
   return (
@@ -1176,6 +1243,59 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 <p className="font-display text-2xl">{participantCount}</p>
                 {!isOrganizerView && (
                   <>
+                    <p className="mt-2 text-xs text-slate-500">{pick('Your name', "Ваше ім'я")}</p>
+                    {!editingName ? (
+                      <div className="mt-1 flex items-center gap-2">
+                        <p className="text-sm text-slate-800">{currentParticipantName}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNameDraft(currentParticipant?.name || '');
+                            setNameSaveError(null);
+                            setEditingName(true);
+                          }}
+                          className="text-xs font-semibold text-accent underline"
+                        >
+                          {pick('Edit name', "Змінити ім'я")}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1 grid gap-2">
+                        <input
+                          value={nameDraft}
+                          onChange={(e) => {
+                            setNameDraft(e.target.value);
+                            if (nameSaveError) {
+                              setNameSaveError(null);
+                            }
+                          }}
+                          className="h-10 rounded-xl border border-emerald-200 px-3 outline-none focus:border-accent"
+                          placeholder={pick('Your name', "Ваше ім'я")}
+                        />
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => void onSaveName()}
+                            disabled={savingName}
+                            className="text-xs font-semibold text-accent underline disabled:opacity-50"
+                          >
+                            {savingName ? pick('Saving...', 'Збереження...') : pick('Save', 'Зберегти')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingName(false);
+                              setNameSaveError(null);
+                              setNameDraft(currentParticipant?.name || '');
+                            }}
+                            className="text-xs text-slate-600 underline"
+                          >
+                            {pick('Cancel', 'Скасувати')}
+                          </button>
+                        </div>
+                        {nameSaveError && <p className="text-xs text-rose-700">{nameSaveError}</p>}
+                      </div>
+                    )}
                     <p className="mt-2 text-xs text-slate-500">{pick('Your timezone', 'Ваш часовий пояс')}</p>
                     <TimezoneSelect
                       value={participantTimezone}

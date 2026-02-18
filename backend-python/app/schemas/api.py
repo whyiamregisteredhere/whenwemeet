@@ -68,6 +68,15 @@ class CreateParticipantResponse(BaseModel):
     edit_token: str
 
 
+class UpdateParticipantRequest(BaseModel):
+    name: str
+    edit_token: str
+
+
+class UpdateParticipantResponse(BaseModel):
+    participant: ParticipantResponse
+
+
 class ReplaceAvailabilityRequest(BaseModel):
     timezone: str
     edit_token: str

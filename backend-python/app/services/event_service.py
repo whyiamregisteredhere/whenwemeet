@@ -14,6 +14,7 @@ from app.schemas.api import (
     CreateParticipantRequest,
     LockEventRequest,
     ReplaceAvailabilityRequest,
+    UpdateParticipantRequest,
 )
 from app.utils.ics import build_ics
 from app.utils.security import hash_token, new_slug, new_token
@@ -127,6 +128,21 @@ class EventService:
             "updated_slots": len(parsed),
             "heatmap": [slot.__dict__ for slot in heatmap],
         }
+
+    def update_participant(self, slug: str, participant_id: str, req: UpdateParticipantRequest) -> dict[str, Any]:
+        if not req.name.strip():
+            raise ValueError("name is required")
+        if not req.edit_token:
+            raise ValueError("edit_token is required")
+
+        event = self.repo.get_event_by_slug(slug)
+        self.repo.touch_event_access(event.id)
+        if not self.repo.participant_belongs_to_event(participant_id, event.id):
+            raise NotFoundError("participant not found")
+
+        self.repo.verify_participant_token(participant_id, hash_token(req.edit_token))
+        participant = self.repo.update_participant_name(participant_id, req.name.strip())
+        return {"participant": serialize_participant(participant)}
 
     def lock_event(self, slug: str, req: LockEventRequest) -> dict[str, Any]:
         if not req.organizer_token:

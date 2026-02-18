@@ -134,6 +134,15 @@ class EventRepository:
         participant.timezone = timezone
         self.db.commit()
 
+    def update_participant_name(self, participant_id: str, name: str) -> Participant:
+        participant = self.db.execute(select(Participant).where(Participant.id == participant_id)).scalar_one_or_none()
+        if participant is None:
+            raise NotFoundError("participant not found")
+        participant.name = name
+        self.db.commit()
+        self.db.refresh(participant)
+        return participant
+
     def replace_availability(self, participant_id: str, slot_starts: list[dt.datetime]) -> None:
         with self.db.begin():
             self.db.execute(delete(Availability).where(Availability.participant_id == participant_id))

@@ -518,6 +518,50 @@ test.describe('Playwright multi-user flows', () => {
       }
     }
   });
+
+  test('participant can edit name and keep same vote identity', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'America/Toronto');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Rename flow');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+      await joinAsParticipant(participant.page, 'Dana');
+      await voteFirstSlot(participant.page);
+
+      await triggerRefresh(organizer.page);
+      await expect(organizer.page.getByText('Dana')).toBeVisible();
+
+      await participant.page.getByRole('button', { name: 'Edit name' }).click();
+      await participant.page.getByPlaceholder('Your name').fill('Daria');
+      await participant.page.getByRole('button', { name: 'Save' }).click();
+      await expect(participant.page.getByText('Daria')).toBeVisible();
+
+      await triggerRefresh(organizer.page);
+      await expect(organizer.page.getByText('Daria')).toBeVisible();
+      await expect(organizer.page.getByText('Dana')).toHaveCount(0);
+
+      const organizerParticipantCount = organizer.page
+        .getByText('Participants')
+        .first()
+        .locator('..')
+        .locator('p')
+        .nth(1);
+      await expect(organizerParticipantCount).toHaveText('1');
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
   test('organizer and two participants keep heatmap in sync across separate browser contexts', async ({ browser }) => {
     const api = new MockApiServer();
 

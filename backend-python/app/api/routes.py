@@ -19,6 +19,8 @@ from app.schemas.api import (
     LockEventResponse,
     ReplaceAvailabilityRequest,
     ReplaceAvailabilityResponse,
+    UpdateParticipantRequest,
+    UpdateParticipantResponse,
 )
 from app.services.event_service import EventService
 
@@ -254,6 +256,23 @@ def replace_availability(
 ):
     try:
         return svc.replace_availability(slug, participant_id, req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except UnauthorizedError as exc:
+        raise HTTPException(status_code=401, detail="unauthorized") from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="not found") from exc
+
+
+@router.patch("/api/events/{slug}/participants/{participant_id}", response_model=UpdateParticipantResponse)
+def update_participant(
+    slug: str,
+    participant_id: str,
+    req: UpdateParticipantRequest,
+    svc: EventService = Depends(get_service),
+):
+    try:
+        return svc.update_participant(slug, participant_id, req)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except UnauthorizedError as exc:

@@ -353,6 +353,11 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'PATCH' && /^\/api\/events\/[^/]+\/participants\/[^/]+$/.test(path)) {
+      await this.handleUpdateParticipant(route);
+      return;
+    }
+
     if (method === 'PUT' && /^\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(path)) {
       await this.handleReplaceAvailability(route);
       return;
@@ -508,6 +513,41 @@ export class MockApiServer {
       participant,
       edit_token: editToken
     });
+  }
+
+  private async handleUpdateParticipant(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    const match = requestUrl.pathname.match(/^\/api\/events\/[^/]+\/participants\/([^/]+)$/);
+    const participantId = match ? decodeURIComponent(match[1]) : '';
+    if (!slug || !participantId) {
+      await this.error(route, 400, 'Invalid URL');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const participantRecord = state.participants.get(participantId);
+    if (!participantRecord) {
+      await this.error(route, 404, 'Participant not found');
+      return;
+    }
+
+    const payload = this.parseJson<{ name?: string; edit_token?: string }>(route);
+    if (!payload.edit_token || payload.edit_token !== participantRecord.editToken) {
+      await this.error(route, 401, 'Invalid edit token');
+      return;
+    }
+    const trimmedName = (payload.name || '').trim();
+    if (!trimmedName) {
+      await this.error(route, 400, 'name is required');
+      return;
+    }
+
+    participantRecord.participant.name = trimmedName;
+    await this.json(route, 200, { participant: participantRecord.participant });
   }
 
   private async handleReplaceAvailability(route: Route): Promise<void> {

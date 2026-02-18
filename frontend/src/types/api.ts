@@ -95,6 +95,15 @@ export type CreateParticipantResponse = {
   edit_token: string;
 };
 
+export type UpdateParticipantPayload = {
+  name: string;
+  edit_token: string;
+};
+
+export type UpdateParticipantResponse = {
+  participant: Participant;
+};
+
 export type ReplaceAvailabilityPayload = {
   timezone: string;
   edit_token: string;
