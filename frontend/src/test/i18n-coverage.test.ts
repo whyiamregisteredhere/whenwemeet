@@ -7,7 +7,7 @@ import { TRANSLATIONS_BY_LOCALE } from '../lib/translations';
 
 function collectPickEnglishKeys(rootDir: string): string[] {
   const keys = new Set<string>();
-  const pattern = /pick\(\s*'((?:\\'|[^'])*)'\s*,/g;
+  const pattern = /pick\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*,/g;
 
   function walk(dir: string) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -22,7 +22,10 @@ function collectPickEnglishKeys(rootDir: string): string[] {
       const source = fs.readFileSync(full, 'utf8');
       let match: RegExpExecArray | null = null;
       while ((match = pattern.exec(source)) !== null) {
-        keys.add(match[1].replace(/\\'/g, "'"));
+        const quote = match[1];
+        const raw = match[2];
+        const unescaped = quote === "'" ? raw.replace(/\\'/g, "'") : raw.replace(/\\"/g, '"');
+        keys.add(unescaped);
       }
     }
   }
@@ -42,4 +45,3 @@ describe('i18n translation coverage', () => {
     }
   });
 });
-

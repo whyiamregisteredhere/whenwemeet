@@ -1127,7 +1127,7 @@ export const TRANSLATIONS_BY_LOCALE: Record<TranslatedLocale, Record<string, str
     "This organizer link is no longer available. The event may have been deleted or expired.": "此组织者链接已不可用。活动可能已被删除或已过期。"
   },
   "hi": {
-    "About": "के बारे में",
+    "About": "हमारे बारे में",
     "Add at least one date for one-time events.": "एक बार के आयोजनों के लिए कम से कम एक तारीख जोड़ें।",
     "Add day": "दिन जोड़ें",
     "Add days first, then paint proposed time slots.": "पहले दिन जोड़ें, फिर प्रस्तावित समय स्लॉट पेंट करें।",
@@ -1284,10 +1284,11 @@ export const TRANSLATIONS_BY_LOCALE: Record<TranslatedLocale, Record<string, str
     "participants": "प्रतिभागियों",
     "to": "को",
     "whenwemeet.io event": "जबwemeet.io इवेंट",
-    "whenwemeet.io invite": "जबwemeet.io आमंत्रण"
+    "whenwemeet.io invite": "जबwemeet.io आमंत्रण",
+    "We'll scroll to the ready section after create.": "बनाने के बाद हम अपने आप तैयार अनुभाग तक स्क्रॉल करेंगे।"
   },
   "pl": {
-    "About": "O",
+    "About": "O serwisie",
     "Add at least one date for one-time events.": "Dodaj co najmniej jedną datę dla wydarzeń jednorazowych.",
     "Add day": "Dodaj dzień",
     "Add days first, then paint proposed time slots.": "Najpierw dodaj dni, a następnie pomaluj proponowane przedziały czasowe.",
@@ -1444,6 +1445,7 @@ export const TRANSLATIONS_BY_LOCALE: Record<TranslatedLocale, Record<string, str
     "participants": "uczestnicy",
     "to": "Do",
     "whenwemeet.io event": "wydarzenie Whenwemeet.io",
-    "whenwemeet.io invite": "zaproszenieWhenwemeet.io"
+    "whenwemeet.io invite": "zaproszenieWhenwemeet.io",
+    "We'll scroll to the ready section after create.": "Po utworzeniu automatycznie przewiniemy do sekcji gotowości."
   }
 } as const;
