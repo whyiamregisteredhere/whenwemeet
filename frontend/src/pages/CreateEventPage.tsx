@@ -845,6 +845,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
+        <p className="mt-4 text-center text-xs text-slate-600">
+          {pick('Questions, feedback, or partnership inquiries? Contact:', 'Питання, відгуки чи пропозиції співпраці? Контакт:')}{' '}
+          <a href="mailto:000yube@gmail.com" className="font-semibold text-accent underline">
+            000yube@gmail.com
+          </a>
+        </p>
+
       </div>
     </main>
   );

@@ -120,4 +120,11 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getAllByRole('button', { name: 'Delete' }).length).toBeGreaterThan(0);
   });
 
+  it('shows support contact email on create page', () => {
+    renderCreatePage();
+
+    expect(screen.getByText('Questions, feedback, or partnership inquiries? Contact:')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '000yube@gmail.com' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
+  });
+
 });
