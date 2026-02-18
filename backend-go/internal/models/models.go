@@ -3,23 +3,24 @@ package models
 import "time"
 
 type Event struct {
-	ID                 string    `json:"id"`
-	Slug               string    `json:"slug"`
-	Title              string    `json:"title"`
-	EventType          string    `json:"event_type"`
-	EventTimezone      string    `json:"event_timezone"`
-	SlotDurationMins   int       `json:"slot_duration_minutes"`
-	AllowIfNeeded      bool      `json:"allow_if_needed"`
-	StartDate          string    `json:"start_date"`
-	EndDate            string    `json:"end_date"`
-	DailyStartTime     string    `json:"daily_start_time"`
-	DailyEndTime       string    `json:"daily_end_time"`
-	IsLocked           bool      `json:"is_locked"`
-	LockedSlotStartUTC *string   `json:"locked_slot_start_utc"`
-	LockedSlotEndUTC   *string   `json:"locked_slot_end_utc"`
-	CreatedAt          time.Time `json:"created_at"`
-	ExpiresAt          time.Time `json:"expires_at"`
-	LastAccessedAt     time.Time `json:"last_accessed_at"`
+	ID                     string    `json:"id"`
+	Slug                   string    `json:"slug"`
+	Title                  string    `json:"title"`
+	EventType              string    `json:"event_type"`
+	EventTimezone          string    `json:"event_timezone"`
+	SlotDurationMins       int       `json:"slot_duration_minutes"`
+	AllowIfNeeded          bool      `json:"allow_if_needed"`
+	StartDate              string    `json:"start_date"`
+	EndDate                string    `json:"end_date"`
+	DailyStartTime         string    `json:"daily_start_time"`
+	DailyEndTime           string    `json:"daily_end_time"`
+	IsLocked               bool      `json:"is_locked"`
+	LockedSlotStartUTC     *string   `json:"locked_slot_start_utc"`
+	LockedSlotEndUTC       *string   `json:"locked_slot_end_utc"`
+	LockedSlotStartUTCList []string  `json:"locked_slot_start_utc_list,omitempty"`
+	CreatedAt              time.Time `json:"created_at"`
+	ExpiresAt              time.Time `json:"expires_at"`
+	LastAccessedAt         time.Time `json:"last_accessed_at"`
 }
 
 type Participant struct {

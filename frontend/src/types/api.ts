@@ -13,6 +13,7 @@ export type EventRecord = {
   is_locked: boolean;
   locked_slot_start_utc: string | null;
   locked_slot_end_utc: string | null;
+  locked_slot_start_utc_list?: string[];
   created_at: string;
   expires_at: string;
   last_accessed_at?: string;

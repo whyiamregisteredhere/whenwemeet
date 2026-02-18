@@ -151,7 +151,7 @@ export function EventPage() {
   const [nameSaveError, setNameSaveError] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
 
-  const [lockSlot, setLockSlot] = useState('');
+  const [lockSlots, setLockSlots] = useState<string[]>([]);
   const [locking, setLocking] = useState(false);
   const [liveTransport, setLiveTransport] = useState<LiveSyncTransport>('polling');
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
@@ -246,7 +246,7 @@ export function EventPage() {
         indexedOrganizerEventRef.current = true;
       }
 
-      if (currentCreds && !data.is_organizer_view) {
+      if (currentCreds && !data.is_organizer_view && !organizerToken) {
         const shareUrl = `${window.location.origin}/e/${data.event.slug}`;
         saveParticipantEvent({
           slug: data.event.slug,
@@ -278,17 +278,15 @@ export function EventPage() {
           timezone: syncedTimezone
         };
       }
-      setLockSlot((current) => {
-        if (data.event.is_locked && data.event.locked_slot_start_utc) {
-          return data.event.locked_slot_start_utc;
+      setLockSlots((current) => {
+        const lockedList = data.event.locked_slot_start_utc_list || [];
+        if (data.event.is_locked) {
+          if (lockedList.length > 0) {
+            return lockedList;
+          }
+          return data.event.locked_slot_start_utc ? [data.event.locked_slot_start_utc] : [];
         }
-        if (current && data.event_slots.some((slot) => slot.slot_start_utc === current)) {
-          return current;
-        }
-        if (data.event_slots.length > 0) {
-          return data.event_slots[0].slot_start_utc;
-        }
-        return '';
+        return current.filter((slotStart) => data.event_slots.some((slot) => slot.slot_start_utc === slotStart));
       });
     } catch (err) {
       if (!suppressErrors) {
@@ -485,6 +483,11 @@ export function EventPage() {
         lastSynced.current = { slotsKey, timezone: participantTimezone };
         setDirty(false);
         setHeatmap(response.heatmap);
+        await refresh(credentials, {
+          setBusy: false,
+          syncMine: true,
+          suppressErrors: true
+        });
         trackEvent('availability_saved', {
           event_slug: slug,
           slots_count: selectedSlots.size,
@@ -615,13 +618,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   async function onLock() {
-    if (!slug || !organizerToken || !lockSlot) {
+    if (!slug || !organizerToken) {
       return;
     }
     setError(null);
     setLocking(true);
     try {
-      await lockEvent(slug, organizerToken, lockSlot);
+      await lockEvent(slug, organizerToken, lockSlots);
       await refresh(credentials, { setBusy: true, syncMine: true });
       trackEvent('event_locked', {
         event_slug: slug,
@@ -798,8 +801,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const votingOpen = !view.event.is_locked;
   const countMap = new Map(view.heatmap.map((slot) => [slot.slot_start_utc, slot]));
   const isOrganizerView = Boolean(view.is_organizer_view);
+  const hasOrganizerAccess = Boolean(organizerToken);
   const slotVotes = view.slot_votes || {};
-  const selectedSlotVoters = lockSlot ? slotVotes[lockSlot] || [] : [];
+  const lockedSlotStartUTCList =
+    view.event.locked_slot_start_utc_list && view.event.locked_slot_start_utc_list.length > 0
+      ? view.event.locked_slot_start_utc_list
+      : view.event.locked_slot_start_utc
+        ? [view.event.locked_slot_start_utc]
+        : [];
   const lastUpdatedLabel = lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString(getIntlLocale(locale), { hour: '2-digit', minute: '2-digit' }) : pick('Not yet', 'Ще ні');
   const slotChoices = view.event_slots.slice().sort((a, b) => {
     if (a.day_sort === b.day_sort) {
@@ -838,14 +847,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         return {
           ...prev,
           participants: prev.participants.map((participant) =>
-            participant.id === updated.participant.id ? { ...participant, name: updated.participant.name } : participant
+            participant.id === updated.participant.id
+              ? { ...participant, name: updated.participant.name, anonymous: false }
+              : participant
           ),
           slot_votes: Object.fromEntries(
             Object.entries(prev.slot_votes || {}).map(([slotStartUTC, voters]) => [
               slotStartUTC,
               voters.map((voter) =>
                 voter.participant_id === updated.participant.id
-                  ? { ...voter, name: updated.participant.name }
+                  ? { ...voter, name: updated.participant.name, anonymous: false }
                   : voter
               )
             ])
@@ -866,49 +877,49 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   return (
     <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
       <div className="mx-auto max-w-5xl space-y-4">
-        <header className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}`}>
-          <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">whenwemeet.io</p>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {isOrganizerView && (
-                <Link
-                  to="/"
-                  className="inline-flex h-8 items-center rounded-lg border border-accent px-2.5 text-xs font-semibold text-accent"
-                >
-                  {pick('Create new event', 'Створити нову подію')}
-                </Link>
-              )}
-              <Link
-                to="/about"
-                className="inline-flex h-8 items-center rounded-lg border border-emerald-200 bg-white px-2.5 text-xs font-semibold text-slate-700"
+        <header className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}>
+          <div className="flex flex-wrap items-start justify-between gap-2 sm:items-center">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                  votingOpen
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-amber-300 bg-amber-50 text-amber-900'
+                }`}
               >
-                {pick('About', 'Про сервіс')}
-              </Link>
+                {votingOpen ? pick('Voting open', 'Голосування відкрите') : pick('Time selected', 'Час обрано')}
+              </span>
+              <p className="truncate text-xs font-medium text-slate-600">
+                {votingOpen
+                  ? liveTransport === 'sse'
+                    ? pick('Live updates instantly.', 'Оновлення наживо миттєво.')
+                    : pick('Live updates every 8s.', 'Оновлення кожні 8 с.')
+                  : pick('Final slot locked.', 'Фінальний слот зафіксовано.')}
+              </p>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="w-[160px] max-w-full">
-              <LanguageSwitcher />
-            </div>
-            <ThemeSwitcher />
-          </div>
-          <div className="mt-3">
+          <div className="mt-1.5">
             <h1
               className={`truncate font-display leading-[0.96] tracking-[-0.02em] text-ink ${isParticipantView ? 'text-[27px] sm:text-[32px]' : 'text-[32px] sm:text-[40px]'}`}
             >
               {view.event.title}
             </h1>
-            <p className="mt-1.5 text-sm text-slate-700">
-              {view.event.event_type === 'recurring' ? pick('Recurring weekly options', 'Щотижневі повторювані варіанти') : pick('One-time date options', 'Варіанти для одноразової дати')}
-            </p>
-            <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] font-medium text-slate-700">
-              <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2.5 py-1">
-                {pick('Event timezone', 'Часовий пояс події')}: {view.event.event_timezone}
-              </span>
+            <div className="mt-1 flex flex-wrap gap-2 text-[11px] font-medium text-slate-700">
+              {isOrganizerView && (
+                <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2.5 py-1">
+                  {pick('Event timezone', 'Часовий пояс події')}: {view.event.event_timezone}
+                </span>
+              )}
               <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2.5 py-1">
                 {pick('Event length', 'Тривалість події')}: {view.event.slot_duration_minutes} {pick('min', 'хв')}
               </span>
             </div>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="w-[160px] max-w-full">
+              <LanguageSwitcher />
+            </div>
+            <ThemeSwitcher />
           </div>
           {error && <p className="relative mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
         </header>
@@ -951,7 +962,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </details>
         )}
 
-        {isParticipantView && participantEvents.length > 0 && (
+        {isParticipantView && !hasOrganizerAccess && participantEvents.length > 0 && (
           <details className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel" open>
             <summary className="cursor-pointer text-sm font-semibold text-ink">{pick('My votes', 'Мої голоси')} ({participantEvents.length})</summary>
             <p className="mt-2 text-xs text-slate-500">{pick('Saved on this browser', 'Збережено у цьому браузері')}</p>
@@ -1059,74 +1070,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        <section
-          className={`rounded-2xl border p-4 shadow-panel ${
-            votingOpen ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-300 bg-amber-50'
-          }`}
-        >
-          <p className={`text-xs font-semibold uppercase tracking-wide ${votingOpen ? 'text-emerald-700' : 'text-amber-900'}`}>
-            {votingOpen ? pick('Voting open', 'Голосування відкрите') : pick('Time selected', 'Час обрано')}
-          </p>
-          {votingOpen ? (
-            <>
-              <p className="mt-1 text-sm text-slate-700">
-                {pick('No final time selected yet. Use the grid counts and color intensity to decide what works.', 'Фінальний час ще не обрано. Використовуйте підрахунки та інтенсивність кольору, щоб знайти найкращий варіант.')}
-              </p>
-              <p className="mt-1 text-sm text-slate-700">
-                {liveTransport === 'sse'
-                  ? pick(
-                      'Live heatmap updates instantly while this page is open. Locking is optional.',
-                      'Теплокарта оновлюється миттєво, поки сторінка відкрита. Фіксація часу необовʼязкова.'
-                    )
-                  : pick(
-                      'Live heatmap updates automatically every 8 seconds while this page is open. Locking is optional.',
-                      'Теплокарта оновлюється автоматично кожні 8 секунд, поки сторінка відкрита. Фіксація часу необовʼязкова.'
-                    )}
-              </p>
-            </>
-          ) : (
-            <div className="mt-1 text-sm text-amber-900">
-              <p>
-                {pick('Organizer selected final time', 'Організатор обрав фінальний час')}
-                {view.event.locked_slot_start_utc ? ':' : ''}
-              </p>
-              {view.event.locked_slot_start_utc ? (
-                <div className="mt-1 space-y-1 text-amber-900">
-                  <p className="text-xs uppercase tracking-wide text-amber-800">
-                    {pick('Organizer timezone', 'Часовий пояс організатора')}: {view.event.event_timezone}
-                  </p>
-                  <p className="text-sm font-semibold">
-                    {formatSlotRange(view.event.locked_slot_start_utc, view.event.slot_duration_minutes, view.event.event_timezone, locale)} ({view.event.event_timezone})
-                  </p>
-                  <p className="text-xs uppercase tracking-wide text-amber-800">
-                    {pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}
-                  </p>
-                  <p className="text-sm font-semibold">
-                    {formatSlotRange(view.event.locked_slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
-                  </p>
-                </div>
-              ) : (
-                <p>{pick('Locked', 'Зафіксовано')}</p>
-              )}
-            </div>
-          )}
-
-        </section>
-
-        {!credentials && (
-        <section
-          ref={joinSectionRef}
-          className={`rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel transition-opacity duration-200 ${
-            credentials ? 'opacity-0 pointer-events-none' : 'opacity-100'
-          }`}
-        >
-          <h2 className="font-display text-xl">{pick('Your details', 'Ваші дані')}</h2>
-          <p className="mt-2 text-xs text-slate-600">
-            {pick('Enter your name to start voting. We will show it to the organizer.', 'Введіть імʼя, щоб голосувати. Ми покажемо його організатору.')}
-          </p>
-          <div className="mt-4 grid gap-3">
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{pick('Your name', "Ваше ім'я")}</span>
+        <section ref={joinSectionRef} className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-xs font-medium text-slate-600">{pick('Your name', "Ваше ім'я")}:</span>
+            {!credentials ? (
               <input
                 required
                 value={joinName}
@@ -1137,20 +1084,62 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   }
                 }}
                 ref={joinNameRef}
-                className={`h-11 rounded-xl border px-3 outline-none focus:border-accent ${
+                className={`h-9 w-[170px] rounded-lg border px-3 text-sm outline-none focus:border-accent ${
                   joinNameError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
                 }`}
-                placeholder={pick('Alex', 'Олексій')}
+                placeholder={pick('Your name', "Ваше ім'я")}
               />
-              {joinNameError && (
-                <span className="text-xs text-rose-600">
-                  {pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')}
-                </span>
-              )}
-            </label>
+            ) : !editingName ? (
+              <>
+                <span className="text-sm text-slate-800">{currentParticipantName}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameDraft(currentParticipant?.name || '');
+                    setNameSaveError(null);
+                    setEditingName(true);
+                  }}
+                  className="text-xs font-semibold text-accent underline"
+                >
+                  {pick('Edit', 'Змінити')}
+                </button>
+              </>
+            ) : (
+              <>
+                <input
+                  value={nameDraft}
+                  onChange={(e) => {
+                    setNameDraft(e.target.value);
+                    if (nameSaveError) {
+                      setNameSaveError(null);
+                    }
+                  }}
+                  className="h-9 w-[170px] rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
+                  placeholder={pick('Your name', "Ваше ім'я")}
+                />
+                <button
+                  type="button"
+                  onClick={() => void onSaveName()}
+                  disabled={savingName}
+                  className="text-xs font-semibold text-accent underline disabled:opacity-50"
+                >
+                  {savingName ? pick('Saving...', 'Збереження...') : pick('Save', 'Зберегти')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingName(false);
+                    setNameSaveError(null);
+                    setNameDraft(currentParticipant?.name || '');
+                  }}
+                  className="text-xs text-slate-600 underline"
+                >
+                  {pick('Cancel', 'Скасувати')}
+                </button>
+              </>
+            )}
             {!isOrganizerView && (
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium">{pick('Your timezone', 'Ваш часовий пояс')}</span>
+              <div className="w-[220px] max-w-full">
                 <TimezoneSelect
                   value={participantTimezone}
                   onChange={(nextTimezone) => {
@@ -1163,13 +1152,22 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     });
                   }}
                 />
-              </label>
+              </div>
             )}
-            <p className="text-xs text-slate-600">
-              {pick('Tip: once you tap a slot, your vote is saved automatically.', 'Порада: коли ви натиснете на слот, голос збережеться автоматично.')}
-            </p>
           </div>
+          {(joinNameError || nameSaveError) && (
+            <p className="mt-2 text-xs text-rose-700">
+              {joinNameError
+                ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
+                : nameSaveError}
+            </p>
+          )}
         </section>
+
+        {credentials && (
+          <p className="text-center text-xs font-medium text-emerald-700">
+            {saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}
+          </p>
         )}
 
         <AvailabilityGrid
@@ -1184,7 +1182,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           onSetSlot={(slotStartUTC, nextState) => {
             void onSetSlot(slotStartUTC, nextState);
           }}
-          lockedSlotStartUTC={view.event.locked_slot_start_utc}
+          lockedSlotStartUTCList={lockedSlotStartUTCList}
         />
 
         {isOrganizerView && (
@@ -1227,166 +1225,92 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        {credentials && (
-          <p className="mt-1 text-xs text-emerald-700">{saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}</p>
-        )}
-
-
         <div
           className={`transition-opacity duration-200 ${
             credentials ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
-            <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
-              <div>
-                <p className="text-xs text-slate-500">{pick('Participants', 'Учасники')}</p>
-                <p className="font-display text-2xl">{participantCount}</p>
-                {!isOrganizerView && (
-                  <>
-                    <p className="mt-2 text-xs text-slate-500">{pick('Your name', "Ваше ім'я")}</p>
-                    {!editingName ? (
-                      <div className="mt-1 flex items-center gap-2">
-                        <p className="text-sm text-slate-800">{currentParticipantName}</p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNameDraft(currentParticipant?.name || '');
-                            setNameSaveError(null);
-                            setEditingName(true);
-                          }}
-                          className="text-xs font-semibold text-accent underline"
-                        >
-                          {pick('Edit name', "Змінити ім'я")}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="mt-1 grid gap-2">
-                        <input
-                          value={nameDraft}
-                          onChange={(e) => {
-                            setNameDraft(e.target.value);
-                            if (nameSaveError) {
-                              setNameSaveError(null);
-                            }
-                          }}
-                          className="h-10 rounded-xl border border-emerald-200 px-3 outline-none focus:border-accent"
-                          placeholder={pick('Your name', "Ваше ім'я")}
-                        />
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => void onSaveName()}
-                            disabled={savingName}
-                            className="text-xs font-semibold text-accent underline disabled:opacity-50"
-                          >
-                            {savingName ? pick('Saving...', 'Збереження...') : pick('Save', 'Зберегти')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingName(false);
-                              setNameSaveError(null);
-                              setNameDraft(currentParticipant?.name || '');
-                            }}
-                            className="text-xs text-slate-600 underline"
-                          >
-                            {pick('Cancel', 'Скасувати')}
-                          </button>
-                        </div>
-                        {nameSaveError && <p className="text-xs text-rose-700">{nameSaveError}</p>}
-                      </div>
-                    )}
-                    <p className="mt-2 text-xs text-slate-500">{pick('Your timezone', 'Ваш часовий пояс')}</p>
-                    <TimezoneSelect
-                      value={participantTimezone}
-                      onChange={(value) => {
-                        setTimezoneTouched(true);
-                        setParticipantTimezone(value);
-                        setDirty(true);
-                        trackEvent('timezone_changed', {
-                          event_slug: slug,
-                          scope: 'participant_timezone',
-                          source: 'manual_postjoin'
-                        });
-                      }}
-                    />
-                  </>
-                )}
-              </div>
-            </section>
-
-            <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
-              <p className="text-xs text-slate-500">{pick('Live sync', 'Жива синхронізація')}</p>
-              <p className="text-sm text-slate-700">
-                {saving ? pick('Saving changes...', 'Збереження змін...') : pick('All changes synced', 'Усі зміни синхронізовано')}{' '}
-                {liveTransport === 'sse'
-                  ? pick('Live stream connected. Updates arrive instantly.', 'Підключено живий потік. Оновлення надходять миттєво.')
-                  : pick('Live updates from others every 8 seconds.', 'Живі оновлення від інших кожні 8 секунд.')}
-              </p>
-
-              {isOrganizerView && !view.event.is_locked && (
-                <details className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+            {isOrganizerView && (!view.event.is_locked || lockedSlotStartUTCList.length > 0) && (
+              <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
+                {!view.event.is_locked && (
+                  <details className="rounded-xl border border-amber-200 bg-amber-50 p-3">
                   <summary className="cursor-pointer text-sm font-semibold text-amber-900">
                     {pick('Optional organizer tool: lock final time', 'Додатковий інструмент організатора: зафіксувати фінальний час')}
                   </summary>
                   <p className="mt-2 text-xs text-amber-800">
-                    {pick('Most groups skip this and decide outside the page. Use lock only when you want to freeze one final slot.', 'Більшість груп пропускають це та вирішують поза сторінкою. Використовуйте фіксацію лише коли хочете закріпити один фінальний слот.')}
+                    {pick('Choose zero or more final slots to freeze. Leave all unchecked if the event should be finalized without selecting a specific slot.', 'Оберіть нуль або більше фінальних слотів для фіксації. Залиште все без позначок, якщо подію потрібно завершити без вибору конкретного слота.')}
                   </p>
                   <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
-                    <select
-                      value={lockSlot}
-                      onChange={(e) => setLockSlot(e.target.value)}
-                      className="h-11 rounded-xl border border-emerald-200 px-3"
-                    >
-                      <option value="">{pick('Select slot to lock', 'Оберіть слот для фіксації')}</option>
+                    <div className="max-h-52 overflow-auto rounded-xl border border-emerald-200 bg-white p-2">
                       {slotChoices.map((slot) => (
-                        <option key={slot.slot_start_utc} value={slot.slot_start_utc}>
-                          {formatSlotChoice(slot, countMap.get(slot.slot_start_utc), participantTimezone, locale, pick)}
-                        </option>
+                        <label key={slot.slot_start_utc} className="flex items-start gap-2 py-1 text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={lockSlots.includes(slot.slot_start_utc)}
+                            onChange={(e) =>
+                              setLockSlots((prev) =>
+                                e.target.checked ? [...prev, slot.slot_start_utc] : prev.filter((start) => start !== slot.slot_start_utc)
+                              )
+                            }
+                          />
+                          <span>{formatSlotChoice(slot, countMap.get(slot.slot_start_utc), participantTimezone, locale, pick)}</span>
+                        </label>
                       ))}
-                    </select>
+                    </div>
                     <button
                       type="button"
                       onClick={onLock}
-                      disabled={!lockSlot || locking}
+                      disabled={locking}
                       className="h-11 rounded-xl bg-amber-500 px-4 text-sm font-semibold text-white disabled:opacity-50"
                     >
-                      {locking ? pick('Locking...', 'Фіксуємо...') : pick('Lock final time', 'Зафіксувати фінальний час')}
+                      {locking ? pick('Locking...', 'Фіксуємо...') : pick('Finalize event', 'Завершити подію')}
                     </button>
                   </div>
-                  {lockSlot && (
+                  {lockSlots.length > 0 && (
                     <p className="mt-2 text-xs text-slate-600">
-                      {pick('Selected lock slot', 'Обраний слот для фіксації')}:{' '}
-                      {formatSlotRange(lockSlot, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
+                      {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
                     </p>
                   )}
-                </details>
-              )}
-
-
-              {view.event.is_locked && view.event.locked_slot_start_utc && (
-                <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-                  <p className="font-semibold">{pick('Final time locked', 'Фінальний час зафіксовано')}</p>
-                  <p className="mt-1">
-                    {formatSlotRange(view.event.locked_slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
-                  </p>
-                  <p className="mt-1 text-xs text-amber-900/80">
-                    {pick('Download a calendar invite (ICS) to add this time to your calendar.', 'Завантажте запрошення календаря (ICS), щоб додати цей час у календар.')}
-                  </p>
-                  <a
-                    href={icsUrl(slug)}
-                    onClick={() =>
-                      trackEvent('ics_downloaded', {
-                        event_slug: slug
-                      })
-                    }
-                    className="mt-2 inline-block underline"
-                  >
-                    {pick('Download ICS', 'Завантажити ICS')}
-                  </a>
-                </div>
-              )}
-            </section>
+                  </details>
+                )}
+                {view.event.is_locked && (
+                  <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+                    <p className="font-semibold">
+                      {lockedSlotStartUTCList.length > 0 ? pick('Final times locked', 'Фінальні часи зафіксовано') : pick('Event finalized', 'Подію завершено')}
+                    </p>
+                    {lockedSlotStartUTCList.length > 0 ? (
+                      <div className="mt-1 space-y-1">
+                        {lockedSlotStartUTCList.map((slotStartUTC) => (
+                          <p key={slotStartUTC}>
+                            {formatSlotRange(slotStartUTC, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-1">{pick('No final slot was selected.', 'Фінальний слот не був обраний.')}</p>
+                    )}
+                    {lockedSlotStartUTCList.length > 0 && (
+                      <>
+                        <p className="mt-1 text-xs text-amber-900/80">
+                          {pick('Download a calendar invite (ICS) to add this time to your calendar.', 'Завантажте запрошення календаря (ICS), щоб додати цей час у календар.')}
+                        </p>
+                        <a
+                          href={icsUrl(slug)}
+                          onClick={() =>
+                            trackEvent('ics_downloaded', {
+                              event_slug: slug
+                            })
+                          }
+                          className="mt-2 inline-block underline"
+                        >
+                          {pick('Download ICS', 'Завантажити ICS')}
+                        </a>
+                      </>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
           </div>
 
         {showQR && (

@@ -103,9 +103,19 @@ type HideParticipantInput struct {
 	EditToken string `json:"edit_token"`
 }
 
+type UpdateParticipantInput struct {
+	Name      string `json:"name"`
+	EditToken string `json:"edit_token"`
+}
+
+type UpdateParticipantOutput struct {
+	Participant models.Participant `json:"participant"`
+}
+
 type LockEventInput struct {
-	OrganizerToken string `json:"organizer_token"`
-	SlotStartUTC   string `json:"slot_start_utc"`
+	OrganizerToken string   `json:"organizer_token"`
+	SlotStartUTC   string   `json:"slot_start_utc"`
+	SlotStartsUTC  []string `json:"slot_start_utc_list"`
 }
 
 type LockEventOutput struct {
@@ -216,14 +226,18 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 		IsOrganizerView: isOrganizerView,
 	}
 
-	if !isOrganizerView {
-		redacted := make([]models.Participant, len(out.Participants))
-		copy(redacted, out.Participants)
-		for i := range redacted {
-			redacted[i].Name = ""
-		}
-		out.Participants = redacted
+	lockedSlots, err := s.repo.GetLockedSlots(ctx, ev.ID)
+	if err != nil {
+		return EventView{}, err
 	}
+	if len(lockedSlots) > 0 {
+		out.Event.LockedSlotStartUTCList = make([]string, 0, len(lockedSlots))
+		for _, slot := range lockedSlots {
+			out.Event.LockedSlotStartUTCList = append(out.Event.LockedSlotStartUTCList, slot.SlotStartUTC)
+		}
+	}
+
+	authorizedParticipantID := ""
 
 	if participantID != "" && editToken != "" {
 		if err := s.repo.VerifyParticipantToken(ctx, participantID, utils.HashToken(editToken)); err == nil {
@@ -234,6 +248,7 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 			if hidden {
 				return EventView{}, repository.ErrNotFound
 			}
+			authorizedParticipantID = participantID
 			avail, err := s.repo.GetParticipantAvailability(ctx, participantID)
 			if err != nil {
 				return EventView{}, err
@@ -245,6 +260,18 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 			}
 			out.MyIfNeededAvailability = ifNeededAvail
 		}
+	}
+
+	if !isOrganizerView {
+		redacted := make([]models.Participant, len(out.Participants))
+		copy(redacted, out.Participants)
+		for i := range redacted {
+			if redacted[i].ID == authorizedParticipantID {
+				continue
+			}
+			redacted[i].Name = ""
+		}
+		out.Participants = redacted
 	}
 
 	if isOrganizerView {
@@ -460,12 +487,51 @@ func (s *Service) HideParticipantEvent(ctx context.Context, slug string, partici
 	return s.repo.HideParticipantEvent(ctx, participantID, ev.ID)
 }
 
+func (s *Service) UpdateParticipant(ctx context.Context, slug string, participantID string, in UpdateParticipantInput) (UpdateParticipantOutput, error) {
+	if in.EditToken == "" {
+		return UpdateParticipantOutput{}, fmt.Errorf("edit_token is required")
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return UpdateParticipantOutput{}, fmt.Errorf("name is required")
+	}
+
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return UpdateParticipantOutput{}, err
+	}
+
+	belongs, err := s.repo.ParticipantBelongsToEvent(ctx, participantID, ev.ID)
+	if err != nil {
+		return UpdateParticipantOutput{}, err
+	}
+	if !belongs {
+		return UpdateParticipantOutput{}, repository.ErrNotFound
+	}
+
+	if err := s.repo.VerifyParticipantToken(ctx, participantID, utils.HashToken(in.EditToken)); err != nil {
+		return UpdateParticipantOutput{}, err
+	}
+	if err := s.repo.UpdateParticipantName(ctx, participantID, name); err != nil {
+		return UpdateParticipantOutput{}, err
+	}
+
+	participants, err := s.repo.GetParticipants(ctx, ev.ID)
+	if err != nil {
+		return UpdateParticipantOutput{}, err
+	}
+	for _, participant := range participants {
+		if participant.ID == participantID {
+			return UpdateParticipantOutput{Participant: participant}, nil
+		}
+	}
+
+	return UpdateParticipantOutput{}, repository.ErrNotFound
+}
+
 func (s *Service) LockEvent(ctx context.Context, slug string, in LockEventInput) (LockEventOutput, error) {
 	if in.OrganizerToken == "" {
 		return LockEventOutput{}, fmt.Errorf("organizer_token is required")
-	}
-	if in.SlotStartUTC == "" {
-		return LockEventOutput{}, fmt.Errorf("slot_start_utc is required")
 	}
 
 	ev, err := s.repo.GetEventBySlug(ctx, slug)
@@ -476,35 +542,51 @@ func (s *Service) LockEvent(ctx context.Context, slug string, in LockEventInput)
 		return LockEventOutput{}, err
 	}
 
-	start, err := time.Parse(time.RFC3339, in.SlotStartUTC)
-	if err != nil {
-		return LockEventOutput{}, fmt.Errorf("invalid slot_start_utc")
-	}
-
 	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
 	if err != nil {
 		return LockEventOutput{}, err
 	}
 
-	var slotEnd time.Time
-	allowed := false
+	allowedEnds := make(map[string]string, len(eventSlots))
 	for _, slot := range eventSlots {
-		if slot.SlotStartUTC == start.UTC().Format(time.RFC3339) {
-			slotEnd, err = time.Parse(time.RFC3339, slot.SlotEndUTC)
-			if err != nil {
-				return LockEventOutput{}, fmt.Errorf("invalid event slot")
-			}
-			allowed = true
-			break
-		}
-	}
-	if !allowed {
-		return LockEventOutput{}, fmt.Errorf("slot out of event range")
+		allowedEnds[slot.SlotStartUTC] = slot.SlotEndUTC
 	}
 
-	locked, err := s.repo.LockEvent(ctx, slug, utils.HashToken(in.OrganizerToken), start.UTC(), slotEnd.UTC())
+	selectedRaw := make([]string, 0, len(in.SlotStartsUTC)+1)
+	if in.SlotStartUTC != "" {
+		selectedRaw = append(selectedRaw, in.SlotStartUTC)
+	}
+	selectedRaw = append(selectedRaw, in.SlotStartsUTC...)
+
+	seen := map[string]struct{}{}
+	lockedSlots := make([]repository.LockedSlot, 0, len(selectedRaw))
+	for _, raw := range selectedRaw {
+		start, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return LockEventOutput{}, fmt.Errorf("invalid slot_start_utc")
+		}
+		startRFC := start.UTC().Format(time.RFC3339)
+		if _, ok := seen[startRFC]; ok {
+			continue
+		}
+		seen[startRFC] = struct{}{}
+		endRFC, ok := allowedEnds[startRFC]
+		if !ok {
+			return LockEventOutput{}, fmt.Errorf("slot out of event range")
+		}
+		lockedSlots = append(lockedSlots, repository.LockedSlot{
+			SlotStartUTC: startRFC,
+			SlotEndUTC:   endRFC,
+		})
+	}
+
+	locked, err := s.repo.LockEvent(ctx, slug, utils.HashToken(in.OrganizerToken), lockedSlots)
 	if err != nil {
 		return LockEventOutput{}, err
+	}
+	locked.LockedSlotStartUTCList = make([]string, 0, len(lockedSlots))
+	for _, slot := range lockedSlots {
+		locked.LockedSlotStartUTCList = append(locked.LockedSlotStartUTCList, slot.SlotStartUTC)
 	}
 	return LockEventOutput{Event: locked}, nil
 }

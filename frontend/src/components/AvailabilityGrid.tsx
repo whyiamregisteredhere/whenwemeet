@@ -18,18 +18,12 @@ type Props = {
   isReadOnly?: boolean;
   focusMode?: 'all' | 'best';
   onSetSlot: (slotStartUTC: string, nextState: SlotVoteState) => void;
-  lockedSlotStartUTC: string | null;
+  lockedSlotStartUTCList?: string[];
 };
 
 type SlotCounts = {
   total: number;
   score: number;
-};
-type ActiveSlotDetails = {
-  slotStartUTC: string;
-  label: string;
-  total: number;
-  percent: number;
 };
 
 function slotScore(total: number): number {
@@ -47,7 +41,7 @@ export function AvailabilityGrid({
   isReadOnly = false,
   focusMode = 'all',
   onSetSlot,
-  lockedSlotStartUTC
+  lockedSlotStartUTCList = []
 }: Props) {
   const { locale, pick } = useI18n();
   const slotLengthMinutes = event.slot_duration_minutes || 30;
@@ -65,7 +59,6 @@ export function AvailabilityGrid({
 
   const [dragging, setDragging] = useState(false);
   const [dragTarget, setDragTarget] = useState<SlotVoteState>('available');
-  const [activeSlotDetails, setActiveSlotDetails] = useState<ActiveSlotDetails | null>(null);
 
   const legendCounts = useMemo(() => {
     if (maxCount <= 0) {
@@ -135,8 +128,9 @@ export function AvailabilityGrid({
       return '#f6f7f3';
     }
     const normalized = score / maxScore;
-    const alpha = 0.12 + normalized * 0.76;
-    return `rgba(15, 118, 110, ${alpha.toFixed(3)})`;
+    // Higher availability should appear visually darker.
+    const lightness = 92 - normalized * 62;
+    return `hsl(172 78% ${lightness.toFixed(1)}%)`;
   };
 
   const countTextClass = (score: number): string => {
@@ -145,23 +139,6 @@ export function AvailabilityGrid({
     }
     const normalized = score / maxScore;
     return normalized >= 0.45 ? 'text-white drop-shadow-sm' : 'text-teal-900';
-  };
-
-  const setTappedDetails = (slotStartUTC: string, total: number) => {
-    const start = new Date(slotStartUTC);
-    const end = new Date(start.getTime() + slotLengthMinutes * 60_000);
-    const dayLabel = formatInTimeZone(start, participantTimezone, 'EEE d MMM', {
-      locale: getDateFnsLocale(locale)
-    });
-    const startLabel = formatInTimeZone(start, participantTimezone, 'HH:mm');
-    const endLabel = formatInTimeZone(end, participantTimezone, 'HH:mm');
-    const percent = participantCount > 0 ? Math.round((total / participantCount) * 100) : 0;
-    setActiveSlotDetails({
-      slotStartUTC,
-      label: `${dayLabel} ${startLabel}-${endLabel}`,
-      total,
-      percent
-    });
   };
 
   return (
@@ -191,7 +168,7 @@ export function AvailabilityGrid({
         </span>
         <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
           <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-emerald-300" />
-          {pick('Brighter means more people available', 'Яскравіше = більше людей можуть')}
+          {pick('Darker means more people available', 'Темніше = більше людей можуть')}
         </span>
       </div>
       <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/70 px-2 py-2">
@@ -238,7 +215,7 @@ export function AvailabilityGrid({
 
                 const counts = getSlotCounts(slotStartUTC);
                 const selectedState = getSelectedState(slotStartUTC);
-                const locked = lockedSlotStartUTC === slotStartUTC;
+                const locked = lockedSlotStartUTCList.includes(slotStartUTC);
                 const isBestFocused = counts.score >= bestThreshold;
                 const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
 
@@ -253,10 +230,6 @@ export function AvailabilityGrid({
                 if (isDimmed) {
                   className += ' opacity-30';
                 }
-                if (activeSlotDetails?.slotStartUTC === slotStartUTC) {
-                  className += ' ring-2 ring-accent ring-offset-1';
-                }
-
                 const countClass = locked
                   ? 'text-amber-900'
                   : selectedState === 'available'
@@ -298,10 +271,7 @@ export function AvailabilityGrid({
                     onPointerUp={() => {
                       setDragging(false);
                     }}
-                    onClick={event => {
-                      setTappedDetails(slotStartUTC, counts.total);
-                      event.currentTarget.blur();
-                    }}
+                    onClick={event => event.currentTarget.blur()}
                   >
                     {/* Always reserve space for checkmark */}
                     <span style={{ minHeight: 16, display: 'block', height: 16, lineHeight: '16px', width: '100%' }}>
@@ -322,16 +292,6 @@ export function AvailabilityGrid({
         })}
       </div>
 
-      <div className="mt-3 rounded-lg border border-emerald-100 bg-canvas/70 px-2 py-2">
-        <p className="text-[11px] font-semibold text-slate-600">{pick('Slot details', 'Деталі слота')}</p>
-        {activeSlotDetails ? (
-          <p className="mt-1 text-[11px] text-slate-700">
-            {activeSlotDetails.label} - {activeSlotDetails.total}/{participantCount || 0} ({activeSlotDetails.percent}%)
-          </p>
-        ) : (
-          <p className="mt-1 text-[11px] text-slate-500">{pick('Tap a slot to view details.', 'Натисніть на слот, щоб переглянути деталі.')}</p>
-        )}
-      </div>
     </div>
   );
 }

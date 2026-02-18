@@ -28,5 +28,5 @@ export async function createSession(browser: Browser, api: MockApiServer, timezo
 }
 
 export async function joinAsParticipant(page: Page, name: string): Promise<void> {
-  await page.getByLabel('Your name').fill(name);
+  await page.getByPlaceholder('Your name').fill(name);
 }

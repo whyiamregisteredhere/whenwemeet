@@ -18,6 +18,7 @@ type EventRecord = {
   is_locked: boolean;
   locked_slot_start_utc: string | null;
   locked_slot_end_utc: string | null;
+  locked_slot_start_utc_list: string[];
   created_at: string;
   expires_at: string;
 };
@@ -318,6 +319,7 @@ export class MockApiServer {
       is_locked: false,
       locked_slot_start_utc: null,
       locked_slot_end_utc: null,
+      locked_slot_start_utc_list: [],
       created_at: createdAt,
       expires_at: expiresAt
     };
@@ -547,6 +549,7 @@ export class MockApiServer {
     }
 
     participantRecord.participant.name = trimmedName;
+    participantRecord.participant.anonymous = false;
     await this.json(route, 200, { participant: participantRecord.participant });
   }
 
@@ -634,31 +637,34 @@ export class MockApiServer {
       return;
     }
 
-    const payload = this.parseJson<{ organizer_token?: string; slot_start_utc?: string }>(route);
+    const payload = this.parseJson<{ organizer_token?: string; slot_start_utc?: string; slot_start_utc_list?: string[] }>(route);
     if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
       await this.error(route, 401, 'Invalid organizer token');
       return;
     }
-    if (!payload.slot_start_utc) {
-      await this.error(route, 400, 'slot_start_utc is required');
-      return;
-    }
-
-    const slot = state.eventSlots.find((item) => item.slot_start_utc === payload.slot_start_utc);
-    if (!slot) {
+    const inputSlots = payload.slot_start_utc_list && payload.slot_start_utc_list.length > 0
+      ? payload.slot_start_utc_list
+      : payload.slot_start_utc
+        ? [payload.slot_start_utc]
+        : [];
+    const uniqueSlots = [...new Set(inputSlots)];
+    const validSlots = uniqueSlots.map((slotStartUTC) => state.eventSlots.find((item) => item.slot_start_utc === slotStartUTC));
+    if (validSlots.some((slot) => !slot)) {
       await this.error(route, 404, 'Slot not found');
       return;
     }
 
     state.event.is_locked = true;
-    state.event.locked_slot_start_utc = slot.slot_start_utc;
-    state.event.locked_slot_end_utc = slot.slot_end_utc;
+    state.event.locked_slot_start_utc_list = uniqueSlots;
+    state.event.locked_slot_start_utc = validSlots[0]?.slot_start_utc || null;
+    state.event.locked_slot_end_utc = validSlots[0]?.slot_end_utc || null;
 
     await this.json(route, 200, {
       event: {
         is_locked: true,
-        locked_slot_start_utc: slot.slot_start_utc,
-        locked_slot_end_utc: slot.slot_end_utc
+        locked_slot_start_utc: state.event.locked_slot_start_utc,
+        locked_slot_end_utc: state.event.locked_slot_end_utc,
+        locked_slot_start_utc_list: uniqueSlots
       }
     });
   }

@@ -34,6 +34,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/events/:slug/stream", h.streamEvent)
 		api.DELETE("/events/:slug", h.deleteEvent)
 		api.POST("/events/:slug/participants", h.createParticipant)
+		api.PATCH("/events/:slug/participants/:participant_id", h.updateParticipant)
 		api.PUT("/events/:slug/participants/:participant_id/availability", h.replaceAvailability)
 		api.POST("/events/:slug/participants/:participant_id/hide", h.hideParticipantEvent)
 		api.POST("/events/:slug/lock", h.lockEvent)
@@ -121,6 +122,23 @@ func (h *Handler) replaceAvailability(c *gin.Context) {
 		return
 	}
 	out, err := h.svc.ReplaceAvailability(c.Request.Context(), slug, participantID, req)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	h.streams.Publish(slug)
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) updateParticipant(c *gin.Context) {
+	slug := c.Param("slug")
+	participantID := c.Param("participant_id")
+	var req service.UpdateParticipantInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	out, err := h.svc.UpdateParticipant(c.Request.Context(), slug, participantID, req)
 	if err != nil {
 		h.handleErr(c, err)
 		return

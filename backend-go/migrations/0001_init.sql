@@ -72,3 +72,12 @@ CREATE TABLE IF NOT EXISTS event_slots (
 
 CREATE INDEX IF NOT EXISTS idx_event_slots_event_id ON event_slots(event_id);
 CREATE INDEX IF NOT EXISTS idx_event_slots_event_day_time ON event_slots(event_id, day_sort, time_sort);
+
+CREATE TABLE IF NOT EXISTS event_locked_slots (
+  event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  slot_start_utc TIMESTAMPTZ NOT NULL,
+  slot_end_utc TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (event_id, slot_start_utc)
+);
+
+CREATE INDEX IF NOT EXISTS idx_event_locked_slots_event_id ON event_locked_slots(event_id);

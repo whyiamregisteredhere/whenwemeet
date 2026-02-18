@@ -59,6 +59,11 @@ type SlotVoter struct {
 	ParticipantName string
 }
 
+type LockedSlot struct {
+	SlotStartUTC string
+	SlotEndUTC   string
+}
+
 type AvailabilityVote struct {
 	SlotStartUTC time.Time
 	SlotEndUTC   time.Time
@@ -77,6 +82,7 @@ type EventRepository interface {
 	CreateParticipant(ctx context.Context, in CreateParticipantInput) (models.Participant, error)
 	ParticipantBelongsToEvent(ctx context.Context, participantID string, eventID string) (bool, error)
 	VerifyParticipantToken(ctx context.Context, participantID string, tokenHash string) error
+	UpdateParticipantName(ctx context.Context, participantID string, name string) error
 	UpdateParticipantTimezone(ctx context.Context, participantID string, timezone string) error
 	ReplaceAvailability(ctx context.Context, participantID string, votes []AvailabilityVote) error
 	GetHeatmap(ctx context.Context, eventID string) ([]models.HeatmapSlot, error)
@@ -86,7 +92,8 @@ type EventRepository interface {
 	GetParticipantIfNeededAvailability(ctx context.Context, participantID string) ([]string, error)
 	HideParticipantEvent(ctx context.Context, participantID string, eventID string) error
 	IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error)
-	LockEvent(ctx context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error)
+	GetLockedSlots(ctx context.Context, eventID string) ([]LockedSlot, error)
+	LockEvent(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error)
 }
 
 type PostgresRepo struct {
@@ -283,6 +290,17 @@ func (r *PostgresRepo) VerifyParticipantToken(ctx context.Context, participantID
 
 func (r *PostgresRepo) UpdateParticipantTimezone(ctx context.Context, participantID string, timezone string) error {
 	cmd, err := r.pool.Exec(ctx, `UPDATE participants SET timezone = $2 WHERE id = $1`, participantID, timezone)
+	if err != nil {
+		return err
+	}
+	if cmd.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepo) UpdateParticipantName(ctx context.Context, participantID string, name string) error {
+	cmd, err := r.pool.Exec(ctx, `UPDATE participants SET name = $2 WHERE id = $1`, participantID, name)
 	if err != nil {
 		return err
 	}
@@ -490,7 +508,34 @@ func (r *PostgresRepo) IsParticipantEventHidden(ctx context.Context, participant
 	return hidden, nil
 }
 
-func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error) {
+func (r *PostgresRepo) GetLockedSlots(ctx context.Context, eventID string) ([]LockedSlot, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT slot_start_utc, slot_end_utc
+		FROM event_locked_slots
+		WHERE event_id = $1
+		ORDER BY slot_start_utc ASC
+	`, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]LockedSlot, 0)
+	for rows.Next() {
+		var start time.Time
+		var end time.Time
+		if err := rows.Scan(&start, &end); err != nil {
+			return nil, err
+		}
+		out = append(out, LockedSlot{
+			SlotStartUTC: start.UTC().Format(time.RFC3339),
+			SlotEndUTC:   end.UTC().Format(time.RFC3339),
+		})
+	}
+	return out, rows.Err()
+}
+
+func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return models.Event{}, err
@@ -499,8 +544,6 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 
 	var eventID string
 	var isLocked bool
-	var lockedStart *time.Time
-	var lockedEnd *time.Time
 	var eventType string
 	var tz string
 	var allowIfNeeded bool
@@ -524,8 +567,8 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	`, slug, organizerTokenHash).Scan(
 		&eventID,
 		&isLocked,
-		&lockedStart,
-		&lockedEnd,
+		new(*time.Time),
+		new(*time.Time),
 		&title,
 		&eventType,
 		&tz,
@@ -550,11 +593,26 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		return models.Event{}, ErrAlreadyLocked
 	}
 
+	var newLockedStart any = nil
+	var newLockedEnd any = nil
+	if len(slots) > 0 {
+		firstStart, err := time.Parse(time.RFC3339, slots[0].SlotStartUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot start")
+		}
+		firstEnd, err := time.Parse(time.RFC3339, slots[0].SlotEndUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot end")
+		}
+		newLockedStart = firstStart.UTC()
+		newLockedEnd = firstEnd.UTC()
+	}
+
 	cmd, err := tx.Exec(ctx, `
 		UPDATE events
 		SET is_locked = TRUE, locked_slot_start_utc = $2, locked_slot_end_utc = $3
 		WHERE id = $1 AND is_locked = FALSE
-	`, eventID, slotStartUTC.UTC(), slotEndUTC.UTC())
+	`, eventID, newLockedStart, newLockedEnd)
 	if err != nil {
 		return models.Event{}, err
 	}
@@ -562,12 +620,35 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		return models.Event{}, ErrAlreadyLocked
 	}
 
+	for _, slot := range slots {
+		start, err := time.Parse(time.RFC3339, slot.SlotStartUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot start")
+		}
+		end, err := time.Parse(time.RFC3339, slot.SlotEndUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot end")
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO event_locked_slots (event_id, slot_start_utc, slot_end_utc)
+			VALUES ($1, $2, $3)
+		`, eventID, start.UTC(), end.UTC()); err != nil {
+			return models.Event{}, err
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return models.Event{}, err
 	}
 
-	startStr := slotStartUTC.UTC().Format(time.RFC3339)
-	endStr := slotEndUTC.UTC().Format(time.RFC3339)
+	var startPtr *string
+	var endPtr *string
+	if len(slots) > 0 {
+		startStr := slots[0].SlotStartUTC
+		endStr := slots[0].SlotEndUTC
+		startPtr = &startStr
+		endPtr = &endStr
+	}
 	return models.Event{
 		ID:                 eventID,
 		Slug:               slug,
@@ -581,8 +662,8 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		DailyStartTime:     dailyStart,
 		DailyEndTime:       dailyEnd,
 		IsLocked:           true,
-		LockedSlotStartUTC: &startStr,
-		LockedSlotEndUTC:   &endStr,
+		LockedSlotStartUTC: startPtr,
+		LockedSlotEndUTC:   endPtr,
 		CreatedAt:          createdAt,
 		ExpiresAt:          expiresAt,
 		LastAccessedAt:     lastAccessedAt,

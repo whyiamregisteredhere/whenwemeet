@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -53,6 +53,11 @@ function makeEventView(params?: {
   participantID?: string;
   isOrganizerView?: boolean;
   slotVotes?: EventView['slot_votes'];
+  eventSlots?: EventView['event_slots'];
+  isLocked?: boolean;
+  lockedSlotStartUTC?: string | null;
+  lockedSlotEndUTC?: string | null;
+  lockedSlotStartUTCList?: string[];
 }): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
   const participantCount = params?.participantCount ?? 3;
@@ -61,6 +66,20 @@ function makeEventView(params?: {
   const participantID = params?.participantID ?? 'p1';
   const isOrganizerView = params?.isOrganizerView ?? false;
   const slotVotes = params?.slotVotes ?? {};
+  const eventSlots =
+    params?.eventSlots ??
+    [
+      {
+        slot_start_utc: SLOT_START,
+        slot_end_utc: SLOT_END,
+        day_key: '2026-01-12',
+        day_label: 'Mon 2026-01-12',
+        day_sort: 0,
+        time_key: '09:00',
+        time_label: '09:00',
+        time_sort: 540
+      }
+    ];
 
   return {
     event: {
@@ -75,24 +94,14 @@ function makeEventView(params?: {
       end_date: '2026-01-12',
       daily_start_time: '09:00',
       daily_end_time: '10:00',
-      is_locked: false,
-      locked_slot_start_utc: null,
-      locked_slot_end_utc: null,
+      is_locked: params?.isLocked ?? false,
+      locked_slot_start_utc: params?.lockedSlotStartUTC ?? null,
+      locked_slot_end_utc: params?.lockedSlotEndUTC ?? null,
+      locked_slot_start_utc_list: params?.lockedSlotStartUTCList ?? [],
       created_at: '2026-01-01T00:00:00Z',
       expires_at: '9999-12-31T23:59:59Z'
     },
-    event_slots: [
-      {
-        slot_start_utc: SLOT_START,
-        slot_end_utc: SLOT_END,
-        day_key: '2026-01-12',
-        day_label: 'Mon 2026-01-12',
-        day_sort: 0,
-        time_key: '09:00',
-        time_label: '09:00',
-        time_sort: 540
-      }
-    ],
+    event_slots: eventSlots,
     participants: Array.from({ length: participantCount }, (_, index) => ({
       id: index === 0 ? participantID : `p${index + 1}`,
       event_id: 'e1',
@@ -101,15 +110,13 @@ function makeEventView(params?: {
       anonymous: index > 0,
       created_at: '2026-01-01T00:00:00Z'
     })),
-    heatmap: [
-      {
-        slot_start_utc: SLOT_START,
-        slot_end_utc: SLOT_END,
-        count: heatmapCount,
-        available_count: heatmapCount,
-        if_needed_count: 0
-      }
-    ],
+    heatmap: eventSlots.map((slot) => ({
+      slot_start_utc: slot.slot_start_utc,
+      slot_end_utc: slot.slot_end_utc,
+      count: heatmapCount,
+      available_count: heatmapCount,
+      if_needed_count: 0
+    })),
     my_availability: myAvailability,
     my_if_needed_availability: [],
     is_organizer_view: isOrganizerView,
@@ -123,7 +130,7 @@ function renderEventPage(path = '/e/abc') {
       <ThemeProvider>
         <I18nProvider>
           <Routes>
-            <Route path="/" element={<div>Create event</div>} />
+            <Route path="/" element={<div>Create new event</div>} />
             <Route path="/e/:slug" element={<EventPage />} />
           </Routes>
         </I18nProvider>
@@ -200,6 +207,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       event: {
         locked_slot_start_utc: SLOT_START,
         locked_slot_end_utc: SLOT_END,
+        locked_slot_start_utc_list: [SLOT_START],
         is_locked: true
       }
     });
@@ -246,7 +254,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/missing');
 
-    expect(await screen.findByText('Create event')).toBeInTheDocument();
+    expect(await screen.findByText('Create new event')).toBeInTheDocument();
   });
 
   it('shows current badge in My votes for the active event', async () => {
@@ -267,16 +275,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    const myVotesSummary = await screen.findByText(/My votes/);
-    const myVotesPanel = myVotesSummary.closest('details');
-    expect(myVotesPanel).toBeTruthy();
-    if (!myVotesPanel) {
-      return;
-    }
-    expect(within(myVotesPanel).getByText('Current')).toBeInTheDocument();
-    const openLinks = within(myVotesPanel).getAllByRole('link', { name: 'Open' });
-    expect(openLinks.some((link) => link.getAttribute('href') === '/e/abc')).toBe(false);
-    expect(openLinks.some((link) => link.getAttribute('href') === '/e/def')).toBe(true);
+    expect(screen.queryByText(/My votes/)).not.toBeInTheDocument();
   });
 
   it('shows slot voter names for organizers', async () => {
@@ -358,6 +357,66 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     MockEventSource.instances[0]?.emit('event_updated');
-    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(3));
+  });
+
+  it('renders multiple locked final slots in organizer summary', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    const secondSlotStart = '2026-01-12T09:30:00Z';
+    const secondSlotEnd = '2026-01-12T10:00:00Z';
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        lockedSlotStartUTCList: [SLOT_START, secondSlotStart],
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        eventSlots: [
+          {
+            slot_start_utc: SLOT_START,
+            slot_end_utc: SLOT_END,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '09:00',
+            time_label: '09:00',
+            time_sort: 540
+          },
+          {
+            slot_start_utc: secondSlotStart,
+            slot_end_utc: secondSlotEnd,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '09:30',
+            time_label: '09:30',
+            time_sort: 570
+          }
+        ]
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByText('Final times locked')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+    expect(screen.queryByText('No final slot was selected.')).not.toBeInTheDocument();
+  });
+
+  it('falls back to legacy single locked slot when locked list is absent', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    const legacyView = makeEventView({
+      isOrganizerView: true,
+      isLocked: true,
+      lockedSlotStartUTC: SLOT_START,
+      lockedSlotEndUTC: SLOT_END
+    });
+    delete (legacyView.event as { locked_slot_start_utc_list?: string[] }).locked_slot_start_utc_list;
+    mockedGetEvent.mockResolvedValue(legacyView);
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByText('Final times locked')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
   });
 });

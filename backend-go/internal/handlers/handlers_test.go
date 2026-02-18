@@ -31,10 +31,11 @@ type handlersFakeRepo struct {
 	eventSlotsByEventID map[string][]models.EventSlot
 	organizerHashBySlug map[string]string
 
-	participantsByID     map[string]models.Participant
-	participantTokenHash map[string]string
-	availabilityByPartID map[string]map[string]string
-	hiddenByParticipant  map[string]map[string]bool
+	participantsByID      map[string]models.Participant
+	participantTokenHash  map[string]string
+	availabilityByPartID  map[string]map[string]string
+	hiddenByParticipant   map[string]map[string]bool
+	lockedSlotsByEventID  map[string][]repository.LockedSlot
 	deletedSlug           string
 	deletedOrganizerToken string
 	deleteErr             error
@@ -53,6 +54,7 @@ func newHandlersFakeRepo() *handlersFakeRepo {
 		participantTokenHash: map[string]string{},
 		availabilityByPartID: map[string]map[string]string{},
 		hiddenByParticipant:  map[string]map[string]bool{},
+		lockedSlotsByEventID: map[string][]repository.LockedSlot{},
 	}
 }
 
@@ -198,6 +200,18 @@ func (r *handlersFakeRepo) UpdateParticipantTimezone(_ context.Context, particip
 		return repository.ErrNotFound
 	}
 	p.Timezone = timezone
+	r.participantsByID[participantID] = p
+	return nil
+}
+
+func (r *handlersFakeRepo) UpdateParticipantName(_ context.Context, participantID string, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participantsByID[participantID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	p.Name = name
 	r.participantsByID[participantID] = p
 	return nil
 }
@@ -354,7 +368,15 @@ func (r *handlersFakeRepo) IsParticipantEventHidden(_ context.Context, participa
 	return byEvent[eventID], nil
 }
 
-func (r *handlersFakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error) {
+func (r *handlersFakeRepo) GetLockedSlots(_ context.Context, eventID string) ([]repository.LockedSlot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]repository.LockedSlot, len(r.lockedSlotsByEventID[eventID]))
+	copy(out, r.lockedSlotsByEventID[eventID])
+	return out, nil
+}
+
+func (r *handlersFakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slots []repository.LockedSlot) (models.Event, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -369,11 +391,21 @@ func (r *handlersFakeRepo) LockEvent(_ context.Context, slug string, organizerTo
 		return models.Event{}, repository.ErrAlreadyLocked
 	}
 
-	start := slotStartUTC.UTC().Format(time.RFC3339)
-	end := slotEndUTC.UTC().Format(time.RFC3339)
 	ev.IsLocked = true
-	ev.LockedSlotStartUTC = &start
-	ev.LockedSlotEndUTC = &end
+	ev.LockedSlotStartUTCList = make([]string, 0, len(slots))
+	for _, slot := range slots {
+		ev.LockedSlotStartUTCList = append(ev.LockedSlotStartUTCList, slot.SlotStartUTC)
+	}
+	if len(slots) > 0 {
+		start := slots[0].SlotStartUTC
+		end := slots[0].SlotEndUTC
+		ev.LockedSlotStartUTC = &start
+		ev.LockedSlotEndUTC = &end
+	} else {
+		ev.LockedSlotStartUTC = nil
+		ev.LockedSlotEndUTC = nil
+	}
+	r.lockedSlotsByEventID[ev.ID] = slots
 	r.eventBySlug[slug] = ev
 	return ev, nil
 }

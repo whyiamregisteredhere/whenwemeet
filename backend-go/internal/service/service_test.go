@@ -22,6 +22,7 @@ type fakeRepo struct {
 	participantHash map[string]string
 	availability    map[string]map[string]string
 	hiddenEvents    map[string]map[string]bool
+	lockedSlots     []repository.LockedSlot
 	nextPartID      int
 }
 
@@ -90,6 +91,19 @@ func (r *fakeRepo) UpdateParticipantTimezone(_ context.Context, participantID st
 	r.participants[participantID] = p
 	return nil
 }
+
+func (r *fakeRepo) UpdateParticipantName(_ context.Context, participantID string, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participants[participantID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	p.Name = name
+	r.participants[participantID] = p
+	return nil
+}
+
 func (r *fakeRepo) ReplaceAvailability(_ context.Context, participantID string, votes []repository.AvailabilityVote) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -227,7 +241,18 @@ func (r *fakeRepo) IsParticipantEventHidden(_ context.Context, participantID str
 	}
 	return byEvent[eventID], nil
 }
-func (r *fakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slotStartUTC time.Time, slotEndUTC time.Time) (models.Event, error) {
+func (r *fakeRepo) GetLockedSlots(_ context.Context, eventID string) ([]repository.LockedSlot, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.event.ID != eventID {
+		return nil, repository.ErrNotFound
+	}
+	out := make([]repository.LockedSlot, len(r.lockedSlots))
+	copy(out, r.lockedSlots)
+	return out, nil
+}
+
+func (r *fakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slots []repository.LockedSlot) (models.Event, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if slug != r.event.Slug || organizerTokenHash != r.organizerHash {
@@ -237,10 +262,21 @@ func (r *fakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash 
 		return models.Event{}, repository.ErrAlreadyLocked
 	}
 	r.event.IsLocked = true
-	start := slotStartUTC.UTC().Format(time.RFC3339)
-	end := slotEndUTC.UTC().Format(time.RFC3339)
-	r.event.LockedSlotStartUTC = &start
-	r.event.LockedSlotEndUTC = &end
+	r.lockedSlots = make([]repository.LockedSlot, len(slots))
+	copy(r.lockedSlots, slots)
+	r.event.LockedSlotStartUTCList = make([]string, 0, len(slots))
+	for _, slot := range slots {
+		r.event.LockedSlotStartUTCList = append(r.event.LockedSlotStartUTCList, slot.SlotStartUTC)
+	}
+	if len(slots) > 0 {
+		start := slots[0].SlotStartUTC
+		end := slots[0].SlotEndUTC
+		r.event.LockedSlotStartUTC = &start
+		r.event.LockedSlotEndUTC = &end
+	} else {
+		r.event.LockedSlotStartUTC = nil
+		r.event.LockedSlotEndUTC = nil
+	}
 	return r.event, nil
 }
 

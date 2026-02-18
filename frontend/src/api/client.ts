@@ -111,11 +111,11 @@ export function hideParticipantEvent(
 export function lockEvent(
   slug: string,
   organizerToken: string,
-  slotStartUTC: string
-): Promise<{ event: { locked_slot_start_utc: string; locked_slot_end_utc: string; is_locked: boolean } }> {
+  slotStartsUTC: string[]
+): Promise<{ event: { locked_slot_start_utc: string | null; locked_slot_end_utc: string | null; locked_slot_start_utc_list?: string[]; is_locked: boolean } }> {
   return request(`/api/events/${slug}/lock`, {
     method: 'POST',
-    body: JSON.stringify({ organizer_token: organizerToken, slot_start_utc: slotStartUTC })
+    body: JSON.stringify({ organizer_token: organizerToken, slot_start_utc_list: slotStartsUTC })
   });
 }
 
