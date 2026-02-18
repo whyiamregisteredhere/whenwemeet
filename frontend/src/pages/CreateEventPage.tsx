@@ -568,15 +568,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             </p>
             <div className="mt-3 grid gap-2">
               {organizerEvents.map((eventItem) => (
-                <div key={eventItem.slug} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2">
+                <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{eventItem.title}</p>
+                    <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                     <p className="text-xs text-slate-500">
                       {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
                       {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
                     </p>
                   </div>
-                  <div className="ml-3 flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
                     <Link
                       to={`/e/${eventItem.slug}`}
                       className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
@@ -611,15 +611,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             </p>
             <div className="mt-3 grid gap-2">
               {participantEvents.map((eventItem) => (
-                <div key={eventItem.slug} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2">
+                <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{eventItem.title}</p>
+                    <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                     <p className="text-xs text-slate-500">
                       {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
                       {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
                     </p>
                   </div>
-                  <div className="ml-3 flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
                     <Link
                       to={`/e/${eventItem.slug}`}
                       className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"

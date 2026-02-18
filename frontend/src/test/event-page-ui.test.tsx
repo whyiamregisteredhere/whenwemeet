@@ -58,6 +58,8 @@ function makeEventView(params?: {
   lockedSlotStartUTC?: string | null;
   lockedSlotEndUTC?: string | null;
   lockedSlotStartUTCList?: string[];
+  eventTitle?: string;
+  primaryParticipantName?: string;
 }): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
   const participantCount = params?.participantCount ?? 3;
@@ -85,7 +87,7 @@ function makeEventView(params?: {
     event: {
       id: 'e1',
       slug: 'abc',
-      title: 'Sprint Planning',
+      title: params?.eventTitle ?? 'Sprint Planning',
       event_type: 'one_time',
       event_timezone: 'UTC',
       slot_duration_minutes: 30,
@@ -105,7 +107,7 @@ function makeEventView(params?: {
     participants: Array.from({ length: participantCount }, (_, index) => ({
       id: index === 0 ? participantID : `p${index + 1}`,
       event_id: 'e1',
-      name: index === 0 ? 'Alice' : '',
+      name: index === 0 ? params?.primaryParticipantName ?? 'Alice' : '',
       timezone: index === 0 ? participantTimezone : 'UTC',
       anonymous: index > 0,
       created_at: '2026-01-01T00:00:00Z'
@@ -418,5 +420,64 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Final times locked')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+  });
+
+  it('keeps vote UI usable with short title containing descenders', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        eventTitle: 'Algo',
+        participantCount: 2
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const heading = await screen.findByRole('heading', { name: 'Algo' });
+    expect(heading).toBeVisible();
+    expect(heading.className).toContain('leading-[1.08]');
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    expect(slotButton).toBeVisible();
+  });
+
+  it('keeps key controls visible with very long event and user names', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        participantCount: 2,
+        participantID: 'p1',
+        eventTitle:
+          'Very long event name description that keeps growing to verify wrapping across mobile cards and headers without breaking action controls',
+        primaryParticipantName:
+          'Yurii-with-a-very-very-very-long-participant-name-to-test-wrapping-and-layout-stability'
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: /Very long event name description/i })).toBeVisible();
+    expect(screen.getByText(/Yurii-with-a-very-very-very-long-participant-name/i)).toBeVisible();
+    expect(screen.getByText('Edit')).toBeVisible();
+    expect(screen.getByText('Your vote saved')).toBeVisible();
+    expect(screen.getByText(/Your timezone:/)).toBeVisible();
+    expect(screen.getByText('Response heatmap')).toBeVisible();
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    expect(slotButton).toBeVisible();
   });
 });

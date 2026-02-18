@@ -48,6 +48,16 @@ describe('CreateEventPage UI behavior', () => {
     expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
   });
 
+  it('switches to one-time mode and shows date picker controls', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'One-time' }));
+
+    expect(screen.getByRole('button', { name: 'Add day' })).toBeInTheDocument();
+    expect(screen.queryByText('Select recurring weekdays')).not.toBeInTheDocument();
+  });
+
   it('switches non-uk locale and displays translated labels', async () => {
     const user = userEvent.setup();
     renderCreatePage();
@@ -85,6 +95,29 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByText(/Events you created \(1\)/)).toBeInTheDocument();
     expect(screen.queryByText(/Events you joined/)).not.toBeInTheDocument();
+  });
+
+  it('keeps list actions visible with very long event titles', () => {
+    const longTitle =
+      'Very long event name description that keeps growing to verify wrapping across mobile cards without breaking action controls';
+    saveOrganizerEvent({
+      slug: 'long-created',
+      title: longTitle,
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/long-created'
+    });
+    saveParticipantEvent({
+      slug: 'long-joined',
+      title: longTitle,
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/e/long-joined'
+    });
+
+    renderCreatePage();
+
+    expect(screen.getAllByText(longTitle).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Open' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Delete' }).length).toBeGreaterThan(0);
   });
 
 });

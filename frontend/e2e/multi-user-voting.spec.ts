@@ -240,6 +240,32 @@ test.describe('Playwright multi-user flows', () => {
     }
   });
 
+  test('organizer can finalize one-time event with selected final slot', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('One-time finalize');
+      await organizer.page.getByRole('button', { name: 'One-time' }).click();
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      await organizer.page.locator('button[title*="available"]').first().click();
+      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+
+      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await organizer.page.locator('input[type="checkbox"]').first().check();
+      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+
+      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
+      await expect(organizer.page.getByRole('link', { name: 'Download ICS' })).toBeVisible();
+    } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
   test('invalid participant credentials show unauthorized error', async ({ browser }) => {
     const api = new MockApiServer();
     const organizer = await createSession(browser, api, 'UTC');

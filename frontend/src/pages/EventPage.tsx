@@ -900,7 +900,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </div>
           <div className="mt-1.5">
             <h1
-              className={`truncate font-display leading-[0.96] tracking-[-0.02em] text-ink ${isParticipantView ? 'text-[27px] sm:text-[32px]' : 'text-[32px] sm:text-[40px]'}`}
+              className={`font-display leading-[1.08] tracking-[-0.02em] break-words text-ink ${isParticipantView ? 'text-[27px] sm:text-[32px]' : 'text-[32px] sm:text-[40px]'}`}
             >
               {view.event.title}
             </h1>
@@ -930,15 +930,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             <p className="mt-2 text-xs text-slate-500">{pick('Saved on this browser', 'Збережено у цьому браузері')}</p>
             <div className="mt-3 grid gap-2">
               {organizerEvents.map((eventItem) => (
-                <div key={eventItem.slug} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/40 px-3 py-2">
+                <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-emerald-100 bg-canvas/40 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{eventItem.title}</p>
+                    <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                     <p className="text-xs text-slate-500">
                       {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
                       {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
                     </p>
                   </div>
-                  <div className="ml-3 flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
                     {eventItem.slug === slug ? (
                       <span className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700">
                         {pick('Current', 'Поточна')}
@@ -968,15 +968,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             <p className="mt-2 text-xs text-slate-500">{pick('Saved on this browser', 'Збережено у цьому браузері')}</p>
             <div className="mt-3 grid gap-2">
               {participantEvents.map((eventItem) => (
-                <div key={eventItem.slug} className="flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2">
+                <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-emerald-100 bg-canvas/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{eventItem.title}</p>
+                    <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                     <p className="text-xs text-slate-500">
                       {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
                       {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
                     </p>
                   </div>
-                  <div className="ml-3 flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
                     {eventItem.slug === slug ? (
                       <span className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700">
                         {pick('Current', 'Поточна')}
