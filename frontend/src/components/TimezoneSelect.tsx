@@ -248,18 +248,27 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                   <button
                     key={option.value}
                     type="button"
+                    data-selected={option.value === value ? 'true' : 'false'}
                     onClick={() => {
                       onChange(option.value);
                       closePicker();
                     }}
-                    className={`block w-full rounded-lg px-3 py-2 text-left transition hover:bg-soft focus:bg-soft ${
-                      option.value === value ? 'bg-soft' : ''
+                    className={`block w-full rounded-lg px-3 py-2 text-left transition focus:outline-none ${
+                      option.value === value
+                        ? 'bg-emerald-50 text-slate-900 hover:bg-emerald-100 focus:bg-emerald-100 active:bg-emerald-100 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600 dark:focus:bg-slate-600 dark:active:bg-slate-600'
+                        : 'text-slate-800 hover:bg-slate-100 focus:bg-slate-100 active:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus:bg-slate-700 dark:active:bg-slate-700'
                     }`}
                   >
-                    <span className={`block truncate text-sm ${option.value === value ? 'font-semibold text-ink' : 'text-ink'}`}>
+                    <span className={`block truncate text-sm ${option.value === value ? 'font-semibold' : ''}`}>
                       {option.label}
                     </span>
-                    <span className="block truncate text-[11px] text-slate-500">{option.secondary}</span>
+                    <span
+                      className={`block truncate text-[11px] ${
+                        option.value === value ? 'text-slate-600 dark:text-slate-200' : 'text-slate-500 dark:text-slate-300'
+                      }`}
+                    >
+                      {option.secondary}
+                    </span>
                   </button>
                 ))
               )}

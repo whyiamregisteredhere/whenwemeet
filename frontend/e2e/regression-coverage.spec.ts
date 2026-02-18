@@ -1,0 +1,231 @@
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+import { MockApiServer } from './support/mockApi';
+
+type Session = {
+  context: BrowserContext;
+  page: Page;
+};
+
+async function createSession(browser: Browser, api: MockApiServer, timezoneId: string): Promise<Session> {
+  const context = await browser.newContext({
+    locale: 'en-US',
+    timezoneId
+  });
+  await context.addInitScript(() => {
+    try {
+      window.localStorage.setItem('when2plan_locale', 'en');
+    } catch {
+      // ignore localStorage setup errors in tests
+    }
+    Object.defineProperty(window, 'EventSource', {
+      configurable: true,
+      value: undefined
+    });
+  });
+  await api.install(context);
+  const page = await context.newPage();
+  return { context, page };
+}
+
+async function chooseTimezoneOption(page: Page, query: string, optionSecondary: string): Promise<void> {
+  await page.getByPlaceholder('Search city, country, or timezone').fill(query);
+  await page.getByText(optionSecondary).locator('xpath=ancestor::button[1]').click();
+}
+
+async function joinAndVoteFirstSlot(page: Page, name: string): Promise<void> {
+  await page.getByPlaceholder('Your name').fill(name);
+  await page.locator('button[title*="available"]').first().click();
+  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+}
+
+async function triggerRefresh(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+test.describe('Regression coverage', () => {
+  test('timezone picker closes after selection on create and voting pages', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'UTC');
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByRole('button', { name: 'Event timezone' }).click();
+      await chooseTimezoneOption(organizer.page, 'tokyo', 'Asia/Tokyo · UTC+09:00');
+      await expect(organizer.page.getByRole('button', { name: 'Event timezone' })).toContainText('Tokyo');
+      await expect(organizer.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
+
+      await organizer.page.getByLabel('Title').fill('Timezone close behavior');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+
+      const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
+      await joinSection.getByRole('button').first().click();
+      await chooseTimezoneOption(participant.page, 'berlin', 'Europe/Berlin · UTC+01:00');
+      await expect(joinSection.getByRole('button').first()).toContainText('Berlin');
+      await expect(participant.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
+    } finally {
+      await participant.context.close().catch(() => undefined);
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('changing participant timezone updates visible grid time labels', async ({ browser }) => {
+    const api = new MockApiServer();
+    const slug = api.seedOneTimeEvent({
+      title: 'Grid timezone conversion',
+      timezone: 'UTC',
+      slotDurationMinutes: 60,
+      slots: [{ date: '2026-01-12', time: '12:00' }]
+    });
+    const participant = await createSession(browser, api, 'UTC');
+
+    try {
+      await participant.page.goto(`/e/${slug}`);
+
+      await expect(participant.page.locator('button[aria-label*="12:00"]').first()).toBeVisible();
+
+      const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
+      await joinSection.getByRole('button').first().click();
+      await chooseTimezoneOption(participant.page, 'toronto', 'America/Toronto · UTC-05:00');
+
+      await expect(participant.page.locator('button[aria-label*="07:00"]').first()).toBeVisible();
+      await expect(participant.page.locator('button[aria-label*="12:00"]')).toHaveCount(0);
+    } finally {
+      await participant.context.close().catch(() => undefined);
+    }
+  });
+
+  test('handles 20 participants voting across three timezones', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participantTimezones = ['America/Toronto', 'Europe/Berlin', 'Asia/Tokyo'] as const;
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('20 participant load');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      const eventURL = organizer.page.url();
+      const slug = new URL(eventURL).pathname.split('/').filter(Boolean).at(-1);
+      if (!slug) {
+        throw new Error('Missing event slug');
+      }
+
+      await organizer.page.evaluate(
+        async ({ eventSlug, zones }) => {
+          const eventResponse = await fetch(`/api/events/${eventSlug}`);
+          if (!eventResponse.ok) {
+            throw new Error(`Failed to load event ${eventResponse.status}`);
+          }
+          const eventData = await eventResponse.json();
+          const slotStartUTC = eventData.event_slots?.[0]?.slot_start_utc;
+          if (!slotStartUTC) {
+            throw new Error('No slot available to vote');
+          }
+
+          for (let i = 0; i < 20; i += 1) {
+            const timezone = zones[i % zones.length];
+            const participantResponse = await fetch(`/api/events/${eventSlug}/participants`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: `P${i + 1}`,
+                timezone,
+                anonymous: false
+              })
+            });
+            if (!participantResponse.ok) {
+              throw new Error(`Failed to create participant ${i + 1}: ${participantResponse.status}`);
+            }
+            const participantPayload = await participantResponse.json();
+            const availabilityResponse = await fetch(
+              `/api/events/${eventSlug}/participants/${participantPayload.participant.id}/availability`,
+              {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  timezone,
+                  edit_token: participantPayload.edit_token,
+                  slot_start_utc: [slotStartUTC],
+                  if_needed_slot_start_utc: []
+                })
+              }
+            );
+            if (!availabilityResponse.ok) {
+              throw new Error(`Failed to vote for participant ${i + 1}: ${availabilityResponse.status}`);
+            }
+          }
+        },
+        { eventSlug: slug, zones: participantTimezones }
+      );
+
+      await organizer.page.reload();
+      await expect(organizer.page.locator('button[title*="20 available"]').first()).toBeVisible({ timeout: 15000 });
+      await expect(organizer.page.getByText('Voters: 20')).toBeVisible({ timeout: 15000 });
+    } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('language switcher updates localized content for key locales', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, 'UTC');
+    const expectations: Array<{ locale: string; aboutText: string }> = [
+      { locale: 'en', aboutText: 'About' },
+      { locale: 'uk', aboutText: 'Про сервіс' },
+      { locale: 'pl', aboutText: 'O serwisie' },
+      { locale: 'de', aboutText: 'Über' },
+      { locale: 'es', aboutText: 'Acerca de' },
+      { locale: 'hi', aboutText: 'हमारे बारे में' }
+    ];
+
+    try {
+      await session.page.goto('/');
+
+      const languageSelect = session.page.locator('select[aria-label]').first();
+      for (const entry of expectations) {
+        await languageSelect.selectOption(entry.locale);
+        await expect(session.page.getByRole('link', { name: entry.aboutText })).toBeVisible();
+      }
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
+  test('dark mode timezone selected option keeps readable contrast', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, 'UTC');
+
+    try {
+      await session.page.goto('/');
+      await session.page.getByRole('button', { name: 'Dark' }).click();
+      await session.page.getByRole('button', { name: 'Event timezone' }).click();
+
+      const selectedOption = session.page.locator('button[data-selected="true"]').first();
+      await expect(selectedOption).toBeVisible();
+
+      const contrastOk = await selectedOption.evaluate((el) => {
+        const rowStyle = window.getComputedStyle(el);
+        const label = el.querySelector('span');
+        if (!label) {
+          return false;
+        }
+        const textColor = window.getComputedStyle(label).color;
+        return rowStyle.backgroundColor !== textColor;
+      });
+      expect(contrastOk).toBe(true);
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+});
