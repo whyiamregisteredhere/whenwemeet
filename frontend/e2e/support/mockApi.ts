@@ -440,9 +440,10 @@ export class MockApiServer {
       return;
     }
 
-    const participantId = requestUrl.searchParams.get('participant_id');
-    const editToken = requestUrl.searchParams.get('edit_token');
-    const organizerToken = requestUrl.searchParams.get('organizer_token');
+    const reqHeaders = route.request().headers();
+    const participantId = reqHeaders['x-participant-id'] || requestUrl.searchParams.get('participant_id');
+    const editToken = reqHeaders['x-edit-token'] || requestUrl.searchParams.get('edit_token');
+    const organizerToken = reqHeaders['x-organizer-token'] || requestUrl.searchParams.get('organizer_token');
     const isOrganizerView = organizerToken === state.organizerToken;
 
     let myAvailability: string[] = [];

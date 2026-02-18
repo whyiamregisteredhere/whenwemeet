@@ -96,8 +96,8 @@ func main() {
 	r.Use(limiter.Middleware())
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.CORSOrigins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Content-Type"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowHeaders:     []string{"Content-Type", "X-Participant-Id", "X-Edit-Token", "X-Organizer-Token"},
 		AllowCredentials: false,
 		MaxAge:           12 * time.Hour,
 	}))

@@ -53,16 +53,17 @@ type GetEventOptions = {
 };
 
 export function getEvent(slug: string, options?: GetEventOptions): Promise<EventView> {
-  const query = new URLSearchParams();
+  const headers: Record<string, string> = {};
   if (options?.participantId && options?.editToken) {
-    query.set('participant_id', options.participantId);
-    query.set('edit_token', options.editToken);
+    headers['X-Participant-Id'] = options.participantId;
+    headers['X-Edit-Token'] = options.editToken;
   }
   if (options?.organizerToken) {
-    query.set('organizer_token', options.organizerToken);
+    headers['X-Organizer-Token'] = options.organizerToken;
   }
-  const suffix = query.toString() ? `?${query.toString()}` : '';
-  return request(`/api/events/${slug}${suffix}`);
+  return request(`/api/events/${slug}`, {
+    headers
+  });
 }
 
 export function createParticipant(

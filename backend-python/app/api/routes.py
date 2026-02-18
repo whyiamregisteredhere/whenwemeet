@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 import secrets
@@ -226,10 +226,14 @@ def get_event(
     slug: str,
     participant_id: str | None = Query(default=None),
     edit_token: str | None = Query(default=None),
+    x_participant_id: str | None = Header(default=None, alias="X-Participant-Id"),
+    x_edit_token: str | None = Header(default=None, alias="X-Edit-Token"),
     svc: EventService = Depends(get_service),
 ):
     try:
-        return svc.get_event(slug, participant_id, edit_token)
+        resolved_participant_id = x_participant_id or participant_id
+        resolved_edit_token = x_edit_token or edit_token
+        return svc.get_event(slug, resolved_participant_id, resolved_edit_token)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail="not found") from exc
 

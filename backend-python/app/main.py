@@ -22,8 +22,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Participant-Id", "X-Edit-Token", "X-Organizer-Token"],
 )
 app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_min)
 app.add_middleware(BodyLimitMiddleware, max_body_bytes=settings.max_body_bytes)

@@ -440,9 +440,16 @@ func newHandlersTestRouterWithRepo() (*gin.Engine, *handlersFakeRepo) {
 }
 
 func performRequest(r *gin.Engine, method string, path string, body string) *httptest.ResponseRecorder {
+	return performRequestWithHeaders(r, method, path, body, nil)
+}
+
+func performRequestWithHeaders(r *gin.Engine, method string, path string, body string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for key, value := range headers {
+		req.Header.Set(key, value)
 	}
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
@@ -645,6 +652,42 @@ func TestGetEvent_PublicViewRedactsParticipantNames(t *testing.T) {
 	}
 	if parsed.Participants[0].Name != "" {
 		t.Fatalf("public view should redact participant names, got %q", parsed.Participants[0].Name)
+	}
+}
+
+func TestGetEvent_ParticipantHeadersAuthorizeWithoutQueryTokens(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Visible Name", "UTC")
+
+	resp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s", slug),
+		"",
+		map[string]string{
+			"X-Participant-Id": participantID,
+			"X-Edit-Token":     editToken,
+		},
+	)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Participants []struct {
+			Name string `json:"name"`
+		} `json:"participants"`
+		MyAvailability []string `json:"my_availability"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode get event response: %v", err)
+	}
+	if len(parsed.Participants) != 1 {
+		t.Fatalf("expected one participant, got %d", len(parsed.Participants))
+	}
+	if parsed.Participants[0].Name != "Visible Name" {
+		t.Fatalf("expected authorized view to keep participant name, got %q", parsed.Participants[0].Name)
 	}
 }
 
