@@ -110,7 +110,11 @@ async function copyToClipboard(value: string): Promise<boolean> {
   }
 }
 
+let globalRenderCount = 0;
 export function EventPage() {
+  globalRenderCount++;
+  // eslint-disable-next-line no-console
+  console.log('[EventPage] render', { renderCount: globalRenderCount, time: new Date().toISOString() });
   const { locale, pick } = useI18n();
   const params = useParams();
   const slug = params.slug ?? '';
@@ -120,6 +124,7 @@ export function EventPage() {
   const [timezoneTouched, setTimezoneTouched] = useState(false);
 
   const [view, setView] = useState<EventView | null>(null);
+  const [heatmap, setHeatmap] = useState<HeatmapSlot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
@@ -134,8 +139,8 @@ export function EventPage() {
   // Filter participant events to exclude any that are also in organizer events
   const organizerSlugs = useMemo(() => new Set(organizerEvents.map(e => e.slug)), [organizerEvents]);
   const participantEvents = useMemo(
-    () => participantEventsRaw.filter(e => !organizerSlugs.has(e.slug)),
-    [participantEventsRaw, organizerSlugs]
+    () => participantEventsRaw.filter((e) => e.slug !== slug && !organizerSlugs.has(e.slug)),
+    [participantEventsRaw, organizerSlugs, slug]
   );
 
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
@@ -164,6 +169,7 @@ export function EventPage() {
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
 
   useEffect(() => {
+    console.log('[EventPage] useEffect: timezone detection', { detected: initialTimezoneDetection.detected });
     if (initialTimezoneDetection.detected) {
       return;
     }
@@ -190,6 +196,7 @@ export function EventPage() {
     currentCreds: Credentials | null,
     options?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }
   ) {
+    console.log('[EventPage] refresh called', { slug, currentCreds, options });
     if (!slug) {
       return;
     }
@@ -207,7 +214,9 @@ export function EventPage() {
         editToken: currentCreds?.editToken,
         organizerToken: organizerToken || undefined
       });
+      console.log('[EventPage] refresh: getEvent result', { data });
       setView(data);
+      setHeatmap(data.heatmap);
       setLastUpdatedAt(new Date());
 
       if (organizerToken && data.is_organizer_view && !indexedOrganizerEventRef.current) {
@@ -232,7 +241,6 @@ export function EventPage() {
           shareUrl,
           joinedAt: data.participants.find((p) => p.id === currentCreds.participantId)?.created_at
         });
-        setParticipantEvents(loadParticipantEvents());
       }
 
       if (currentCreds && syncMine) {
@@ -436,6 +444,18 @@ export function EventPage() {
       return;
     }
 
+    console.log('[EventPage] useEffect: about to save availability', {
+      slug,
+      credentials,
+      slotsKey,
+      slotsChanged,
+      timezoneChanged,
+      participantTimezone,
+      selectedSlots: Array.from(selectedSlots),
+      lastSynced: lastSynced.current,
+      view,
+    });
+
     const handle = window.setTimeout(async () => {
       try {
         setSaving(true);
@@ -446,16 +466,17 @@ export function EventPage() {
           slot_start_utc: [...selectedSlots].sort(),
           if_needed_slot_start_utc: []
         };
+        console.log('[EventPage] replaceAvailability payload', payload);
         const response = await replaceAvailability(slug, credentials.participantId, payload);
         lastSynced.current = { slotsKey, timezone: participantTimezone };
         setDirty(false);
-        setView((prev) => (prev ? { ...prev, heatmap: response.heatmap } : prev));
-        setLastUpdatedAt(new Date());
+        setHeatmap(response.heatmap);
         trackEvent('availability_saved', {
           event_slug: slug,
           slots_count: selectedSlots.size,
           is_first_vote: wasPreviouslyEmpty && selectedSlots.size > 0
         });
+        console.log('[EventPage] replaceAvailability response', response);
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
         const message = err instanceof Error ? err.message : '';
@@ -520,9 +541,8 @@ export function EventPage() {
           shareUrl,
           force: true
         });
-        setParticipantEvents(loadParticipantEvents());
       }
-      await refresh(newCreds, { setBusy: true, syncMine: true });
+      await refresh(newCreds, { setBusy: false, syncMine: true });
       trackEvent('participant_joined', {
         event_slug: slug,
         anonymous: false,
@@ -558,10 +578,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   async function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {
+    const scrollBeforeVote = window.scrollY;
     if (!credentials) {
       const joined = await ensureParticipant();
       if (!joined) {
         return;
+      }
+      if (Math.abs(window.scrollY - scrollBeforeVote) > 1) {
+        window.scrollTo({ top: scrollBeforeVote });
       }
     }
     setSelectedSlots((prev) => {
@@ -771,8 +795,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   });
   const isParticipantView = !isOrganizerView;
 
+  console.log('[EventPage] render: about to return main', { credentials, view, loading, error });
   return (
-    <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6">
+    <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
       <div className="mx-auto max-w-5xl space-y-4">
         <header className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}`}>
           <div className="flex items-center justify-between gap-2">
@@ -1022,57 +1047,62 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         </section>
 
         {!credentials && (
-          <section ref={joinSectionRef} className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
-            <h2 className="font-display text-xl">{pick('Your details', 'Ваші дані')}</h2>
-            <p className="mt-2 text-xs text-slate-600">
-              {pick('Enter your name to start voting. We will show it to the organizer.', 'Введіть імʼя, щоб голосувати. Ми покажемо його організатору.')}
-            </p>
-            <div className="mt-4 grid gap-3">
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium">{pick('Your name', "Ваше ім'я")}</span>
-                <input
-                  required
-                  value={joinName}
-                  onChange={(e) => {
-                    setJoinName(e.target.value);
-                    if (joinNameError && e.target.value.trim()) {
-                      setJoinNameError(false);
-                    }
-                  }}
-                  ref={joinNameRef}
-                  className={`h-11 rounded-xl border px-3 outline-none focus:border-accent ${
-                    joinNameError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
-                  }`}
-                  placeholder={pick('Alex', 'Олексій')}
-                />
-                {joinNameError && (
-                  <span className="text-xs text-rose-600">
-                    {pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')}
-                  </span>
-                )}
-              </label>
-              {!isOrganizerView && (
-                <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-                  <TimezoneSelect
-                    value={participantTimezone}
-                    onChange={(nextTimezone) => {
-                      setTimezoneTouched(true);
-                      setParticipantTimezone(nextTimezone);
-                      trackEvent('timezone_changed', {
-                        event_slug: slug,
-                        scope: 'participant_timezone',
-                        source: 'manual_prejoin'
-                      });
-                    }}
-                  />
-                </label>
+        <section
+          ref={joinSectionRef}
+          className={`rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel transition-opacity duration-200 ${
+            credentials ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          <h2 className="font-display text-xl">{pick('Your details', 'Ваші дані')}</h2>
+          <p className="mt-2 text-xs text-slate-600">
+            {pick('Enter your name to start voting. We will show it to the organizer.', 'Введіть імʼя, щоб голосувати. Ми покажемо його організатору.')}
+          </p>
+          <div className="mt-4 grid gap-3">
+            <label className="grid gap-1 text-sm">
+              <span className="font-medium">{pick('Your name', "Ваше ім'я")}</span>
+              <input
+                required
+                value={joinName}
+                onChange={(e) => {
+                  setJoinName(e.target.value);
+                  if (joinNameError && e.target.value.trim()) {
+                    setJoinNameError(false);
+                  }
+                }}
+                ref={joinNameRef}
+                className={`h-11 rounded-xl border px-3 outline-none focus:border-accent ${
+                  joinNameError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
+                }`}
+                placeholder={pick('Alex', 'Олексій')}
+              />
+              {joinNameError && (
+                <span className="text-xs text-rose-600">
+                  {pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')}
+                </span>
               )}
-              <p className="text-xs text-slate-600">
-                {pick('Tip: once you tap a slot, your vote is saved automatically.', 'Порада: коли ви натиснете на слот, голос збережеться автоматично.')}
-              </p>
-            </div>
-          </section>
+            </label>
+            {!isOrganizerView && (
+              <label className="grid gap-1 text-sm">
+                <span className="font-medium">{pick('Your timezone', 'Ваш часовий пояс')}</span>
+                <TimezoneSelect
+                  value={participantTimezone}
+                  onChange={(nextTimezone) => {
+                    setTimezoneTouched(true);
+                    setParticipantTimezone(nextTimezone);
+                    trackEvent('timezone_changed', {
+                      event_slug: slug,
+                      scope: 'participant_timezone',
+                      source: 'manual_prejoin'
+                    });
+                  }}
+                />
+              </label>
+            )}
+            <p className="text-xs text-slate-600">
+              {pick('Tip: once you tap a slot, your vote is saved automatically.', 'Порада: коли ви натиснете на слот, голос збережеться автоматично.')}
+            </p>
+          </div>
+        </section>
         )}
 
         <AvailabilityGrid
@@ -1080,7 +1110,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           eventSlots={view.event_slots}
           participantTimezone={participantTimezone}
           selectedSlots={selectedSlots}
-          heatmap={view.heatmap}
+          heatmap={heatmap}
           participantCount={participantCount}
           isEventLocked={view.event.is_locked}
           isReadOnly={!votingOpen}
@@ -1135,8 +1165,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
 
 
-        {credentials && (
-          <>
+        <div
+          className={`transition-opacity duration-200 ${
+            credentials ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        >
             <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
               <div>
                 <p className="text-xs text-slate-500">{pick('Participants', 'Учасники')}</p>
@@ -1234,8 +1267,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </div>
               )}
             </section>
-          </>
-        )}
+          </div>
 
         {showQR && (
           <>
@@ -1263,8 +1295,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
 
       </div>
-
-      // ...existing code...
     </main>
   );
 }

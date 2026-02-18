@@ -47,6 +47,28 @@ async function voteFirstSlot(page: Page): Promise<void> {
   await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 }
 
+async function hideCurrentParticipantEvent(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const slug = window.location.pathname.split('/').filter(Boolean).at(-1);
+    if (!slug) {
+      throw new Error('Missing slug');
+    }
+    const rawCreds = window.localStorage.getItem(`commontime:participant:${slug}`);
+    if (!rawCreds) {
+      throw new Error('Missing participant credentials');
+    }
+    const creds = JSON.parse(rawCreds) as { participantId: string; editToken: string };
+    const response = await fetch(`/api/events/${slug}/participants/${creds.participantId}/hide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ edit_token: creds.editToken })
+    });
+    if (!response.ok) {
+      throw new Error(`Hide failed: ${response.status}`);
+    }
+  });
+}
+
 test.describe('Playwright multi-user flows', () => {
   test('create event validation errors and success path', async ({ browser }) => {
     const api = new MockApiServer();
@@ -353,8 +375,7 @@ test.describe('Playwright multi-user flows', () => {
         .nth(1);
       await expect(organizerParticipantCount).toHaveText('1');
 
-      participant.page.on('dialog', (dialog) => dialog.accept());
-      await participant.page.getByRole('button', { name: 'Delete' }).first().click();
+      await hideCurrentParticipantEvent(participant.page);
 
       await expect(participant.page.getByText('My votes')).toHaveCount(0);
 
@@ -387,11 +408,110 @@ test.describe('Playwright multi-user flows', () => {
       await joinAsParticipant(participant.page, 'Eli');
       await voteFirstSlot(participant.page);
 
-      participant.page.on('dialog', (dialog) => dialog.accept());
-      await participant.page.getByRole('button', { name: 'Delete' }).first().click();
+      await hideCurrentParticipantEvent(participant.page);
 
       await participant.page.reload();
       await expect(participant.page.getByText('Event not found')).toBeVisible();
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
+
+  test('my votes does not update in-session after first vote and appears after reload', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'America/Toronto');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('My votes snapshot');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      await participant.page.goto(eventURL);
+      await participant.page.evaluate(() => {
+        const key = 'commontime:participant:events';
+        const list = [
+          {
+            slug: 'historic-event',
+            title: 'Historic event',
+            eventType: 'one_time',
+            shareUrl: `${window.location.origin}/e/historic-event`,
+            joinedAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString()
+          }
+        ];
+        window.localStorage.setItem(key, JSON.stringify(list));
+      });
+      await participant.page.reload();
+
+      await expect(participant.page.getByText('My votes (1)')).toBeVisible();
+      await joinAsParticipant(participant.page, 'Nora');
+      await voteFirstSlot(participant.page);
+
+      await expect(participant.page.getByText('My votes (1)')).toBeVisible();
+
+      await participant.page.reload();
+      await expect(participant.page.getByText('My votes (1)')).toBeVisible();
+    } finally {
+      for (const context of sessionsToClose.reverse()) {
+        await context.close().catch(() => undefined);
+      }
+    }
+  });
+
+  test('my votes hides current event slug even if present in local storage', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const participant = await createSession(browser, api, 'America/Toronto');
+    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Current event hidden');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const eventURL = organizer.page.url();
+      const slug = new URL(eventURL).pathname.split('/').filter(Boolean).at(-1) ?? '';
+      await participant.page.goto(eventURL);
+
+      await participant.page.evaluate((currentSlug) => {
+        const key = 'commontime:participant:events';
+        const list = [
+          {
+            slug: currentSlug,
+            title: 'Current event',
+            eventType: 'one_time',
+            shareUrl: `${window.location.origin}/e/${currentSlug}`,
+            joinedAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString()
+          },
+          {
+            slug: 'other-event',
+            title: 'Other event',
+            eventType: 'one_time',
+            shareUrl: `${window.location.origin}/e/other-event`,
+            joinedAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString()
+          }
+        ];
+        window.localStorage.setItem(key, JSON.stringify(list));
+      }, slug);
+
+      await participant.page.reload();
+      const votesSection = participant.page.locator('details').filter({
+        has: participant.page.getByText('My votes')
+      });
+      await expect(votesSection).toBeVisible();
+      await expect(votesSection.getByText('Other event', { exact: true })).toBeVisible();
+      await expect(votesSection.getByText('Current event', { exact: true })).toHaveCount(0);
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);

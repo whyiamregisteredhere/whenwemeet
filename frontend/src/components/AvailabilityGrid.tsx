@@ -167,6 +167,7 @@ export function AvailabilityGrid({
   return (
     <div
       className="overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+      style={{ overflowAnchor: 'none' }}
       onPointerUp={() => setDragging(false)}
       onPointerCancel={() => setDragging(false)}
     >
@@ -241,7 +242,7 @@ export function AvailabilityGrid({
                 const isBestFocused = counts.score >= bestThreshold;
                 const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
 
-                let className = 'relative flex h-10 items-end justify-end rounded-md border pb-0.5 pr-1 transition touch-none';
+                let className = 'relative flex flex-col justify-between items-end h-16 min-h-[64px] max-h-[64px] rounded-md border pb-0.5 pr-1 transition touch-none';
                 if (locked) {
                   className += ' border-amber-400 bg-amber-200';
                 } else if (selectedState === 'available') {
@@ -302,10 +303,14 @@ export function AvailabilityGrid({
                       event.currentTarget.blur();
                     }}
                   >
-                    {selectedState === 'available' && !locked && (
-                      <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-teal-900">✓</span>
-                    )}
-                    <span className={`pointer-events-none text-[10px] font-semibold ${countClass}`}>
+                    {/* Always reserve space for checkmark */}
+                    <span style={{ minHeight: 16, display: 'block', height: 16, lineHeight: '16px', width: '100%' }}>
+                      {selectedState === 'available' && !locked ? (
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-teal-900">✓</span>
+                      ) : null}
+                    </span>
+                    {/* Always reserve space for count */}
+                    <span className={`pointer-events-none text-[10px] font-semibold ${countClass} block h-4`} style={{ minHeight: 16, lineHeight: '16px' }}>
                       {isDimmed ? '·' : counts.total}
                     </span>
                     <span className="sr-only">{counts.total} {pick('available', 'доступно')}</span>
