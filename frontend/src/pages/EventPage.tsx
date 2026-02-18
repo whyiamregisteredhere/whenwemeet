@@ -110,11 +110,7 @@ async function copyToClipboard(value: string): Promise<boolean> {
   }
 }
 
-let globalRenderCount = 0;
 export function EventPage() {
-  globalRenderCount++;
-  // eslint-disable-next-line no-console
-  console.log('[EventPage] render', { renderCount: globalRenderCount, time: new Date().toISOString() });
   const { locale, pick } = useI18n();
   const params = useParams();
   const slug = params.slug ?? '';
@@ -177,7 +173,6 @@ export function EventPage() {
   );
 
   useEffect(() => {
-    console.log('[EventPage] useEffect: timezone detection', { detected: initialTimezoneDetection.detected });
     if (initialTimezoneDetection.detected) {
       return;
     }
@@ -210,7 +205,6 @@ export function EventPage() {
     currentCreds: Credentials | null,
     options?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }
   ) {
-    console.log('[EventPage] refresh called', { slug, currentCreds, options });
     if (!slug) {
       return;
     }
@@ -228,7 +222,6 @@ export function EventPage() {
         editToken: currentCreds?.editToken,
         organizerToken: organizerToken || undefined
       });
-      console.log('[EventPage] refresh: getEvent result', { data });
       setView(data);
       setHeatmap(data.heatmap);
       setLastUpdatedAt(new Date());
@@ -456,18 +449,6 @@ export function EventPage() {
       return;
     }
 
-    console.log('[EventPage] useEffect: about to save availability', {
-      slug,
-      credentials,
-      slotsKey,
-      slotsChanged,
-      timezoneChanged,
-      participantTimezone,
-      selectedSlots: Array.from(selectedSlots),
-      lastSynced: lastSynced.current,
-      view,
-    });
-
     const handle = window.setTimeout(async () => {
       try {
         setSaving(true);
@@ -478,7 +459,6 @@ export function EventPage() {
           slot_start_utc: [...selectedSlots].sort(),
           if_needed_slot_start_utc: []
         };
-        console.log('[EventPage] replaceAvailability payload', payload);
         const response = await replaceAvailability(slug, credentials.participantId, payload);
         lastSynced.current = { slotsKey, timezone: participantTimezone };
         setDirty(false);
@@ -493,7 +473,6 @@ export function EventPage() {
           slots_count: selectedSlots.size,
           is_first_vote: wasPreviouslyEmpty && selectedSlots.size > 0
         });
-        console.log('[EventPage] replaceAvailability response', response);
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
         const message = err instanceof Error ? err.message : '';
@@ -873,7 +852,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
-  console.log('[EventPage] render: about to return main', { credentials, view, loading, error });
   return (
     <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
       <div className="mx-auto max-w-5xl space-y-4">
