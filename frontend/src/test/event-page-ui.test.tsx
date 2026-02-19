@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import { I18nProvider } from '../lib/i18n';
-import { saveParticipantCredentials, saveParticipantEvent } from '../lib/sessionStore';
+import { saveParticipantCredentials, saveParticipantEvent, saveOrganizerToken } from '../lib/sessionStore';
 import { ThemeProvider } from '../lib/theme';
 import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
@@ -508,5 +508,53 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(within(joinSection).getAllByRole('button')[0]).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
+  });
+
+  it('organizer share panel copies event link via clipboard', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText }
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/e/abc');
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  });
+
+  it('organizer can open and close QR modal from share panel', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'QR code' }));
+    expect(await screen.findByText('Scan to join')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByText('Scan to join')).not.toBeInTheDocument());
   });
 });
