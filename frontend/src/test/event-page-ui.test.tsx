@@ -557,4 +557,121 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByText('Scan to join')).not.toBeInTheDocument());
   });
+
+  it('uses native share when available without falling back to clipboard copy', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    const share = vi.fn().mockResolvedValue(undefined);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, 'share', {
+      configurable: true,
+      value: share
+    });
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText }
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(share).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Sprint Planning',
+        url: expect.stringContaining('/e/abc')
+      })
+    );
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('falls back to copy link when native share is cancelled or fails', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    const share = vi.fn().mockRejectedValue(new Error('share-cancelled'));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, 'share', {
+      configurable: true,
+      value: share
+    });
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText }
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  });
+
+  it('shows copy error when clipboard and legacy fallback both fail', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: undefined
+    });
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: vi.fn(() => false)
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(screen.getByText('Copy failed in this browser.')).toBeInTheDocument();
+  });
+
+  it('builds organizer email share link with encoded subject and event url', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const emailLink = screen.getByRole('link', { name: 'Email' });
+    const href = emailLink.getAttribute('href') || '';
+    expect(href.startsWith('mailto:?subject=')).toBe(true);
+    const decoded = decodeURIComponent(href);
+    expect(decoded).toContain('Availability poll: Sprint Planning');
+    expect(decoded).toContain('/e/abc');
+  });
 });

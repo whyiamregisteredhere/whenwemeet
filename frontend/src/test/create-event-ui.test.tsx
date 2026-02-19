@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -145,6 +145,56 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
+  });
+
+  it('shows one-time validation error when all dates are removed', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'One-time' }));
+    await user.type(screen.getByLabelText('Title'), 'One-time without days');
+
+    const oneTimeSection = screen.getByRole('button', { name: 'Add day' }).closest('section');
+    expect(oneTimeSection).not.toBeNull();
+    if (!oneTimeSection) {
+      throw new Error('Expected one-time controls section');
+    }
+
+    const removableDayChip = within(oneTimeSection)
+      .getAllByRole('button')
+      .find((button) => (button.textContent || '').includes('×'));
+    if (!removableDayChip) {
+      throw new Error('Expected at least one removable day chip');
+    }
+    await user.click(removableDayChip);
+
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(screen.getByText('Add at least one date for one-time events.')).toBeInTheDocument();
+  });
+
+  it('shows recurring validation error when no weekdays are selected', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.type(screen.getByLabelText('Title'), 'Recurring without weekdays');
+    for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      await user.click(screen.getByRole('button', { name: weekday }));
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(screen.getByText('Select at least one weekday for recurring events.')).toBeInTheDocument();
+  });
+
+  it('shows visible-range validation when earliest and latest times collapse', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.type(screen.getByLabelText('Title'), 'Invalid range');
+    fireEvent.change(screen.getByLabelText('Earliest start time'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('Latest end time'), { target: { value: '09:00' } });
+
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(screen.getByText('Choose a visible time range of at least 15 minutes.')).toBeInTheDocument();
   });
 
 });
