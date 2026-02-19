@@ -28,9 +28,6 @@ router = APIRouter()
 settings = load_settings()
 security = HTTPBasic()
 
-ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "when2plan-admin-2026"
-
 
 def get_service(db: Session = Depends(get_db)) -> EventService:
     repo = EventRepository(db)
@@ -38,8 +35,11 @@ def get_service(db: Session = Depends(get_db)) -> EventService:
 
 
 def require_admin(credentials: HTTPBasicCredentials = Depends(security)) -> None:
-    is_user_ok = secrets.compare_digest(credentials.username, ADMIN_USERNAME)
-    is_pass_ok = secrets.compare_digest(credentials.password, ADMIN_PASSWORD)
+    if not settings.admin_username or not settings.admin_password:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not found")
+
+    is_user_ok = secrets.compare_digest(credentials.username, settings.admin_username)
+    is_pass_ok = secrets.compare_digest(credentials.password, settings.admin_password)
     if not (is_user_ok and is_pass_ok):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -123,20 +123,51 @@ def admin_page() -> str:
             }
 
             function renderRow(e) {
-                const status = e.is_locked ? '<span class="badge">locked</span>' : '<span class="badge">open</span>';
-                return `
-                    <tr>
-                        <td>${e.title}</td>
-                        <td>${e.slug}</td>
-                        <td><a class="row-link" href="${e.share_url}" target="_blank">${e.share_url}</a></td>
-                        <td>${toLocal(e.created_at)}</td>
-                        <td>${toLocal(e.last_accessed_at)}</td>
-                        <td>${status}</td>
-                        <td class="actions">
-                            <button onclick="deleteEvent('${e.slug}')">Delete</button>
-                        </td>
-                    </tr>
-                `;
+                const tr = document.createElement('tr');
+
+                const title = document.createElement('td');
+                title.textContent = e.title || '';
+                tr.appendChild(title);
+
+                const slug = document.createElement('td');
+                slug.textContent = e.slug || '';
+                tr.appendChild(slug);
+
+                const linkCell = document.createElement('td');
+                const link = document.createElement('a');
+                link.className = 'row-link';
+                link.href = e.share_url || '#';
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = e.share_url || '';
+                linkCell.appendChild(link);
+                tr.appendChild(linkCell);
+
+                const created = document.createElement('td');
+                created.textContent = toLocal(e.created_at);
+                tr.appendChild(created);
+
+                const lastAccessed = document.createElement('td');
+                lastAccessed.textContent = toLocal(e.last_accessed_at);
+                tr.appendChild(lastAccessed);
+
+                const statusCell = document.createElement('td');
+                const statusBadge = document.createElement('span');
+                statusBadge.className = 'badge';
+                statusBadge.textContent = e.is_locked ? 'locked' : 'open';
+                statusCell.appendChild(statusBadge);
+                tr.appendChild(statusCell);
+
+                const actions = document.createElement('td');
+                actions.className = 'actions';
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.textContent = 'Delete';
+                deleteBtn.addEventListener('click', () => deleteEvent(e.slug));
+                actions.appendChild(deleteBtn);
+                tr.appendChild(actions);
+
+                return tr;
             }
 
             async function loadEvents() {
@@ -148,8 +179,21 @@ def admin_page() -> str:
                     return;
                 }
                 const data = await res.json();
-                const rows = data.events.map(renderRow).join('');
-                document.getElementById('rows').innerHTML = rows || '<tr><td colspan="7" class="muted">No events found</td></tr>';
+                const rowsEl = document.getElementById('rows');
+                rowsEl.replaceChildren();
+                if (!data.events || data.events.length === 0) {
+                    const row = document.createElement('tr');
+                    const cell = document.createElement('td');
+                    cell.colSpan = 7;
+                    cell.className = 'muted';
+                    cell.textContent = 'No events found';
+                    row.appendChild(cell);
+                    rowsEl.appendChild(row);
+                    return;
+                }
+                for (const eventItem of data.events) {
+                    rowsEl.appendChild(renderRow(eventItem));
+                }
             }
 
             async function deleteEvent(slug) {

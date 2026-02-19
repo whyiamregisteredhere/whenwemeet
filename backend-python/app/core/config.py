@@ -11,6 +11,8 @@ class Settings:
     cors_origins: list[str]
     rate_limit_per_min: int
     max_body_bytes: int
+    admin_username: str
+    admin_password: str
 
 
 def load_settings() -> Settings:
@@ -26,4 +28,6 @@ def load_settings() -> Settings:
         cors_origins=origins,
         rate_limit_per_min=int(os.getenv("RATE_LIMIT_PER_MIN", "300")),
         max_body_bytes=int(os.getenv("MAX_BODY_BYTES", "131072")),
+        admin_username=os.getenv("ADMIN_USERNAME", os.getenv("PY_ADMIN_USERNAME", "")).strip(),
+        admin_password=os.getenv("ADMIN_PASSWORD", os.getenv("PY_ADMIN_PASSWORD", "")).strip(),
     )

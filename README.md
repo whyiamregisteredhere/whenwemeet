@@ -29,6 +29,14 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+Run cross-device/browser matrix (desktop + mobile emulation):
+
+```bash
+cd frontend
+npx playwright install chromium firefox webkit
+npm run test:e2e:matrix
+```
+
 Run all test suites with one command:
 
 ```bash
@@ -85,6 +93,9 @@ Edit `deploy/.env.prod`:
 - `GO_CORS_ORIGINS=https://<your-domain>`
 - `VITE_API_BASE_URL=https://<your-domain>`
 - `VITE_APP_BASE_URL=https://<your-domain>`
+- optional admin panel auth:
+  - `PY_ADMIN_USERNAME=<admin-user>`
+  - `PY_ADMIN_PASSWORD=<strong-password>`
 
 ### 5. Deploy release from local machine
 

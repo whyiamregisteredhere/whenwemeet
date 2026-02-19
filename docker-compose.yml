@@ -45,6 +45,8 @@ services:
       CORS_ORIGINS: ${PY_CORS_ORIGINS:-http://localhost:5173}
       RATE_LIMIT_PER_MIN: ${PY_RATE_LIMIT_PER_MIN:-300}
       MAX_BODY_BYTES: ${PY_MAX_BODY_BYTES:-131072}
+      PY_ADMIN_USERNAME: ${PY_ADMIN_USERNAME:-}
+      PY_ADMIN_PASSWORD: ${PY_ADMIN_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
