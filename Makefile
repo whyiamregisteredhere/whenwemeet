@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: dev build migrate migrate-go migrate-python test test-go test-python test-frontend test-e2e-ui e2e cleanup \
+.PHONY: dev build migrate migrate-go migrate-python test test-go test-python test-frontend test-e2e-ui e2e cleanup load-read load-mixed \
 		infra-gcp-apply infra-gcp-destroy infra-aws-apply infra-aws-destroy deploy-prod rollback-prod list-releases-prod
 
 dev:
@@ -33,6 +33,12 @@ test-e2e-ui:
 
 e2e:
 	python3 scripts/e2e_smoke.py
+
+load-read:
+	k6 run load-tests/event-read-heavy.js
+
+load-mixed:
+	k6 run load-tests/event-mixed-voting.js
 
 cleanup:
 	docker compose run --rm backend-go /app/server cleanup
