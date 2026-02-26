@@ -365,7 +365,8 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
     expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
-    expect(screen.getByText('Quick availability blocks')).toBeInTheDocument();
+    expect(screen.queryByText('Quick availability blocks')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(await screen.findByText('Template library')).toBeInTheDocument();
@@ -580,8 +581,11 @@ describe('CreateEventPage UI behavior', () => {
   });
 
   it('does not show no-valid-starts error when starts are already selected', async () => {
+    stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
+    await user.type(screen.getByLabelText('Title'), 'No-op quick block');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
 
     fireEvent.change(screen.getByLabelText('Start'), { target: { value: '09:00' } });
     fireEvent.change(screen.getByLabelText('End'), { target: { value: '10:00' } });
@@ -593,12 +597,16 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Add block' }));
 
     expect(screen.queryByText('No valid starts could be added from that block. Try a wider block or adjust event length.')).not.toBeInTheDocument();
+    expect(screen.getByText('No new starts were added from that block.')).toBeInTheDocument();
     expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
   });
 
   it('falls back to first available day when quick-block day selection is empty', async () => {
+    stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
+    await user.type(screen.getByLabelText('Title'), 'Fallback day');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
 
     fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } });
     await user.click(screen.getByRole('button', { name: 'Add block' }));

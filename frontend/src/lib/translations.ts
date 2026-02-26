@@ -1556,6 +1556,9 @@ const FALLBACK_TRANSLATION_KEYS = [
   'End',
   'Add block',
   'Clear selected day',
+  'No new starts were added from that block.',
+  'Added new starts from this block.',
+  'Cleared starts for selected day.',
   'Hide advanced grid editor',
   'Switch to advanced grid editor'
 ] as const;

@@ -155,6 +155,7 @@ export function CreateEventPage() {
   const [blockDayKey, setBlockDayKey] = useState('');
   const [blockStartInput, setBlockStartInput] = useState('09:00');
   const [blockEndInput, setBlockEndInput] = useState('17:00');
+  const [availabilityBlockNotice, setAvailabilityBlockNotice] = useState<string | null>(null);
   const showPricingExperiment = import.meta.env.VITE_SHOW_PRICING_EXPERIMENT === 'true';
 
   const [error, setError] = useState<string | null>(null);
@@ -182,8 +183,9 @@ export function CreateEventPage() {
   const isShareStep = wizardStep === 'share';
   const isCompactTemplate = uiTemplate === 'compact';
   const isSimplePlanningMode = planningMode === 'simple';
-  const showQuickAvailabilityBlocks = isMobileWizard || isSimplePlanningMode;
-  const showAdvancedAvailabilityEditor = planningMode === 'advanced' && (!isMobileWizard || showAdvancedGridEditorMobile);
+  const showQuickAvailabilityBlocks = isMobileWizard;
+  const showAdvancedAvailabilityEditor = !isMobileWizard || (planningMode === 'advanced' && showAdvancedGridEditorMobile);
+  const showOverlayTools = planningMode === 'advanced';
   const noCalendarOAuthProvidersEnabled = !overlayProviders.google && !overlayProviders.outlook;
   const weekdayLabel = (weekday: number): string => {
     switch (weekday) {
@@ -705,6 +707,7 @@ export function CreateEventPage() {
     const resolvedDayKey = blockDayKey || dayColumns[0]?.key || '';
     if (!resolvedDayKey) {
       setError(pick('Add days first, then paint proposed time slots.', 'Спочатку додайте дні, потім позначте запропоновані слоти.'));
+      setAvailabilityBlockNotice(null);
       return;
     }
     if (resolvedDayKey !== blockDayKey) {
@@ -722,6 +725,7 @@ export function CreateEventPage() {
       blockEndMinutes <= blockStartMinutes
     ) {
       setError(pick('Choose a valid time window.', 'Оберіть коректне вікно часу.'));
+      setAvailabilityBlockNotice(null);
       return;
     }
     const candidateStart = Math.max(blockStartMinutes, visibleStartMinutes);
@@ -733,6 +737,7 @@ export function CreateEventPage() {
           'Блок доступності закороткий для вибраної тривалості події.'
         )
       );
+      setAvailabilityBlockNotice(null);
       return;
     }
     const alignedStart = Math.ceil(candidateStart / MIN_SLOT_DURATION_MINUTES) * MIN_SLOT_DURATION_MINUTES;
@@ -756,11 +761,23 @@ export function CreateEventPage() {
         );
       } else {
         setError(null);
+        setAvailabilityBlockNotice(
+          pick(
+            'No new starts were added from that block.',
+            'З цього блоку не додано нових стартів.'
+          )
+        );
       }
       return;
     }
     setSelectedSlots(next);
     setError(null);
+    setAvailabilityBlockNotice(
+      pick(
+        'Added new starts from this block.',
+        'Додано нові старти з цього блоку.'
+      )
+    );
     trackEvent('availability_block_added', {
       mode: eventType,
       day_key: resolvedDayKey,
@@ -788,6 +805,12 @@ export function CreateEventPage() {
       return next;
     });
     setError(null);
+    setAvailabilityBlockNotice(
+      pick(
+        'Cleared starts for selected day.',
+        'Очищено старти для вибраного дня.'
+      )
+    );
   }
 
   function validateDetailsStep(): string | null {
@@ -1647,6 +1670,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <p className="mt-2 text-xs text-slate-600">
                         {pick('Selected starts', 'Вибрані старти')}: {selectedSlots.size}
                       </p>
+                      {availabilityBlockNotice && <p className="mt-1 text-xs text-emerald-700">{availabilityBlockNotice}</p>}
                       {planningMode === 'simple' ? (
                         <button
                           type="button"
@@ -1677,95 +1701,97 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   )}
                   {showAdvancedAvailabilityEditor && (
                     <>
-                      <details className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3" open={!isMobileWizard}>
-                        <summary className="cursor-pointer text-sm font-medium text-ink">Calendar overlay (beta)</summary>
-                        <p className="mt-2 text-xs text-slate-600">
-                          {pick('Connect calendar (Google / Outlook)', 'Підключіть календар (Google / Outlook)')}
-                        </p>
-                        {noCalendarOAuthProvidersEnabled && (
-                          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
-                            {pick(
-                              'Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.',
-                              'OAuth для Google та Outlook ще не налаштований на цьому сервері. Ви все одно можете імпортувати ICS-файл нижче.'
-                            )}
+                      {showOverlayTools && (
+                        <details className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3" open={!isMobileWizard}>
+                          <summary className="cursor-pointer text-sm font-medium text-ink">Calendar overlay (beta)</summary>
+                          <p className="mt-2 text-xs text-slate-600">
+                            {pick('Connect calendar (Google / Outlook)', 'Підключіть календар (Google / Outlook)')}
                           </p>
-                        )}
-                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                          <button
-                            type="button"
-                            onClick={() => void onConnectCalendarProvider('google')}
-                            disabled={overlayOAuthBusyProvider !== null}
-                            className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
-                              overlayProviders.google ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
-                            }`}
-                          >
-                            {overlayOAuthBusyProvider === 'google'
-                              ? pick('Connecting...', 'Підключення...')
-                              : overlayProviders.google
-                                ? pick('Connect Google Calendar', 'Підключити Google Calendar')
-                                : pick('Google setup required', 'Потрібне налаштування Google')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void onConnectCalendarProvider('outlook')}
-                            disabled={overlayOAuthBusyProvider !== null}
-                            className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
-                              overlayProviders.outlook ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
-                            }`}
-                          >
-                            {overlayOAuthBusyProvider === 'outlook'
-                              ? pick('Connecting...', 'Підключення...')
-                              : overlayProviders.outlook
-                                ? pick('Connect Outlook Calendar', 'Підключити Outlook Calendar')
-                                : pick('Outlook setup required', 'Потрібне налаштування Outlook')}
-                          </button>
-                        </div>
-                        <p className="mt-2 text-xs text-slate-600">
-                          Upload an ICS file to mark busy windows and suggest free starts while keeping private details hidden.
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <label className="touch-target inline-flex cursor-pointer items-center rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900">
-                            {overlayImportBusy ? 'Importing...' : 'Import ICS'}
-                            <input
-                              aria-label="Import ICS file"
-                              type="file"
-                              accept=".ics,text/calendar"
-                              className="sr-only"
-                              onChange={(eventInput) => void onImportCalendarOverlay(eventInput.target.files?.[0] || null)}
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            onClick={onApplyOverlaySuggestions}
-                            disabled={overlaySuggestedSlots.size === 0}
-                            className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
-                          >
-                            Apply suggested free slots
-                          </button>
-                          <button
-                            type="button"
-                            onClick={clearOverlay}
-                            disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0 && !overlayFileName}
-                            className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-600 disabled:opacity-50"
-                          >
-                            Reset overlay
-                          </button>
-                          <label className="inline-flex items-center gap-1 text-xs text-slate-600">
-                            <input
-                              type="checkbox"
-                              checked={overlayEnabled}
-                              onChange={(eventInput) => setOverlayEnabled(eventInput.target.checked)}
-                              disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0}
-                            />
-                            Overlay on
-                          </label>
-                        </div>
-                        <p className="mt-2 text-xs text-slate-600">
-                          Source: {overlayFileName || 'none'} · Parsed events: {overlayParsedEvents} · Busy blocks: {overlayBusySlots.size} · Suggestions:{' '}
-                          {overlaySuggestedSlots.size}
-                        </p>
-                        {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
-                      </details>
+                          {noCalendarOAuthProvidersEnabled && (
+                            <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+                              {pick(
+                                'Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.',
+                                'OAuth для Google та Outlook ще не налаштований на цьому сервері. Ви все одно можете імпортувати ICS-файл нижче.'
+                              )}
+                            </p>
+                          )}
+                          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                            <button
+                              type="button"
+                              onClick={() => void onConnectCalendarProvider('google')}
+                              disabled={overlayOAuthBusyProvider !== null}
+                              className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
+                                overlayProviders.google ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
+                              }`}
+                            >
+                              {overlayOAuthBusyProvider === 'google'
+                                ? pick('Connecting...', 'Підключення...')
+                                : overlayProviders.google
+                                  ? pick('Connect Google Calendar', 'Підключити Google Calendar')
+                                  : pick('Google setup required', 'Потрібне налаштування Google')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void onConnectCalendarProvider('outlook')}
+                              disabled={overlayOAuthBusyProvider !== null}
+                              className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
+                                overlayProviders.outlook ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
+                              }`}
+                            >
+                              {overlayOAuthBusyProvider === 'outlook'
+                                ? pick('Connecting...', 'Підключення...')
+                                : overlayProviders.outlook
+                                  ? pick('Connect Outlook Calendar', 'Підключити Outlook Calendar')
+                                  : pick('Outlook setup required', 'Потрібне налаштування Outlook')}
+                            </button>
+                          </div>
+                          <p className="mt-2 text-xs text-slate-600">
+                            Upload an ICS file to mark busy windows and suggest free starts while keeping private details hidden.
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <label className="touch-target inline-flex cursor-pointer items-center rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900">
+                              {overlayImportBusy ? 'Importing...' : 'Import ICS'}
+                              <input
+                                aria-label="Import ICS file"
+                                type="file"
+                                accept=".ics,text/calendar"
+                                className="sr-only"
+                                onChange={(eventInput) => void onImportCalendarOverlay(eventInput.target.files?.[0] || null)}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={onApplyOverlaySuggestions}
+                              disabled={overlaySuggestedSlots.size === 0}
+                              className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                            >
+                              Apply suggested free slots
+                            </button>
+                            <button
+                              type="button"
+                              onClick={clearOverlay}
+                              disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0 && !overlayFileName}
+                              className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-600 disabled:opacity-50"
+                            >
+                              Reset overlay
+                            </button>
+                            <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+                              <input
+                                type="checkbox"
+                                checked={overlayEnabled}
+                                onChange={(eventInput) => setOverlayEnabled(eventInput.target.checked)}
+                                disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0}
+                              />
+                              Overlay on
+                            </label>
+                          </div>
+                          <p className="mt-2 text-xs text-slate-600">
+                            Source: {overlayFileName || 'none'} · Parsed events: {overlayParsedEvents} · Busy blocks: {overlayBusySlots.size} · Suggestions:{' '}
+                            {overlaySuggestedSlots.size}
+                          </p>
+                          {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
+                        </details>
+                      )}
                       <div className="max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3">
                         <ProposedSlotsPicker
                           key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
