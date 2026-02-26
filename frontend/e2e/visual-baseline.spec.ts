@@ -182,6 +182,44 @@ test.describe('Visual baseline @feature-1', () => {
       await session.page.goto('/guides/availability-poll');
       await expect(session.page.getByRole('heading', { name: 'Availability Poll Guide' })).toBeVisible();
       await shot(session.page, 'seo-guides-availability-poll.png');
+
+      const groupCreate = await session.page.evaluate(async () => {
+        const response = await fetch('/api/groups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Visual planning crew',
+            description: 'Reusable defaults for recurring scheduling and history.',
+            default_event_type: 'recurring',
+            event_timezone: 'UTC',
+            slot_duration_minutes: 30,
+            proposed_slots: [
+              { weekday: 2, time: '18:00' },
+              { weekday: 4, time: '18:00' }
+            ]
+          })
+        });
+        return response.json();
+      });
+      const groupSlug = String(groupCreate?.group?.slug || '');
+      await session.page.goto(`/g/${groupSlug}`);
+      await expect(session.page.getByRole('heading', { name: 'Visual planning crew' })).toBeVisible();
+      await shot(session.page, 'group-home.png');
+
+      await session.page.getByPlaceholder('Visual planning crew weekly sync').fill('Visual recurring sync');
+      await session.page.getByRole('button', { name: 'Create from group defaults' }).click();
+      await expect(session.page.getByText('Created from group: Visual planning crew')).toBeVisible();
+      await shot(session.page, 'group-create-from-group.png');
+
+      await session.page.getByLabel('Event type').selectOption('one_time');
+      await session.page.getByPlaceholder('Visual planning crew weekly sync').fill('Visual one-time sync');
+      await session.page.getByRole('button', { name: 'Create from group defaults' }).click();
+      await expect(session.page.getByText('Visual one-time sync')).toBeVisible();
+      await shot(session.page, 'group-history.png');
+
+      await session.page.getByRole('button', { name: 'Recurring only' }).click();
+      await expect(session.page.getByText('Recurring poll history')).toBeVisible();
+      await shot(session.page, 'group-recurring-list.png');
     } finally {
       await session.context.close().catch(() => undefined);
     }

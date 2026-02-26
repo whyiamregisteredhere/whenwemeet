@@ -17,6 +17,7 @@ type Handler struct {
 	streams     *eventStreamBroker
 	reminders   *reminderStore
 	webhooks    *webhookStore
+	groups      *groupStore
 	webhookHTTP *http.Client
 }
 
@@ -26,6 +27,7 @@ func New(svc *service.Service) *Handler {
 		streams:     newEventStreamBroker(),
 		reminders:   newReminderStore(),
 		webhooks:    newWebhookStore(),
+		groups:      newGroupStore(),
 		webhookHTTP: &http.Client{},
 	}
 }
@@ -39,6 +41,10 @@ func (h *Handler) Register(r *gin.Engine) {
 	{
 		api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
 		api.GET("/templates", h.listTemplates)
+		api.POST("/groups", h.createGroup)
+		api.GET("/groups/:group_slug", h.getGroup)
+		api.POST("/groups/:group_slug/events", h.createGroupEvent)
+		api.GET("/groups/:group_slug/history", h.getGroupHistory)
 		api.PATCH("/events/:slug/integrations/webhook", h.updateWebhookIntegration)
 		api.GET("/events/:slug/integrations/webhook/status", h.getWebhookStatus)
 		api.POST("/events/:slug/integrations/webhook/test", h.sendWebhookTest)

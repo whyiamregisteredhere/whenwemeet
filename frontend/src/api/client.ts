@@ -1,6 +1,10 @@
 import type {
   CalendarOverlayRequest,
   CalendarOverlayResponse,
+  CreateGroupEventRequest,
+  CreateGroupEventResponse,
+  CreateGroupRequest,
+  CreateGroupResponse,
   CreateEventPayload,
   CreateEventResponse,
   CreateParticipantPayload,
@@ -8,6 +12,8 @@ import type {
   DuplicateEventRequest,
   DuplicateEventResponse,
   EventView,
+  GroupHistoryEvent,
+  GroupSummary,
   ReminderConfig,
   ReminderStatus,
   ReplaceAvailabilityPayload,
@@ -84,6 +90,29 @@ export function parseCalendarOverlayICS(payload: CalendarOverlayRequest): Promis
     method: 'POST',
     body: JSON.stringify(payload)
   });
+}
+
+export function createGroup(payload: CreateGroupRequest): Promise<CreateGroupResponse> {
+  return request('/api/groups', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getGroup(groupSlug: string): Promise<{ group: GroupSummary; recent_events: GroupHistoryEvent[] }> {
+  return request(`/api/groups/${groupSlug}`);
+}
+
+export function createGroupEvent(groupSlug: string, payload: CreateGroupEventRequest = {}): Promise<CreateGroupEventResponse> {
+  return request(`/api/groups/${groupSlug}/events`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getGroupHistory(groupSlug: string, eventType?: 'one_time' | 'recurring'): Promise<{ group: GroupSummary; events: GroupHistoryEvent[] }> {
+  const suffix = eventType ? `?event_type=${eventType}` : '';
+  return request(`/api/groups/${groupSlug}/history${suffix}`);
 }
 
 export function createParticipant(

@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  createGroup,
+  createGroupEvent,
   duplicateEvent,
   fetchResultsImage,
   getEvent,
+  getGroup,
+  getGroupHistory,
   getWebhookIntegrationStatus,
   getReminderStatus,
   getTemplates,
@@ -139,6 +143,32 @@ describe('api client duplicate event contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/duplicate');
     expect(response.slug).toBe('copy-1');
+  });
+});
+
+describe('api client groups contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('creates group, loads summary, creates group poll, and filters history', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group: { slug: 'product-ops' } }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group: { slug: 'product-ops' }, recent_events: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group_slug: 'product-ops', slug: 'event-1', organizer_token: 'org-1', share_url: '/s/event-1', event: {} }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group: { slug: 'product-ops' }, events: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await createGroup({ name: 'Product Ops' });
+    await getGroup('product-ops');
+    await createGroupEvent('product-ops', { title: 'Weekly sync' });
+    await getGroupHistory('product-ops', 'recurring');
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/groups');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/groups/product-ops');
+    expect(String(fetchMock.mock.calls[2]?.[0])).toBe('/api/groups/product-ops/events');
+    expect(String(fetchMock.mock.calls[3]?.[0])).toBe('/api/groups/product-ops/history?event_type=recurring');
   });
 });
 

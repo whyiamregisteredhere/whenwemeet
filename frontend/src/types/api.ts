@@ -203,3 +203,66 @@ export type WebhookStatus = {
   last_error: string;
   last_delivered_at: string | null;
 };
+
+export type GroupSummary = {
+  slug: string;
+  name: string;
+  description: string;
+  default_event_type: 'one_time' | 'recurring';
+  event_timezone: string;
+  slot_duration_minutes: number;
+  allow_if_needed: boolean;
+  proposed_slots: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+  event_count: number;
+  last_event_slug: string;
+  created_at: string;
+};
+
+export type GroupHistoryEvent = {
+  slug: string;
+  title: string;
+  event_type: 'one_time' | 'recurring';
+  is_locked: boolean;
+  participant_count: number;
+  created_at: string;
+  last_accessed_at: string;
+};
+
+export type CreateGroupRequest = {
+  name: string;
+  description?: string;
+  default_event_type?: 'one_time' | 'recurring';
+  event_timezone?: string;
+  slot_duration_minutes?: number;
+  allow_if_needed?: boolean;
+  proposed_slots?: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+};
+
+export type CreateGroupResponse = {
+  group: GroupSummary;
+};
+
+export type CreateGroupEventRequest = {
+  title?: string;
+  event_type?: 'one_time' | 'recurring';
+  event_timezone?: string;
+  slot_duration_minutes?: number;
+  allow_if_needed?: boolean;
+  proposed_slots?: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+};
+
+export type CreateGroupEventResponse = CreateEventResponse & {
+  group_slug: string;
+};

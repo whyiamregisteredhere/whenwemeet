@@ -120,6 +120,25 @@ type EventState = {
   } | null;
 };
 
+type GroupRecord = {
+  slug: string;
+  name: string;
+  description: string;
+  default_event_type: EventType;
+  event_timezone: string;
+  slot_duration_minutes: number;
+  allow_if_needed: boolean;
+  proposed_slots: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+  event_count: number;
+  last_event_slug: string;
+  created_at: string;
+  eventSlugs: string[];
+};
+
 type SeedSlot = {
   date: string;
   time: string;
@@ -294,10 +313,20 @@ function extractParticipantId(pathname: string): string | null {
   return decodeURIComponent(match[1]);
 }
 
+function extractGroupSlugFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/api\/groups\/([^/]+)/);
+  if (!match) {
+    return null;
+  }
+  return decodeURIComponent(match[1]);
+}
+
 export class MockApiServer {
   private readonly events = new Map<string, EventState>();
+  private readonly groups = new Map<string, GroupRecord>();
   private readonly nowMs: () => number;
   private eventCounter = 0;
+  private groupCounter = 0;
   private participantCounter = 0;
 
   constructor(options: { nowMs?: number } = {}) {
@@ -441,6 +470,26 @@ export class MockApiServer {
 
     if (method === 'POST' && path === '/api/events') {
       await this.handleCreateEvent(route);
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/groups') {
+      await this.handleCreateGroup(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/groups\/[^/]+$/.test(path)) {
+      await this.handleGetGroup(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/groups\/[^/]+\/events$/.test(path)) {
+      await this.handleCreateGroupEvent(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/groups\/[^/]+\/history$/.test(path)) {
+      await this.handleGroupHistory(route);
       return;
     }
 
@@ -639,6 +688,228 @@ export class MockApiServer {
     };
 
     await this.json(route, 200, payload);
+  }
+
+  private nextGroupSlug(name: string): string {
+    const normalized = name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const base = normalized || 'group';
+    if (!this.groups.has(base)) {
+      return base;
+    }
+    this.groupCounter += 1;
+    return `${base}-${this.groupCounter}`;
+  }
+
+  private defaultGroupSlots(type: EventType): Array<{ date?: string; weekday?: number; time: string }> {
+    if (type === 'one_time') {
+      return [
+        { date: '2026-01-20', time: '18:00' },
+        { date: '2026-01-21', time: '18:00' }
+      ];
+    }
+    return [
+      { weekday: 2, time: '18:00' },
+      { weekday: 4, time: '18:00' }
+    ];
+  }
+
+  private async handleCreateGroup(route: Route): Promise<void> {
+    const payload = this.parseJson<{
+      name?: string;
+      description?: string;
+      default_event_type?: EventType;
+      event_timezone?: string;
+      slot_duration_minutes?: number;
+      allow_if_needed?: boolean;
+      proposed_slots?: Array<{ date?: string; weekday?: number; time?: string }>;
+    }>(route);
+
+    const name = (payload.name || '').trim();
+    if (!name) {
+      await this.error(route, 400, 'name is required');
+      return;
+    }
+    const defaultEventType: EventType = payload.default_event_type === 'one_time' ? 'one_time' : 'recurring';
+    const proposedSlots = Array.isArray(payload.proposed_slots)
+      ? payload.proposed_slots
+          .filter((slot) => typeof slot?.time === 'string' && /^\d{2}:\d{2}$/.test(slot.time))
+          .map((slot) => ({
+            date: typeof slot.date === 'string' ? slot.date : undefined,
+            weekday: typeof slot.weekday === 'number' ? slot.weekday : undefined,
+            time: slot.time as string
+          }))
+      : this.defaultGroupSlots(defaultEventType);
+
+    const group: GroupRecord = {
+      slug: this.nextGroupSlug(name),
+      name,
+      description: (payload.description || '').trim(),
+      default_event_type: defaultEventType,
+      event_timezone: (payload.event_timezone || '').trim() || 'UTC',
+      slot_duration_minutes: normalizeDurationMinutes(payload.slot_duration_minutes),
+      allow_if_needed: Boolean(payload.allow_if_needed),
+      proposed_slots: proposedSlots.length > 0 ? proposedSlots : this.defaultGroupSlots(defaultEventType),
+      event_count: 0,
+      last_event_slug: '',
+      created_at: this.nowISO(),
+      eventSlugs: []
+    };
+    this.groups.set(group.slug, group);
+    await this.json(route, 201, { group: this.groupPayload(group) });
+  }
+
+  private groupPayload(group: GroupRecord) {
+    return {
+      slug: group.slug,
+      name: group.name,
+      description: group.description,
+      default_event_type: group.default_event_type,
+      event_timezone: group.event_timezone,
+      slot_duration_minutes: group.slot_duration_minutes,
+      allow_if_needed: group.allow_if_needed,
+      proposed_slots: group.proposed_slots,
+      event_count: group.event_count,
+      last_event_slug: group.last_event_slug,
+      created_at: group.created_at
+    };
+  }
+
+  private groupHistoryPayload(group: GroupRecord, eventType?: EventType): Array<{
+    slug: string;
+    title: string;
+    event_type: EventType;
+    is_locked: boolean;
+    participant_count: number;
+    created_at: string;
+    last_accessed_at: string;
+  }> {
+    const events = [...group.eventSlugs]
+      .reverse()
+      .map((slug) => this.events.get(slug))
+      .filter((state): state is EventState => Boolean(state))
+      .filter((state) => (eventType ? state.event.event_type === eventType : true))
+      .map((state) => ({
+        slug: state.event.slug,
+        title: state.event.title,
+        event_type: state.event.event_type,
+        is_locked: state.event.is_locked,
+        participant_count: [...state.participants.keys()].filter((participantId) => !state.hiddenParticipants.has(participantId)).length,
+        created_at: state.event.created_at,
+        last_accessed_at: state.event.created_at
+      }));
+    return events;
+  }
+
+  private async handleGetGroup(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const groupSlug = extractGroupSlugFromPath(requestUrl.pathname);
+    if (!groupSlug) {
+      await this.error(route, 400, 'Invalid group slug');
+      return;
+    }
+    const group = this.groups.get(groupSlug);
+    if (!group) {
+      await this.error(route, 404, 'Group not found');
+      return;
+    }
+    const recentEvents = this.groupHistoryPayload(group).slice(0, 5);
+    await this.json(route, 200, {
+      group: this.groupPayload(group),
+      recent_events: recentEvents
+    });
+  }
+
+  private async handleCreateGroupEvent(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const groupSlug = extractGroupSlugFromPath(requestUrl.pathname);
+    if (!groupSlug) {
+      await this.error(route, 400, 'Invalid group slug');
+      return;
+    }
+    const group = this.groups.get(groupSlug);
+    if (!group) {
+      await this.error(route, 404, 'Group not found');
+      return;
+    }
+    const payload = this.parseJson<{
+      title?: string;
+      event_type?: EventType;
+      event_timezone?: string;
+      slot_duration_minutes?: number;
+      allow_if_needed?: boolean;
+      proposed_slots?: Array<{ date?: string; weekday?: number; time?: string }>;
+    }>(route);
+
+    const eventType: EventType = payload.event_type === 'one_time' ? 'one_time' : payload.event_type === 'recurring' ? 'recurring' : group.default_event_type;
+    const normalizedPayload: CreateEventPayload = {
+      title: (payload.title || '').trim() || `${group.name} scheduling`,
+      event_type: eventType,
+      event_timezone: (payload.event_timezone || '').trim() || group.event_timezone,
+      slot_duration_minutes: payload.slot_duration_minutes ?? group.slot_duration_minutes,
+      allow_if_needed: payload.allow_if_needed ?? group.allow_if_needed,
+      proposed_slots:
+        Array.isArray(payload.proposed_slots) && payload.proposed_slots.length > 0
+          ? payload.proposed_slots
+          : eventType === group.default_event_type
+            ? group.proposed_slots
+            : this.defaultGroupSlots(eventType)
+    };
+    const slots = toSeedSlots(normalizedPayload);
+    if (slots.length === 0) {
+      await this.error(route, 400, 'At least one proposed slot is required');
+      return;
+    }
+
+    const slug = this.nextSlug();
+    const state = this.createEventState({
+      slug,
+      title: normalizedPayload.title || 'Untitled event',
+      eventType,
+      eventTimezone: normalizedPayload.event_timezone || 'UTC',
+      slotDurationMinutes: normalizedPayload.slot_duration_minutes ?? DEFAULT_DURATION_MINUTES,
+      slots,
+      allowIfNeeded: Boolean(normalizedPayload.allow_if_needed)
+    });
+    this.events.set(slug, state);
+    group.eventSlugs.push(slug);
+    group.event_count = group.eventSlugs.length;
+    group.last_event_slug = slug;
+    this.groups.set(groupSlug, group);
+
+    await this.json(route, 201, {
+      group_slug: groupSlug,
+      slug,
+      organizer_token: state.organizerToken,
+      share_url: `${requestUrl.origin}/s/${slug}`,
+      event: state.event
+    });
+  }
+
+  private async handleGroupHistory(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const groupSlug = extractGroupSlugFromPath(requestUrl.pathname);
+    if (!groupSlug) {
+      await this.error(route, 400, 'Invalid group slug');
+      return;
+    }
+    const group = this.groups.get(groupSlug);
+    if (!group) {
+      await this.error(route, 404, 'Group not found');
+      return;
+    }
+    const eventType = requestUrl.searchParams.get('event_type');
+    if (eventType && eventType !== 'one_time' && eventType !== 'recurring') {
+      await this.error(route, 400, 'event_type must be one_time or recurring');
+      return;
+    }
+    await this.json(route, 200, {
+      group: this.groupPayload(group),
+      events: this.groupHistoryPayload(group, eventType === 'one_time' || eventType === 'recurring' ? eventType : undefined)
+    });
   }
 
   private async handleCreateParticipant(route: Route): Promise<void> {

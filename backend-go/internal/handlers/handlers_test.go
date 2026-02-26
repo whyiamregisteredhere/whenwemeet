@@ -1229,3 +1229,89 @@ func TestWebhookIntegration_TestRequiresConfiguredWebhook(t *testing.T) {
 		t.Fatalf("expected 400 for missing webhook config, got %d body=%s", resp.Code, resp.Body.String())
 	}
 }
+
+func TestGroupsLifecycle_CreateGetHistoryAndRecurringFilter(t *testing.T) {
+	r := newHandlersTestRouter()
+
+	createGroupResp := performRequest(r, http.MethodPost, "/api/groups", `{
+		"name":"Product Ops Team",
+		"description":"Recurring planning for the product ops pod.",
+		"default_event_type":"recurring",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[
+			{"weekday":2,"time":"18:00"},
+			{"weekday":4,"time":"18:00"}
+		]
+	}`)
+	if createGroupResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 group create, got %d body=%s", createGroupResp.Code, createGroupResp.Body.String())
+	}
+
+	var createGroupBody struct {
+		Group struct {
+			Slug string `json:"slug"`
+		} `json:"group"`
+	}
+	if err := json.Unmarshal(createGroupResp.Body.Bytes(), &createGroupBody); err != nil {
+		t.Fatalf("failed to decode group create response: %v", err)
+	}
+	groupSlug := createGroupBody.Group.Slug
+	if groupSlug == "" {
+		t.Fatalf("expected created group slug, body=%s", createGroupResp.Body.String())
+	}
+
+	createRecurringResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/groups/%s/events", groupSlug),
+		`{"title":"Weekly Product Ops Sync"}`,
+	)
+	if createRecurringResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 recurring event create, got %d body=%s", createRecurringResp.Code, createRecurringResp.Body.String())
+	}
+
+	createOneTimeResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/groups/%s/events", groupSlug),
+		`{
+			"title":"Quarterly Retro",
+			"event_type":"one_time",
+			"proposed_slots":[{"date":"2026-01-21","time":"16:00"}]
+		}`,
+	)
+	if createOneTimeResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 one-time event create, got %d body=%s", createOneTimeResp.Code, createOneTimeResp.Body.String())
+	}
+
+	getGroupResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/groups/%s", groupSlug), "")
+	if getGroupResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 group get, got %d body=%s", getGroupResp.Code, getGroupResp.Body.String())
+	}
+	if !strings.Contains(getGroupResp.Body.String(), `"event_count":2`) {
+		t.Fatalf("expected event_count=2 in group response, body=%s", getGroupResp.Body.String())
+	}
+	if !strings.Contains(getGroupResp.Body.String(), `"recent_events"`) {
+		t.Fatalf("expected recent_events in group response, body=%s", getGroupResp.Body.String())
+	}
+
+	historyResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/groups/%s/history?event_type=recurring", groupSlug), "")
+	if historyResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 recurring history, got %d body=%s", historyResp.Code, historyResp.Body.String())
+	}
+	if !strings.Contains(historyResp.Body.String(), `"event_type":"recurring"`) {
+		t.Fatalf("expected recurring event_type in filtered history, body=%s", historyResp.Body.String())
+	}
+	if strings.Contains(historyResp.Body.String(), `"event_type":"one_time"`) {
+		t.Fatalf("did not expect one_time events in recurring filter, body=%s", historyResp.Body.String())
+	}
+}
+
+func TestGroups_CreateRequiresName(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/groups", `{"description":"missing name"}`)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing name, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
