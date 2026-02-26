@@ -441,6 +441,16 @@ func newHandlersTestRouterWithRepo() (*gin.Engine, *handlersFakeRepo) {
 	return r, repo
 }
 
+func newHandlersTestRouterWithHandler() (*gin.Engine, *handlersFakeRepo, *Handler) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := New(svc)
+	r := gin.New()
+	h.Register(r)
+	return r, repo, h
+}
+
 func performRequest(r *gin.Engine, method string, path string, body string) *httptest.ResponseRecorder {
 	return performRequestWithHeaders(r, method, path, body, nil)
 }
@@ -628,6 +638,38 @@ func TestDownloadICS_RequiresLockedEvent(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), "event is not locked") {
 		t.Fatalf("expected event is not locked error, got %s", resp.Body.String())
+	}
+}
+
+func TestDownloadICS_InteroperabilityFieldsAndMultipleEvents(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	lockPayload := fmt.Sprintf(`{
+		"organizer_token":%q,
+		"slot_start_utc_list":["2026-01-10T09:00:00Z","2026-01-10T09:30:00Z"]
+	}`, organizerToken)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 lock response, got %d body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/ics", slug), "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	body := resp.Body.String()
+	if !strings.Contains(body, "METHOD:PUBLISH") {
+		t.Fatalf("expected METHOD:PUBLISH in ics payload, body=%s", body)
+	}
+	if !strings.Contains(body, "X-WHENWEMEET-SLUG:") {
+		t.Fatalf("expected slug metadata in ics payload, body=%s", body)
+	}
+	if !strings.Contains(body, "X-WHENWEMEET-SLOT-DURATION-MINUTES:30") {
+		t.Fatalf("expected slot duration metadata in ics payload, body=%s", body)
+	}
+	if strings.Count(body, "BEGIN:VEVENT") != 2 {
+		t.Fatalf("expected 2 VEVENT blocks in ics payload, got %d body=%s", strings.Count(body, "BEGIN:VEVENT"), body)
 	}
 }
 
@@ -1036,8 +1078,8 @@ func TestCalendarOverlayICS_ParsesBusyAndSuggestions(t *testing.T) {
 	}
 
 	var parsed struct {
-		ParsedEvents   int `json:"parsed_events"`
-		BusyBlocks     []struct {
+		ParsedEvents int `json:"parsed_events"`
+		BusyBlocks   []struct {
 			DayKey  string `json:"day_key"`
 			TimeKey string `json:"time_key"`
 		} `json:"busy_blocks"`
@@ -1083,5 +1125,107 @@ func TestCalendarOverlayICS_RequiresDayKeys(t *testing.T) {
 	}`)
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestWebhookIntegration_ConfigStatusAndLifecycleDelivery(t *testing.T) {
+	var (
+		mu        sync.Mutex
+		eventsHit []string
+	)
+	webhookServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer r.Body.Close()
+		var payload struct {
+			Event string `json:"event"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		mu.Lock()
+		eventsHit = append(eventsHit, payload.Event)
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer webhookServer.Close()
+
+	r, _, h := newHandlersTestRouterWithHandler()
+	h.webhookHTTP = webhookServer.Client()
+
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	configPayload := fmt.Sprintf(`{"organizer_token":%q,"url":%q,"enabled":true}`, organizerToken, webhookServer.URL)
+	configResp := performRequest(r, http.MethodPatch, fmt.Sprintf("/api/events/%s/integrations/webhook", slug), configPayload)
+	if configResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 webhook config, got %d body=%s", configResp.Code, configResp.Body.String())
+	}
+
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Webhook User", "UTC")
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken)
+	availabilityResp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		availabilityPayload,
+	)
+	if availabilityResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 availability, got %d body=%s", availabilityResp.Code, availabilityResp.Body.String())
+	}
+
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 lock response, got %d body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	testPayload := fmt.Sprintf(`{"organizer_token":%q}`, organizerToken)
+	testResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/integrations/webhook/test", slug), testPayload)
+	if testResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 webhook test, got %d body=%s", testResp.Code, testResp.Body.String())
+	}
+
+	statusResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/integrations/webhook/status", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if statusResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 webhook status, got %d body=%s", statusResp.Code, statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"delivery_count":`) {
+		t.Fatalf("expected delivery_count in status response, body=%s", statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"last_status":"delivered"`) {
+		t.Fatalf("expected delivered status, body=%s", statusResp.Body.String())
+	}
+
+	mu.Lock()
+	received := append([]string(nil), eventsHit...)
+	mu.Unlock()
+	if len(received) < 4 {
+		t.Fatalf("expected at least 4 webhook deliveries, got %d events=%v", len(received), received)
+	}
+	expectedEvents := []string{"participant.created", "availability.updated", "poll.completed", "webhook.test"}
+	for _, expected := range expectedEvents {
+		found := false
+		for _, actual := range received {
+			if actual == expected {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("expected webhook event %q in %v", expected, received)
+		}
+	}
+}
+
+func TestWebhookIntegration_TestRequiresConfiguredWebhook(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	testPayload := fmt.Sprintf(`{"organizer_token":%q}`, organizerToken)
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/integrations/webhook/test", slug), testPayload)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing webhook config, got %d body=%s", resp.Code, resp.Body.String())
 	}
 }

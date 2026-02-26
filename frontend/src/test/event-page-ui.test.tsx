@@ -15,9 +15,12 @@ import {
   fetchResultsImage,
   getEvent,
   getReminderStatus,
+  getWebhookIntegrationStatus,
   lockEvent,
   replaceAvailability,
   sendReminderNudge,
+  sendWebhookIntegrationTest,
+  updateWebhookIntegration,
   updateReminderConfig
 } from '../api/client';
 
@@ -28,11 +31,14 @@ vi.mock('../api/client', () => ({
   fetchResultsImage: vi.fn(),
   getEvent: vi.fn(),
   getReminderStatus: vi.fn(),
+  getWebhookIntegrationStatus: vi.fn(),
   icsUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/ics`),
   lockEvent: vi.fn(),
   sendReminderNudge: vi.fn(),
+  sendWebhookIntegrationTest: vi.fn(),
   replaceAvailability: vi.fn(),
-  updateReminderConfig: vi.fn()
+  updateReminderConfig: vi.fn(),
+  updateWebhookIntegration: vi.fn()
 }));
 
 const mockedGetEvent = vi.mocked(getEvent);
@@ -45,6 +51,9 @@ const mockedDuplicateEvent = vi.mocked(duplicateEvent);
 const mockedGetReminderStatus = vi.mocked(getReminderStatus);
 const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
 const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
+const mockedGetWebhookStatus = vi.mocked(getWebhookIntegrationStatus);
+const mockedUpdateWebhookIntegration = vi.mocked(updateWebhookIntegration);
+const mockedSendWebhookIntegrationTest = vi.mocked(sendWebhookIntegrationTest);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
 const SLOT_END = '2026-01-12T09:30:00Z';
@@ -268,6 +277,42 @@ describe('EventPage multi-user + multitasking behavior', () => {
       status: 'sent',
       sent_count: 1,
       non_respondents_notified: 1
+    });
+    mockedGetWebhookStatus.mockResolvedValue({
+      slug: 'abc',
+      configured: false,
+      enabled: false,
+      url: '',
+      delivery_count: 0,
+      last_event: '',
+      last_status: '',
+      last_http_status: 0,
+      last_error: '',
+      last_delivered_at: null
+    });
+    mockedUpdateWebhookIntegration.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      url: 'https://example.com/webhook',
+      delivery_count: 0,
+      last_event: '',
+      last_status: '',
+      last_http_status: 0,
+      last_error: '',
+      last_delivered_at: null
+    });
+    mockedSendWebhookIntegrationTest.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      url: 'https://example.com/webhook',
+      delivery_count: 1,
+      last_event: 'webhook.test',
+      last_status: 'delivered',
+      last_http_status: 204,
+      last_error: '',
+      last_delivered_at: '2026-01-01T10:00:00Z'
     });
   });
 
@@ -769,6 +814,35 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Send nudge' }));
     expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc', 'org-token');
     expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
+  });
+
+  it('configures webhook integration and sends test delivery', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Integrations')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Webhook URL'));
+    await user.type(screen.getByLabelText('Webhook URL'), 'https://example.com/webhook');
+    await user.click(screen.getByRole('button', { name: 'Save webhook' }));
+
+    expect(mockedUpdateWebhookIntegration).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token',
+      url: 'https://example.com/webhook',
+      enabled: true
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Send test' }));
+    expect(mockedSendWebhookIntegrationTest).toHaveBeenCalledWith('abc', 'org-token');
+    expect(await screen.findByText('Delivered')).toBeInTheDocument();
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {

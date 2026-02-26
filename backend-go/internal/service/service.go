@@ -607,16 +607,36 @@ func (s *Service) BuildICSForEvent(ctx context.Context, slug string) (string, st
 	if !ev.IsLocked || ev.LockedSlotStartUTC == nil || ev.LockedSlotEndUTC == nil {
 		return "", "", errors.New("event is not locked")
 	}
-	start, err := time.Parse(time.RFC3339, *ev.LockedSlotStartUTC)
-	if err != nil {
-		return "", "", err
+	lockedStarts := make([]string, 0, len(ev.LockedSlotStartUTCList)+1)
+	if len(ev.LockedSlotStartUTCList) > 0 {
+		lockedStarts = append(lockedStarts, ev.LockedSlotStartUTCList...)
 	}
-	end, err := time.Parse(time.RFC3339, *ev.LockedSlotEndUTC)
-	if err != nil {
-		return "", "", err
+	if len(lockedStarts) == 0 && ev.LockedSlotStartUTC != nil {
+		lockedStarts = append(lockedStarts, *ev.LockedSlotStartUTC)
+	}
+
+	slots := make([]utils.ICSSlot, 0, len(lockedStarts))
+	for index, startRaw := range lockedStarts {
+		start, err := time.Parse(time.RFC3339, startRaw)
+		if err != nil {
+			return "", "", err
+		}
+		end := start.Add(time.Duration(ev.SlotDurationMins) * time.Minute)
+		if index == 0 && ev.LockedSlotEndUTC != nil {
+			if parsedEnd, endErr := time.Parse(time.RFC3339, *ev.LockedSlotEndUTC); endErr == nil && parsedEnd.After(start) {
+				end = parsedEnd
+			}
+		}
+		slots = append(slots, utils.ICSSlot{
+			StartUTC: start,
+			EndUTC:   end,
+		})
+	}
+	if len(slots) == 0 {
+		return "", "", errors.New("event is not locked")
 	}
 	filename := fmt.Sprintf("%s.ics", ev.Slug)
-	return filename, utils.BuildICS(ev.Title, start, end), nil
+	return filename, utils.BuildICSMulti(ev.Title, ev.Slug, slots), nil
 }
 
 func normalizeEventType(raw string) string {

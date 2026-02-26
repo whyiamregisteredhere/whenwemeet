@@ -184,3 +184,22 @@ export type CalendarOverlayResponse = {
   busy_blocks: CalendarOverlayBlock[];
   suggested_slots: CalendarOverlayBlock[];
 };
+
+export type WebhookConfigRequest = {
+  organizer_token: string;
+  url: string;
+  enabled?: boolean;
+};
+
+export type WebhookStatus = {
+  slug: string;
+  configured: boolean;
+  enabled: boolean;
+  url: string;
+  delivery_count: number;
+  last_event: string;
+  last_status: string;
+  last_http_status: number;
+  last_error: string;
+  last_delivered_at: string | null;
+};

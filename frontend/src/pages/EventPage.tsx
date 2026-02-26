@@ -15,7 +15,25 @@ import {
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { createParticipant, deleteEvent, duplicateEvent, eventUpdatesUrl, fetchResultsImage, getEvent, getReminderStatus, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, sendReminderNudge, updateParticipant, updateReminderConfig } from '../api/client';
+import {
+  createParticipant,
+  deleteEvent,
+  duplicateEvent,
+  eventUpdatesUrl,
+  fetchResultsImage,
+  getEvent,
+  getReminderStatus,
+  getWebhookIntegrationStatus,
+  hideParticipantEvent,
+  icsUrl,
+  lockEvent,
+  replaceAvailability,
+  sendReminderNudge,
+  sendWebhookIntegrationTest,
+  updateParticipant,
+  updateReminderConfig,
+  updateWebhookIntegration
+} from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -24,7 +42,7 @@ import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i1
 import { buildInviteText } from '../lib/invite';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
-import type { EventSlot, EventView, HeatmapSlot, ReminderStatus } from '../types/api';
+import type { EventSlot, EventView, HeatmapSlot, ReminderStatus, WebhookStatus } from '../types/api';
 
 type Credentials = {
   participantId: string;
@@ -159,6 +177,10 @@ export function EventPage() {
   const [reminderDeadlineInput, setReminderDeadlineInput] = useState('');
   const [savingReminderConfig, setSavingReminderConfig] = useState(false);
   const [sendingReminderNudge, setSendingReminderNudge] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState<WebhookStatus | null>(null);
+  const [webhookUrlInput, setWebhookUrlInput] = useState('');
+  const [savingWebhookConfig, setSavingWebhookConfig] = useState(false);
+  const [sendingWebhookTest, setSendingWebhookTest] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -357,6 +379,31 @@ export function EventPage() {
       .catch(() => {
         if (active) {
           setReminderStatus(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, organizerToken, view?.is_organizer_view]);
+
+  useEffect(() => {
+    if (!slug || !organizerToken || !view?.is_organizer_view) {
+      setWebhookStatus(null);
+      setWebhookUrlInput('');
+      return;
+    }
+    let active = true;
+    getWebhookIntegrationStatus(slug, organizerToken)
+      .then((status) => {
+        if (!active) {
+          return;
+        }
+        setWebhookStatus(status);
+        setWebhookUrlInput(status.url || '');
+      })
+      .catch(() => {
+        if (active) {
+          setWebhookStatus(null);
         }
       });
     return () => {
@@ -895,6 +942,54 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
+  async function onSaveWebhookConfig() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    setSavingWebhookConfig(true);
+    setError(null);
+    try {
+      const trimmedUrl = webhookUrlInput.trim();
+      const status = await updateWebhookIntegration(slug, {
+        organizer_token: organizerToken,
+        url: trimmedUrl,
+        enabled: trimmedUrl.length > 0
+      });
+      setWebhookStatus(status);
+      setWebhookUrlInput(status.url || '');
+      trackEvent('webhook_configured', {
+        poll_id: slug,
+        enabled: status.enabled
+      });
+    } catch (err) {
+      trackApiError('/api/events/:slug/integrations/webhook', err);
+      setError(err instanceof Error ? err.message : 'Failed to update webhook integration.');
+    } finally {
+      setSavingWebhookConfig(false);
+    }
+  }
+
+  async function onSendWebhookTest() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    setSendingWebhookTest(true);
+    setError(null);
+    try {
+      const status = await sendWebhookIntegrationTest(slug, organizerToken);
+      setWebhookStatus(status);
+      trackEvent('webhook_test_sent', {
+        poll_id: slug,
+        last_status: status.last_status || 'unknown'
+      });
+    } catch (err) {
+      trackApiError('/api/events/:slug/integrations/webhook/test', err);
+      setError(err instanceof Error ? err.message : 'Failed to send webhook test.');
+    } finally {
+      setSendingWebhookTest(false);
+    }
+  }
+
   if (loading) {
     return (
           <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
@@ -1288,6 +1383,62 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 {pick('Reminder sent', 'Нагадування надіслано')}: {new Date(reminderStatus.last_sent_at).toLocaleString(getIntlLocale(locale))}
               </p>
             )}
+          </section>
+        )}
+
+        {isOrganizerView && (
+          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Integrations</p>
+              <span
+                className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                  webhookStatus?.last_status === 'failed'
+                    ? 'border-rose-300 bg-rose-50 text-rose-700'
+                    : webhookStatus?.last_status === 'delivered'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                      : 'border-slate-300 bg-slate-50 text-slate-600'
+                }`}
+              >
+                {webhookStatus?.last_status === 'failed' ? 'Delivery failed' : webhookStatus?.last_status === 'delivered' ? 'Delivered' : 'Not tested'}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-slate-700">Send poll lifecycle events to your endpoint as JSON webhooks.</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+              <label className="grid gap-1 text-xs text-slate-600">
+                <span>Webhook URL</span>
+                <input
+                  type="url"
+                  placeholder="https://example.com/webhook"
+                  value={webhookUrlInput}
+                  onChange={(event) => setWebhookUrlInput(event.target.value)}
+                  className="h-10 rounded-lg border border-emerald-200 px-3 text-sm"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void onSaveWebhookConfig()}
+                disabled={savingWebhookConfig}
+                className="h-10 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+              >
+                {savingWebhookConfig ? 'Saving...' : 'Save webhook'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void onSendWebhookTest()}
+                disabled={sendingWebhookTest || !webhookStatus?.configured}
+                className="h-10 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {sendingWebhookTest ? 'Sending...' : 'Send test'}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-slate-600">
+              Deliveries: {webhookStatus?.delivery_count ?? 0} · Last event: {webhookStatus?.last_event || 'n/a'} · HTTP status:{' '}
+              {webhookStatus?.last_http_status || 'n/a'}
+            </p>
+            {webhookStatus?.last_delivered_at && (
+              <p className="mt-1 text-xs text-emerald-700">Last delivered: {new Date(webhookStatus.last_delivered_at).toLocaleString(getIntlLocale(locale))}</p>
+            )}
+            {webhookStatus?.last_error && <p className="mt-1 text-xs text-rose-700">Last error: {webhookStatus.last_error}</p>}
           </section>
         )}
 

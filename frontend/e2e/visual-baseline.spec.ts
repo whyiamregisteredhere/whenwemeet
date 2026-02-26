@@ -234,6 +234,13 @@ test.describe('Visual baseline @feature-1', () => {
       await organizer.page.getByRole('button', { name: 'Send nudge' }).click();
       await expect(organizer.page.getByText('Reminder sent')).toBeVisible();
       await shot(organizer.page, 'reminders-sent-confirmation.png');
+      await expect(organizer.page.getByText('Integrations')).toBeVisible();
+      await shot(organizer.page, 'integration-settings-organizer.png');
+      await organizer.page.getByLabel('Webhook URL').fill('https://example.com/webhook');
+      await organizer.page.getByRole('button', { name: 'Save webhook' }).click();
+      await organizer.page.getByRole('button', { name: 'Send test' }).click();
+      await expect(organizer.page.getByText('Delivered', { exact: true })).toBeVisible();
+      await shot(organizer.page, 'integration-webhook-status.png');
 
       await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
       await shot(organizer.page, 'event-organizer-lock-panel.png');

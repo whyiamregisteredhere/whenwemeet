@@ -108,6 +108,16 @@ type EventState = {
     last_sent_at: string | null;
     sent_count: number;
   } | null;
+  webhook: {
+    url: string;
+    enabled: boolean;
+    delivery_count: number;
+    last_event: string;
+    last_status: string;
+    last_http_status: number;
+    last_error: string;
+    last_delivered_at: string | null;
+  } | null;
 };
 
 type SeedSlot = {
@@ -418,7 +428,8 @@ export class MockApiServer {
       participants: new Map(),
       availabilityByParticipant: new Map(),
       hiddenParticipants: new Set(),
-      reminders: null
+      reminders: null,
+      webhook: null
     };
   }
 
@@ -465,6 +476,21 @@ export class MockApiServer {
 
     if (method === 'POST' && /^\/api\/events\/[^/]+\/reminders\/send$/.test(path)) {
       await this.handleSendReminders(route);
+      return;
+    }
+
+    if (method === 'PATCH' && /^\/api\/events\/[^/]+\/integrations\/webhook$/.test(path)) {
+      await this.handleUpdateWebhookIntegration(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/integrations\/webhook\/status$/.test(path)) {
+      await this.handleWebhookStatus(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/integrations\/webhook\/test$/.test(path)) {
+      await this.handleWebhookTest(route);
       return;
     }
 
@@ -646,6 +672,7 @@ export class MockApiServer {
       editToken
     });
     state.availabilityByParticipant.set(participantId, []);
+    this.recordWebhookDelivery(state, 'participant.created');
 
     await this.json(route, 201, {
       participant,
@@ -976,6 +1003,120 @@ export class MockApiServer {
     });
   }
 
+  private async handleUpdateWebhookIntegration(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string; url?: string; enabled?: boolean }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+
+    const url = (payload.url || '').trim();
+    const enabled = payload.enabled !== false && url.length > 0;
+    if (payload.enabled !== false && url.length === 0) {
+      await this.error(route, 400, 'url is required when webhook is enabled');
+      return;
+    }
+    if (!state.webhook) {
+      state.webhook = {
+        url: '',
+        enabled: false,
+        delivery_count: 0,
+        last_event: '',
+        last_status: '',
+        last_http_status: 0,
+        last_error: '',
+        last_delivered_at: null
+      };
+    }
+    state.webhook.url = url;
+    state.webhook.enabled = enabled;
+    await this.json(route, 200, this.webhookStatusPayload(slug, state));
+  }
+
+  private async handleWebhookStatus(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const organizerToken = route.request().headers()['x-organizer-token'] || requestUrl.searchParams.get('organizer_token') || '';
+    if (!organizerToken || organizerToken !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    await this.json(route, 200, this.webhookStatusPayload(slug, state));
+  }
+
+  private async handleWebhookTest(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!state.webhook || !state.webhook.enabled || !state.webhook.url) {
+      await this.error(route, 400, 'webhook is not configured');
+      return;
+    }
+    this.recordWebhookDelivery(state, 'webhook.test');
+    await this.json(route, 200, this.webhookStatusPayload(slug, state));
+  }
+
+  private recordWebhookDelivery(state: EventState, eventName: string) {
+    if (!state.webhook || !state.webhook.enabled || !state.webhook.url) {
+      return;
+    }
+    state.webhook.delivery_count += 1;
+    state.webhook.last_event = eventName;
+    state.webhook.last_status = 'delivered';
+    state.webhook.last_http_status = 204;
+    state.webhook.last_error = '';
+    state.webhook.last_delivered_at = this.nowISO();
+  }
+
+  private webhookStatusPayload(slug: string, state: EventState) {
+    const webhook = state.webhook;
+    return {
+      slug,
+      configured: Boolean(webhook && webhook.url),
+      enabled: webhook?.enabled ?? false,
+      url: webhook?.url ?? '',
+      delivery_count: webhook?.delivery_count ?? 0,
+      last_event: webhook?.last_event ?? '',
+      last_status: webhook?.last_status ?? '',
+      last_http_status: webhook?.last_http_status ?? 0,
+      last_error: webhook?.last_error ?? '',
+      last_delivered_at: webhook?.last_delivered_at ?? null
+    };
+  }
+
   private buildReminderStatusPayload(slug: string, state: EventState) {
     const reminders = state.reminders;
     const deadline = reminders?.deadline_utc ? new Date(reminders.deadline_utc) : null;
@@ -1087,6 +1228,7 @@ export class MockApiServer {
       a.localeCompare(b)
     );
     state.availabilityByParticipant.set(participantId, nextSlots);
+    this.recordWebhookDelivery(state, 'availability.updated');
 
     await this.json(route, 200, {
       updated_slots: nextSlots.length,
@@ -1159,6 +1301,7 @@ export class MockApiServer {
     state.event.locked_slot_start_utc_list = uniqueSlots;
     state.event.locked_slot_start_utc = validSlots[0]?.slot_start_utc || null;
     state.event.locked_slot_end_utc = validSlots[0]?.slot_end_utc || null;
+    this.recordWebhookDelivery(state, 'poll.completed');
 
     await this.json(route, 200, {
       event: {

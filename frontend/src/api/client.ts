@@ -13,6 +13,8 @@ import type {
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
   TemplateSummary,
+  WebhookConfigRequest,
+  WebhookStatus,
   UpdateParticipantPayload,
   UpdateParticipantResponse
 } from '../types/api';
@@ -164,6 +166,28 @@ export function getReminderStatus(slug: string, organizerToken: string): Promise
     headers: {
       'X-Organizer-Token': organizerToken
     }
+  });
+}
+
+export function updateWebhookIntegration(slug: string, payload: WebhookConfigRequest): Promise<WebhookStatus> {
+  return request(`/api/events/${slug}/integrations/webhook`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getWebhookIntegrationStatus(slug: string, organizerToken: string): Promise<WebhookStatus> {
+  return request(`/api/events/${slug}/integrations/webhook/status`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function sendWebhookIntegrationTest(slug: string, organizerToken: string): Promise<WebhookStatus> {
+  return request(`/api/events/${slug}/integrations/webhook/test`, {
+    method: 'POST',
+    body: JSON.stringify({ organizer_token: organizerToken })
   });
 }
 

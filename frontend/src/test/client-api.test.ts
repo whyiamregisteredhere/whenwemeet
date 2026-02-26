@@ -4,11 +4,14 @@ import {
   duplicateEvent,
   fetchResultsImage,
   getEvent,
+  getWebhookIntegrationStatus,
   getReminderStatus,
   getTemplates,
   parseCalendarOverlayICS,
   resultsImageUrl,
+  sendWebhookIntegrationTest,
   sendReminderNudge,
+  updateWebhookIntegration,
   updateReminderConfig
 } from '../api/client';
 
@@ -218,5 +221,67 @@ describe('api client calendar overlay contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/ics');
     expect(response.privacy_mode).toBe('busy_free_only');
+  });
+});
+
+describe('api client webhook integration contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('configures webhook and requests status with organizer token header', async () => {
+    const payload = {
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      url: 'https://example.com/webhook',
+      delivery_count: 0,
+      last_event: '',
+      last_status: '',
+      last_http_status: 0,
+      last_error: '',
+      last_delivered_at: null
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await updateWebhookIntegration('abc', {
+      organizer_token: 'org-token',
+      url: 'https://example.com/webhook',
+      enabled: true
+    });
+    await getWebhookIntegrationStatus('abc', 'org-token');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/webhook');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/events/abc/integrations/webhook/status');
+    expect((fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token');
+  });
+
+  it('triggers webhook test endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          slug: 'abc',
+          configured: true,
+          enabled: true,
+          url: 'https://example.com/webhook',
+          delivery_count: 1,
+          last_event: 'webhook.test',
+          last_status: 'delivered',
+          last_http_status: 204,
+          last_error: '',
+          last_delivered_at: '2026-01-01T00:00:00Z'
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await sendWebhookIntegrationTest('abc', 'org-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/webhook/test');
+    expect(response.last_event).toBe('webhook.test');
   });
 });

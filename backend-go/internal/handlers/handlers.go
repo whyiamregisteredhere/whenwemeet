@@ -13,16 +13,20 @@ import (
 )
 
 type Handler struct {
-	svc       *service.Service
-	streams   *eventStreamBroker
-	reminders *reminderStore
+	svc         *service.Service
+	streams     *eventStreamBroker
+	reminders   *reminderStore
+	webhooks    *webhookStore
+	webhookHTTP *http.Client
 }
 
 func New(svc *service.Service) *Handler {
 	return &Handler{
-		svc:       svc,
-		streams:   newEventStreamBroker(),
-		reminders: newReminderStore(),
+		svc:         svc,
+		streams:     newEventStreamBroker(),
+		reminders:   newReminderStore(),
+		webhooks:    newWebhookStore(),
+		webhookHTTP: &http.Client{},
 	}
 }
 
@@ -35,6 +39,9 @@ func (h *Handler) Register(r *gin.Engine) {
 	{
 		api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
 		api.GET("/templates", h.listTemplates)
+		api.PATCH("/events/:slug/integrations/webhook", h.updateWebhookIntegration)
+		api.GET("/events/:slug/integrations/webhook/status", h.getWebhookStatus)
+		api.POST("/events/:slug/integrations/webhook/test", h.sendWebhookTest)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
 		api.POST("/events/:slug/duplicate", h.duplicateEvent)
@@ -114,6 +121,9 @@ func (h *Handler) deleteEvent(c *gin.Context) {
 		h.handleErr(c, err)
 		return
 	}
+	h.emitWebhook(slug, "poll.deleted", gin.H{
+		"deleted": true,
+	})
 	c.Status(http.StatusNoContent)
 }
 
@@ -130,6 +140,10 @@ func (h *Handler) createParticipant(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
+	h.emitWebhook(slug, "participant.created", gin.H{
+		"participant_id": out.Participant.ID,
+		"timezone":       out.Participant.Timezone,
+	})
 	c.JSON(http.StatusCreated, out)
 }
 
@@ -147,6 +161,10 @@ func (h *Handler) replaceAvailability(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
+	h.emitWebhook(slug, "availability.updated", gin.H{
+		"participant_id": participantID,
+		"updated_slots":  out.UpdatedSlots,
+	})
 	c.JSON(http.StatusOK, out)
 }
 
@@ -195,6 +213,9 @@ func (h *Handler) lockEvent(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
+	h.emitWebhook(slug, "poll.completed", gin.H{
+		"locked_slots": len(out.Event.LockedSlotStartUTCList),
+	})
 	c.JSON(http.StatusOK, out)
 }
 
