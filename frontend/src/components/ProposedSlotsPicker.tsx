@@ -16,6 +16,9 @@ type Props = {
   onRangeStartChange: (value: string) => void;
   onRangeEndChange: (value: string) => void;
   onSelectedSlotsChange: (next: Set<string>) => void;
+  overlayEnabled?: boolean;
+  overlayBusySlots?: Set<string>;
+  overlaySuggestedSlots?: Set<string>;
 };
 
 const SLOT_KEY_SEP = '__';
@@ -72,7 +75,10 @@ export function ProposedSlotsPicker({
   rangeEnd,
   onRangeStartChange,
   onRangeEndChange,
-  onSelectedSlotsChange
+  onSelectedSlotsChange,
+  overlayEnabled = false,
+  overlayBusySlots = new Set<string>(),
+  overlaySuggestedSlots = new Set<string>()
 }: Props) {
   const { pick } = useI18n();
   const [dragging, setDragging] = useState(false);
@@ -241,6 +247,8 @@ export function ProposedSlotsPicker({
                   const selectable = selectableTimes.has(row);
                   const coverage = coverageByCell.get(key);
                   const covered = !selected && Boolean(coverage);
+                  const busyByOverlay = overlayEnabled && overlayBusySlots.has(key);
+                  const suggestedByOverlay = overlayEnabled && overlaySuggestedSlots.has(key);
                   const rangeLabel = coverage
                     ? `${coverage.start} ${pick('to', 'до')} ${coverage.end}`
                     : `${row} ${pick('to', 'до')} ${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
@@ -256,9 +264,13 @@ export function ProposedSlotsPicker({
                           ? 'border-teal-700 bg-teal-600'
                           : covered
                             ? 'border-teal-600 bg-teal-600/20'
-                            : selectable
-                              ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
-                              : 'border-slate-100 bg-slate-50'
+                            : busyByOverlay
+                              ? 'border-rose-300 bg-rose-50'
+                              : suggestedByOverlay
+                                ? 'border-emerald-400 bg-emerald-50'
+                                : selectable
+                                  ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
+                                  : 'border-slate-100 bg-slate-50'
                       }`}
                       disabled={!selectable}
                       title={
@@ -295,6 +307,16 @@ export function ProposedSlotsPicker({
                           {pick('COVERED', 'ПОКРИТО')}
                         </span>
                       )}
+                      {busyByOverlay && !selected && (
+                        <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-rose-700 sm:inline">
+                          BUSY
+                        </span>
+                      )}
+                      {suggestedByOverlay && !selected && !covered && (
+                        <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-emerald-700 sm:inline">
+                          FREE
+                        </span>
+                      )}
                       {selected && (
                         <span className="pointer-events-none absolute bottom-0.5 right-1 hidden text-[9px] font-semibold text-white sm:inline">
                           {selectedRangeLabel}
@@ -318,6 +340,18 @@ export function ProposedSlotsPicker({
           <span className="h-2.5 w-2.5 rounded-sm bg-teal-600/20 ring-1 ring-teal-600" />
           {pick('Covered by selected duration', 'Покрито вибраною тривалістю')}
         </span>
+        {overlayEnabled && (
+          <>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-rose-100 ring-1 ring-rose-300" />
+              Busy from calendar
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-100 ring-1 ring-emerald-400" />
+              Suggested free slot
+            </span>
+          </>
+        )}
       </div>
     </section>
   );

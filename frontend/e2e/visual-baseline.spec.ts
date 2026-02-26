@@ -120,6 +120,23 @@ test.describe('Visual baseline @feature-1', () => {
     try {
       await session.page.goto('/');
       await shot(session.page, 'create-default.png');
+      await shot(session.page, 'calendar-overlay-off.png');
+      await session.page.getByLabel('Import ICS file').setInputFiles({
+        name: 'calendar.ics',
+        mimeType: 'text/calendar',
+        buffer: Buffer.from(
+          ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'DTSTART:20260105T090000Z', 'DTEND:20260105T100000Z', 'END:VEVENT', 'END:VCALENDAR'].join(
+            '\r\n'
+          )
+        )
+      });
+      await expect(session.page.getByText(/Source: calendar\.ics/)).toBeVisible();
+      await shot(session.page, 'calendar-overlay-on.png');
+      await expect(session.page.getByRole('button', { name: /Mon 09:00/ })).toHaveClass(/bg-rose-50/);
+      await shot(session.page, 'calendar-overlay-busy-blocks.png');
+      await session.page.getByRole('button', { name: 'Apply suggested free slots' }).click();
+      await expect(session.page.getByRole('button', { name: /Mon 10:00/ })).toHaveClass(/bg-teal-600/);
+      await shot(session.page, 'calendar-overlay-slot-suggestions.png');
       await expect(session.page.getByText('Template library')).toBeVisible();
       await shot(session.page, 'templates-gallery.png');
 

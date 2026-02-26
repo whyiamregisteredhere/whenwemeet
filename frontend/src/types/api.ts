@@ -160,3 +160,27 @@ export type ReminderStatus = {
   cadence: string;
   in_app_reminder_supported: boolean;
 };
+
+export type CalendarOverlayBlock = {
+  day_key: string;
+  time_key: string;
+  slot_start_utc: string;
+  slot_end_utc: string;
+};
+
+export type CalendarOverlayRequest = {
+  ics_text: string;
+  event_type: 'one_time' | 'recurring';
+  day_keys: string[];
+  event_timezone: string;
+  slot_duration_minutes: number;
+  range_start: string;
+  range_end: string;
+};
+
+export type CalendarOverlayResponse = {
+  privacy_mode: 'busy_free_only';
+  parsed_events: number;
+  busy_blocks: CalendarOverlayBlock[];
+  suggested_slots: CalendarOverlayBlock[];
+};

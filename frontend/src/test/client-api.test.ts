@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { duplicateEvent, fetchResultsImage, getEvent, getReminderStatus, getTemplates, resultsImageUrl, sendReminderNudge, updateReminderConfig } from '../api/client';
+import {
+  duplicateEvent,
+  fetchResultsImage,
+  getEvent,
+  getReminderStatus,
+  getTemplates,
+  parseCalendarOverlayICS,
+  resultsImageUrl,
+  sendReminderNudge,
+  updateReminderConfig
+} from '../api/client';
 
 describe('api client getEvent auth transport', () => {
   afterEach(() => {
@@ -174,5 +184,39 @@ describe('api client reminders contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/reminders/send');
     expect(response.sent_count).toBe(1);
+  });
+});
+
+describe('api client calendar overlay contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('posts ICS payload to calendar overlay endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          privacy_mode: 'busy_free_only',
+          parsed_events: 1,
+          busy_blocks: [],
+          suggested_slots: []
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await parseCalendarOverlayICS({
+      ics_text: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+      event_type: 'one_time',
+      day_keys: ['2026-01-15'],
+      event_timezone: 'UTC',
+      slot_duration_minutes: 30,
+      range_start: '08:00',
+      range_end: '20:00'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/ics');
+    expect(response.privacy_mode).toBe('busy_free_only');
   });
 });

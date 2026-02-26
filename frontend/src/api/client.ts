@@ -1,4 +1,6 @@
 import type {
+  CalendarOverlayRequest,
+  CalendarOverlayResponse,
   CreateEventPayload,
   CreateEventResponse,
   CreateParticipantPayload,
@@ -73,6 +75,13 @@ export function getEvent(slug: string, options?: GetEventOptions): Promise<Event
 
 export function getTemplates(): Promise<{ templates: TemplateSummary[] }> {
   return request('/api/templates');
+}
+
+export function parseCalendarOverlayICS(payload: CalendarOverlayRequest): Promise<CalendarOverlayResponse> {
+  return request('/api/calendar/overlay/ics', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
 }
 
 export function createParticipant(

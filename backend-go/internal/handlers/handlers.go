@@ -33,6 +33,7 @@ func (h *Handler) Register(r *gin.Engine) {
 
 	api := r.Group("/api")
 	{
+		api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
 		api.GET("/templates", h.listTemplates)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)

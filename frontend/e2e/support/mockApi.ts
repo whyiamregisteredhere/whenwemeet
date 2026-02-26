@@ -438,6 +438,11 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'POST' && path === '/api/calendar/overlay/ics') {
+      await this.handleCalendarOverlay(route);
+      return;
+    }
+
     if (method === 'GET' && /^\/api\/events\/[^/]+$/.test(path)) {
       await this.handleGetEvent(route);
       return;
@@ -688,6 +693,189 @@ export class MockApiServer {
       event: duplicated.event,
       source_slug: slug
     });
+  }
+
+  private async handleCalendarOverlay(route: Route): Promise<void> {
+    const payload = this.parseJson<{
+      ics_text?: string;
+      event_type?: 'one_time' | 'recurring';
+      day_keys?: string[];
+      event_timezone?: string;
+      slot_duration_minutes?: number;
+      range_start?: string;
+      range_end?: string;
+    }>(route);
+
+    const icsText = (payload.ics_text || '').trim();
+    if (!icsText) {
+      await this.error(route, 400, 'ics_text is required');
+      return;
+    }
+    const dayKeys = Array.isArray(payload.day_keys) ? payload.day_keys.filter((value) => typeof value === 'string' && value.trim().length > 0) : [];
+    if (dayKeys.length === 0) {
+      await this.error(route, 400, 'day_keys is required');
+      return;
+    }
+
+    const eventType = payload.event_type === 'recurring' ? 'recurring' : 'one_time';
+    const duration = typeof payload.slot_duration_minutes === 'number' && Number.isFinite(payload.slot_duration_minutes) ? payload.slot_duration_minutes : 30;
+    const rangeStart = this.parseRangeClock(payload.range_start || '08:00');
+    const rangeEnd = this.parseRangeClock(payload.range_end || '20:00');
+    if (rangeStart === null || rangeEnd === null || rangeEnd <= rangeStart) {
+      await this.error(route, 400, 'invalid range');
+      return;
+    }
+
+    const busyIntervals = this.parseICSBusyIntervals(icsText);
+    const busyBlocks: Array<{ day_key: string; time_key: string; slot_start_utc: string; slot_end_utc: string }> = [];
+    const suggestedSlots: Array<{ day_key: string; time_key: string; slot_start_utc: string; slot_end_utc: string }> = [];
+
+    for (const dayKey of dayKeys) {
+      let baseDate: Date | null = null;
+      if (eventType === 'one_time') {
+        const parsed = Date.parse(`${dayKey}T00:00:00Z`);
+        if (Number.isNaN(parsed)) {
+          continue;
+        }
+        baseDate = new Date(parsed);
+      } else {
+        const weekday = Number.parseInt(dayKey, 10);
+        if (Number.isNaN(weekday) || weekday < 0 || weekday > 6) {
+          continue;
+        }
+        baseDate = this.recurringReferenceDateUTC(weekday);
+      }
+
+      for (let minute = rangeStart; minute + duration <= rangeEnd; minute += 15) {
+        const slotStart = new Date(baseDate.getTime() + minute * 60_000);
+        const slotEnd = new Date(slotStart.getTime() + duration * 60_000);
+        const slot = {
+          day_key: dayKey,
+          time_key: this.formatClock(minute),
+          slot_start_utc: slotStart.toISOString(),
+          slot_end_utc: slotEnd.toISOString()
+        };
+        if (this.overlapsBusyIntervals(busyIntervals, slotStart.getTime(), slotEnd.getTime())) {
+          busyBlocks.push(slot);
+        } else {
+          suggestedSlots.push(slot);
+        }
+      }
+    }
+
+    await this.json(route, 200, {
+      privacy_mode: 'busy_free_only',
+      parsed_events: busyIntervals.length,
+      busy_blocks: busyBlocks,
+      suggested_slots: suggestedSlots
+    });
+  }
+
+  private parseICSBusyIntervals(icsText: string): Array<{ startMs: number; endMs: number }> {
+    const content = icsText.replace(/\r\n/g, '\n');
+    const eventBlocks = content
+      .split('BEGIN:VEVENT')
+      .slice(1)
+      .map((block) => block.split('END:VEVENT')[0] || '');
+    const intervals: Array<{ startMs: number; endMs: number }> = [];
+
+    for (const block of eventBlocks) {
+      const startMatch = block.match(/DTSTART[^:]*:([^\n]+)/i);
+      const endMatch = block.match(/DTEND[^:]*:([^\n]+)/i);
+      if (!startMatch || !endMatch) {
+        continue;
+      }
+      const start = this.parseICSDateTime(startMatch[1].trim());
+      const end = this.parseICSDateTime(endMatch[1].trim());
+      if (!start || !end) {
+        continue;
+      }
+      if (end.getTime() <= start.getTime()) {
+        continue;
+      }
+      intervals.push({ startMs: start.getTime(), endMs: end.getTime() });
+    }
+    return intervals;
+  }
+
+  private parseICSDateTime(value: string): Date | null {
+    const trimmed = value.trim();
+    const longZulu = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
+    const shortZulu = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})Z$/;
+    const longLocal = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/;
+    const shortLocal = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})$/;
+    const dateOnly = /^(\d{4})(\d{2})(\d{2})$/;
+
+    const parseParts = (match: RegExpMatchArray, hasSeconds: boolean, isZulu: boolean): Date => {
+      const year = Number.parseInt(match[1], 10);
+      const month = Number.parseInt(match[2], 10) - 1;
+      const day = Number.parseInt(match[3], 10);
+      const hour = Number.parseInt(match[4], 10);
+      const minute = Number.parseInt(match[5], 10);
+      const second = hasSeconds ? Number.parseInt(match[6], 10) : 0;
+      if (isZulu) {
+        return new Date(Date.UTC(year, month, day, hour, minute, second));
+      }
+      return new Date(Date.UTC(year, month, day, hour, minute, second));
+    };
+
+    const longZuluMatch = trimmed.match(longZulu);
+    if (longZuluMatch) {
+      return parseParts(longZuluMatch, true, true);
+    }
+    const shortZuluMatch = trimmed.match(shortZulu);
+    if (shortZuluMatch) {
+      return parseParts(shortZuluMatch, false, true);
+    }
+    const longLocalMatch = trimmed.match(longLocal);
+    if (longLocalMatch) {
+      return parseParts(longLocalMatch, true, false);
+    }
+    const shortLocalMatch = trimmed.match(shortLocal);
+    if (shortLocalMatch) {
+      return parseParts(shortLocalMatch, false, false);
+    }
+    const dateOnlyMatch = trimmed.match(dateOnly);
+    if (dateOnlyMatch) {
+      const year = Number.parseInt(dateOnlyMatch[1], 10);
+      const month = Number.parseInt(dateOnlyMatch[2], 10) - 1;
+      const day = Number.parseInt(dateOnlyMatch[3], 10);
+      return new Date(Date.UTC(year, month, day, 0, 0, 0));
+    }
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  private parseRangeClock(value: string): number | null {
+    const match = value.trim().match(/^(\d{2}):(\d{2})$/);
+    if (!match) {
+      return null;
+    }
+    const hours = Number.parseInt(match[1], 10);
+    const minutes = Number.parseInt(match[2], 10);
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+      return null;
+    }
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+      return null;
+    }
+    return hours * 60 + minutes;
+  }
+
+  private formatClock(totalMinutes: number): string {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  }
+
+  private recurringReferenceDateUTC(weekday: number): Date {
+    const monday = new Date(Date.UTC(2026, 0, 5, 0, 0, 0, 0));
+    const offset = weekday === 0 ? 6 : weekday - 1;
+    return new Date(monday.getTime() + offset * 24 * 60 * 60 * 1000);
+  }
+
+  private overlapsBusyIntervals(intervals: Array<{ startMs: number; endMs: number }>, slotStartMs: number, slotEndMs: number): boolean {
+    return intervals.some((interval) => slotStartMs < interval.endMs && slotEndMs > interval.startMs);
   }
 
   private async handleUpdateReminders(route: Route): Promise<void> {

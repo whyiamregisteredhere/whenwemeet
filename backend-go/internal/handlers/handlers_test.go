@@ -1006,3 +1006,82 @@ func TestReminders_RequiresOrganizerToken(t *testing.T) {
 		t.Fatalf("expected 401 for missing organizer token, got %d body=%s", configResp.Code, configResp.Body.String())
 	}
 }
+
+func TestCalendarOverlayICS_ParsesBusyAndSuggestions(t *testing.T) {
+	r := newHandlersTestRouter()
+	ics := strings.Join([]string{
+		"BEGIN:VCALENDAR",
+		"VERSION:2.0",
+		"BEGIN:VEVENT",
+		"UID:test-1",
+		"DTSTART:20260115T090000Z",
+		"DTEND:20260115T100000Z",
+		"END:VEVENT",
+		"END:VCALENDAR",
+	}, "\r\n")
+
+	payload := fmt.Sprintf(`{
+		"ics_text": %q,
+		"event_type":"one_time",
+		"day_keys":["2026-01-15"],
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"range_start":"08:00",
+		"range_end":"12:00"
+	}`, ics)
+
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/ics", payload)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		ParsedEvents   int `json:"parsed_events"`
+		BusyBlocks     []struct {
+			DayKey  string `json:"day_key"`
+			TimeKey string `json:"time_key"`
+		} `json:"busy_blocks"`
+		SuggestedSlots []struct {
+			DayKey  string `json:"day_key"`
+			TimeKey string `json:"time_key"`
+		} `json:"suggested_slots"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if parsed.ParsedEvents != 1 {
+		t.Fatalf("expected parsed_events=1, got %d", parsed.ParsedEvents)
+	}
+
+	foundBusy0900 := false
+	for _, block := range parsed.BusyBlocks {
+		if block.DayKey == "2026-01-15" && block.TimeKey == "09:00" {
+			foundBusy0900 = true
+			break
+		}
+	}
+	if !foundBusy0900 {
+		t.Fatalf("expected busy slot 2026-01-15 09:00, busy_blocks=%v", parsed.BusyBlocks)
+	}
+
+	foundSuggested1000 := false
+	for _, slot := range parsed.SuggestedSlots {
+		if slot.DayKey == "2026-01-15" && slot.TimeKey == "10:00" {
+			foundSuggested1000 = true
+			break
+		}
+	}
+	if !foundSuggested1000 {
+		t.Fatalf("expected suggested slot 2026-01-15 10:00, suggested_slots=%v", parsed.SuggestedSlots)
+	}
+}
+
+func TestCalendarOverlayICS_RequiresDayKeys(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/ics", `{
+		"ics_text":"BEGIN:VCALENDAR\r\nEND:VCALENDAR"
+	}`)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}

@@ -46,6 +46,31 @@ describe('CreateEventPage UI behavior', () => {
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
       }
+      if (String(input).includes('/api/calendar/overlay/ics')) {
+        return new Response(
+          JSON.stringify({
+            privacy_mode: 'busy_free_only',
+            parsed_events: 1,
+            busy_blocks: [
+              {
+                day_key: '1',
+                time_key: '09:00',
+                slot_start_utc: '2026-01-05T09:00:00Z',
+                slot_end_utc: '2026-01-05T09:30:00Z'
+              }
+            ],
+            suggested_slots: [
+              {
+                day_key: '1',
+                time_key: '10:00',
+                slot_start_utc: '2026-01-05T10:00:00Z',
+                slot_end_utc: '2026-01-05T10:30:00Z'
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
       return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
     });
   });
@@ -236,6 +261,31 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Create event' }));
     expect(screen.getByText('Choose a visible time range of at least 15 minutes.')).toBeInTheDocument();
+  });
+
+  it('imports calendar overlay and applies suggested free slots', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const icsInput = screen.getByLabelText('Import ICS file');
+    const file = new File(
+      [
+        ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'DTSTART:20260105T090000Z', 'DTEND:20260105T093000Z', 'END:VEVENT', 'END:VCALENDAR'].join(
+          '\r\n'
+        )
+      ],
+      'busy.ics',
+      { type: 'text/calendar' }
+    );
+    await user.upload(icsInput, file);
+
+    expect(await screen.findByText(/Source: busy\.ics/)).toBeInTheDocument();
+    const busySlot = screen.getByRole('button', { name: /Mon 09:00/ });
+    expect(busySlot.className).toContain('bg-rose-50');
+
+    await user.click(screen.getByRole('button', { name: 'Apply suggested free slots' }));
+    const suggestedSlot = screen.getByRole('button', { name: /Mon 10:00/ });
+    expect(suggestedSlot.className).toContain('bg-teal-600');
   });
 
 });

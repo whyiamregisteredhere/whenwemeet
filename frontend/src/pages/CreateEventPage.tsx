@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 
-import { createEvent, deleteEvent, getEvent, getTemplates, hideParticipantEvent } from '../api/client';
+import { createEvent, deleteEvent, getEvent, getTemplates, hideParticipantEvent, parseCalendarOverlayICS } from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -21,7 +21,7 @@ import {
   saveOrganizerToken
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
-import type { TemplateSummary } from '../types/api';
+import type { CalendarOverlayBlock, TemplateSummary } from '../types/api';
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -105,6 +105,13 @@ export function CreateEventPage() {
   const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
   const [slotPickerRevision, setSlotPickerRevision] = useState(0);
+  const [overlayEnabled, setOverlayEnabled] = useState(false);
+  const [overlayBusySlots, setOverlayBusySlots] = useState<Set<string>>(new Set());
+  const [overlaySuggestedSlots, setOverlaySuggestedSlots] = useState<Set<string>>(new Set());
+  const [overlayImportBusy, setOverlayImportBusy] = useState(false);
+  const [overlayImportError, setOverlayImportError] = useState<string | null>(null);
+  const [overlayFileName, setOverlayFileName] = useState<string | null>(null);
+  const [overlayParsedEvents, setOverlayParsedEvents] = useState(0);
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -142,6 +149,17 @@ export function CreateEventPage() {
       default:
         return pick('Sat', 'Сб');
     }
+  };
+
+  const toOverlaySlotKey = (block: CalendarOverlayBlock): string => `${block.day_key}${SLOT_KEY_SEP}${block.time_key}`;
+
+  const clearOverlay = () => {
+    setOverlayEnabled(false);
+    setOverlayBusySlots(new Set());
+    setOverlaySuggestedSlots(new Set());
+    setOverlayImportError(null);
+    setOverlayParsedEvents(0);
+    setOverlayFileName(null);
   };
 
   useEffect(() => {
@@ -228,6 +246,7 @@ export function CreateEventPage() {
     setSlotDurationMinutes(maxSlotDurationMinutes);
     setSelectedSlots(new Set());
     setSlotPickerRevision((prev) => prev + 1);
+    clearOverlay();
   }, [maxSlotDurationMinutes, slotDurationMinutes]);
 
   useEffect(() => {
@@ -256,6 +275,7 @@ export function CreateEventPage() {
     setSlotDurationMinutes(total);
     setSelectedSlots(new Set());
     setSlotPickerRevision((prev) => prev + 1);
+    clearOverlay();
     setError(null);
   }
 
@@ -263,6 +283,7 @@ export function CreateEventPage() {
     if (!dayInput) {
       return;
     }
+    clearOverlay();
     setOneTimeDays((prev) => {
       if (prev.includes(dayInput)) {
         return prev;
@@ -277,6 +298,7 @@ export function CreateEventPage() {
   }
 
   function applyTemplate(template: TemplateSummary) {
+    clearOverlay();
     setError(null);
     setCreated(null);
     setSelectedTemplateId(template.id);
@@ -321,6 +343,7 @@ export function CreateEventPage() {
   }
 
   function removeOneTimeDay(day: string) {
+    clearOverlay();
     setOneTimeDays((prev) => prev.filter((item) => item !== day));
     setSelectedSlots((prev) => {
       const next = new Set<string>();
@@ -335,6 +358,7 @@ export function CreateEventPage() {
   }
 
   function toggleRecurringWeekday(weekday: number) {
+    clearOverlay();
     setRecurringWeekdays((prev) => {
       if (prev.includes(weekday)) {
         return prev.filter((value) => value !== weekday);
@@ -351,6 +375,94 @@ export function CreateEventPage() {
         }
       }
       return next;
+    });
+  }
+
+  function onRangeStartChanged(value: string) {
+    clearOverlay();
+    setSlotRangeStart(value);
+  }
+
+  function onRangeEndChanged(value: string) {
+    clearOverlay();
+    setSlotRangeEnd(value);
+  }
+
+  async function onImportCalendarOverlay(file: File | null) {
+    if (!file) {
+      return;
+    }
+    if (dayColumns.length === 0) {
+      setOverlayImportError('Select at least one day before importing a calendar overlay.');
+      return;
+    }
+
+    setOverlayImportBusy(true);
+    setOverlayImportError(null);
+    try {
+      const icsText =
+        typeof file.text === 'function'
+          ? await file.text()
+          : await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ''));
+              reader.onerror = () => reject(new Error('Failed to read calendar file.'));
+              reader.readAsText(file);
+            });
+      const response = await parseCalendarOverlayICS({
+        ics_text: icsText,
+        event_type: eventType,
+        day_keys: dayColumns.map((day) => day.key),
+        event_timezone: eventTimezone,
+        slot_duration_minutes: slotDurationMinutes,
+        range_start: slotRangeStart,
+        range_end: slotRangeEnd
+      });
+      const busy = new Set(response.busy_blocks.map(toOverlaySlotKey));
+      const suggested = new Set(response.suggested_slots.map(toOverlaySlotKey));
+      for (const key of busy) {
+        suggested.delete(key);
+      }
+
+      setOverlayBusySlots(busy);
+      setOverlaySuggestedSlots(suggested);
+      setOverlayEnabled(true);
+      setOverlayFileName(file.name);
+      setOverlayParsedEvents(response.parsed_events);
+      trackEvent('calendar_overlay_imported', {
+        mode: eventType,
+        parsed_events: response.parsed_events,
+        busy_blocks: busy.size,
+        suggested_slots: suggested.size
+      });
+    } catch (err) {
+      trackApiError('/api/calendar/overlay/ics', err);
+      setOverlayImportError(err instanceof Error ? err.message : 'Failed to import calendar overlay.');
+      setOverlayEnabled(false);
+      setOverlayBusySlots(new Set());
+      setOverlaySuggestedSlots(new Set());
+      setOverlayParsedEvents(0);
+    } finally {
+      setOverlayImportBusy(false);
+    }
+  }
+
+  function onApplyOverlaySuggestions() {
+    if (overlaySuggestedSlots.size === 0) {
+      return;
+    }
+    setSelectedSlots((prev) => {
+      const next = new Set(prev);
+      for (const key of overlaySuggestedSlots) {
+        if (!overlayBusySlots.has(key)) {
+          next.add(key);
+        }
+      }
+      return next;
+    });
+    trackEvent('calendar_overlay_suggestions_applied', {
+      mode: eventType,
+      suggested_slots: overlaySuggestedSlots.size
     });
   }
 
@@ -830,6 +942,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     eventType === 'recurring' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
                   }`}
                   onClick={() => {
+                    clearOverlay();
                     setEventType('recurring');
                     setSelectedSlots(new Set());
                   }}
@@ -842,6 +955,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     eventType === 'one_time' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
                   }`}
                   onClick={() => {
+                    clearOverlay();
                     setEventType('one_time');
                     setSelectedSlots(new Set());
                   }}
@@ -906,6 +1020,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <TimezoneSelect
                 value={eventTimezone}
                 onChange={(nextTimezone) => {
+                  clearOverlay();
                   setTimezoneTouched(true);
                   setEventTimezone(nextTimezone);
                   trackEvent('timezone_changed', {
@@ -977,6 +1092,56 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   'Спочатку встановіть найраніший/найпізніший час, потім оберіть часи старту. Для створення події потрібен щонайменше один слот.'
                 )}
               </p>
+              <section className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium">Calendar overlay (beta)</p>
+                  <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={overlayEnabled}
+                      onChange={(eventInput) => setOverlayEnabled(eventInput.target.checked)}
+                      disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0}
+                    />
+                    Overlay on
+                  </label>
+                </div>
+                <p className="mt-1 text-xs text-slate-600">
+                  Upload an ICS file to mark busy windows and suggest free starts while keeping private details hidden.
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900">
+                    {overlayImportBusy ? 'Importing...' : 'Import ICS'}
+                    <input
+                      aria-label="Import ICS file"
+                      type="file"
+                      accept=".ics,text/calendar"
+                      className="sr-only"
+                      onChange={(eventInput) => void onImportCalendarOverlay(eventInput.target.files?.[0] || null)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={onApplyOverlaySuggestions}
+                    disabled={overlaySuggestedSlots.size === 0}
+                    className="h-9 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                  >
+                    Apply suggested free slots
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearOverlay}
+                    disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0 && !overlayFileName}
+                    className="h-9 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-600 disabled:opacity-50"
+                  >
+                    Reset overlay
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-slate-600">
+                  Source: {overlayFileName || 'none'} · Parsed events: {overlayParsedEvents} · Busy blocks: {overlayBusySlots.size} · Suggestions:{' '}
+                  {overlaySuggestedSlots.size}
+                </p>
+                {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
+              </section>
               <ProposedSlotsPicker
                 key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
                 days={dayColumns}
@@ -984,9 +1149,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 slotDurationMinutes={slotDurationMinutes}
                 rangeStart={slotRangeStart}
                 rangeEnd={slotRangeEnd}
-                onRangeStartChange={setSlotRangeStart}
-                onRangeEndChange={setSlotRangeEnd}
+                onRangeStartChange={onRangeStartChanged}
+                onRangeEndChange={onRangeEndChanged}
                 onSelectedSlotsChange={setSelectedSlots}
+                overlayEnabled={overlayEnabled}
+                overlayBusySlots={overlayBusySlots}
+                overlaySuggestedSlots={overlaySuggestedSlots}
               />
             </div>
 
