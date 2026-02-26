@@ -355,7 +355,10 @@ export function CreateEventPage() {
       setTitle(template.suggested_title || template.name);
     }
     setEventType(template.event_type);
-    setEventTimezone(template.event_timezone || 'UTC');
+    if (!timezoneTouched) {
+      // Keep auto-detected timezone as default unless user explicitly changes it.
+      setEventTimezone(timezoneDetection.timezone);
+    }
     setSlotDurationMinutes(template.slot_duration_minutes || DEFAULT_SLOT_DURATION_MINUTES);
 
     const nextSlots = new Set<string>();

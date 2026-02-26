@@ -7,6 +7,7 @@ import { ThemeProvider } from '../lib/theme';
 import { I18nProvider } from '../lib/i18n';
 import { CreateEventPage } from '../pages/CreateEventPage';
 import { saveOrganizerEvent, saveParticipantEvent } from '../lib/sessionStore';
+import * as timezoneLib from '../lib/timezone';
 
 function renderCreatePage(initialPath = '/') {
   return render(
@@ -49,6 +50,16 @@ describe('CreateEventPage UI behavior', () => {
   beforeEach(() => {
     window.localStorage.clear();
     stubMatchMedia(false);
+    vi.spyOn(timezoneLib, 'detectTimezone').mockReturnValue({
+      timezone: 'America/Toronto',
+      detected: true,
+      source: 'browser'
+    });
+    vi.spyOn(timezoneLib, 'detectTimezoneWithFallback').mockResolvedValue({
+      timezone: 'America/Toronto',
+      detected: true,
+      source: 'browser'
+    });
     trafficGateResponse = {
       rolling_30d_unique_visitors: 5200,
       ads_min_unique_visitors_30d: 100000,
@@ -266,6 +277,22 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
+  });
+
+  it('auto-detects event timezone on initial load', () => {
+    renderCreatePage();
+    expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
+  });
+
+  it('keeps auto-detected timezone when applying templates', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const timezoneTrigger = screen.getByRole('button', { name: 'Event timezone' });
+    expect(timezoneTrigger).toHaveTextContent(/Toronto/i);
+
+    await user.click(await screen.findByRole('button', { name: /Study group/i }));
+    expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
   });
 
   it('shows one-time validation error when all dates are removed', async () => {
