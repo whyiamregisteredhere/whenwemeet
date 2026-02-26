@@ -9,6 +9,7 @@ import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
+import { buildInviteText } from '../lib/invite';
 import {
   loadOrganizerEvents,
   loadOrganizerToken,
@@ -430,6 +431,37 @@ export function CreateEventPage() {
     }
   }
 
+  async function onNativeShare() {
+    if (!created) {
+      return;
+    }
+    const inviteText = buildInviteText(title || created.slug, created.share_url, {
+      inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
+      eventLabel: pick('Event', 'Подія'),
+      linkLabel: pick('Link', 'Посилання'),
+      noAccount: pick('No account needed.', 'Без облікового запису.')
+    });
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: title || pick('whenwemeet.io poll', 'опитування whenwemeet.io'),
+          text: inviteText,
+          url: created.share_url
+        });
+        trackEvent('poll_shared', {
+          poll_id: created.slug,
+          share_method: 'native_share',
+          surface: 'create_end',
+          result: 'success'
+        });
+        return;
+      } catch {
+        // User cancelled or share failed.
+      }
+    }
+    await onCopyLink();
+  }
+
   async function onRemoveOrganizerEvent(slug: string, titleText: string) {
     const confirmed = window.confirm(
       `${pick('Delete event for everyone?', 'Видалити подію для всіх?')}\n${titleText}\n${pick(
@@ -535,6 +567,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 'Поділіться посиланням з учасниками, потім відкрийте подію, щоб бачити відповіді наживо.'
               )}
             </p>
+            <p className="mt-1 text-xs text-slate-500">{pick('No account needed for participants.', 'Учасникам не потрібен акаунт.')}</p>
             <p className="mt-2 text-sm text-slate-600">{pick('Share this link:', 'Поділіться цим посиланням:')}</p>
             <p className="mt-1 break-all rounded-lg bg-soft px-3 py-2 text-sm">{created.share_url}</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -546,6 +579,34 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               >
                 {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
               </button>
+              <button
+                type="button"
+                onClick={onNativeShare}
+                className="h-9 rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
+              >
+                {pick('Share', 'Поділитися')}
+              </button>
+              <a
+                href={`mailto:?subject=${encodeURIComponent(`${pick('Availability poll', 'Опитування доступності')}: ${title || created.slug}`)}&body=${encodeURIComponent(
+                  buildInviteText(title || created.slug, created.share_url, {
+                    inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
+                    eventLabel: pick('Event', 'Подія'),
+                    linkLabel: pick('Link', 'Посилання'),
+                    noAccount: pick('No account needed.', 'Без облікового запису.')
+                  })
+                )}`}
+                onClick={() =>
+                  trackEvent('poll_shared', {
+                    poll_id: created.slug,
+                    share_method: 'email',
+                    surface: 'create_end',
+                    result: 'success'
+                  })
+                }
+                className="inline-flex h-9 items-center rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
+              >
+                {pick('Email', 'Email')}
+              </a>
               <Link
                 to={`/e/${created.slug}`}
                 className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"

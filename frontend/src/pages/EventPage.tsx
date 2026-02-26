@@ -998,6 +998,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {isOrganizerView && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share event', 'Поділитися подією')}</p>
+            <p className="mb-2 text-xs text-slate-500">
+              {participantCount > 0
+                ? pick(`${participantCount} responses so far`, `${participantCount} відповідей наразі`)
+                : pick('0 responses so far', '0 відповідей наразі')}
+            </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <button
                 type="button"
@@ -1161,6 +1166,34 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <p className="text-center text-xs font-medium text-emerald-700">
             {saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}
           </p>
+        )}
+
+        {credentials && !isOrganizerView && (
+          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              {pick('Plan your own', 'Створіть власне опитування')}
+            </p>
+            <p className="mt-1 text-sm text-slate-700">
+              {pick(
+                'Need to coordinate another group? Launch your own poll in one tap.',
+                'Потрібно узгодити іншу групу? Запустіть власне опитування в один дотик.'
+              )}
+            </p>
+            <div className="mt-2">
+              <Link
+                to="/"
+                onClick={() =>
+                  trackEvent('participant_to_organizer_cta_clicked', {
+                    poll_id: slug,
+                    source: 'post_vote'
+                  })
+                }
+                className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+              >
+                {pick('Create your own poll', 'Створити своє опитування')}
+              </Link>
+            </div>
+          </section>
         )}
 
         <AvailabilityGrid

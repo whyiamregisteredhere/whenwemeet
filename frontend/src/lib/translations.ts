@@ -1448,4 +1448,21 @@ export const TRANSLATIONS_BY_LOCALE: Record<TranslatedLocale, Record<string, str
     "whenwemeet.io invite": "zaproszenieWhenwemeet.io",
     "We'll scroll to the ready section after create.": "Po utworzeniu automatycznie przewiniemy do sekcji gotowości."
   }
-} as const;
+};
+
+const FALLBACK_TRANSLATION_KEYS = [
+  '0 responses so far',
+  'Create your own poll',
+  'Need to coordinate another group? Launch your own poll in one tap.',
+  'No account needed for participants.',
+  'Plan your own',
+  'whenwemeet.io poll'
+] as const;
+
+for (const dictionary of Object.values(TRANSLATIONS_BY_LOCALE)) {
+  for (const key of FALLBACK_TRANSLATION_KEYS) {
+    if (!(key in dictionary)) {
+      dictionary[key] = key;
+    }
+  }
+}
