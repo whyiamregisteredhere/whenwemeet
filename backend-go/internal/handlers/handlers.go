@@ -18,6 +18,7 @@ type Handler struct {
 	reminders   *reminderStore
 	webhooks    *webhookStore
 	groups      *groupStore
+	traffic     *trafficGateStore
 	webhookHTTP *http.Client
 }
 
@@ -28,11 +29,13 @@ func New(svc *service.Service) *Handler {
 		reminders:   newReminderStore(),
 		webhooks:    newWebhookStore(),
 		groups:      newGroupStore(),
+		traffic:     newTrafficGateStore(),
 		webhookHTTP: &http.Client{},
 	}
 }
 
 func (h *Handler) Register(r *gin.Engine) {
+	r.Use(h.trafficTrackingMiddleware)
 	r.GET("/healthz", h.healthz)
 	r.GET("/s/:slug", h.sharePage)
 	r.GET("/og/events/:slug", h.ogEventImage)
@@ -41,6 +44,7 @@ func (h *Handler) Register(r *gin.Engine) {
 	{
 		api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
 		api.GET("/templates", h.listTemplates)
+		api.GET("/admin/traffic/rolling-30d", h.getRollingTraffic30d)
 		api.POST("/groups", h.createGroup)
 		api.GET("/groups/:group_slug", h.getGroup)
 		api.POST("/groups/:group_slug/events", h.createGroupEvent)

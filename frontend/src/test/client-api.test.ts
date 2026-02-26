@@ -8,6 +8,7 @@ import {
   getEvent,
   getGroup,
   getGroupHistory,
+  getTrafficGateStatus,
   getWebhookIntegrationStatus,
   getReminderStatus,
   getTemplates,
@@ -169,6 +170,32 @@ describe('api client groups contract', () => {
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/groups/product-ops');
     expect(String(fetchMock.mock.calls[2]?.[0])).toBe('/api/groups/product-ops/events');
     expect(String(fetchMock.mock.calls[3]?.[0])).toBe('/api/groups/product-ops/history?event_type=recurring');
+  });
+});
+
+describe('api client monetization traffic gate contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('loads rolling traffic and ad gate status', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          rolling_30d_unique_visitors: 99000,
+          ads_min_unique_visitors_30d: 100000,
+          ads_enabled: false,
+          pricing_experiment_variant: 'control',
+          as_of: '2026-01-15T12:00:00Z'
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await getTrafficGateStatus();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/admin/traffic/rolling-30d');
+    expect(response.ads_enabled).toBe(false);
   });
 });
 

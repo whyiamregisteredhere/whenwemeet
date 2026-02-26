@@ -120,6 +120,8 @@ test.describe('Visual baseline @feature-1', () => {
     try {
       await session.page.goto('/');
       await shot(session.page, 'create-default.png');
+      await expect(session.page.getByTestId('ad-slot-hidden')).toBeVisible();
+      await shot(session.page, 'pricing-experiment-hidden.png');
       await shot(session.page, 'calendar-overlay-off.png');
       await session.page.getByLabel('Import ICS file').setInputFiles({
         name: 'calendar.ics',
@@ -182,6 +184,20 @@ test.describe('Visual baseline @feature-1', () => {
       await session.page.goto('/guides/availability-poll');
       await expect(session.page.getByRole('heading', { name: 'Availability Poll Guide' })).toBeVisible();
       await shot(session.page, 'seo-guides-availability-poll.png');
+
+      const adEnabledApi = new MockApiServer({
+        nowMs: FIXED_NOW,
+        trafficUniqueVisitors30d: 150000,
+        adsMinUniqueVisitors30d: 100000
+      });
+      const adEnabledSession = await createVisualSession(browser, adEnabledApi, 'UTC');
+      try {
+        await adEnabledSession.page.goto('/');
+        await expect(adEnabledSession.page.getByTestId('ad-slot')).toBeVisible();
+        await shot(adEnabledSession.page, 'pricing-experiment-visible.png');
+      } finally {
+        await adEnabledSession.context.close().catch(() => undefined);
+      }
 
       const groupCreate = await session.page.evaluate(async () => {
         const response = await fetch('/api/groups', {

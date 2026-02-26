@@ -21,8 +21,23 @@ function renderCreatePage(initialPath = '/') {
 }
 
 describe('CreateEventPage UI behavior', () => {
+  let trafficGateResponse: {
+    rolling_30d_unique_visitors: number;
+    ads_min_unique_visitors_30d: number;
+    ads_enabled: boolean;
+    pricing_experiment_variant: string;
+    as_of: string;
+  };
+
   beforeEach(() => {
     window.localStorage.clear();
+    trafficGateResponse = {
+      rolling_30d_unique_visitors: 5200,
+      ads_min_unique_visitors_30d: 100000,
+      ads_enabled: false,
+      pricing_experiment_variant: 'control',
+      as_of: '2026-01-15T12:00:00Z'
+    };
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input).includes('/api/templates')) {
         return new Response(
@@ -70,6 +85,9 @@ describe('CreateEventPage UI behavior', () => {
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
+      }
+      if (String(input).includes('/api/admin/traffic/rolling-30d')) {
+        return new Response(JSON.stringify(trafficGateResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
     });
@@ -191,6 +209,25 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByText('Questions, feedback, or partnership inquiries? Contact:')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '000yube@gmail.com' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
+  });
+
+  it('keeps ad slot hidden while traffic gate is below threshold', async () => {
+    renderCreatePage();
+    expect(await screen.findByLabelText('Pricing experiment')).toBeInTheDocument();
+    expect(screen.getByTestId('ad-slot-hidden')).toBeInTheDocument();
+  });
+
+  it('shows ad slot preview once traffic gate is enabled', async () => {
+    trafficGateResponse = {
+      rolling_30d_unique_visitors: 120000,
+      ads_min_unique_visitors_30d: 100000,
+      ads_enabled: true,
+      pricing_experiment_variant: 'founder_plus',
+      as_of: '2026-01-15T12:00:00Z'
+    };
+    renderCreatePage();
+    expect(await screen.findByTestId('ad-slot')).toBeInTheDocument();
+    expect(screen.getByText('Variant: founder_plus')).toBeInTheDocument();
   });
 
   it('updates event timezone and closes picker after selection', async () => {

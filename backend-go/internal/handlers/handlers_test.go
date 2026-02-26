@@ -1315,3 +1315,59 @@ func TestGroups_CreateRequiresName(t *testing.T) {
 		t.Fatalf("expected 400 for missing name, got %d body=%s", resp.Code, resp.Body.String())
 	}
 }
+
+func TestTrafficGateStatus_CountsRollingVisitorsAndEnablesAdsAtThreshold(t *testing.T) {
+	t.Setenv("ADS_MIN_UNIQUE_VISITORS_30D", "2")
+	r, _, _ := newHandlersTestRouterWithHandler()
+
+	first := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		"/api/admin/traffic/rolling-30d",
+		"",
+		map[string]string{"X-Visitor-Id": "visitor-a"},
+	)
+	if first.Code != http.StatusOK {
+		t.Fatalf("expected 200 for first traffic request, got %d body=%s", first.Code, first.Body.String())
+	}
+	if !strings.Contains(first.Body.String(), `"rolling_30d_unique_visitors":1`) {
+		t.Fatalf("expected rolling visitor count 1, body=%s", first.Body.String())
+	}
+	if !strings.Contains(first.Body.String(), `"ads_enabled":false`) {
+		t.Fatalf("expected ads disabled below threshold, body=%s", first.Body.String())
+	}
+
+	second := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		"/api/admin/traffic/rolling-30d",
+		"",
+		map[string]string{"X-Visitor-Id": "visitor-b"},
+	)
+	if second.Code != http.StatusOK {
+		t.Fatalf("expected 200 for second traffic request, got %d body=%s", second.Code, second.Body.String())
+	}
+	if !strings.Contains(second.Body.String(), `"rolling_30d_unique_visitors":2`) {
+		t.Fatalf("expected rolling visitor count 2, body=%s", second.Body.String())
+	}
+	if !strings.Contains(second.Body.String(), `"ads_enabled":true`) {
+		t.Fatalf("expected ads enabled at threshold, body=%s", second.Body.String())
+	}
+}
+
+func TestTrafficGateStatus_UsesOverrideForAdGate(t *testing.T) {
+	t.Setenv("ADS_MIN_UNIQUE_VISITORS_30D", "100000")
+	t.Setenv("TRAFFIC_ROLLING_30D_UNIQUE_VISITORS", "120000")
+	r := newHandlersTestRouter()
+
+	resp := performRequest(r, http.MethodGet, "/api/admin/traffic/rolling-30d", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for traffic request, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"rolling_30d_unique_visitors":120000`) {
+		t.Fatalf("expected rolling override in response, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"ads_enabled":true`) {
+		t.Fatalf("expected ads enabled from override value, body=%s", resp.Body.String())
+	}
+}

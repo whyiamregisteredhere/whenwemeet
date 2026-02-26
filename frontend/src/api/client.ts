@@ -19,6 +19,7 @@ import type {
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
   TemplateSummary,
+  TrafficGateStatus,
   WebhookConfigRequest,
   WebhookStatus,
   UpdateParticipantPayload,
@@ -90,6 +91,10 @@ export function parseCalendarOverlayICS(payload: CalendarOverlayRequest): Promis
     method: 'POST',
     body: JSON.stringify(payload)
   });
+}
+
+export function getTrafficGateStatus(): Promise<TrafficGateStatus> {
+  return request('/api/admin/traffic/rolling-30d');
 }
 
 export function createGroup(payload: CreateGroupRequest): Promise<CreateGroupResponse> {

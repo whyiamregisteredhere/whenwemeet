@@ -325,17 +325,21 @@ export class MockApiServer {
   private readonly events = new Map<string, EventState>();
   private readonly groups = new Map<string, GroupRecord>();
   private readonly nowMs: () => number;
+  private readonly trafficUniqueVisitors30d: number;
+  private readonly adsMinUniqueVisitors30d: number;
   private eventCounter = 0;
   private groupCounter = 0;
   private participantCounter = 0;
 
-  constructor(options: { nowMs?: number } = {}) {
+  constructor(options: { nowMs?: number; trafficUniqueVisitors30d?: number; adsMinUniqueVisitors30d?: number } = {}) {
     if (typeof options.nowMs === 'number') {
       const fixedNow = options.nowMs;
       this.nowMs = () => fixedNow;
-      return;
+    } else {
+      this.nowMs = () => Date.now();
     }
-    this.nowMs = () => Date.now();
+    this.trafficUniqueVisitors30d = typeof options.trafficUniqueVisitors30d === 'number' ? options.trafficUniqueVisitors30d : 5200;
+    this.adsMinUniqueVisitors30d = typeof options.adsMinUniqueVisitors30d === 'number' ? options.adsMinUniqueVisitors30d : 100000;
   }
 
   private nowDate(): Date {
@@ -470,6 +474,11 @@ export class MockApiServer {
 
     if (method === 'POST' && path === '/api/events') {
       await this.handleCreateEvent(route);
+      return;
+    }
+
+    if (method === 'GET' && path === '/api/admin/traffic/rolling-30d') {
+      await this.handleTrafficGate(route);
       return;
     }
 
@@ -688,6 +697,17 @@ export class MockApiServer {
     };
 
     await this.json(route, 200, payload);
+  }
+
+  private async handleTrafficGate(route: Route): Promise<void> {
+    const adsEnabled = this.trafficUniqueVisitors30d >= this.adsMinUniqueVisitors30d;
+    await this.json(route, 200, {
+      rolling_30d_unique_visitors: this.trafficUniqueVisitors30d,
+      ads_min_unique_visitors_30d: this.adsMinUniqueVisitors30d,
+      ads_enabled: adsEnabled,
+      pricing_experiment_variant: adsEnabled ? 'founder_plus' : 'control',
+      as_of: this.nowISO()
+    });
   }
 
   private nextGroupSlug(name: string): string {
