@@ -184,6 +184,7 @@ export function CreateEventPage() {
   const isSimplePlanningMode = planningMode === 'simple';
   const showQuickAvailabilityBlocks = isMobileWizard || isSimplePlanningMode;
   const showAdvancedAvailabilityEditor = planningMode === 'advanced' && (!isMobileWizard || showAdvancedGridEditorMobile);
+  const noCalendarOAuthProvidersEnabled = !overlayProviders.google && !overlayProviders.outlook;
   const weekdayLabel = (weekday: number): string => {
     switch (weekday) {
       case 0:
@@ -578,7 +579,17 @@ export function CreateEventPage() {
       return;
     }
     if (!overlayProviders[provider]) {
-      setOverlayImportError(pick('Calendar provider is not configured yet.', 'Постачальник календаря ще не налаштований.'));
+      setOverlayImportError(
+        provider === 'google'
+          ? pick(
+              'Google Calendar OAuth is not configured on this server yet. Use ICS import for now.',
+              'OAuth Google Calendar ще не налаштований на цьому сервері. Тимчасово використайте імпорт ICS.'
+            )
+          : pick(
+              'Outlook Calendar OAuth is not configured on this server yet. Use ICS import for now.',
+              'OAuth Outlook Calendar ще не налаштований на цьому сервері. Тимчасово використайте імпорт ICS.'
+            )
+      );
       return;
     }
     const popupWindow = window.open('', `when2plan-calendar-${provider}`, 'popup,width=520,height=700');
@@ -1039,8 +1050,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               {pick('About', 'Про сервіс')}
             </Link>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="w-[160px] max-w-full">
+          <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
+            <div className="w-full max-w-full sm:w-[180px]">
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
@@ -1626,22 +1637,42 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         <p className="mt-2 text-xs text-slate-600">
                           {pick('Connect calendar (Google / Outlook)', 'Підключіть календар (Google / Outlook)')}
                         </p>
+                        {noCalendarOAuthProvidersEnabled && (
+                          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
+                            {pick(
+                              'Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.',
+                              'OAuth для Google та Outlook ще не налаштований на цьому сервері. Ви все одно можете імпортувати ICS-файл нижче.'
+                            )}
+                          </p>
+                        )}
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">
                           <button
                             type="button"
                             onClick={() => void onConnectCalendarProvider('google')}
-                            disabled={!overlayProviders.google || overlayOAuthBusyProvider !== null}
-                            className="touch-target rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                            disabled={overlayOAuthBusyProvider !== null}
+                            className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
+                              overlayProviders.google ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
+                            }`}
                           >
-                            {overlayOAuthBusyProvider === 'google' ? pick('Connecting...', 'Підключення...') : pick('Connect Google Calendar', 'Підключити Google Calendar')}
+                            {overlayOAuthBusyProvider === 'google'
+                              ? pick('Connecting...', 'Підключення...')
+                              : overlayProviders.google
+                                ? pick('Connect Google Calendar', 'Підключити Google Calendar')
+                                : pick('Google setup required', 'Потрібне налаштування Google')}
                           </button>
                           <button
                             type="button"
                             onClick={() => void onConnectCalendarProvider('outlook')}
-                            disabled={!overlayProviders.outlook || overlayOAuthBusyProvider !== null}
-                            className="touch-target rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                            disabled={overlayOAuthBusyProvider !== null}
+                            className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
+                              overlayProviders.outlook ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
+                            }`}
                           >
-                            {overlayOAuthBusyProvider === 'outlook' ? pick('Connecting...', 'Підключення...') : pick('Connect Outlook Calendar', 'Підключити Outlook Calendar')}
+                            {overlayOAuthBusyProvider === 'outlook'
+                              ? pick('Connecting...', 'Підключення...')
+                              : overlayProviders.outlook
+                                ? pick('Connect Outlook Calendar', 'Підключити Outlook Calendar')
+                                : pick('Outlook setup required', 'Потрібне налаштування Outlook')}
                           </button>
                         </div>
                         <p className="mt-2 text-xs text-slate-600">

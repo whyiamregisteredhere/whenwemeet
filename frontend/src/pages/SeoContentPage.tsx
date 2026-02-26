@@ -60,8 +60,8 @@ export function SeoContentPage() {
         <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">{page.eyebrow}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="w-[164px] max-w-full">
+            <div className="grid gap-2 sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
+              <div className="w-full max-w-full sm:w-[180px]">
                 <LanguageSwitcher />
               </div>
               <ThemeSwitcher />

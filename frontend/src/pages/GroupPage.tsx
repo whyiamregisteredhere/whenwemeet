@@ -186,8 +186,10 @@ export function GroupPage() {
               <h1 className="mt-2 text-3xl font-bold text-ink">{group.name}</h1>
               {group.description && <p className="mt-1 text-sm text-slate-700">{group.description}</p>}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <LanguageSwitcher />
+            <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
+              <div className="w-full max-w-full sm:w-[180px]">
+                <LanguageSwitcher />
+              </div>
               <ThemeSwitcher />
               <UITemplateSwitcher />
             </div>

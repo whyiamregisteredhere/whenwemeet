@@ -1235,8 +1235,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </span>
             </div>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <div className="w-[160px] max-w-full">
+          <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
+            <div className="w-full max-w-full sm:w-[180px]">
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />

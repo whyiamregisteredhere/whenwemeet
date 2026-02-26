@@ -46,6 +46,10 @@ describe('CreateEventPage UI behavior', () => {
     pricing_experiment_variant: string;
     as_of: string;
   };
+  let overlayProvidersResponse: {
+    google: { enabled: boolean };
+    outlook: { enabled: boolean };
+  };
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -67,6 +71,10 @@ describe('CreateEventPage UI behavior', () => {
       ads_enabled: false,
       pricing_experiment_variant: 'control',
       as_of: '2026-01-15T12:00:00Z'
+    };
+    overlayProvidersResponse = {
+      google: { enabled: true },
+      outlook: { enabled: true }
     };
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input).includes('/api/templates')) {
@@ -119,10 +127,7 @@ describe('CreateEventPage UI behavior', () => {
       if (String(input).includes('/api/calendar/overlay/providers')) {
         return new Response(
           JSON.stringify({
-            providers: {
-              google: { enabled: true },
-              outlook: { enabled: true }
-            }
+            providers: overlayProvidersResponse
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
@@ -498,6 +503,26 @@ describe('CreateEventPage UI behavior', () => {
     expect(await screen.findByText(/Source: Google calendar/)).toBeInTheDocument();
     const busySlot = screen.getByRole('button', { name: /Mon 09:00/ });
     expect(busySlot.className).toContain('bg-rose-50');
+  });
+
+  it('shows setup guidance when Google/Outlook OAuth is unavailable', async () => {
+    overlayProvidersResponse = {
+      google: { enabled: false },
+      outlook: { enabled: false }
+    };
+
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+
+    expect(await screen.findByText('Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.')).toBeInTheDocument();
+    const googleButton = screen.getByRole('button', { name: 'Google setup required' });
+    const outlookButton = screen.getByRole('button', { name: 'Outlook setup required' });
+    expect(googleButton).toBeEnabled();
+    expect(outlookButton).toBeEnabled();
+
+    await user.click(googleButton);
+    expect(await screen.findByText('Google Calendar OAuth is not configured on this server yet. Use ICS import for now.')).toBeInTheDocument();
   });
 
   it('uses mobile wizard steps before enabling final create action', async () => {
