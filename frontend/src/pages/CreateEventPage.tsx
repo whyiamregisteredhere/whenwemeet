@@ -733,24 +733,29 @@ export function CreateEventPage() {
     }
     const alignedStart = Math.ceil(candidateStart / MIN_SLOT_DURATION_MINUTES) * MIN_SLOT_DURATION_MINUTES;
     let addedCount = 0;
-    setSelectedSlots((prev) => {
-      const next = new Set(prev);
-      for (let cursor = alignedStart; cursor + slotDurationMinutes <= candidateEnd; cursor += MIN_SLOT_DURATION_MINUTES) {
-        const time = `${String(Math.floor(cursor / 60)).padStart(2, '0')}:${String(cursor % 60).padStart(2, '0')}`;
-        next.add(`${blockDayKey}${SLOT_KEY_SEP}${time}`);
+    const next = new Set(selectedSlots);
+    for (let cursor = alignedStart; cursor + slotDurationMinutes <= candidateEnd; cursor += MIN_SLOT_DURATION_MINUTES) {
+      const time = `${String(Math.floor(cursor / 60)).padStart(2, '0')}:${String(cursor % 60).padStart(2, '0')}`;
+      const slotKey = `${blockDayKey}${SLOT_KEY_SEP}${time}`;
+      if (!next.has(slotKey)) {
+        next.add(slotKey);
         addedCount += 1;
       }
-      return next;
-    });
+    }
     if (addedCount === 0) {
-      setError(
-        pick(
-          'No valid starts could be added from that block. Try a wider block or adjust event length.',
-          'З цього блоку не вдалося додати стартів. Спробуйте ширший блок або змініть тривалість події.'
-        )
-      );
+      if (next.size === 0) {
+        setError(
+          pick(
+            'No valid starts could be added from that block. Try a wider block or adjust event length.',
+            'З цього блоку не вдалося додати стартів. Спробуйте ширший блок або змініть тривалість події.'
+          )
+        );
+      } else {
+        setError(null);
+      }
       return;
     }
+    setSelectedSlots(next);
     setError(null);
     trackEvent('availability_block_added', {
       mode: eventType,
@@ -1562,17 +1567,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <>
                 <div>
                   <p className="mb-2 text-sm font-medium">{pick('Paint proposed slots', 'Позначте запропоновані слоти')}</p>
-                  <p className="mb-2 text-xs text-slate-600">
-                    {isSimplePlanningMode
-                      ? pick(
-                          'Add one or more day/time blocks. At least one proposed slot is required to create an event.',
-                          'Додайте один або кілька блоків день/час. Для створення події потрібен щонайменше один слот.'
-                        )
-                      : pick(
-                          'Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.',
-                          'Спочатку встановіть найраніший/найпізніший час, потім оберіть часи старту. Для створення події потрібен щонайменше один слот.'
-                        )}
-                  </p>
+                  {!showQuickAvailabilityBlocks && (
+                    <p className="mb-2 text-xs text-slate-600">
+                      {pick(
+                        'Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.',
+                        'Спочатку встановіть найраніший/найпізніший час, потім оберіть часи старту. Для створення події потрібен щонайменше один слот.'
+                      )}
+                    </p>
+                  )}
                   {showQuickAvailabilityBlocks && (
                     <section className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                       <p className="text-sm font-medium text-ink">

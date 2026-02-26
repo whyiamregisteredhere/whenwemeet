@@ -579,4 +579,21 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
   });
 
+  it('does not show no-valid-starts error when starts are already selected', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '10:00' } });
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '09:10' } });
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '09:40' } });
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+
+    expect(screen.queryByText('No valid starts could be added from that block. Try a wider block or adjust event length.')).not.toBeInTheDocument();
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
+  });
+
 });
