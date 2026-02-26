@@ -702,9 +702,13 @@ export function CreateEventPage() {
   }
 
   function onApplyAvailabilityBlock() {
-    if (!blockDayKey) {
+    const resolvedDayKey = blockDayKey || dayColumns[0]?.key || '';
+    if (!resolvedDayKey) {
       setError(pick('Add days first, then paint proposed time slots.', 'Спочатку додайте дні, потім позначте запропоновані слоти.'));
       return;
+    }
+    if (resolvedDayKey !== blockDayKey) {
+      setBlockDayKey(resolvedDayKey);
     }
     const blockStartMinutes = parseTimeToMinutes(blockStartInput);
     const blockEndMinutes = parseTimeToMinutes(blockEndInput);
@@ -736,7 +740,7 @@ export function CreateEventPage() {
     const next = new Set(selectedSlots);
     for (let cursor = alignedStart; cursor + slotDurationMinutes <= candidateEnd; cursor += MIN_SLOT_DURATION_MINUTES) {
       const time = `${String(Math.floor(cursor / 60)).padStart(2, '0')}:${String(cursor % 60).padStart(2, '0')}`;
-      const slotKey = `${blockDayKey}${SLOT_KEY_SEP}${time}`;
+      const slotKey = `${resolvedDayKey}${SLOT_KEY_SEP}${time}`;
       if (!next.has(slotKey)) {
         next.add(slotKey);
         addedCount += 1;
@@ -759,21 +763,25 @@ export function CreateEventPage() {
     setError(null);
     trackEvent('availability_block_added', {
       mode: eventType,
-      day_key: blockDayKey,
+      day_key: resolvedDayKey,
       starts_added: addedCount,
       slot_duration_minutes: slotDurationMinutes
     });
   }
 
   function onClearAvailabilityForDay() {
-    if (!blockDayKey) {
+    const resolvedDayKey = blockDayKey || dayColumns[0]?.key || '';
+    if (!resolvedDayKey) {
       return;
+    }
+    if (resolvedDayKey !== blockDayKey) {
+      setBlockDayKey(resolvedDayKey);
     }
     setSelectedSlots((prev) => {
       const next = new Set<string>();
       for (const key of prev) {
         const parsed = parseProposedSlotKey(key);
-        if (!parsed || parsed.dayKey !== blockDayKey) {
+        if (!parsed || parsed.dayKey !== resolvedDayKey) {
           next.add(key);
         }
       }
@@ -1577,9 +1585,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   )}
                   {showQuickAvailabilityBlocks && (
                     <section className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
-                      <p className="text-sm font-medium text-ink">
-                        {pick('Quick availability blocks (mobile first)', 'Швидкі блоки доступності (мобільний режим)')}
-                      </p>
+                      <p className="text-sm font-medium text-ink">{pick('Quick availability blocks', 'Швидкі блоки доступності')}</p>
                       <p className="mt-1 text-xs text-slate-600">
                         {pick(
                           'Add a day + time block first. Use the advanced grid only if you need precise per-slot editing.',

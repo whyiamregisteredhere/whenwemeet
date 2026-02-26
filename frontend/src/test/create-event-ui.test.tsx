@@ -365,7 +365,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
     expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
-    expect(screen.getByText('Quick availability blocks (mobile first)')).toBeInTheDocument();
+    expect(screen.getByText('Quick availability blocks')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(await screen.findByText('Template library')).toBeInTheDocument();
@@ -568,7 +568,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.type(screen.getByLabelText('Title'), 'Quick blocks');
     await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
 
-    expect(screen.getByText('Quick availability blocks (mobile first)')).toBeInTheDocument();
+    expect(screen.getByText('Quick availability blocks')).toBeInTheDocument();
     expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
     expect(screen.getByText('Selected starts: 0')).toBeInTheDocument();
 
@@ -593,6 +593,17 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Add block' }));
 
     expect(screen.queryByText('No valid starts could be added from that block. Try a wider block or adjust event length.')).not.toBeInTheDocument();
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
+  });
+
+  it('falls back to first available day when quick-block day selection is empty', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+
+    expect(screen.queryByText('Add days first, then paint proposed time slots.')).not.toBeInTheDocument();
     expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
   });
 

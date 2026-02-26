@@ -1548,6 +1548,7 @@ const FALLBACK_TRANSLATION_KEYS = [
   'Availability block is too short for the selected event length.',
   'No valid starts could be added from that block. Try a wider block or adjust event length.',
   'Quick availability blocks (mobile first)',
+  'Quick availability blocks',
   'Add one or more day/time blocks. At least one proposed slot is required to create an event.',
   'Add a day + time block first. Use the advanced grid only if you need precise per-slot editing.',
   'Day',
