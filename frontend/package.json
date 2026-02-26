@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:visual": "playwright test e2e/visual-baseline.spec.ts",
     "test:e2e:matrix": "PW_DEVICE_MATRIX=1 playwright test",
     "test:e2e:ui": "playwright test --ui"
   },

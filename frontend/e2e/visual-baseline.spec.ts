@@ -1,0 +1,227 @@
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+import { MockApiServer } from './support/mockApi';
+
+type Session = {
+  context: BrowserContext;
+  page: Page;
+};
+
+const FIXED_NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
+
+async function createVisualSession(
+  browser: Browser,
+  api: MockApiServer,
+  timezoneId: string,
+  colorScheme: 'light' | 'dark' = 'light'
+): Promise<Session> {
+  const context = await browser.newContext({
+    locale: 'en-US',
+    timezoneId,
+    colorScheme
+  });
+  await context.addInitScript((fixedNow) => {
+    try {
+      window.localStorage.setItem('when2plan_locale', 'en');
+    } catch {
+      // Ignore local storage setup errors.
+    }
+
+    const RealDate = Date;
+    class MockDate extends RealDate {
+      constructor(...args: ConstructorParameters<typeof Date>) {
+        if (args.length === 0) {
+          super(fixedNow);
+          return;
+        }
+        super(...args);
+      }
+
+      static now() {
+        return fixedNow;
+      }
+    }
+    MockDate.parse = RealDate.parse;
+    MockDate.UTC = RealDate.UTC;
+    Object.defineProperty(window, 'Date', {
+      configurable: true,
+      value: MockDate
+    });
+
+    let seed = 1337;
+    Math.random = () => {
+      seed = (seed * 1664525 + 1013904223) % 0x100000000;
+      return seed / 0x100000000;
+    };
+
+    Object.defineProperty(window, 'EventSource', {
+      configurable: true,
+      value: undefined
+    });
+  }, FIXED_NOW);
+
+  await api.install(context);
+  const page = await context.newPage();
+  return { context, page };
+}
+
+async function stabilize(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content: `
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        caret-color: transparent !important;
+      }
+    `
+  });
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  await stabilize(page);
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveScreenshot(name, { fullPage: true });
+}
+
+async function chooseTimezoneOption(page: Page, query: string, optionSecondary: string): Promise<void> {
+  await page.getByPlaceholder('Search city, country, or timezone').fill(query);
+  await page.getByText(optionSecondary).locator('xpath=ancestor::button[1]').click();
+}
+
+async function createEventFromCreatePage(page: Page, title: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+}
+
+test.describe('Visual baseline @feature-1', () => {
+  test('create page states and about page', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createVisualSession(browser, api, 'UTC');
+
+    try {
+      await session.page.goto('/');
+      await shot(session.page, 'create-default.png');
+
+      await session.page.getByRole('button', { name: 'One-time' }).click();
+      await shot(session.page, 'create-one-time.png');
+
+      await session.page.getByRole('button', { name: 'Event timezone' }).click();
+      await shot(session.page, 'create-timezone-open.png');
+      await session.page.keyboard.press('Escape');
+
+      await session.page.getByRole('button', { name: 'Dark' }).click();
+      await shot(session.page, 'create-dark-theme.png');
+      await session.page.getByRole('button', { name: 'Light' }).click();
+
+      await session.page.getByRole('button', { name: 'Recurring' }).click();
+      await session.page.getByLabel('Title').fill('Visual baseline event');
+      await session.page.locator('button[title^="Start slot"]').first().click();
+      await session.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+      await shot(session.page, 'create-event-ready.png');
+
+      await session.page.getByRole('link', { name: 'About' }).click();
+      await expect(session.page.getByRole('heading', { name: 'About whenwemeet.io' })).toBeVisible();
+      await shot(session.page, 'about-page.png');
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
+  test('event organizer and participant states', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createVisualSession(browser, api, 'UTC');
+    const participant = await createVisualSession(browser, api, 'America/Toronto');
+
+    try {
+      await createEventFromCreatePage(organizer.page, 'Visual organizer open poll');
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await expect(organizer.page.getByText('Share event')).toBeVisible();
+      await shot(organizer.page, 'event-organizer-open.png');
+
+      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await shot(organizer.page, 'event-organizer-lock-panel.png');
+
+      const openEventUrl = organizer.page.url();
+      await participant.page.goto(openEventUrl);
+      await expect(participant.page.getByPlaceholder('Your name')).toBeVisible();
+      await shot(participant.page, 'event-participant-prejoin.png');
+
+      const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
+      await joinSection.getByRole('button').first().click();
+      await chooseTimezoneOption(participant.page, 'berlin', 'Europe/Berlin · UTC+01:00');
+      await shot(participant.page, 'event-participant-timezone-changed.png');
+
+      await participant.page.locator('button[title*="available"]').first().click();
+      await expect(participant.page.getByText('Name is required before selecting a time.')).toBeVisible();
+      await shot(participant.page, 'event-participant-name-required.png');
+
+      await participant.page.getByPlaceholder('Your name').fill('Alex');
+      await participant.page.locator('button[title*="available"]').first().click();
+      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await shot(participant.page, 'event-participant-post-vote.png');
+
+      await createEventFromCreatePage(organizer.page, 'Visual lock with slot');
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await organizer.page.locator('input[type="checkbox"]').first().check();
+      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
+      await shot(organizer.page, 'event-organizer-locked-with-slot.png');
+
+      await createEventFromCreatePage(organizer.page, 'Visual no-slot lock');
+      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await expect(organizer.page.getByText('Event finalized')).toBeVisible();
+      await shot(organizer.page, 'event-organizer-locked-no-slot.png');
+    } finally {
+      await participant.context.close().catch(() => undefined);
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('error states', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createVisualSession(browser, api, 'UTC');
+
+    try {
+      await session.page.goto('/e/not-found-slug');
+      await expect(session.page.getByRole('heading', { name: 'Event not found' })).toBeVisible();
+      await shot(session.page, 'event-not-found.png');
+
+      await session.page.goto('/');
+      await session.page.evaluate(() => {
+        const slug = 'missing-org-event';
+        const organizerKey = `commontime:org:${slug}`;
+        const organizerEventsKey = 'commontime:org:events';
+        const organizerEvents = [
+          {
+            slug,
+            title: 'Missing event',
+            eventType: 'one_time',
+            shareUrl: `${window.location.origin}/e/${slug}`,
+            createdAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString()
+          }
+        ];
+        localStorage.setItem(organizerKey, 'org-token');
+        localStorage.setItem(organizerEventsKey, JSON.stringify(organizerEvents));
+      });
+      await session.page.goto('/e/missing-org-event');
+      await expect(session.page.getByRole('heading', { name: 'Event unavailable' })).toBeVisible();
+      await shot(session.page, 'event-unavailable.png');
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+});
