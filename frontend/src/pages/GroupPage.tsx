@@ -36,6 +36,11 @@ export function GroupPage() {
   const [createType, setCreateType] = useState<CreateType>('recurring');
   const [creating, setCreating] = useState(false);
   const [createdEvent, setCreatedEvent] = useState<CreateGroupEventResponse | null>(null);
+  const quickPresets: Array<{ label: string; title: string; type: CreateType }> = [
+    { label: 'Weekly sync', title: 'Weekly sync', type: 'recurring' },
+    { label: 'Interview loop', title: 'Interview loop', type: 'one_time' },
+    { label: 'Study group', title: 'Study group', type: 'recurring' }
+  ];
 
   const historyTitle = useMemo(() => (filter === 'recurring' ? 'Recurring poll history' : 'Group history'), [filter]);
 
@@ -87,6 +92,38 @@ export function GroupPage() {
       const response = await createGroupEvent(groupSlug, {
         title: titleInput.trim() || undefined,
         event_type: createType
+      });
+      saveOrganizerToken(response.slug, response.organizer_token);
+      saveOrganizerEvent({
+        slug: response.slug,
+        title: response.event.title,
+        eventType: response.event.event_type,
+        shareUrl: response.share_url
+      });
+      setCreatedEvent(response);
+      setTitleInput('');
+      const refreshed = await getGroupHistory(groupSlug, filter === 'recurring' ? 'recurring' : undefined);
+      setEvents(refreshed.events);
+      setGroup(refreshed.group);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create event from group defaults.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function onCreateFromPreset(preset: { title: string; type: CreateType }) {
+    if (creating) {
+      return;
+    }
+    setTitleInput(preset.title);
+    setCreateType(preset.type);
+    setCreating(true);
+    setError(null);
+    try {
+      const response = await createGroupEvent(groupSlug, {
+        title: preset.title,
+        event_type: preset.type
       });
       saveOrganizerToken(response.slug, response.organizer_token);
       saveOrganizerEvent({
@@ -161,6 +198,22 @@ export function GroupPage() {
         <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Create from group</p>
           <p className="mt-1 text-sm text-slate-700">Reuse this group default setup for the next scheduling poll.</p>
+          <div className="mt-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Quick start</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              {quickPresets.map((preset) => (
+                <button
+                  key={`${preset.label}-${preset.type}`}
+                  type="button"
+                  disabled={creating}
+                  onClick={() => void onCreateFromPreset({ title: `${group.name} ${preset.title.toLowerCase()}`, type: preset.type })}
+                  className="touch-target rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
             <label className="grid gap-1 text-xs text-slate-600">
               <span>Poll title (optional)</span>

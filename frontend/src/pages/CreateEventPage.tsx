@@ -116,6 +116,10 @@ export function CreateEventPage() {
   const [overlayImportError, setOverlayImportError] = useState<string | null>(null);
   const [overlayFileName, setOverlayFileName] = useState<string | null>(null);
   const [overlayParsedEvents, setOverlayParsedEvents] = useState(0);
+  const [showAdvancedGridEditorMobile, setShowAdvancedGridEditorMobile] = useState(false);
+  const [blockDayKey, setBlockDayKey] = useState('');
+  const [blockStartInput, setBlockStartInput] = useState('09:00');
+  const [blockEndInput, setBlockEndInput] = useState('17:00');
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -282,6 +286,16 @@ export function CreateEventPage() {
       setWizardStep('details');
     }
   }, [isMobileWizard, wizardStep]);
+
+  useEffect(() => {
+    if (dayColumns.length === 0) {
+      setBlockDayKey('');
+      return;
+    }
+    if (!dayColumns.some((day) => day.key === blockDayKey)) {
+      setBlockDayKey(dayColumns[0]?.key || '');
+    }
+  }, [dayColumns, blockDayKey]);
 
   useEffect(() => {
     if (!created) {
@@ -498,6 +512,82 @@ export function CreateEventPage() {
       mode: eventType,
       suggested_slots: overlaySuggestedSlots.size
     });
+  }
+
+  function onApplyAvailabilityBlock() {
+    if (!blockDayKey) {
+      setError(pick('Add days first, then paint proposed time slots.', 'Спочатку додайте дні, потім позначте запропоновані слоти.'));
+      return;
+    }
+    const blockStartMinutes = parseTimeToMinutes(blockStartInput);
+    const blockEndMinutes = parseTimeToMinutes(blockEndInput);
+    const visibleStartMinutes = parseTimeToMinutes(slotRangeStart);
+    const visibleEndMinutes = parseTimeToMinutes(slotRangeEnd);
+    if (
+      blockStartMinutes === null ||
+      blockEndMinutes === null ||
+      visibleStartMinutes === null ||
+      visibleEndMinutes === null ||
+      blockEndMinutes <= blockStartMinutes
+    ) {
+      setError(pick('Choose a valid time window.', 'Оберіть коректне вікно часу.'));
+      return;
+    }
+    const candidateStart = Math.max(blockStartMinutes, visibleStartMinutes);
+    const candidateEnd = Math.min(blockEndMinutes, visibleEndMinutes);
+    if (candidateEnd - candidateStart < slotDurationMinutes) {
+      setError(
+        pick(
+          'Availability block is too short for the selected event length.',
+          'Блок доступності закороткий для вибраної тривалості події.'
+        )
+      );
+      return;
+    }
+    const alignedStart = Math.ceil(candidateStart / MIN_SLOT_DURATION_MINUTES) * MIN_SLOT_DURATION_MINUTES;
+    let addedCount = 0;
+    setSelectedSlots((prev) => {
+      const next = new Set(prev);
+      for (let cursor = alignedStart; cursor + slotDurationMinutes <= candidateEnd; cursor += MIN_SLOT_DURATION_MINUTES) {
+        const time = `${String(Math.floor(cursor / 60)).padStart(2, '0')}:${String(cursor % 60).padStart(2, '0')}`;
+        next.add(`${blockDayKey}${SLOT_KEY_SEP}${time}`);
+        addedCount += 1;
+      }
+      return next;
+    });
+    if (addedCount === 0) {
+      setError(
+        pick(
+          'No valid starts could be added from that block. Try a wider block or adjust event length.',
+          'З цього блоку не вдалося додати стартів. Спробуйте ширший блок або змініть тривалість події.'
+        )
+      );
+      return;
+    }
+    setError(null);
+    trackEvent('availability_block_added', {
+      mode: eventType,
+      day_key: blockDayKey,
+      starts_added: addedCount,
+      slot_duration_minutes: slotDurationMinutes
+    });
+  }
+
+  function onClearAvailabilityForDay() {
+    if (!blockDayKey) {
+      return;
+    }
+    setSelectedSlots((prev) => {
+      const next = new Set<string>();
+      for (const key of prev) {
+        const parsed = parseProposedSlotKey(key);
+        if (!parsed || parsed.dayKey !== blockDayKey) {
+          next.add(key);
+        }
+      }
+      return next;
+    });
+    setError(null);
   }
 
   function validateDetailsStep(): string | null {
@@ -1202,76 +1292,157 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       'Спочатку встановіть найраніший/найпізніший час, потім оберіть часи старту. Для створення події потрібен щонайменше один слот.'
                     )}
                   </p>
-                  <details className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3" open={!isMobileWizard}>
-                    <summary className="cursor-pointer text-sm font-medium text-ink">Calendar overlay (beta)</summary>
-                    <p className="mt-2 text-xs text-slate-600">
-                      Upload an ICS file to mark busy windows and suggest free starts while keeping private details hidden.
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <label className="touch-target inline-flex cursor-pointer items-center rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900">
-                        {overlayImportBusy ? 'Importing...' : 'Import ICS'}
-                        <input
-                          aria-label="Import ICS file"
-                          type="file"
-                          accept=".ics,text/calendar"
-                          className="sr-only"
-                          onChange={(eventInput) => void onImportCalendarOverlay(eventInput.target.files?.[0] || null)}
-                        />
-                      </label>
+                  {isMobileWizard && (
+                    <section className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
+                      <p className="text-sm font-medium text-ink">
+                        {pick('Quick availability blocks (mobile first)', 'Швидкі блоки доступності (мобільний режим)')}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {pick(
+                          'Add a day + time block first. Use the advanced grid only if you need precise per-slot editing.',
+                          'Спочатку додайте день і часовий блок. Розширену сітку використовуйте лише для точного редагування.'
+                        )}
+                      </p>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                        <label className="grid gap-1 text-xs text-slate-600">
+                          <span>{pick('Day', 'День')}</span>
+                          <select
+                            value={blockDayKey}
+                            onChange={(event) => setBlockDayKey(event.target.value)}
+                            className="h-10 rounded-lg border border-emerald-200 bg-white px-3 text-sm"
+                          >
+                            {dayColumns.map((day) => (
+                              <option key={day.key} value={day.key}>
+                                {day.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="grid gap-1 text-xs text-slate-600">
+                          <span>{pick('Start', 'Початок')}</span>
+                          <input
+                            type="time"
+                            step={900}
+                            value={blockStartInput}
+                            onChange={(event) => setBlockStartInput(event.target.value)}
+                            className="h-10 rounded-lg border border-emerald-200 bg-white px-3 text-sm"
+                          />
+                        </label>
+                        <label className="grid gap-1 text-xs text-slate-600">
+                          <span>{pick('End', 'Кінець')}</span>
+                          <input
+                            type="time"
+                            step={900}
+                            value={blockEndInput}
+                            onChange={(event) => setBlockEndInput(event.target.value)}
+                            className="h-10 rounded-lg border border-emerald-200 bg-white px-3 text-sm"
+                          />
+                        </label>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={onApplyAvailabilityBlock}
+                          className="touch-target rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white"
+                        >
+                          {pick('Add block', 'Додати блок')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onClearAvailabilityForDay}
+                          className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
+                        >
+                          {pick('Clear selected day', 'Очистити вибраний день')}
+                        </button>
+                      </div>
+                      <p className="mt-2 text-xs text-slate-600">
+                        {pick('Selected starts', 'Вибрані старти')}: {selectedSlots.size}
+                      </p>
                       <button
                         type="button"
-                        onClick={onApplyOverlaySuggestions}
-                        disabled={overlaySuggestedSlots.size === 0}
-                        className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                        onClick={() => setShowAdvancedGridEditorMobile((current) => !current)}
+                        className="touch-target mt-2 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
                       >
-                        Apply suggested free slots
+                        {showAdvancedGridEditorMobile
+                          ? pick('Hide advanced grid editor', 'Сховати розширену сітку')
+                          : pick('Switch to advanced grid editor', 'Перейти до розширеної сітки')}
                       </button>
-                      <button
-                        type="button"
-                        onClick={clearOverlay}
-                        disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0 && !overlayFileName}
-                        className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-600 disabled:opacity-50"
-                      >
-                        Reset overlay
-                      </button>
-                      <label className="inline-flex items-center gap-1 text-xs text-slate-600">
-                        <input
-                          type="checkbox"
-                          checked={overlayEnabled}
-                          onChange={(eventInput) => setOverlayEnabled(eventInput.target.checked)}
-                          disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0}
+                    </section>
+                  )}
+                  {(!isMobileWizard || showAdvancedGridEditorMobile) && (
+                    <>
+                      <details className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3" open={!isMobileWizard}>
+                        <summary className="cursor-pointer text-sm font-medium text-ink">Calendar overlay (beta)</summary>
+                        <p className="mt-2 text-xs text-slate-600">
+                          Upload an ICS file to mark busy windows and suggest free starts while keeping private details hidden.
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <label className="touch-target inline-flex cursor-pointer items-center rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900">
+                            {overlayImportBusy ? 'Importing...' : 'Import ICS'}
+                            <input
+                              aria-label="Import ICS file"
+                              type="file"
+                              accept=".ics,text/calendar"
+                              className="sr-only"
+                              onChange={(eventInput) => void onImportCalendarOverlay(eventInput.target.files?.[0] || null)}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={onApplyOverlaySuggestions}
+                            disabled={overlaySuggestedSlots.size === 0}
+                            className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                          >
+                            Apply suggested free slots
+                          </button>
+                          <button
+                            type="button"
+                            onClick={clearOverlay}
+                            disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0 && !overlayFileName}
+                            className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-600 disabled:opacity-50"
+                          >
+                            Reset overlay
+                          </button>
+                          <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+                            <input
+                              type="checkbox"
+                              checked={overlayEnabled}
+                              onChange={(eventInput) => setOverlayEnabled(eventInput.target.checked)}
+                              disabled={overlayBusySlots.size === 0 && overlaySuggestedSlots.size === 0}
+                            />
+                            Overlay on
+                          </label>
+                        </div>
+                        <p className="mt-2 text-xs text-slate-600">
+                          Source: {overlayFileName || 'none'} · Parsed events: {overlayParsedEvents} · Busy blocks: {overlayBusySlots.size} · Suggestions:{' '}
+                          {overlaySuggestedSlots.size}
+                        </p>
+                        {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
+                      </details>
+                      <div className="max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3">
+                        <ProposedSlotsPicker
+                          key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
+                          days={dayColumns}
+                          selectedSlots={selectedSlots}
+                          slotDurationMinutes={slotDurationMinutes}
+                          rangeStart={slotRangeStart}
+                          rangeEnd={slotRangeEnd}
+                          onRangeStartChange={onRangeStartChanged}
+                          onRangeEndChange={onRangeEndChanged}
+                          onSelectedSlotsChange={setSelectedSlots}
+                          overlayEnabled={overlayEnabled}
+                          overlayBusySlots={overlayBusySlots}
+                          overlaySuggestedSlots={overlaySuggestedSlots}
                         />
-                        Overlay on
-                      </label>
-                    </div>
-                    <p className="mt-2 text-xs text-slate-600">
-                      Source: {overlayFileName || 'none'} · Parsed events: {overlayParsedEvents} · Busy blocks: {overlayBusySlots.size} · Suggestions:{' '}
-                      {overlaySuggestedSlots.size}
-                    </p>
-                    {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
-                  </details>
-                  <div className="max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3">
-                    <ProposedSlotsPicker
-                      key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
-                      days={dayColumns}
-                      selectedSlots={selectedSlots}
-                      slotDurationMinutes={slotDurationMinutes}
-                      rangeStart={slotRangeStart}
-                      rangeEnd={slotRangeEnd}
-                      onRangeStartChange={onRangeStartChanged}
-                      onRangeEndChange={onRangeEndChanged}
-                      onSelectedSlotsChange={setSelectedSlots}
-                      overlayEnabled={overlayEnabled}
-                      overlayBusySlots={overlayBusySlots}
-                      overlaySuggestedSlots={overlaySuggestedSlots}
-                    />
-                  </div>
-                  <p className="mt-2 text-xs text-slate-500">
-                    {pick(
-                      'Long grid? Scroll inside this panel to review times faster.',
-                      'Дуже довга сітка? Прокручуйте всередині цієї панелі, щоб швидше переглядати часи.'
-                    )}
-                  </p>
+                      </div>
+                      <p className="mt-2 text-xs text-slate-500">
+                        {pick(
+                          'Long grid? Scroll inside this panel to review times faster.',
+                          'Дуже довга сітка? Прокручуйте всередині цієї панелі, щоб швидше переглядати часи.'
+                        )}
+                      </p>
+                    </>
+                  )}
                 </div>
                 {isMobileWizard && (
                   <div className="grid grid-cols-2 gap-2">

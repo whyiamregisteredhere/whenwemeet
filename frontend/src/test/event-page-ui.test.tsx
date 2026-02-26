@@ -165,6 +165,23 @@ function renderEventPage(path = '/e/abc') {
   );
 }
 
+function stubMatchMedia(matches: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }))
+  });
+}
+
 class MockEventSource {
   static instances: MockEventSource[] = [];
 
@@ -210,6 +227,7 @@ class MockEventSource {
 describe('EventPage multi-user + multitasking behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    stubMatchMedia(false);
     mockedGetEvent.mockReset();
     localStorage.clear();
     clearCookies();
@@ -718,6 +736,28 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/s/abc');
     expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  });
+
+  it('uses a compact share sheet on mobile organizer layout', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const shareButton = screen.getByRole('button', { name: 'Share event' });
+    await user.click(shareButton);
+    expect(await screen.findByRole('dialog', { name: 'Share event' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
   });
 
   it('organizer can open and close QR modal from share panel', async () => {

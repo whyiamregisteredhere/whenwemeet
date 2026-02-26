@@ -184,6 +184,7 @@ export function EventPage() {
   const [savingWebhookConfig, setSavingWebhookConfig] = useState(false);
   const [sendingWebhookTest, setSendingWebhookTest] = useState(false);
   const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(true);
+  const [showShareSheet, setShowShareSheet] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -204,6 +205,8 @@ export function EventPage() {
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
     [credentials, view]
   );
+  const isOrganizerView = Boolean(view?.is_organizer_view);
+  const isParticipantView = Boolean(view) && !isOrganizerView;
   const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
   const joinNameFieldMessageId = joinNameError ? 'join-name-error' : 'join-name-help';
 
@@ -239,6 +242,12 @@ export function EventPage() {
   useEffect(() => {
     setShowAdvancedOrganizerTools(!isCompactLayout);
   }, [isCompactLayout]);
+
+  useEffect(() => {
+    if (!isCompactLayout || !isOrganizerView) {
+      setShowShareSheet(false);
+    }
+  }, [isCompactLayout, isOrganizerView]);
 
   async function refresh(
     currentCreds: Credentials | null,
@@ -1064,7 +1073,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const participationTier = participantCount >= 1 ? pick('High participation', 'Висока участь') : pick('Low participation', 'Низька участь');
   const votingOpen = !view.event.is_locked;
   const countMap = new Map(view.heatmap.map((slot) => [slot.slot_start_utc, slot]));
-  const isOrganizerView = Boolean(view.is_organizer_view);
   const hasOrganizerAccess = Boolean(organizerToken);
   const slotVotes = view.slot_votes || {};
   const lockedSlotStartUTCList =
@@ -1080,7 +1088,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
     return a.day_sort - b.day_sort;
   });
-  const isParticipantView = !isOrganizerView;
   const currentParticipantName = currentParticipant?.name?.trim() || pick('Anonymous', 'Анонім');
 
   async function onSaveName() {
@@ -1274,43 +1281,53 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 ? pick(`${participantCount} responses so far`, `${participantCount} відповідей наразі`)
                 : pick('0 responses so far', '0 відповідей наразі')}
             </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {isCompactLayout ? (
               <button
                 type="button"
-                onClick={onCopyLink}
-                className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                onClick={() => setShowShareSheet(true)}
+                className="touch-target w-full rounded-lg bg-accent px-3 text-sm font-semibold text-white"
               >
-                {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+                {pick('Share event', 'Поділитися подією')}
               </button>
-              <button
-                type="button"
-                onClick={onNativeShare}
-                className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
-              >
-                {pick('Share', 'Поділитися')}
-              </button>
-              <a
-                href={`mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
-                onClick={() =>
-                  trackEvent('poll_shared', {
-                    poll_id: slug,
-                    share_method: 'email',
-                    surface: 'organizer_header',
-                    result: 'success'
-                  })
-                }
-                className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
-              >
-                {pick('Email', 'Email')}
-              </a>
-              <button
-                type="button"
-                onClick={onOpenQR}
-                className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
-              >
-                {pick('QR code', 'QR-код')}
-              </button>
-            </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={onCopyLink}
+                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+                </button>
+                <button
+                  type="button"
+                  onClick={onNativeShare}
+                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {pick('Share', 'Поділитися')}
+                </button>
+                <a
+                  href={`mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
+                  onClick={() =>
+                    trackEvent('poll_shared', {
+                      poll_id: slug,
+                      share_method: 'email',
+                      surface: 'organizer_header',
+                      result: 'success'
+                    })
+                  }
+                  className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {pick('Email', 'Email')}
+                </a>
+                <button
+                  type="button"
+                  onClick={onOpenQR}
+                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {pick('QR code', 'QR-код')}
+                </button>
+              </div>
+            )}
             <div className="mt-2">
               <button
                 type="button"
@@ -1814,6 +1831,76 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </section>
             )}
           </div>
+
+        {showShareSheet && (
+          <>
+            <button
+              type="button"
+              aria-label={pick('Close', 'Закрити')}
+              onClick={() => setShowShareSheet(false)}
+              className="fixed inset-0 z-40 bg-black/30"
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={pick('Share event', 'Поділитися подією')}
+              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel"
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-semibold text-ink">{pick('Share event', 'Поділитися подією')}</p>
+                <button type="button" onClick={() => setShowShareSheet(false)} className="touch-target rounded-md px-2 py-1 text-xs text-slate-600">
+                  {pick('Close', 'Закрити')}
+                </button>
+              </div>
+              <div className="grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void onCopyLink();
+                    setShowShareSheet(false);
+                  }}
+                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void onNativeShare().finally(() => setShowShareSheet(false));
+                  }}
+                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {pick('Share', 'Поділитися')}
+                </button>
+                <a
+                  href={`mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
+                  onClick={() => {
+                    trackEvent('poll_shared', {
+                      poll_id: slug,
+                      share_method: 'email',
+                      surface: 'organizer_header',
+                      result: 'success'
+                    });
+                    setShowShareSheet(false);
+                  }}
+                  className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {pick('Email', 'Email')}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void onOpenQR();
+                    setShowShareSheet(false);
+                  }}
+                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                >
+                  {pick('QR code', 'QR-код')}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
 
         {showQR && (
           <>

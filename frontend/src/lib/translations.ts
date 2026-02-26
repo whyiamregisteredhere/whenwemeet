@@ -1506,7 +1506,18 @@ const FALLBACK_TRANSLATION_KEYS = [
   'Search timezone',
   'Selected starts',
   'Timezone',
-  'Type'
+  'Type',
+  'Availability block is too short for the selected event length.',
+  'No valid starts could be added from that block. Try a wider block or adjust event length.',
+  'Quick availability blocks (mobile first)',
+  'Add a day + time block first. Use the advanced grid only if you need precise per-slot editing.',
+  'Day',
+  'Start',
+  'End',
+  'Add block',
+  'Clear selected day',
+  'Hide advanced grid editor',
+  'Switch to advanced grid editor'
 ] as const;
 
 for (const dictionary of Object.values(TRANSLATIONS_BY_LOCALE)) {

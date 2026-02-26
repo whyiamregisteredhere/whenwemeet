@@ -48,6 +48,7 @@ describe('CreateEventPage UI behavior', () => {
 
   beforeEach(() => {
     window.localStorage.clear();
+    stubMatchMedia(false);
     trafficGateResponse = {
       rolling_30d_unique_visitors: 5200,
       ads_min_unique_visitors_30d: 100000,
@@ -359,6 +360,25 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByText('Paint at least one proposed time slot.')).toBeInTheDocument();
     expect(screen.queryByText('Review before create')).not.toBeInTheDocument();
+  });
+
+  it('supports quick availability blocks on mobile before opening advanced grid', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.type(screen.getByLabelText('Title'), 'Quick blocks');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
+
+    expect(screen.getByText('Quick availability blocks (mobile first)')).toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
+    expect(screen.getByText('Selected starts: 0')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Switch to advanced grid editor' }));
+    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
   });
 
 });
