@@ -118,6 +118,10 @@ type SeedOneTimeEventInput = {
 
 const DEFAULT_DURATION_MINUTES = 30;
 const RECURRING_BASE_MONDAY = '2026-01-05';
+const MOCK_OG_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WfQf3sAAAAASUVORK5CYII=',
+  'base64'
+);
 
 function nowISO(): string {
   return new Date().toISOString();
@@ -223,7 +227,7 @@ export class MockApiServer {
   async install(context: BrowserContext): Promise<void> {
     await context.route('**/*', async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      if (!pathname.startsWith('/api/')) {
+      if (!pathname.startsWith('/api/') && !pathname.startsWith('/og/events/')) {
         await route.continue();
         return;
       }
@@ -388,6 +392,18 @@ export class MockApiServer {
           'Cache-Control': 'no-cache'
         },
         body: 'event: ready\ndata: {}\n\n'
+      });
+      return;
+    }
+
+    if (method === 'GET' && /^\/og\/events\/[^/]+\.png$/.test(path)) {
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=300, s-maxage=86400, stale-while-revalidate=600'
+        },
+        body: MOCK_OG_PNG
       });
       return;
     }

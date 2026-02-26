@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -774,5 +776,33 @@ func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), `noindex,nofollow`) {
 		t.Fatalf("expected noindex robots on missing share page, body=%s", resp.Body.String())
+	}
+}
+
+func TestOGEventImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	_, _ = createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/og/events/%s.png", slug), "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if got := resp.Header().Get("Content-Type"); !strings.Contains(got, "image/png") {
+		t.Fatalf("expected image/png content type, got %q", got)
+	}
+	if got := resp.Header().Get("Cache-Control"); !strings.Contains(got, "max-age=300") {
+		t.Fatalf("expected cache header max-age=300, got %q", got)
+	}
+	if _, err := png.Decode(bytes.NewReader(resp.Body.Bytes())); err != nil {
+		t.Fatalf("expected valid png payload, decode error: %v", err)
+	}
+}
+
+func TestOGEventImage_NotFound(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/og/events/missing.png", "")
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
 	}
 }

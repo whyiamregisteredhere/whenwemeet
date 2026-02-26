@@ -27,6 +27,7 @@ func New(svc *service.Service) *Handler {
 func (h *Handler) Register(r *gin.Engine) {
 	r.GET("/healthz", h.healthz)
 	r.GET("/s/:slug", h.sharePage)
+	r.GET("/og/events/:slug", h.ogEventImage)
 
 	api := r.Group("/api")
 	{
