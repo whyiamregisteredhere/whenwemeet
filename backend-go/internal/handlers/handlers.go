@@ -26,6 +26,7 @@ func New(svc *service.Service) *Handler {
 
 func (h *Handler) Register(r *gin.Engine) {
 	r.GET("/healthz", h.healthz)
+	r.GET("/s/:slug", h.sharePage)
 
 	api := r.Group("/api")
 	{
@@ -59,7 +60,7 @@ func (h *Handler) createEvent(c *gin.Context) {
 		return
 	}
 
-	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/e/" + out.Slug
+	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/s/" + out.Slug
 	c.JSON(http.StatusCreated, gin.H{
 		"slug":            out.Slug,
 		"organizer_token": out.OrganizerToken,

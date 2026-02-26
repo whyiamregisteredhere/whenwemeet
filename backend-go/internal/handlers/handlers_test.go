@@ -735,3 +735,44 @@ func TestStreamEvent_UsesLightweightValidationPath(t *testing.T) {
 		t.Fatalf("expected no heatmap load on stream setup, got %d calls", repo.getHeatmapCalls)
 	}
 }
+
+func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/s/%s", slug), nil)
+	req.Host = "whenwemeet.io"
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", w.Code, w.Body.String())
+	}
+
+	body := w.Body.String()
+	expectedCanonical := fmt.Sprintf("http://whenwemeet.io/s/%s", slug)
+	expectedRedirect := fmt.Sprintf("http://whenwemeet.io/e/%s", slug)
+	if !strings.Contains(body, `property="og:title"`) {
+		t.Fatalf("expected og:title meta tag, body=%s", body)
+	}
+	if !strings.Contains(body, `property="og:url"`) || !strings.Contains(body, expectedCanonical) {
+		t.Fatalf("expected og:url canonical %s, body=%s", expectedCanonical, body)
+	}
+	if !strings.Contains(body, `property="og:image"`) || !strings.Contains(body, "/og/events/") {
+		t.Fatalf("expected og:image metadata, body=%s", body)
+	}
+	if !strings.Contains(body, `http-equiv="refresh"`) || !strings.Contains(body, expectedRedirect) {
+		t.Fatalf("expected redirect to %s, body=%s", expectedRedirect, body)
+	}
+}
+
+func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/s/missing-slug", "")
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `noindex,nofollow`) {
+		t.Fatalf("expected noindex robots on missing share page, body=%s", resp.Body.String())
+	}
+}

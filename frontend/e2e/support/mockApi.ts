@@ -417,7 +417,7 @@ export class MockApiServer {
     this.events.set(slug, state);
 
     const eventUrl = new URL(route.request().url());
-    const shareURL = `${eventUrl.origin}/e/${slug}`;
+    const shareURL = `${eventUrl.origin}/s/${slug}`;
 
     await this.json(route, 201, {
       slug,

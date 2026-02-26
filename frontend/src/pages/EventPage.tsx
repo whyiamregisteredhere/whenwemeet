@@ -227,7 +227,7 @@ export function EventPage() {
       setLastUpdatedAt(new Date());
 
       if (organizerToken && data.is_organizer_view && !indexedOrganizerEventRef.current) {
-        const shareUrl = `${window.location.origin}/e/${data.event.slug}`;
+        const shareUrl = `${window.location.origin}/s/${data.event.slug}`;
         saveOrganizerEvent({
           slug: data.event.slug,
           title: data.event.title,
@@ -240,7 +240,7 @@ export function EventPage() {
       }
 
       if (currentCreds && !data.is_organizer_view && !organizerToken) {
-        const shareUrl = `${window.location.origin}/e/${data.event.slug}`;
+        const shareUrl = `${window.location.origin}/s/${data.event.slug}`;
         saveParticipantEvent({
           slug: data.event.slug,
           title: data.event.title,
@@ -539,7 +539,7 @@ export function EventPage() {
       saveParticipantCredentials(slug, newCreds);
       setCredentials(newCreds);
       if (view) {
-        const shareUrl = `${window.location.origin}/e/${view.event.slug}`;
+        const shareUrl = `${window.location.origin}/s/${view.event.slug}`;
         saveParticipantEvent({
           slug: view.event.slug,
           title: view.event.title,
@@ -628,7 +628,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
-  const eventShareUrl = new URL(`/e/${slug}`, window.location.origin).toString();
+  const eventShareUrl = new URL(`/s/${slug}`, window.location.origin).toString();
   const inviteText = buildInviteText(view?.event.title, eventShareUrl, {
     inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
     eventLabel: pick('Event', 'Подія'),

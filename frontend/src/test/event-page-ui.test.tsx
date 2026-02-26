@@ -533,7 +533,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
 
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/e/abc');
+    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/s/abc');
     expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
@@ -589,7 +589,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(share).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Sprint Planning',
-        url: expect.stringContaining('/e/abc')
+        url: expect.stringContaining('/s/abc')
       })
     );
     expect(writeText).not.toHaveBeenCalled();
@@ -672,6 +672,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(href.startsWith('mailto:?subject=')).toBe(true);
     const decoded = decodeURIComponent(href);
     expect(decoded).toContain('Availability poll: Sprint Planning');
-    expect(decoded).toContain('/e/abc');
+    expect(decoded).toContain('/s/abc');
   });
 });

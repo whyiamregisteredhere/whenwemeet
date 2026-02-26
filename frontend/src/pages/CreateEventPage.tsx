@@ -361,7 +361,7 @@ export function CreateEventPage() {
         allow_if_needed: false,
         proposed_slots: proposedSlots
       });
-      const localShareURL = `${window.location.origin}/e/${response.slug}`;
+      const localShareURL = `${window.location.origin}/s/${response.slug}`;
       setCreated({
         slug: response.slug,
         share_url: localShareURL,
