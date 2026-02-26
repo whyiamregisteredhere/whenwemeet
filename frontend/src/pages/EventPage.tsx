@@ -313,9 +313,10 @@ export function EventPage() {
       return;
     }
     openedEventSlugRef.current = slug;
-    trackEvent('event_page_opened', {
-      event_slug: slug,
-      event_type: view.event.event_type
+    trackEvent('poll_opened', {
+      poll_id: slug,
+      role: view.is_organizer_view ? 'organizer' : 'participant',
+      mode: view.event.event_type
     });
   }, [slug, view]);
 
@@ -468,11 +469,20 @@ export function EventPage() {
           syncMine: true,
           suppressErrors: true
         });
-        trackEvent('availability_saved', {
-          event_slug: slug,
-          slots_count: selectedSlots.size,
-          is_first_vote: wasPreviouslyEmpty && selectedSlots.size > 0
+        const isFirstVote = wasPreviouslyEmpty && selectedSlots.size > 0;
+        trackEvent('availability_submitted', {
+          poll_id: slug,
+          participant_type: view?.is_organizer_view ? 'organizer' : 'guest',
+          slots_selected: selectedSlots.size,
+          is_first_vote: isFirstVote
         });
+        if (isFirstVote) {
+          const timeFromShareSec = Math.max(0, Math.round((Date.now() - new Date(view.event.created_at).getTime()) / 1000));
+          trackEvent('first_response', {
+            poll_id: slug,
+            time_from_share_sec: timeFromShareSec,
+          });
+        }
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
         const message = err instanceof Error ? err.message : '';
@@ -605,9 +615,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     try {
       await lockEvent(slug, organizerToken, lockSlots);
       await refresh(credentials, { setBusy: true, syncMine: true });
-      trackEvent('event_locked', {
-        event_slug: slug,
-        event_type: view?.event.event_type || 'unknown'
+      trackEvent('poll_completed', {
+        poll_id: slug,
+        mode: view?.event.event_type || 'unknown',
+        responses_total: participantCount,
       });
     } catch (err) {
       trackApiError('/api/events/:slug/lock', err);
@@ -630,9 +641,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   async function onCopyLink() {
     const ok = await copyToClipboard(eventShareUrl);
     setShareStatus(ok ? 'copied' : 'error');
-    trackEvent('share_action', {
-      event_slug: slug,
-      method: 'copy_link',
+    trackEvent('poll_shared', {
+      poll_id: slug,
+      share_method: 'copy_link',
+      surface: 'organizer_header',
       result: ok ? 'success' : 'error'
     });
     window.setTimeout(() => setShareStatus('idle'), 1800);
@@ -646,9 +658,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           text: inviteText,
           url: eventShareUrl
         });
-        trackEvent('share_action', {
-          event_slug: slug,
-          method: 'native_share',
+        trackEvent('poll_shared', {
+          poll_id: slug,
+          share_method: 'native_share',
+          surface: 'organizer_header',
           result: 'success'
         });
         return;
@@ -661,9 +674,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
   async function onOpenQR() {
     setShowQR(true);
-    trackEvent('share_action', {
-      event_slug: slug,
-      method: 'qr_open',
+    trackEvent('poll_shared', {
+      poll_id: slug,
+      share_method: 'qr_open',
+      surface: 'organizer_header',
       result: 'success'
     });
     if (qrDataUrl) {
@@ -1002,9 +1016,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <a
                 href={`mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
                 onClick={() =>
-                  trackEvent('share_action', {
-                    event_slug: slug,
-                    method: 'email',
+                  trackEvent('poll_shared', {
+                    poll_id: slug,
+                    share_method: 'email',
+                    surface: 'organizer_header',
                     result: 'success'
                   })
                 }

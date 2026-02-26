@@ -376,11 +376,13 @@ export function CreateEventPage() {
         createdAt: response.event.created_at
       });
       setOrganizerEvents(loadOrganizerEvents());
-      trackEvent('event_created', {
-        event_slug: response.slug,
-        event_type: eventType,
+      trackEvent('poll_created', {
+        poll_id: response.slug,
+        mode: eventType,
+        timezone: eventTimezone,
+        time_range_days: dayColumns.length,
+        slots_count: proposedSlots.length,
         slot_duration_minutes: slotDurationMinutes,
-        proposed_slots_count: proposedSlots.length
       });
     } catch (err) {
       trackApiError('/api/events', err);
@@ -409,17 +411,19 @@ export function CreateEventPage() {
         document.body.removeChild(area);
       }
       setCopyStatus('copied');
-      trackEvent('share_action', {
-        event_slug: created.slug,
-        method: 'copy_link',
+      trackEvent('poll_shared', {
+        poll_id: created.slug,
+        share_method: 'copy_link',
+        surface: 'create_end',
         result: 'success'
       });
       window.setTimeout(() => setCopyStatus('idle'), 2000);
     } catch (err) {
       setCopyStatus('error');
-      trackEvent('share_action', {
-        event_slug: created.slug,
-        method: 'copy_link',
+      trackEvent('poll_shared', {
+        poll_id: created.slug,
+        share_method: 'copy_link',
+        surface: 'create_end',
         result: 'error'
       });
       trackApiError('clipboard.writeText', err);

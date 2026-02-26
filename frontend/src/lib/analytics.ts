@@ -10,6 +10,15 @@ declare global {
 const analyticsEnabled = import.meta.env.VITE_ANALYTICS_ENABLED === 'true';
 const measurementId = (import.meta.env.VITE_GA_MEASUREMENT_ID || '').trim();
 const respectDnt = import.meta.env.VITE_ANALYTICS_RESPECT_DNT !== 'false';
+const dualWriteLegacyEvents = import.meta.env.VITE_ANALYTICS_DUAL_WRITE !== 'false';
+
+const LEGACY_EVENT_ALIAS_BY_CANONICAL: Record<string, string> = {
+  poll_created: 'event_created',
+  poll_shared: 'share_action',
+  poll_opened: 'event_page_opened',
+  availability_submitted: 'availability_saved',
+  poll_completed: 'event_locked',
+};
 
 let initialized = false;
 
@@ -78,6 +87,15 @@ export function trackEvent(name: string, params: AnalyticsEventParams = {}): voi
     return;
   }
   window.gtag('event', name, params);
+
+  if (!dualWriteLegacyEvents) {
+    return;
+  }
+  const legacyAlias = LEGACY_EVENT_ALIAS_BY_CANONICAL[name];
+  if (!legacyAlias || legacyAlias === name) {
+    return;
+  }
+  window.gtag('event', legacyAlias, params);
 }
 
 function statusBucketFromError(err: unknown): string {
