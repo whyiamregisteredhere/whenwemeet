@@ -53,7 +53,7 @@ const MAX_SLOT_DURATION_MINUTES = 1440;
 const DEFAULT_VISIBLE_START = '08:00';
 const DEFAULT_VISIBLE_END = '20:00';
 const SLOT_KEY_SEP = '__';
-type CreateWizardStep = 'details' | 'availability' | 'review';
+type CreateWizardStep = 'details' | 'availability' | 'share';
 type CreatePlanningMode = 'simple' | 'advanced';
 const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   en: 'Create in minutes: set options, share link, collect votes, finalize.',
@@ -147,6 +147,7 @@ export function CreateEventPage() {
   });
   const [overlayOAuthBusyProvider, setOverlayOAuthBusyProvider] = useState<CalendarOverlayProvider | null>(null);
   const [planningMode, setPlanningMode] = useState<CreatePlanningMode>('simple');
+  const [showTemplateSheet, setShowTemplateSheet] = useState(false);
   const [showAdvancedGridEditorMobile, setShowAdvancedGridEditorMobile] = useState(false);
   const [blockDayKey, setBlockDayKey] = useState('');
   const [blockStartInput, setBlockStartInput] = useState('09:00');
@@ -175,7 +176,7 @@ export function CreateEventPage() {
   const weekdayOrder = useMemo(() => new Map(WEEKDAYS.map((day, index) => [day, index])), []);
   const isDetailsStep = wizardStep === 'details';
   const isAvailabilityStep = wizardStep === 'availability';
-  const isReviewStep = wizardStep === 'review';
+  const isShareStep = wizardStep === 'share';
   const isSimplePlanningMode = planningMode === 'simple';
   const showQuickAvailabilityBlocks = isMobileWizard || isSimplePlanningMode;
   const showAdvancedAvailabilityEditor = planningMode === 'advanced' && (!isMobileWizard || showAdvancedGridEditorMobile);
@@ -354,6 +355,12 @@ export function CreateEventPage() {
   }, [isMobileWizard, wizardStep]);
 
   useEffect(() => {
+    if (planningMode !== 'advanced' || templates.length === 0) {
+      setShowTemplateSheet(false);
+    }
+  }, [planningMode, templates.length]);
+
+  useEffect(() => {
     if (dayColumns.length === 0) {
       setBlockDayKey('');
       return;
@@ -415,6 +422,7 @@ export function CreateEventPage() {
     clearOverlay();
     setError(null);
     setCreated(null);
+    setShowTemplateSheet(false);
     setSelectedTemplateId(template.id);
     setCreatedFromTemplateName(template.name);
     if (!title.trim()) {
@@ -789,14 +797,14 @@ export function CreateEventPage() {
     setWizardStep('availability');
   }
 
-  function goToReviewStep() {
+  function goToShareStep() {
     const validationError = validateAvailabilityStep();
     if (validationError) {
       setError(validationError);
       return;
     }
     setError(null);
-    setWizardStep('review');
+    setWizardStep('share');
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -1231,10 +1239,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   </span>
                   <span
                     className={`inline-flex justify-center rounded-lg border px-2 py-2 ${
-                      isReviewStep ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
+                      isShareStep ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
                     }`}
                   >
-                    {pick('Review', 'Перевірка')}
+                    {pick('Share', 'Поширення')}
                   </span>
                 </div>
               </section>
@@ -1244,7 +1252,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <>
                 <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                   <p className="text-sm font-medium">{pick('Planning mode', 'Режим планування')}</p>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1285,25 +1293,45 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <p className="text-sm font-medium">{pick('Template library', 'Бібліотека шаблонів')}</p>
                       <span className="text-xs text-slate-500">{templates.length} {pick('templates', 'шаблонів')}</span>
                     </div>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      {templates.map((template) => (
+                    {isMobileWizard ? (
+                      <div className="mt-2 space-y-2">
                         <button
-                          key={template.id}
                           type="button"
-                          onClick={() => applyTemplate(template)}
-                          className={`touch-target rounded-xl border p-3 text-left ${
-                            selectedTemplateId === template.id ? 'border-accent bg-soft' : 'border-emerald-200 bg-white'
-                          }`}
+                          onClick={() => setShowTemplateSheet(true)}
+                          className="touch-target w-full rounded-xl border border-emerald-300 bg-white px-3 text-sm font-semibold text-emerald-900"
                         >
-                          <p className="text-sm font-semibold text-ink">{template.name}</p>
-                          <p className="mt-1 text-xs text-slate-600">{template.description}</p>
-                          <p className="mt-1 text-[11px] text-slate-500">
-                            {template.event_type === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} · {template.slot_duration_minutes}{' '}
-                            {pick('min', 'хв')}
-                          </p>
+                          {pick('Browse templates', 'Переглянути шаблони')}
                         </button>
-                      ))}
-                    </div>
+                        {selectedTemplateId && (
+                          <p className="text-xs text-slate-600">
+                            {pick('Selected template', 'Вибраний шаблон')}:{' '}
+                            <span className="font-semibold text-ink">
+                              {templates.find((template) => template.id === selectedTemplateId)?.name || selectedTemplateId}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {templates.map((template) => (
+                          <button
+                            key={template.id}
+                            type="button"
+                            onClick={() => applyTemplate(template)}
+                            className={`touch-target rounded-xl border p-3 text-left ${
+                              selectedTemplateId === template.id ? 'border-accent bg-soft' : 'border-emerald-200 bg-white'
+                            }`}
+                          >
+                            <p className="text-sm font-semibold text-ink">{template.name}</p>
+                            <p className="mt-1 text-xs text-slate-600">{template.description}</p>
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              {template.event_type === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} · {template.slot_duration_minutes}{' '}
+                              {pick('min', 'хв')}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </section>
                 )}
                 <label className="grid gap-1 text-sm">
@@ -1319,7 +1347,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
                 <div className="grid gap-2">
                   <span className="text-sm font-medium">{pick('Event type', 'Тип події')}</span>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button
                       type="button"
                       className={`touch-target rounded-xl border text-sm font-semibold ${
@@ -1351,7 +1379,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
                 <div className="grid gap-2 text-sm">
                   <span className="font-medium">{pick('Event length', 'Тривалість події')}</span>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <label className="grid gap-1 text-xs text-slate-600">
                       <span>{pick('Hours', 'Години')}</span>
                       <select
@@ -1413,7 +1441,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
                 {eventType === 'one_time' ? (
                   <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
-                    <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
+                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto]">
                       <input
                         type="date"
                         value={dayInput}
@@ -1444,7 +1472,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 ) : (
                   <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                     <p className="text-sm font-medium">{pick('Select recurring weekdays', 'Оберіть повторювані дні тижня')}</p>
-                    <div className="mt-2 grid grid-cols-4 gap-2">
+                    <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
                       {WEEKDAYS.map((weekday) => {
                         const selected = recurringWeekdays.includes(weekday);
                         return (
@@ -1539,7 +1567,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           />
                         </label>
                       </div>
-                      <div className="mt-2 grid grid-cols-2 gap-2">
+                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <button
                           type="button"
                           onClick={onApplyAvailabilityBlock}
@@ -1683,7 +1711,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   )}
                 </div>
                 {isMobileWizard && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1696,19 +1724,19 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </button>
                     <button
                       type="button"
-                      onClick={goToReviewStep}
+                      onClick={goToShareStep}
                       className="touch-target rounded-xl bg-accent px-3 text-sm font-semibold text-white"
                     >
-                      {pick('Continue to review', 'До перевірки')}
+                      {pick('Continue to share', 'До поширення')}
                     </button>
                   </div>
                 )}
               </>
             )}
 
-            {isMobileWizard && isReviewStep && (
+            {isMobileWizard && isShareStep && (
               <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
-                <p className="text-sm font-semibold text-ink">{pick('Review before create', 'Перевірка перед створенням')}</p>
+                <p className="text-sm font-semibold text-ink">{pick('Share prep before create', 'Підготовка до поширення')}</p>
                 <p className="mt-2 text-xs text-slate-600">
                   {pick('Title', 'Назва')}: {title || '—'}
                 </p>
@@ -1723,8 +1751,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </p>
                 <p className="mt-2 text-xs text-slate-600">
                   {pick(
-                    'After create, you will get the share link and organizer tools.',
-                    'Після створення ви отримаєте посилання для поширення та інструменти організатора.'
+                    'After create, you will get one share link plus organizer controls for reminders and finalization.',
+                    'Після створення ви отримаєте одне посилання для поширення та інструменти організатора для нагадувань і фіналізації.'
                   )}
                 </p>
                 <button
@@ -1742,7 +1770,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
             {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
 
-            {(!isMobileWizard || isReviewStep) && (
+            {(!isMobileWizard || isShareStep) && (
               <div className="sticky bottom-2 z-20 -mx-1 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur">
                 <p className="mb-2 text-xs text-slate-600">
                   {pick(
@@ -1760,6 +1788,54 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </div>
             )}
             </form>
+            {showTemplateSheet && planningMode === 'advanced' && templates.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  aria-label={pick('Close template picker', 'Закрити вибір шаблону')}
+                  onClick={() => setShowTemplateSheet(false)}
+                  className="fixed inset-0 z-40 bg-black/30"
+                />
+                <section
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="template-sheet-title"
+                  className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] overflow-auto rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p id="template-sheet-title" className="text-sm font-semibold text-ink">
+                      {pick('Template library', 'Бібліотека шаблонів')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowTemplateSheet(false)}
+                      className="touch-target rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
+                    >
+                      {pick('Close', 'Закрити')}
+                    </button>
+                  </div>
+                  <div className="grid gap-2">
+                    {templates.map((template) => (
+                      <button
+                        key={template.id}
+                        type="button"
+                        onClick={() => applyTemplate(template)}
+                        className={`touch-target rounded-xl border p-3 text-left ${
+                          selectedTemplateId === template.id ? 'border-accent bg-soft' : 'border-emerald-200 bg-white'
+                        }`}
+                      >
+                        <p className="text-sm font-semibold text-ink">{template.name}</p>
+                        <p className="mt-1 text-xs text-slate-600">{template.description}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {template.event_type === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} · {template.slot_duration_minutes}{' '}
+                          {pick('min', 'хв')}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </>
+            )}
           </section>
         )}
 

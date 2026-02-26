@@ -351,6 +351,23 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
   });
 
+  it('uses a mobile template sheet in advanced mode', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByRole('button', { name: 'Browse templates' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Study group/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Browse templates' }));
+    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Study group/i }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
+    expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
+  });
+
   it('shows one-time validation error when all dates are removed', async () => {
     const user = userEvent.setup();
     renderCreatePage();
@@ -496,10 +513,10 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
 
     expect(screen.getByText('Paint proposed slots')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    await user.click(screen.getByRole('button', { name: 'Continue to share' }));
 
     expect(screen.getByText('Paint at least one proposed time slot.')).toBeInTheDocument();
-    expect(screen.queryByText('Review before create')).not.toBeInTheDocument();
+    expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });
 
   it('supports quick availability blocks on mobile before opening advanced grid', async () => {

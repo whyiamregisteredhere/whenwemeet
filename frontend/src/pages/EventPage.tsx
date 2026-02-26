@@ -104,6 +104,31 @@ function formatSlotRange(
   return `${dayLabel} ${startLabel}-${endLabel}`;
 }
 
+function googleCalendarAddUrl(title: string, slotStartUtc: string, slotDurationMinutes: number, timezone: string): string {
+  const startDate = new Date(slotStartUtc);
+  const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
+  const startUtc = formatInTimeZone(startDate, 'UTC', "yyyyMMdd'T'HHmmss'Z'");
+  const endUtc = formatInTimeZone(endDate, 'UTC', "yyyyMMdd'T'HHmmss'Z'");
+  const url = new URL('https://calendar.google.com/calendar/render');
+  url.searchParams.set('action', 'TEMPLATE');
+  url.searchParams.set('text', title);
+  url.searchParams.set('dates', `${startUtc}/${endUtc}`);
+  url.searchParams.set('ctz', timezone);
+  return url.toString();
+}
+
+function outlookCalendarAddUrl(title: string, slotStartUtc: string, slotDurationMinutes: number): string {
+  const startDate = new Date(slotStartUtc);
+  const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
+  const url = new URL('https://outlook.live.com/calendar/0/deeplink/compose');
+  url.searchParams.set('path', '/calendar/action/compose');
+  url.searchParams.set('rru', 'addevent');
+  url.searchParams.set('subject', title);
+  url.searchParams.set('startdt', startDate.toISOString());
+  url.searchParams.set('enddt', endDate.toISOString());
+  return url.toString();
+}
+
 
 async function copyToClipboard(value: string): Promise<boolean> {
   try {
@@ -185,6 +210,7 @@ export function EventPage() {
   const [sendingWebhookTest, setSendingWebhookTest] = useState(false);
   const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(true);
   const [showShareSheet, setShowShareSheet] = useState(false);
+  const [showFinalizeMode, setShowFinalizeMode] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -244,10 +270,16 @@ export function EventPage() {
   }, [isCompactLayout]);
 
   useEffect(() => {
-    if (!isCompactLayout || !isOrganizerView) {
+    if (!isOrganizerView) {
       setShowShareSheet(false);
     }
-  }, [isCompactLayout, isOrganizerView]);
+  }, [isOrganizerView]);
+
+  useEffect(() => {
+    if (!isOrganizerView || view?.event.is_locked) {
+      setShowFinalizeMode(false);
+    }
+  }, [isOrganizerView, view?.event.is_locked]);
 
   async function refresh(
     currentCreds: Credentials | null,
@@ -1081,6 +1113,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       : view.event.locked_slot_start_utc
         ? [view.event.locked_slot_start_utc]
         : [];
+  const primaryLockedSlotStartUTC = lockedSlotStartUTCList[0] || null;
+  const googleAddCalendarURL = primaryLockedSlotStartUTC
+    ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone)
+    : null;
+  const outlookAddCalendarURL = primaryLockedSlotStartUTC
+    ? outlookCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes)
+    : null;
   const lastUpdatedLabel = lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString(getIntlLocale(locale), { hour: '2-digit', minute: '2-digit' }) : pick('Not yet', 'Ще ні');
   const slotChoices = view.event_slots.slice().sort((a, b) => {
     if (a.day_sort === b.day_sort) {
@@ -1281,53 +1320,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 ? pick(`${participantCount} responses so far`, `${participantCount} відповідей наразі`)
                 : pick('0 responses so far', '0 відповідей наразі')}
             </p>
-            {isCompactLayout ? (
-              <button
-                type="button"
-                onClick={() => setShowShareSheet(true)}
-                className="touch-target w-full rounded-lg bg-accent px-3 text-sm font-semibold text-white"
-              >
-                {pick('Share event', 'Поділитися подією')}
-              </button>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <button
-                  type="button"
-                  onClick={onCopyLink}
-                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
-                >
-                  {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-                </button>
-                <button
-                  type="button"
-                  onClick={onNativeShare}
-                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
-                >
-                  {pick('Share', 'Поділитися')}
-                </button>
-                <a
-                  href={`mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
-                  onClick={() =>
-                    trackEvent('poll_shared', {
-                      poll_id: slug,
-                      share_method: 'email',
-                      surface: 'organizer_header',
-                      result: 'success'
-                    })
-                  }
-                  className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
-                >
-                  {pick('Email', 'Email')}
-                </a>
-                <button
-                  type="button"
-                  onClick={onOpenQR}
-                  className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
-                >
-                  {pick('QR code', 'QR-код')}
-                </button>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowShareSheet(true)}
+              className="touch-target w-full rounded-lg bg-accent px-3 text-sm font-semibold text-white"
+            >
+              {pick('Share event', 'Поділитися подією')}
+            </button>
+            <p className="mt-2 text-xs text-slate-600">
+              {pick('Copy link, share, email invite, or QR from one place.', 'Копіюйте посилання, діліться, надсилайте email або QR з одного місця.')}
+            </p>
             <div className="mt-2">
               <button
                 type="button"
@@ -1485,7 +1487,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         {isOrganizerView && (
           <section className="sticky top-2 z-30 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur">
-            <div className="grid grid-cols-2 gap-3 text-xs text-slate-600 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 text-xs text-slate-600 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <p className="font-semibold text-slate-700">{votingOpen ? pick('Voting open', 'Голосування відкрите') : pick('Time selected', 'Час обрано')}</p>
               </div>
@@ -1745,52 +1747,74 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             {isOrganizerView && (
               <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
                 {!view.event.is_locked && (
-                  <details className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                  <summary className="cursor-pointer text-sm font-semibold text-amber-900">
-                    {pick('Optional organizer tool: lock final time', 'Додатковий інструмент організатора: зафіксувати фінальний час')}
-                  </summary>
-                  <p className="mt-2 text-xs text-amber-800">
-                    {pick('Choose zero or more final slots to freeze. Leave all unchecked if the event should be finalized without selecting a specific slot.', 'Оберіть нуль або більше фінальних слотів для фіксації. Залиште все без позначок, якщо подію потрібно завершити без вибору конкретного слота.')}
-                  </p>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
-                    <div className="max-h-52 overflow-auto rounded-xl border border-emerald-200 bg-white p-2">
-                      {slotChoices.map((slot) => (
-                        <label key={slot.slot_start_utc} className="flex items-start gap-2 py-1 text-xs text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={lockSlots.includes(slot.slot_start_utc)}
-                            onChange={(e) =>
-                              setLockSlots((prev) =>
-                                e.target.checked ? [...prev, slot.slot_start_utc] : prev.filter((start) => start !== slot.slot_start_utc)
-                              )
-                            }
-                          />
-                          <span>{formatSlotChoice(slot, countMap.get(slot.slot_start_utc), participantTimezone, locale, pick)}</span>
-                        </label>
-                      ))}
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-amber-900">{pick('Finalize mode', 'Режим фіналізації')}</p>
+                        <p className="mt-1 text-xs text-amber-800">
+                          {pick(
+                            'Lock one or more final times only when responses are ready.',
+                            'Фіксуйте один або кілька фінальних часів лише коли відповіді вже зібрані.'
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowFinalizeMode((current) => !current)}
+                        className="touch-target rounded-xl border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+                      >
+                        {showFinalizeMode ? pick('Exit finalize mode', 'Вийти з режиму фіналізації') : pick('Enter finalize mode', 'Увійти в режим фіналізації')}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={onLock}
-                      disabled={locking}
-                      className="h-11 rounded-xl bg-amber-500 px-4 text-sm font-semibold text-white disabled:opacity-50"
-                    >
-                      {locking ? pick('Locking...', 'Фіксуємо...') : pick('Finalize event', 'Завершити подію')}
-                    </button>
+                    {showFinalizeMode && (
+                      <>
+                        <p className="mt-3 text-xs text-amber-800">
+                          {pick(
+                            'Choose zero or more final slots to freeze. Leave all unchecked if the event should be finalized without selecting a specific slot.',
+                            'Оберіть нуль або більше фінальних слотів для фіксації. Залиште все без позначок, якщо подію потрібно завершити без вибору конкретного слота.'
+                          )}
+                        </p>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
+                          <div className="max-h-52 overflow-auto rounded-xl border border-emerald-200 bg-white p-2">
+                            {slotChoices.map((slot) => (
+                              <label key={slot.slot_start_utc} className="flex items-start gap-2 py-1 text-xs text-slate-700">
+                                <input
+                                  type="checkbox"
+                                  checked={lockSlots.includes(slot.slot_start_utc)}
+                                  onChange={(e) =>
+                                    setLockSlots((prev) =>
+                                      e.target.checked ? [...prev, slot.slot_start_utc] : prev.filter((start) => start !== slot.slot_start_utc)
+                                    )
+                                  }
+                                />
+                                <span>{formatSlotChoice(slot, countMap.get(slot.slot_start_utc), participantTimezone, locale, pick)}</span>
+                              </label>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={onLock}
+                            disabled={locking}
+                            className="touch-target rounded-xl bg-amber-500 px-4 text-sm font-semibold text-white disabled:opacity-50"
+                          >
+                            {locking ? pick('Locking...', 'Фіксуємо...') : pick('Finalize event', 'Завершити подію')}
+                          </button>
+                        </div>
+                        {lockSlots.length > 0 ? (
+                          <p className="mt-2 text-xs text-slate-600">
+                            {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
+                          </p>
+                        ) : (
+                          <p className="mt-2 text-xs font-medium text-amber-800">
+                            {pick(
+                              'No slot selected. Finalizing now will close voting without a locked time.',
+                              'Слот не обрано. Якщо завершити зараз, голосування закриється без зафіксованого часу.'
+                            )}
+                          </p>
+                        )}
+                      </>
+                    )}
                   </div>
-                  {lockSlots.length > 0 ? (
-                    <p className="mt-2 text-xs text-slate-600">
-                      {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
-                    </p>
-                  ) : (
-                    <p className="mt-2 text-xs font-medium text-amber-800">
-                      {pick(
-                        'No slot selected. Finalizing now will close voting without a locked time.',
-                        'Слот не обрано. Якщо завершити зараз, голосування закриється без зафіксованого часу.'
-                      )}
-                    </p>
-                  )}
-                  </details>
                 )}
                 {view.event.is_locked && (
                   <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
@@ -1811,19 +1835,44 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     {lockedSlotStartUTCList.length > 0 && (
                       <>
                         <p className="mt-1 text-xs text-amber-900/80">
-                          {pick('Download a calendar invite (ICS) to add this time to your calendar.', 'Завантажте запрошення календаря (ICS), щоб додати цей час у календар.')}
+                          {pick(
+                            'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
+                            'Завантажте ICS або додайте цей фінальний час прямо в Google Calendar / Outlook.'
+                          )}
                         </p>
-                        <a
-                          href={icsUrl(slug)}
-                          onClick={() =>
-                            trackEvent('ics_downloaded', {
-                              event_slug: slug
-                            })
-                          }
-                          className="mt-2 inline-block underline"
-                        >
-                          {pick('Download ICS', 'Завантажити ICS')}
-                        </a>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <a
+                            href={icsUrl(slug)}
+                            onClick={() =>
+                              trackEvent('ics_downloaded', {
+                                event_slug: slug
+                              })
+                            }
+                            className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+                          >
+                            {pick('Download ICS', 'Завантажити ICS')}
+                          </a>
+                          {googleAddCalendarURL && (
+                            <a
+                              href={googleAddCalendarURL}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+                            >
+                              {pick('Add to Google', 'Додати в Google')}
+                            </a>
+                          )}
+                          {outlookAddCalendarURL && (
+                            <a
+                              href={outlookAddCalendarURL}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+                            >
+                              {pick('Add to Outlook', 'Додати в Outlook')}
+                            </a>
+                          )}
+                        </div>
                       </>
                     )}
                   </div>
@@ -1844,7 +1893,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               role="dialog"
               aria-modal="true"
               aria-label={pick('Share event', 'Поділитися подією')}
-              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel"
+              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
             >
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-semibold text-ink">{pick('Share event', 'Поділитися подією')}</p>

@@ -183,7 +183,7 @@ export function ProposedSlotsPicker({
 
   return (
     <section className="rounded-2xl border border-emerald-100 bg-canvas/60 p-3">
-      <div className="mb-3 grid grid-cols-2 gap-2">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="grid gap-1 text-xs text-slate-600">
           <span>{pick('Earliest start time', 'Найраніший час початку')}</span>
           <input

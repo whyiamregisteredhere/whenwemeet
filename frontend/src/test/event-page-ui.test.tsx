@@ -481,6 +481,26 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(3));
   });
 
+  it('keeps finalize controls in a dedicated mode for organizers', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 2
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('button', { name: 'Enter finalize mode' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Enter finalize mode' }));
+    expect(screen.getByRole('button', { name: 'Finalize event' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Exit finalize mode' })).toBeInTheDocument();
+  });
+
   it('renders multiple locked final slots in organizer summary', async () => {
     vi.stubGlobal('EventSource', undefined);
     const secondSlotStart = '2026-01-12T09:30:00Z';
@@ -521,6 +541,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Final times locked')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Google' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
     expect(screen.queryByText('No final slot was selected.')).not.toBeInTheDocument();
   });
 
@@ -539,6 +561,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Final times locked')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Google' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
   });
 
   it('exports results png from locked organizer view', async () => {
@@ -731,11 +755,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
 
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/s/abc');
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
   it('uses a compact share sheet on mobile organizer layout', async () => {
@@ -774,6 +798,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'QR code' }));
     expect(await screen.findByText('Scan to join')).toBeInTheDocument();
 
@@ -935,6 +960,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Share' }));
 
     expect(share).toHaveBeenCalledTimes(1);
@@ -972,11 +998,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Share' }));
 
     expect(share).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
   it('shows copy error when clipboard and legacy fallback both fail', async () => {
@@ -1002,11 +1028,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(screen.getByText('Copy failed in this browser.')).toBeInTheDocument();
   });
 
   it('builds organizer email share link with encoded subject and event url', async () => {
+    const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
       makeEventView({
@@ -1019,6 +1047,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     const emailLink = screen.getByRole('link', { name: 'Email' });
     const href = emailLink.getAttribute('href') || '';
     expect(href.startsWith('mailto:?subject=')).toBe(true);
