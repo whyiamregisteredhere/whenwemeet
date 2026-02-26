@@ -1,0 +1,21 @@
+# whenwemeet.io
+
+whenwemeet.io helps groups find overlapping time using a visual availability grid.
+
+## Canonical URL
+https://whenwemeet.io/
+
+## Key public pages
+- https://whenwemeet.io/
+- https://whenwemeet.io/about
+- https://whenwemeet.io/alternatives/when2meet
+- https://whenwemeet.io/alternatives/doodle
+- https://whenwemeet.io/guides/timezone
+- https://whenwemeet.io/guides/availability-poll
+
+## Product positioning
+- Free, no-signup-first scheduling polls
+- One-time and recurring availability collection
+- Timezone-safe display for participants
+- Organizer reminders and share-friendly poll links
+

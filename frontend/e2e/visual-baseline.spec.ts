@@ -149,6 +149,22 @@ test.describe('Visual baseline @feature-1', () => {
       await session.page.getByRole('link', { name: 'About' }).click();
       await expect(session.page.getByRole('heading', { name: 'About whenwemeet.io' })).toBeVisible();
       await shot(session.page, 'about-page.png');
+
+      await session.page.goto('/alternatives/when2meet');
+      await expect(session.page.getByRole('heading', { name: 'When2meet Alternative: whenwemeet.io' })).toBeVisible();
+      await shot(session.page, 'seo-alternatives-when2meet.png');
+
+      await session.page.goto('/alternatives/doodle');
+      await expect(session.page.getByRole('heading', { name: 'Doodle Alternative: whenwemeet.io' })).toBeVisible();
+      await shot(session.page, 'seo-alternatives-doodle.png');
+
+      await session.page.goto('/guides/timezone');
+      await expect(session.page.getByRole('heading', { name: 'Timezone Scheduling Guide' })).toBeVisible();
+      await shot(session.page, 'seo-guides-timezone.png');
+
+      await session.page.goto('/guides/availability-poll');
+      await expect(session.page.getByRole('heading', { name: 'Availability Poll Guide' })).toBeVisible();
+      await shot(session.page, 'seo-guides-availability-poll.png');
     } finally {
       await session.context.close().catch(() => undefined);
     }

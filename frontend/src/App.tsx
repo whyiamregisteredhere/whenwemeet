@@ -5,6 +5,7 @@ import { initAnalytics, trackPageView } from './lib/analytics';
 import { AboutPage } from './pages/AboutPage';
 import { CreateEventPage } from './pages/CreateEventPage';
 import { EventPage } from './pages/EventPage';
+import { SeoContentPage } from './pages/SeoContentPage';
 import { ShareRedirectPage } from './pages/ShareRedirectPage';
 
 function AnalyticsTracker() {
@@ -28,6 +29,8 @@ function AppRoutes() {
       <Routes>
         <Route path="/" element={<CreateEventPage />} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/alternatives/:slug" element={<SeoContentPage />} />
+        <Route path="/guides/:slug" element={<SeoContentPage />} />
         <Route path="/s/:slug" element={<ShareRedirectPage />} />
         <Route path="/e/:slug" element={<EventPage />} />
       </Routes>
