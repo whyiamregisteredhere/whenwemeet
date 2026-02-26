@@ -806,3 +806,48 @@ func TestOGEventImage_NotFound(t *testing.T) {
 		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
 	}
 }
+
+func TestResultsImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken)
+	replaceResp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		availabilityPayload,
+	)
+	if replaceResp.Code != http.StatusOK {
+		t.Fatalf("expected availability replace 200, got %d, body=%s", replaceResp.Code, replaceResp.Body.String())
+	}
+
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected lock 200, got %d, body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/results.png", slug), "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if got := resp.Header().Get("Content-Type"); !strings.Contains(got, "image/png") {
+		t.Fatalf("expected image/png content type, got %q", got)
+	}
+	if got := resp.Header().Get("Cache-Control"); !strings.Contains(got, "max-age=60") {
+		t.Fatalf("expected cache header max-age=60, got %q", got)
+	}
+	if _, err := png.Decode(bytes.NewReader(resp.Body.Bytes())); err != nil {
+		t.Fatalf("expected valid png payload, decode error: %v", err)
+	}
+}
+
+func TestResultsImage_NotFound(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/events/missing/results.png", "")
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}

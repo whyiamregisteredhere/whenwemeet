@@ -127,6 +127,29 @@ export function deleteEvent(slug: string, organizerToken: string): Promise<void>
   });
 }
 
+export function resultsImageUrl(slug: string): string {
+  return `${API_BASE}/api/events/${slug}/results.png`;
+}
+
+export async function fetchResultsImage(slug: string): Promise<Blob> {
+  const res = await fetch(resultsImageUrl(slug), {
+    headers: {
+      Accept: 'image/png'
+    }
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    try {
+      const parsed = JSON.parse(body);
+      const message = parsed.error || parsed.detail || `HTTP ${res.status}`;
+      throw new Error(message);
+    } catch {
+      throw new Error(body || `HTTP ${res.status}`);
+    }
+  }
+  return res.blob();
+}
+
 export function icsUrl(slug: string): string {
   return `${API_BASE}/api/events/${slug}/ics`;
 }

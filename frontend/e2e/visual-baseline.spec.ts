@@ -147,6 +147,8 @@ test.describe('Visual baseline @feature-1', () => {
       await organizer.page.getByRole('link', { name: 'Open event' }).click();
       await expect(organizer.page.getByText('Share event')).toBeVisible();
       await shot(organizer.page, 'event-organizer-open.png');
+      await expect(organizer.page.getByText('Low participation')).toBeVisible();
+      await shot(organizer.page, 'results-low-participation.png');
 
       await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
       await shot(organizer.page, 'event-organizer-lock-panel.png');
@@ -169,6 +171,9 @@ test.describe('Visual baseline @feature-1', () => {
       await participant.page.locator('button[title*="available"]').first().click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
       await shot(participant.page, 'event-participant-post-vote.png');
+      await organizer.page.reload();
+      await expect(organizer.page.getByText('High participation')).toBeVisible();
+      await shot(organizer.page, 'results-high-participation.png');
 
       await createEventFromCreatePage(organizer.page, 'Visual lock with slot');
       await organizer.page.getByRole('link', { name: 'Open event' }).click();
@@ -177,6 +182,7 @@ test.describe('Visual baseline @feature-1', () => {
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
       await expect(organizer.page.getByText('Final times locked')).toBeVisible();
       await shot(organizer.page, 'event-organizer-locked-with-slot.png');
+      await shot(organizer.page, 'results-locked-with-slot.png');
 
       await createEventFromCreatePage(organizer.page, 'Visual no-slot lock');
       await organizer.page.getByRole('link', { name: 'Open event' }).click();
@@ -184,6 +190,7 @@ test.describe('Visual baseline @feature-1', () => {
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
       await expect(organizer.page.getByText('Event finalized')).toBeVisible();
       await shot(organizer.page, 'event-organizer-locked-no-slot.png');
+      await shot(organizer.page, 'results-locked-no-slot.png');
     } finally {
       await participant.context.close().catch(() => undefined);
       await organizer.context.close().catch(() => undefined);

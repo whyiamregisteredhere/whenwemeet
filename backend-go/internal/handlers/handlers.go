@@ -33,6 +33,7 @@ func (h *Handler) Register(r *gin.Engine) {
 	{
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
+		api.GET("/events/:slug/results.png", h.resultsImage)
 		api.GET("/events/:slug/stream", h.streamEvent)
 		api.DELETE("/events/:slug", h.deleteEvent)
 		api.POST("/events/:slug/participants", h.createParticipant)

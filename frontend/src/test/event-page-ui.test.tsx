@@ -11,6 +11,7 @@ import type { EventView } from '../types/api';
 import {
   createParticipant,
   eventUpdatesUrl,
+  fetchResultsImage,
   getEvent,
   lockEvent,
   replaceAvailability
@@ -19,6 +20,7 @@ import {
 vi.mock('../api/client', () => ({
   createParticipant: vi.fn(),
   eventUpdatesUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/stream`),
+  fetchResultsImage: vi.fn(),
   getEvent: vi.fn(),
   icsUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/ics`),
   lockEvent: vi.fn(),
@@ -30,6 +32,7 @@ const mockedReplaceAvailability = vi.mocked(replaceAvailability);
 const mockedCreateParticipant = vi.mocked(createParticipant);
 const mockedLockEvent = vi.mocked(lockEvent);
 const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
+const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
 const SLOT_END = '2026-01-12T09:30:00Z';
@@ -213,6 +216,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
         is_locked: true
       }
     });
+    mockedFetchResultsImage.mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
   });
 
   afterEach(() => {
@@ -420,6 +424,63 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Final times locked')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+  });
+
+  it('exports results png from locked organizer view', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:results')
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn()
+    });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('button', { name: 'Share results PNG' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share results PNG' }));
+
+    expect(mockedFetchResultsImage).toHaveBeenCalledWith('abc');
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('PNG downloaded.')).toBeInTheDocument();
+  });
+
+  it('shows export error state when results image request fails', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+    mockedFetchResultsImage.mockRejectedValueOnce(new Error('network failed'));
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('button', { name: 'Share results PNG' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share results PNG' }));
+
+    expect(await screen.findByText('Failed to export PNG.')).toBeInTheDocument();
   });
 
   it('keeps vote UI usable with short title containing descenders', async () => {

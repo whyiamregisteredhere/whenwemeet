@@ -14,7 +14,7 @@ import {
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { createParticipant, deleteEvent, eventUpdatesUrl, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, updateParticipant } from '../api/client';
+import { createParticipant, deleteEvent, eventUpdatesUrl, fetchResultsImage, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, updateParticipant } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -151,6 +151,8 @@ export function EventPage() {
   const [locking, setLocking] = useState(false);
   const [liveTransport, setLiveTransport] = useState<LiveSyncTransport>('polling');
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [resultsExportStatus, setResultsExportStatus] = useState<'idle' | 'done' | 'error'>('idle');
+  const [exportingResultsImage, setExportingResultsImage] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -628,6 +630,45 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
+  async function onExportResultsImage() {
+    if (!slug) {
+      return;
+    }
+    setResultsExportStatus('idle');
+    setExportingResultsImage(true);
+    try {
+      const blob = await fetchResultsImage(slug);
+      const filenameSafeSlug = (view?.event.slug || slug).replace(/[^a-zA-Z0-9_-]+/g, '-');
+      const objectURL = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectURL;
+      link.download = `${filenameSafeSlug}-results.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
+
+      trackEvent('image_exported', {
+        poll_id: slug,
+        result: 'success',
+        state: view?.event.is_locked ? 'locked' : 'open',
+        responses_total: participantCount
+      });
+      setResultsExportStatus('done');
+      window.setTimeout(() => setResultsExportStatus('idle'), 2200);
+    } catch (err) {
+      trackApiError('/api/events/:slug/results.png', err);
+      trackEvent('image_exported', {
+        poll_id: slug,
+        result: 'error',
+        state: view?.event.is_locked ? 'locked' : 'open'
+      });
+      setResultsExportStatus('error');
+    } finally {
+      setExportingResultsImage(false);
+    }
+  }
+
   const eventShareUrl = new URL(`/s/${slug}`, window.location.origin).toString();
   const inviteText = buildInviteText(view?.event.title, eventShareUrl, {
     inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
@@ -791,6 +832,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   const participantCount = view.participants.length;
+  const participationTier = participantCount >= 1 ? pick('High participation', 'Висока участь') : pick('Low participation', 'Низька участь');
   const votingOpen = !view.event.is_locked;
   const countMap = new Map(view.heatmap.map((slot) => [slot.slot_start_utc, slot]));
   const isOrganizerView = Boolean(view.is_organizer_view);
@@ -1210,6 +1252,36 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           }}
           lockedSlotStartUTCList={lockedSlotStartUTCList}
         />
+
+        {(isOrganizerView || credentials || view.event.is_locked) && (
+          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share results', 'Поділитися результатами')}</p>
+                <p className="mt-1 text-sm text-slate-700">
+                  {view.event.is_locked
+                    ? pick('Export a finalized result card as PNG.', 'Експортуйте фінальну картку результатів у PNG.')
+                    : pick('Export the current response summary as PNG.', 'Експортуйте поточний підсумок відповідей у PNG.')}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {participationTier} · {participantCount} {pick('responses', 'відповідей')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void onExportResultsImage()}
+                disabled={exportingResultsImage}
+                className="inline-flex h-10 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+              >
+                {exportingResultsImage ? pick('Exporting...', 'Експорт...') : pick('Share results PNG', 'Поділитися PNG')}
+              </button>
+            </div>
+            {resultsExportStatus === 'done' && <p className="mt-2 text-xs text-emerald-700">{pick('PNG downloaded.', 'PNG завантажено.')}</p>}
+            {resultsExportStatus === 'error' && (
+              <p className="mt-2 text-xs text-rose-700">{pick('Failed to export PNG.', 'Не вдалося експортувати PNG.')}</p>
+            )}
+          </section>
+        )}
 
         {isOrganizerView && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">

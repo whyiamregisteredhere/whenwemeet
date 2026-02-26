@@ -384,6 +384,11 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/results\.png$/.test(path)) {
+      await this.handleResultsImage(route);
+      return;
+    }
+
     if (method === 'GET' && /^\/api\/events\/[^/]+\/stream$/.test(path)) {
       await route.fulfill({
         status: 200,
@@ -718,6 +723,28 @@ export class MockApiServer {
       status: 200,
       headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
       body
+    });
+  }
+
+  private async handleResultsImage(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=60, s-maxage=600, stale-while-revalidate=300'
+      },
+      body: MOCK_OG_PNG
     });
   }
 

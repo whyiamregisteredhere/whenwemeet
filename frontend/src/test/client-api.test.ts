@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getEvent } from '../api/client';
+import { fetchResultsImage, getEvent, resultsImageUrl } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
   afterEach(() => {
@@ -39,5 +39,42 @@ describe('api client getEvent auth transport', () => {
     expect((init?.headers as Record<string, string>)['X-Participant-Id']).toBe('p-1');
     expect((init?.headers as Record<string, string>)['X-Edit-Token']).toBe('edit-token-1');
     expect((init?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token-1');
+  });
+});
+
+describe('api client results image export contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('builds results image URL using API base prefix', () => {
+    expect(resultsImageUrl('abc')).toBe('/api/events/abc/results.png');
+  });
+
+  it('fetches png payload from results image endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Uint8Array([137, 80, 78, 71]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/png' }
+      })
+    );
+
+    const blob = await fetchResultsImage('abc');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('/api/events/abc/results.png');
+    expect(blob.size).toBeGreaterThan(0);
+  });
+
+  it('throws API error message when image export fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    );
+
+    await expect(fetchResultsImage('missing')).rejects.toThrow('not found');
   });
 });
