@@ -49,6 +49,7 @@ describe('CreateEventPage UI behavior', () => {
 
   beforeEach(() => {
     window.localStorage.clear();
+    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'false');
     stubMatchMedia(false);
     vi.spyOn(timezoneLib, 'detectTimezone').mockReturnValue({
       timezone: 'America/Toronto',
@@ -123,6 +124,7 @@ describe('CreateEventPage UI behavior', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -153,6 +155,7 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(await screen.findByText('Template library')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Study group/i }));
 
@@ -241,12 +244,14 @@ describe('CreateEventPage UI behavior', () => {
   });
 
   it('keeps ad slot hidden while traffic gate is below threshold', async () => {
+    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'true');
     renderCreatePage();
     expect(await screen.findByLabelText('Pricing experiment')).toBeInTheDocument();
     expect(screen.getByTestId('ad-slot-hidden')).toBeInTheDocument();
   });
 
   it('shows ad slot preview once traffic gate is enabled', async () => {
+    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'true');
     trafficGateResponse = {
       rolling_30d_unique_visitors: 120000,
       ads_min_unique_visitors_30d: 100000,
@@ -257,6 +262,13 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
     expect(await screen.findByTestId('ad-slot')).toBeInTheDocument();
     expect(screen.getByText('Variant: founder_plus')).toBeInTheDocument();
+  });
+
+  it('hides pricing experiment card by default', () => {
+    renderCreatePage();
+    expect(screen.queryByLabelText('Pricing experiment')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ad-slot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ad-slot-hidden')).not.toBeInTheDocument();
   });
 
   it('updates event timezone and closes picker after selection', async () => {
@@ -291,8 +303,23 @@ describe('CreateEventPage UI behavior', () => {
     const timezoneTrigger = screen.getByRole('button', { name: 'Event timezone' });
     expect(timezoneTrigger).toHaveTextContent(/Toronto/i);
 
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
     await user.click(await screen.findByRole('button', { name: /Study group/i }));
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
+  });
+
+  it('defaults to simple mode and reveals advanced controls only after switching mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
+    expect(screen.queryByText('Template library')).not.toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
+    expect(screen.getByText('Quick availability blocks (mobile first)')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(await screen.findByText('Template library')).toBeInTheDocument();
+    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
   });
 
   it('shows one-time validation error when all dates are removed', async () => {
@@ -336,6 +363,7 @@ describe('CreateEventPage UI behavior', () => {
   it('shows visible-range validation when earliest and latest times collapse', async () => {
     const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
 
     await user.type(screen.getByLabelText('Title'), 'Invalid range');
     fireEvent.change(screen.getByLabelText('Earliest start time'), { target: { value: '09:00' } });
@@ -348,6 +376,7 @@ describe('CreateEventPage UI behavior', () => {
   it('imports calendar overlay and applies suggested free slots', async () => {
     const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
 
     const icsInput = screen.getByLabelText('Import ICS file');
     const file = new File(
@@ -404,7 +433,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Add block' }));
     expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Switch to advanced grid editor' }));
+    await user.click(screen.getByRole('button', { name: 'Switch to advanced mode' }));
     expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
   });
 

@@ -38,6 +38,7 @@ const DEFAULT_VISIBLE_START = '08:00';
 const DEFAULT_VISIBLE_END = '20:00';
 const SLOT_KEY_SEP = '__';
 type CreateWizardStep = 'details' | 'availability' | 'review';
+type CreatePlanningMode = 'simple' | 'advanced';
 const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   en: 'Create in minutes: set options, share link, collect votes, finalize.',
   uk: 'Створіть за хвилини: налаштуйте, поділіться, зберіть голоси, зафіксуйте час.',
@@ -116,10 +117,12 @@ export function CreateEventPage() {
   const [overlayImportError, setOverlayImportError] = useState<string | null>(null);
   const [overlayFileName, setOverlayFileName] = useState<string | null>(null);
   const [overlayParsedEvents, setOverlayParsedEvents] = useState(0);
+  const [planningMode, setPlanningMode] = useState<CreatePlanningMode>('simple');
   const [showAdvancedGridEditorMobile, setShowAdvancedGridEditorMobile] = useState(false);
   const [blockDayKey, setBlockDayKey] = useState('');
   const [blockStartInput, setBlockStartInput] = useState('09:00');
   const [blockEndInput, setBlockEndInput] = useState('17:00');
+  const showPricingExperiment = import.meta.env.VITE_SHOW_PRICING_EXPERIMENT === 'true';
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -144,6 +147,9 @@ export function CreateEventPage() {
   const isDetailsStep = wizardStep === 'details';
   const isAvailabilityStep = wizardStep === 'availability';
   const isReviewStep = wizardStep === 'review';
+  const isSimplePlanningMode = planningMode === 'simple';
+  const showQuickAvailabilityBlocks = isMobileWizard || isSimplePlanningMode;
+  const showAdvancedAvailabilityEditor = planningMode === 'advanced' && (!isMobileWizard || showAdvancedGridEditorMobile);
   const weekdayLabel = (weekday: number): string => {
     switch (weekday) {
       case 0:
@@ -211,6 +217,10 @@ export function CreateEventPage() {
   }, []);
 
   useEffect(() => {
+    if (!showPricingExperiment) {
+      setTrafficGateStatus(null);
+      return;
+    }
     let active = true;
     getTrafficGateStatus()
       .then((status) => {
@@ -228,7 +238,7 @@ export function CreateEventPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [showPricingExperiment]);
 
   const dayColumns = useMemo(() => {
     if (eventType === 'one_time') {
@@ -1089,7 +1099,44 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
             {(!isMobileWizard || isDetailsStep) && (
               <>
-                {templates.length > 0 && (
+                <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
+                  <p className="text-sm font-medium">{pick('Planning mode', 'Режим планування')}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlanningMode('simple');
+                        setShowAdvancedGridEditorMobile(false);
+                      }}
+                      className={`touch-target rounded-xl border text-sm font-semibold ${
+                        planningMode === 'simple' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
+                      }`}
+                    >
+                      {pick('Simple', 'Простий')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlanningMode('advanced');
+                        if (isMobileWizard) {
+                          setShowAdvancedGridEditorMobile(true);
+                        }
+                      }}
+                      className={`touch-target rounded-xl border text-sm font-semibold ${
+                        planningMode === 'advanced' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
+                      }`}
+                    >
+                      {pick('Advanced', 'Розширений')}
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-600">
+                    {planningMode === 'simple'
+                      ? pick('Fast setup with day/time blocks only.', 'Швидке налаштування лише через день/часові блоки.')
+                      : pick('Full controls: templates, overlay, and exact slot painting.', 'Повний контроль: шаблони, оверлей і точне позначення слотів.')}
+                  </p>
+                </section>
+
+                {planningMode === 'advanced' && templates.length > 0 && (
                   <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-medium">{pick('Template library', 'Бібліотека шаблонів')}</p>
@@ -1197,10 +1244,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <span className="text-xs text-slate-500">
                     {pick('Selected length', 'Вибрана тривалість')}: {formatDurationLabel(slotDurationMinutes)}.
                   </span>
-                  <span className="text-xs text-slate-500">
-                    {pick('Allowed by visible range', 'Дозволено видимим діапазоном')}: {slotRangeStart} {pick('to', 'до')} {slotRangeEnd} (
-                    {formatDurationLabel(MIN_SLOT_DURATION_MINUTES)} {pick('to', 'до')} {formatDurationLabel(maxSlotDurationMinutes)}).
-                  </span>
+                  {planningMode === 'advanced' && (
+                    <span className="text-xs text-slate-500">
+                      {pick('Allowed by visible range', 'Дозволено видимим діапазоном')}: {slotRangeStart} {pick('to', 'до')} {slotRangeEnd} (
+                      {formatDurationLabel(MIN_SLOT_DURATION_MINUTES)} {pick('to', 'до')} {formatDurationLabel(maxSlotDurationMinutes)}).
+                    </span>
+                  )}
                 </div>
 
                 <label className="grid gap-1 text-sm">
@@ -1290,12 +1339,17 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 <div>
                   <p className="mb-2 text-sm font-medium">{pick('Paint proposed slots', 'Позначте запропоновані слоти')}</p>
                   <p className="mb-2 text-xs text-slate-600">
-                    {pick(
-                      'Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.',
-                      'Спочатку встановіть найраніший/найпізніший час, потім оберіть часи старту. Для створення події потрібен щонайменше один слот.'
-                    )}
+                    {isSimplePlanningMode
+                      ? pick(
+                          'Add one or more day/time blocks. At least one proposed slot is required to create an event.',
+                          'Додайте один або кілька блоків день/час. Для створення події потрібен щонайменше один слот.'
+                        )
+                      : pick(
+                          'Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.',
+                          'Спочатку встановіть найраніший/найпізніший час, потім оберіть часи старту. Для створення події потрібен щонайменше один слот.'
+                        )}
                   </p>
-                  {isMobileWizard && (
+                  {showQuickAvailabilityBlocks && (
                     <section className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                       <p className="text-sm font-medium text-ink">
                         {pick('Quick availability blocks (mobile first)', 'Швидкі блоки доступності (мобільний режим)')}
@@ -1361,18 +1415,35 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <p className="mt-2 text-xs text-slate-600">
                         {pick('Selected starts', 'Вибрані старти')}: {selectedSlots.size}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowAdvancedGridEditorMobile((current) => !current)}
-                        className="touch-target mt-2 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
-                      >
-                        {showAdvancedGridEditorMobile
-                          ? pick('Hide advanced grid editor', 'Сховати розширену сітку')
-                          : pick('Switch to advanced grid editor', 'Перейти до розширеної сітки')}
-                      </button>
+                      {planningMode === 'simple' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlanningMode('advanced');
+                            if (isMobileWizard) {
+                              setShowAdvancedGridEditorMobile(true);
+                            }
+                          }}
+                          className="touch-target mt-2 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
+                        >
+                          {pick('Switch to advanced mode', 'Перейти в розширений режим')}
+                        </button>
+                      ) : (
+                        isMobileWizard && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAdvancedGridEditorMobile((current) => !current)}
+                            className="touch-target mt-2 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
+                          >
+                            {showAdvancedGridEditorMobile
+                              ? pick('Hide advanced grid editor', 'Сховати розширену сітку')
+                              : pick('Switch to advanced grid editor', 'Перейти до розширеної сітки')}
+                          </button>
+                        )
+                      )}
                     </section>
                   )}
-                  {(!isMobileWizard || showAdvancedGridEditorMobile) && (
+                  {showAdvancedAvailabilityEditor && (
                     <>
                       <details className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3" open={!isMobileWizard}>
                         <summary className="cursor-pointer text-sm font-medium text-ink">Calendar overlay (beta)</summary>
@@ -1528,32 +1599,34 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        <section aria-label="Pricing experiment" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-panel">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Pricing experiment</p>
-            <span className="rounded-full border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold text-amber-900">
-              Variant: {trafficGateStatus?.pricing_experiment_variant || 'control'}
-            </span>
-          </div>
-          <p className="mt-2 text-sm text-slate-700">
-            Testing price framing while keeping the core scheduling flow free.
-          </p>
-          <p className="mt-2 text-xs text-slate-600">
-            Rolling 30d unique visitors: {trafficGateStatus?.rolling_30d_unique_visitors ?? 0} /{' '}
-            {trafficGateStatus?.ads_min_unique_visitors_30d ?? 100000}
-          </p>
-          {trafficGateStatus?.ads_enabled ? (
-            <div data-testid="ad-slot" className="mt-3 rounded-xl border border-amber-300 bg-white p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Ad slot active</p>
-              <p className="mt-1 text-sm text-slate-700">Monetization slot is enabled because traffic threshold is met.</p>
+        {showPricingExperiment && (
+          <section aria-label="Pricing experiment" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Pricing experiment</p>
+              <span className="rounded-full border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold text-amber-900">
+                Variant: {trafficGateStatus?.pricing_experiment_variant || 'control'}
+              </span>
             </div>
-          ) : (
-            <div data-testid="ad-slot-hidden" className="mt-3 rounded-xl border border-emerald-200 bg-white p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Ad slot hidden</p>
-              <p className="mt-1 text-sm text-slate-700">Ads remain disabled until rolling 30-day unique visitors reaches 100,000.</p>
-            </div>
-          )}
-        </section>
+            <p className="mt-2 text-sm text-slate-700">
+              Testing price framing while keeping the core scheduling flow free.
+            </p>
+            <p className="mt-2 text-xs text-slate-600">
+              Rolling 30d unique visitors: {trafficGateStatus?.rolling_30d_unique_visitors ?? 0} /{' '}
+              {trafficGateStatus?.ads_min_unique_visitors_30d ?? 100000}
+            </p>
+            {trafficGateStatus?.ads_enabled ? (
+              <div data-testid="ad-slot" className="mt-3 rounded-xl border border-amber-300 bg-white p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Ad slot active</p>
+                <p className="mt-1 text-sm text-slate-700">Monetization slot is enabled because traffic threshold is met.</p>
+              </div>
+            ) : (
+              <div data-testid="ad-slot-hidden" className="mt-3 rounded-xl border border-emerald-200 bg-white p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Ad slot hidden</p>
+                <p className="mt-1 text-sm text-slate-700">Ads remain disabled until rolling 30-day unique visitors reaches 100,000.</p>
+              </div>
+            )}
+          </section>
+        )}
 
         <p className="mt-4 text-center text-xs text-slate-600">
           {pick('Questions, feedback, or partnership inquiries? Contact:', 'Питання, відгуки чи пропозиції співпраці? Контакт:')}{' '}
