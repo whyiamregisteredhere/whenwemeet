@@ -116,3 +116,18 @@ export type ReplaceAvailabilityResponse = {
   updated_slots: number;
   heatmap: HeatmapSlot[];
 };
+
+export type TemplateSummary = {
+  id: string;
+  name: string;
+  description: string;
+  suggested_title: string;
+  event_type: 'one_time' | 'recurring';
+  event_timezone: string;
+  slot_duration_minutes: number;
+  proposed_slots: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+};

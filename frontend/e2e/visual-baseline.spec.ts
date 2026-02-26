@@ -110,8 +110,14 @@ test.describe('Visual baseline @feature-1', () => {
     try {
       await session.page.goto('/');
       await shot(session.page, 'create-default.png');
+      await expect(session.page.getByText('Template library')).toBeVisible();
+      await shot(session.page, 'templates-gallery.png');
 
-      await session.page.getByRole('button', { name: 'One-time' }).click();
+      await session.page.getByRole('button', { name: /Study group/i }).click();
+      await expect(session.page.getByLabel('Title')).toHaveValue('Study Group Session');
+      await shot(session.page, 'template-applied-create-form.png');
+
+      await session.page.getByRole('button', { name: 'One-time', exact: true }).click();
       await shot(session.page, 'create-one-time.png');
 
       await session.page.getByRole('button', { name: 'Event timezone' }).click();
@@ -122,12 +128,13 @@ test.describe('Visual baseline @feature-1', () => {
       await shot(session.page, 'create-dark-theme.png');
       await session.page.getByRole('button', { name: 'Light' }).click();
 
-      await session.page.getByRole('button', { name: 'Recurring' }).click();
-      await session.page.getByLabel('Title').fill('Visual baseline event');
-      await session.page.locator('button[title^="Start slot"]').first().click();
+      await session.page.getByRole('button', { name: 'Recurring', exact: true }).click();
+      await session.page.getByRole('button', { name: /Study group/i }).click();
       await session.page.getByRole('button', { name: 'Create event' }).click();
       await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
       await shot(session.page, 'create-event-ready.png');
+      await expect(session.page.getByText('Created from template: Study group')).toBeVisible();
+      await shot(session.page, 'template-created-success.png');
 
       await session.page.getByRole('link', { name: 'About' }).click();
       await expect(session.page.getByRole('heading', { name: 'About whenwemeet.io' })).toBeVisible();

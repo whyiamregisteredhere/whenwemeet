@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 
-import { createEvent, deleteEvent, getEvent, hideParticipantEvent } from '../api/client';
+import { createEvent, deleteEvent, getEvent, getTemplates, hideParticipantEvent } from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -21,6 +21,7 @@ import {
   saveOrganizerToken
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
+import type { TemplateSummary } from '../types/api';
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -34,6 +35,7 @@ const MIN_SLOT_DURATION_MINUTES = 15;
 const MAX_SLOT_DURATION_MINUTES = 1440;
 const DEFAULT_VISIBLE_START = '08:00';
 const DEFAULT_VISIBLE_END = '20:00';
+const SLOT_KEY_SEP = '__';
 const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   en: 'Share link. Collect votes. Pick the slot.',
   uk: 'Поділіться посиланням. Зберіть голоси. Оберіть слот.',
@@ -112,6 +114,9 @@ export function CreateEventPage() {
     organizer_token: string;
   } | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [templates, setTemplates] = useState<TemplateSummary[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [createdFromTemplateName, setCreatedFromTemplateName] = useState<string | null>(null);
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
   const [participantEventsRaw, setParticipantEvents] = useState(() => loadParticipantEvents());
   const organizerSlugs = useMemo(() => new Set(organizerEvents.map((eventItem) => eventItem.slug)), [organizerEvents]);
@@ -157,6 +162,23 @@ export function CreateEventPage() {
       active = false;
     };
   }, [initialTimezoneDetection.detected, timezoneTouched]);
+
+  useEffect(() => {
+    let active = true;
+    getTemplates()
+      .then((response) => {
+        if (!active) {
+          return;
+        }
+        setTemplates(response.templates || []);
+      })
+      .catch((err) => {
+        trackApiError('/api/templates', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const dayColumns = useMemo(() => {
     if (eventType === 'one_time') {
@@ -251,6 +273,50 @@ export function CreateEventPage() {
       }
       setError(null);
       return [...prev, dayInput].sort((a, b) => a.localeCompare(b));
+    });
+  }
+
+  function applyTemplate(template: TemplateSummary) {
+    setError(null);
+    setCreated(null);
+    setSelectedTemplateId(template.id);
+    setCreatedFromTemplateName(template.name);
+    if (!title.trim()) {
+      setTitle(template.suggested_title || template.name);
+    }
+    setEventType(template.event_type);
+    setEventTimezone(template.event_timezone || 'UTC');
+    setSlotDurationMinutes(template.slot_duration_minutes || DEFAULT_SLOT_DURATION_MINUTES);
+
+    const nextSlots = new Set<string>();
+    if (template.event_type === 'one_time') {
+      const nextDays = [...new Set(template.proposed_slots.map((slot) => slot.date).filter((value): value is string => Boolean(value)))].sort((a, b) =>
+        a.localeCompare(b)
+      );
+      setOneTimeDays(nextDays.length > 0 ? nextDays : [todayISO()]);
+      for (const slot of template.proposed_slots) {
+        if (!slot.date || !slot.time) {
+          continue;
+        }
+        nextSlots.add(`${slot.date}${SLOT_KEY_SEP}${slot.time}`);
+      }
+    } else {
+      const nextWeekdays = [...new Set(template.proposed_slots.map((slot) => slot.weekday).filter((value): value is number => Number.isInteger(value)))].sort(
+        (a, b) => (weekdayOrder.get(a) ?? 0) - (weekdayOrder.get(b) ?? 0)
+      );
+      setRecurringWeekdays(nextWeekdays.length > 0 ? nextWeekdays : [1, 2, 3, 4, 5]);
+      for (const slot of template.proposed_slots) {
+        if (!Number.isInteger(slot.weekday) || !slot.time) {
+          continue;
+        }
+        nextSlots.add(`${String(slot.weekday)}${SLOT_KEY_SEP}${slot.time}`);
+      }
+    }
+    setSelectedSlots(nextSlots);
+    setSlotPickerRevision((prev) => prev + 1);
+    trackEvent('template_applied', {
+      template_id: template.id,
+      mode: template.event_type
     });
   }
 
@@ -384,6 +450,7 @@ export function CreateEventPage() {
         time_range_days: dayColumns.length,
         slots_count: proposedSlots.length,
         slot_duration_minutes: slotDurationMinutes,
+        template_id: selectedTemplateId || 'none',
       });
     } catch (err) {
       trackApiError('/api/events', err);
@@ -561,6 +628,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               {pick('Event created', 'Подію створено')}
             </p>
             <h3 className="mt-1 font-display text-lg">{pick('Event ready', 'Подія готова')}</h3>
+            {createdFromTemplateName && (
+              <p className="mt-1 text-xs text-emerald-700">
+                {pick('Created from template', 'Створено з шаблону')}: {createdFromTemplateName}
+              </p>
+            )}
             <p className="mt-2 text-sm text-slate-700">
               {pick(
                 'Share the link with participants, then open the event to watch responses live.',
@@ -711,6 +783,33 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <section className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
             <h2 className="font-display text-xl">{pick('Create event', 'Створити подію')}</h2>
             <form id="create-event-form" className="mt-4 grid gap-4" onSubmit={onSubmit}>
+            {templates.length > 0 && (
+              <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium">{pick('Template library', 'Бібліотека шаблонів')}</p>
+                  <span className="text-xs text-slate-500">{templates.length} {pick('templates', 'шаблонів')}</span>
+                </div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {templates.map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => applyTemplate(template)}
+                      className={`rounded-xl border p-3 text-left ${
+                        selectedTemplateId === template.id ? 'border-accent bg-soft' : 'border-emerald-200 bg-white'
+                      }`}
+                    >
+                      <p className="text-sm font-semibold text-ink">{template.name}</p>
+                      <p className="mt-1 text-xs text-slate-600">{template.description}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {template.event_type === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} · {template.slot_duration_minutes}{' '}
+                        {pick('min', 'хв')}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             <label className="grid gap-1 text-sm">
               <span className="font-medium">{pick('Title', 'Назва')}</span>
               <input

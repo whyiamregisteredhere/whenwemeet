@@ -851,3 +851,46 @@ func TestResultsImage_NotFound(t *testing.T) {
 		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
 	}
 }
+
+func TestListTemplates_ReturnsStarterTemplates(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/templates", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Templates []struct {
+			ID            string `json:"id"`
+			Name          string `json:"name"`
+			EventType     string `json:"event_type"`
+			ProposedSlots []struct {
+				Time string `json:"time"`
+			} `json:"proposed_slots"`
+		} `json:"templates"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode templates response: %v", err)
+	}
+	if len(parsed.Templates) < 4 {
+		t.Fatalf("expected at least 4 templates, got %d", len(parsed.Templates))
+	}
+	ids := map[string]bool{}
+	for _, tpl := range parsed.Templates {
+		ids[tpl.ID] = true
+		if tpl.Name == "" {
+			t.Fatalf("template name should not be empty: %+v", tpl)
+		}
+		if tpl.EventType == "" {
+			t.Fatalf("template event_type should not be empty: %+v", tpl)
+		}
+		if len(tpl.ProposedSlots) == 0 {
+			t.Fatalf("template should include proposed slots: %+v", tpl)
+		}
+	}
+	for _, expected := range []string{"study-group", "standup", "dnd-night", "interview-loop"} {
+		if !ids[expected] {
+			t.Fatalf("missing template id %q", expected)
+		}
+	}
+}

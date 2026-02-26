@@ -6,6 +6,7 @@ import type {
   EventView,
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
+  TemplateSummary,
   UpdateParticipantPayload,
   UpdateParticipantResponse
 } from '../types/api';
@@ -64,6 +65,10 @@ export function getEvent(slug: string, options?: GetEventOptions): Promise<Event
   return request(`/api/events/${slug}`, {
     headers
   });
+}
+
+export function getTemplates(): Promise<{ templates: TemplateSummary[] }> {
+  return request('/api/templates');
 }
 
 export function createParticipant(

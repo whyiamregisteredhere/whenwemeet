@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -23,6 +23,35 @@ function renderCreatePage(initialPath = '/') {
 describe('CreateEventPage UI behavior', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('/api/templates')) {
+        return new Response(
+          JSON.stringify({
+            templates: [
+              {
+                id: 'study-group',
+                name: 'Study group',
+                description: 'Evening recurring sessions for classmates.',
+                suggested_title: 'Study Group Session',
+                event_type: 'recurring',
+                event_timezone: 'UTC',
+                slot_duration_minutes: 60,
+                proposed_slots: [
+                  { weekday: 2, time: '18:00' },
+                  { weekday: 4, time: '18:00' }
+                ]
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('renders recurring weekdays Monday-first and keeps labels when unselected', async () => {
@@ -46,6 +75,18 @@ describe('CreateEventPage UI behavior', () => {
     expect(within(section).getByRole('button', { name: 'Mon' })).toBeInTheDocument();
     expect(within(section).queryByRole('button', { name: /^0$/ })).not.toBeInTheDocument();
     expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
+  });
+
+  it('applies template values in create form', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(await screen.findByText('Template library')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Study group/i }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
+    expect(screen.getByRole('button', { name: 'Recurring' })).toHaveClass('border-accent');
+    expect(screen.getByLabelText('Hours')).toHaveValue('1');
   });
 
   it('switches to one-time mode and shows date picker controls', async () => {

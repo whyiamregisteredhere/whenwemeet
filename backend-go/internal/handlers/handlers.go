@@ -31,6 +31,7 @@ func (h *Handler) Register(r *gin.Engine) {
 
 	api := r.Group("/api")
 	{
+		api.GET("/templates", h.listTemplates)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
 		api.GET("/events/:slug/results.png", h.resultsImage)

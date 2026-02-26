@@ -122,6 +122,68 @@ const MOCK_OG_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WfQf3sAAAAASUVORK5CYII=',
   'base64'
 );
+const MOCK_TEMPLATES = [
+  {
+    id: 'study-group',
+    name: 'Study group',
+    description: 'Evening recurring sessions for classmates.',
+    suggested_title: 'Study Group Session',
+    event_type: 'recurring',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 60,
+    proposed_slots: [
+      { weekday: 2, time: '18:00' },
+      { weekday: 2, time: '19:00' },
+      { weekday: 4, time: '18:00' },
+      { weekday: 4, time: '19:00' }
+    ]
+  },
+  {
+    id: 'standup',
+    name: 'Standup',
+    description: 'Weekday morning quick sync for teams.',
+    suggested_title: 'Team Standup',
+    event_type: 'recurring',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 15,
+    proposed_slots: [
+      { weekday: 1, time: '09:30' },
+      { weekday: 2, time: '09:30' },
+      { weekday: 3, time: '09:30' },
+      { weekday: 4, time: '09:30' },
+      { weekday: 5, time: '09:30' }
+    ]
+  },
+  {
+    id: 'dnd-night',
+    name: 'D&D night',
+    description: 'One-time weekend session planning.',
+    suggested_title: 'D&D Session',
+    event_type: 'one_time',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 180,
+    proposed_slots: [
+      { date: '2026-01-16', time: '18:00' },
+      { date: '2026-01-17', time: '18:00' },
+      { date: '2026-01-18', time: '18:00' }
+    ]
+  },
+  {
+    id: 'interview-loop',
+    name: 'Interview loop',
+    description: 'One-time hiring panel blocks.',
+    suggested_title: 'Interview Loop',
+    event_type: 'one_time',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 60,
+    proposed_slots: [
+      { date: '2026-01-13', time: '10:00' },
+      { date: '2026-01-13', time: '11:00' },
+      { date: '2026-01-14', time: '10:00' },
+      { date: '2026-01-14', time: '11:00' }
+    ]
+  }
+];
 
 function nowISO(): string {
   return new Date().toISOString();
@@ -346,6 +408,11 @@ export class MockApiServer {
 
     if (method === 'POST' && path === '/api/events') {
       await this.handleCreateEvent(route);
+      return;
+    }
+
+    if (method === 'GET' && path === '/api/templates') {
+      await this.json(route, 200, { templates: MOCK_TEMPLATES });
       return;
     }
 

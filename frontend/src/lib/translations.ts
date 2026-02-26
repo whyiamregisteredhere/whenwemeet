@@ -1452,6 +1452,7 @@ export const TRANSLATIONS_BY_LOCALE: Record<TranslatedLocale, Record<string, str
 
 const FALLBACK_TRANSLATION_KEYS = [
   '0 responses so far',
+  'Created from template',
   'Create your own poll',
   'Export a finalized result card as PNG.',
   'Export the current response summary as PNG.',
@@ -1466,6 +1467,8 @@ const FALLBACK_TRANSLATION_KEYS = [
   'responses',
   'Share results',
   'Share results PNG',
+  'Template library',
+  'templates',
   'whenwemeet.io poll'
 ] as const;
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchResultsImage, getEvent, resultsImageUrl } from '../api/client';
+import { fetchResultsImage, getEvent, getTemplates, resultsImageUrl } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
   afterEach(() => {
@@ -76,5 +76,28 @@ describe('api client results image export contract', () => {
     );
 
     await expect(fetchResultsImage('missing')).rejects.toThrow('not found');
+  });
+});
+
+describe('api client templates contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('loads template catalog from api', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          templates: [{ id: 'study-group', name: 'Study group', event_type: 'recurring', proposed_slots: [] }]
+        }),
+        { status: 200 }
+      )
+    );
+
+    const response = await getTemplates();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/templates');
+    expect(response.templates[0]?.id).toBe('study-group');
   });
 });
