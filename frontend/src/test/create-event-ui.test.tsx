@@ -218,13 +218,29 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Crear evento' })).toBeInTheDocument();
   });
 
-  it('limits event length hour options to current visible range', () => {
+  it('limits event length hour options to current visible range in advanced mode', async () => {
+    const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
 
     const hoursSelect = screen.getByLabelText('Hours');
     const hoursOptions = within(hoursSelect).getAllByRole('option').map((option) => option.textContent?.trim());
     expect(hoursOptions).toContain('12');
     expect(hoursOptions).not.toContain('24');
+  });
+
+  it('uses a simplified event-length selector in simple mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
+    expect(screen.getByLabelText('Event length')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Minutes')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByLabelText('Hours')).toBeInTheDocument();
+    expect(screen.getByLabelText('Minutes')).toBeInTheDocument();
   });
 
   it('does not duplicate organizer-created events in Events you joined', () => {

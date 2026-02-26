@@ -1235,13 +1235,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </span>
             </div>
           </div>
-          <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
-            <div className="w-full max-w-full sm:w-[180px]">
+          <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(180px,220px)_auto] sm:items-center">
+            <div className="w-full max-w-full sm:w-[200px]">
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
-            <UITemplateSwitcher />
           </div>
+          <details className="mt-2 rounded-xl border border-emerald-100 bg-canvas/40 p-2">
+            <summary className="cursor-pointer text-xs font-semibold text-slate-700">{pick('Layout template', 'Шаблон інтерфейсу')}</summary>
+            <div className="mt-2">
+              <UITemplateSwitcher />
+            </div>
+          </details>
           {error && <p className="relative mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
         </header>
 

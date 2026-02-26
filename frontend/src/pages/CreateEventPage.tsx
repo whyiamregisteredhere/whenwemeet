@@ -342,6 +342,14 @@ export function CreateEventPage() {
       }),
     [maxSlotDurationMinutes, slotDurationHours]
   );
+  const simpleDurationOptions = useMemo(() => {
+    const presets = [15, 30, 45, 60, 90, 120];
+    const next = presets.filter((minutes) => minutes >= MIN_SLOT_DURATION_MINUTES && minutes <= maxSlotDurationMinutes);
+    if (slotDurationMinutes >= MIN_SLOT_DURATION_MINUTES && slotDurationMinutes <= maxSlotDurationMinutes && !next.includes(slotDurationMinutes)) {
+      next.push(slotDurationMinutes);
+    }
+    return next.sort((a, b) => a - b);
+  }, [maxSlotDurationMinutes, slotDurationMinutes]);
 
   useEffect(() => {
     if (slotDurationMinutes <= maxSlotDurationMinutes) {
@@ -1050,13 +1058,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               {pick('About', 'Про сервіс')}
             </Link>
           </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
-            <div className="w-full max-w-full sm:w-[180px]">
+          <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(180px,220px)_auto] sm:items-center">
+            <div className="w-full max-w-full sm:w-[200px]">
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
-            <UITemplateSwitcher />
           </div>
+          <details className="mt-2 rounded-xl border border-emerald-100 bg-canvas/40 p-2">
+            <summary className="cursor-pointer text-xs font-semibold text-slate-700">{pick('Layout template', 'Шаблон інтерфейсу')}</summary>
+            <div className="mt-2">
+              <UITemplateSwitcher />
+            </div>
+          </details>
           <h1 className="mt-4 font-display text-[27px] leading-[1.02] tracking-[-0.01em] text-ink sm:text-[32px]">
             {pick('Create your availability poll', 'Створіть опитування доступності')}
           </h1>
@@ -1350,110 +1363,134 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     )}
                   </section>
                 )}
-                <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{pick('Title', 'Назва')}</span>
-                  <input
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="h-11 rounded-xl border border-emerald-200 px-3 outline-none focus:border-accent"
-                    placeholder={pick('Team sync', 'Командна синхронізація')}
-                  />
-                </label>
+                <div className={`grid gap-3 ${isSimplePlanningMode && !isMobileWizard ? 'lg:grid-cols-2' : ''}`}>
+                  <label className="grid gap-1 text-sm">
+                    <span className="font-medium">{pick('Title', 'Назва')}</span>
+                    <input
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="h-11 rounded-xl border border-emerald-200 px-3 outline-none focus:border-accent"
+                      placeholder={pick('Team sync', 'Командна синхронізація')}
+                    />
+                  </label>
 
-                <div className="grid gap-2">
-                  <span className="text-sm font-medium">{pick('Event type', 'Тип події')}</span>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      className={`touch-target rounded-xl border text-sm font-semibold ${
-                        eventType === 'recurring' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
-                      }`}
-                      onClick={() => {
-                        clearOverlay();
-                        setEventType('recurring');
-                        setSelectedSlots(new Set());
-                      }}
-                    >
-                      {pick('Recurring', 'Повторювана')}
-                    </button>
-                    <button
-                      type="button"
-                      className={`touch-target rounded-xl border text-sm font-semibold ${
-                        eventType === 'one_time' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
-                      }`}
-                      onClick={() => {
-                        clearOverlay();
-                        setEventType('one_time');
-                        setSelectedSlots(new Set());
-                      }}
-                    >
-                      {pick('One-time', 'Одноразова')}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid gap-2 text-sm">
-                  <span className="font-medium">{pick('Event length', 'Тривалість події')}</span>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <label className="grid gap-1 text-xs text-slate-600">
-                      <span>{pick('Hours', 'Години')}</span>
-                      <select
-                        value={slotDurationHours}
-                        onChange={(e) => setSlotDuration(Number.parseInt(e.target.value, 10), slotDurationRemainder)}
-                        className="h-11 rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent w-full max-w-full"
-                        style={{ maxWidth: '100vw' }}
+                  <div className="grid gap-2">
+                    <span className="text-sm font-medium">{pick('Event type', 'Тип події')}</span>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        className={`touch-target rounded-xl border text-sm font-semibold ${
+                          eventType === 'recurring' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
+                        }`}
+                        onClick={() => {
+                          clearOverlay();
+                          setEventType('recurring');
+                          setSelectedSlots(new Set());
+                        }}
                       >
-                        {hourOptions.map((hour) => (
-                          <option key={hour} value={hour}>
-                            {hour}
+                        {pick('Recurring', 'Повторювана')}
+                      </button>
+                      <button
+                        type="button"
+                        className={`touch-target rounded-xl border text-sm font-semibold ${
+                          eventType === 'one_time' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
+                        }`}
+                        onClick={() => {
+                          clearOverlay();
+                          setEventType('one_time');
+                          setSelectedSlots(new Set());
+                        }}
+                      >
+                        {pick('One-time', 'Одноразова')}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isSimplePlanningMode ? (
+                    <label className="grid gap-1 text-sm">
+                      <span className="font-medium">{pick('Event length', 'Тривалість події')}</span>
+                      <select
+                        aria-label={pick('Event length', 'Тривалість події')}
+                        value={slotDurationMinutes}
+                        onChange={(event) => {
+                          const totalMinutes = Number.parseInt(event.target.value, 10);
+                          setSlotDuration(Math.floor(totalMinutes / 60), totalMinutes % 60);
+                        }}
+                        className="h-11 rounded-xl border border-emerald-200 bg-white px-3 text-sm outline-none focus:border-accent"
+                      >
+                        {simpleDurationOptions.map((minutes) => (
+                          <option key={minutes} value={minutes}>
+                            {formatDurationLabel(minutes)}
                           </option>
                         ))}
                       </select>
+                      <span className="text-xs text-slate-500">
+                        {pick('Selected length', 'Вибрана тривалість')}: {formatDurationLabel(slotDurationMinutes)}.
+                      </span>
                     </label>
-                    <label className="grid gap-1 text-xs text-slate-600">
-                      <span>{pick('Minutes', 'Хвилини')}</span>
-                      <select
-                        value={slotDurationRemainder}
-                        onChange={(e) => setSlotDuration(slotDurationHours, Number.parseInt(e.target.value, 10))}
-                        disabled={minuteOptions.length <= 1}
-                        className="h-11 rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent disabled:bg-slate-100 w-full max-w-full"
-                        style={{ maxWidth: '100vw' }}
-                      >
-                        {minuteOptions.map((minute) => (
-                          <option key={minute} value={minute}>
-                            {String(minute).padStart(2, '0')}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <span className="text-xs text-slate-500">
-                    {pick('Selected length', 'Вибрана тривалість')}: {formatDurationLabel(slotDurationMinutes)}.
-                  </span>
-                  {planningMode === 'advanced' && (
-                    <span className="text-xs text-slate-500">
-                      {pick('Allowed by visible range', 'Дозволено видимим діапазоном')}: {slotRangeStart} {pick('to', 'до')} {slotRangeEnd} (
-                      {formatDurationLabel(MIN_SLOT_DURATION_MINUTES)} {pick('to', 'до')} {formatDurationLabel(maxSlotDurationMinutes)}).
-                    </span>
+                  ) : (
+                    <div className="grid gap-2 text-sm">
+                      <span className="font-medium">{pick('Event length', 'Тривалість події')}</span>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label className="grid gap-1 text-xs text-slate-600">
+                          <span>{pick('Hours', 'Години')}</span>
+                          <select
+                            value={slotDurationHours}
+                            onChange={(e) => setSlotDuration(Number.parseInt(e.target.value, 10), slotDurationRemainder)}
+                            className="h-11 w-full max-w-full rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent"
+                            style={{ maxWidth: '100vw' }}
+                          >
+                            {hourOptions.map((hour) => (
+                              <option key={hour} value={hour}>
+                                {hour}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="grid gap-1 text-xs text-slate-600">
+                          <span>{pick('Minutes', 'Хвилини')}</span>
+                          <select
+                            value={slotDurationRemainder}
+                            onChange={(e) => setSlotDuration(slotDurationHours, Number.parseInt(e.target.value, 10))}
+                            disabled={minuteOptions.length <= 1}
+                            className="h-11 w-full max-w-full rounded-xl border border-emerald-200 bg-white px-3 outline-none focus:border-accent disabled:bg-slate-100"
+                            style={{ maxWidth: '100vw' }}
+                          >
+                            {minuteOptions.map((minute) => (
+                              <option key={minute} value={minute}>
+                                {String(minute).padStart(2, '0')}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <span className="text-xs text-slate-500">
+                        {pick('Selected length', 'Вибрана тривалість')}: {formatDurationLabel(slotDurationMinutes)}.
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        {pick('Allowed by visible range', 'Дозволено видимим діапазоном')}: {slotRangeStart} {pick('to', 'до')} {slotRangeEnd} (
+                        {formatDurationLabel(MIN_SLOT_DURATION_MINUTES)} {pick('to', 'до')} {formatDurationLabel(maxSlotDurationMinutes)}).
+                      </span>
+                    </div>
                   )}
-                </div>
 
-                <label className="grid gap-1 text-sm">
-                  <span className="font-medium">{pick('Event timezone', 'Часовий пояс події')}</span>
-                  <TimezoneSelect
-                    value={eventTimezone}
-                    onChange={(nextTimezone) => {
-                      clearOverlay();
-                      setTimezoneTouched(true);
-                      setEventTimezone(nextTimezone);
-                      trackEvent('timezone_changed', {
-                        scope: 'event_timezone',
-                        source: 'manual',
-                      });
-                    }}
-                  />
-                </label>
+                  <label className="grid gap-1 text-sm">
+                    <span className="font-medium">{pick('Event timezone', 'Часовий пояс події')}</span>
+                    <TimezoneSelect
+                      value={eventTimezone}
+                      onChange={(nextTimezone) => {
+                        clearOverlay();
+                        setTimezoneTouched(true);
+                        setEventTimezone(nextTimezone);
+                        trackEvent('timezone_changed', {
+                          scope: 'event_timezone',
+                          source: 'manual',
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
 
                 {eventType === 'one_time' ? (
                   <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">

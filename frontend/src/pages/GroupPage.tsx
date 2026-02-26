@@ -186,13 +186,18 @@ export function GroupPage() {
               <h1 className="mt-2 text-3xl font-bold text-ink">{group.name}</h1>
               {group.description && <p className="mt-1 text-sm text-slate-700">{group.description}</p>}
             </div>
-            <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
-              <div className="w-full max-w-full sm:w-[180px]">
+            <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-[minmax(180px,220px)_auto] sm:items-center">
+              <div className="w-full max-w-full sm:w-[200px]">
                 <LanguageSwitcher />
               </div>
               <ThemeSwitcher />
-              <UITemplateSwitcher />
             </div>
+            <details className="w-full rounded-xl border border-emerald-100 bg-canvas/40 p-2 sm:w-auto">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-700">Layout template</summary>
+              <div className="mt-2">
+                <UITemplateSwitcher />
+              </div>
+            </details>
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-slate-700">
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1">Timezone: {group.event_timezone}</span>

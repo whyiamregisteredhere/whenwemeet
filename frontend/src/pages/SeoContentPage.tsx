@@ -60,13 +60,18 @@ export function SeoContentPage() {
         <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">{page.eyebrow}</p>
-            <div className="grid gap-2 sm:grid-cols-[minmax(160px,220px)_auto_auto] sm:items-center">
-              <div className="w-full max-w-full sm:w-[180px]">
+            <div className="grid gap-2 sm:grid-cols-[minmax(180px,220px)_auto] sm:items-center">
+              <div className="w-full max-w-full sm:w-[200px]">
                 <LanguageSwitcher />
               </div>
               <ThemeSwitcher />
-              <UITemplateSwitcher />
             </div>
+            <details className="rounded-xl border border-emerald-100 bg-canvas/40 p-2">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-700">Layout template</summary>
+              <div className="mt-2">
+                <UITemplateSwitcher />
+              </div>
+            </details>
           </div>
           <h1 className="mt-3 font-display text-3xl leading-tight text-ink sm:text-4xl">{page.headline}</h1>
           <p className="mt-3 max-w-3xl text-sm text-slate-700 sm:text-base">{page.intro}</p>
