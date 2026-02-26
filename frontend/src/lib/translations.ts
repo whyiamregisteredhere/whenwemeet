@@ -1488,7 +1488,25 @@ const FALLBACK_TRANSLATION_KEYS = [
   'Share results PNG',
   'Template library',
   'templates',
-  'whenwemeet.io poll'
+  'whenwemeet.io poll',
+  'Advanced organizer tools',
+  'After create, you will get the share link and organizer tools.',
+  'Availability',
+  'Back to availability',
+  'Continue to availability',
+  'Continue to review',
+  'Create flow',
+  'Details',
+  'Enter your name first, then tap times on the grid.',
+  'Long grid? Scroll inside this panel to review times faster.',
+  'No slot selected. Finalizing now will close voting without a locked time.',
+  'Reminders and integrations are grouped here to keep voting surfaces cleaner on mobile.',
+  'Review',
+  'Review before create',
+  'Search timezone',
+  'Selected starts',
+  'Timezone',
+  'Type'
 ] as const;
 
 for (const dictionary of Object.values(TRANSLATIONS_BY_LOCALE)) {

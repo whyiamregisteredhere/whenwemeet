@@ -1,6 +1,6 @@
 import { ChevronDownIcon } from '@radix-ui/react-icons';
 import { getTimeZones } from '@vvo/tzdb';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '../lib/i18n';
 import { useTheme } from '../lib/theme';
@@ -138,6 +138,8 @@ const ALL_OPTIONS = buildOptions();
 export function TimezoneSelect({ value, onChange, id }: Props) {
   const { pick } = useI18n();
   const { theme } = useTheme();
+  const pickerPanelId = useId();
+  const pickerTitleId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -200,6 +202,9 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
       <button
         id={id}
         type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={pickerPanelId}
         onClick={() => {
           if (Date.now() < ignoreOpenUntilRef.current) {
             return;
@@ -221,13 +226,19 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
             onClick={closePicker}
             className="fixed inset-0 z-40 bg-black/30"
           />
-          <div className="timezone-picker-panel fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl">
+          <div
+            id={pickerPanelId}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={pickerTitleId}
+            className="timezone-picker-panel fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl"
+          >
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm font-semibold text-ink">{pick('Select timezone', 'Оберіть часовий пояс')}</p>
+              <p id={pickerTitleId} className="text-sm font-semibold text-ink">{pick('Select timezone', 'Оберіть часовий пояс')}</p>
               <button
                 type="button"
                 onClick={closePicker}
-                className="rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-soft"
+                className="touch-target rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-soft"
               >
                 {pick('Close', 'Закрити')}
               </button>
@@ -238,11 +249,12 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
               type="text"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              aria-label={pick('Search timezone', 'Пошук часового поясу')}
               placeholder={pick('Search city, country, or timezone', 'Пошук міста, країни або часового поясу')}
               className="mb-2 h-10 w-full rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
             />
 
-            <div className="max-h-[58vh] overflow-auto sm:max-h-[260px]">
+            <div role="listbox" className="max-h-[58vh] overflow-auto sm:max-h-[260px]">
               {filtered.length === 0 ? (
                 <p className="px-2 py-2 text-xs text-slate-500">{pick('No matching timezone found.', 'Часовий пояс не знайдено.')}</p>
               ) : (
@@ -251,6 +263,8 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                   <button
                     key={option.value}
                     type="button"
+                    role="option"
+                    aria-selected={option.value === value}
                     data-selected={option.value === value ? 'true' : 'false'}
                     onClick={() => {
                       onChange(option.value);

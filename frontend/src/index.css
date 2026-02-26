@@ -56,6 +56,26 @@ html[lang='uk'] body {
   box-sizing: border-box;
 }
 
+/* High-visibility keyboard focus ring across interactive controls. */
+:where(
+    button,
+    [href],
+    input,
+    select,
+    textarea,
+    summary,
+    [role='button'],
+    [role='tab'],
+    [role='combobox']
+  ):focus-visible {
+  outline: 3px solid #0f766e;
+  outline-offset: 2px;
+}
+
+.touch-target {
+  min-height: 44px;
+}
+
 html.dark {
   color-scheme: dark;
 }

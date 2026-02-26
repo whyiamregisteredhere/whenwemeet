@@ -30,7 +30,7 @@ export function LanguageSwitcher() {
           }
         }}
         aria-label={pick('Language', 'Мова')}
-        className="h-9 w-full rounded-xl border border-transparent bg-white px-3 text-xs font-semibold tracking-wide text-slate-700 outline-none focus:border-accent"
+        className="touch-target w-full rounded-xl border border-transparent bg-white px-3 text-xs font-semibold tracking-wide text-slate-700 outline-none focus:border-accent"
       >
         {SUPPORTED_LOCALES.map((value) => (
           <option key={value} value={value}>

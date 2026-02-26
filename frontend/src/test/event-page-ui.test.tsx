@@ -668,6 +668,31 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
   });
 
+  it('announces name-required error through aria attributes on participant input', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const nameInput = screen.getByPlaceholderText('Your name');
+    expect(nameInput).toHaveAttribute('aria-describedby', 'join-name-help');
+    expect(nameInput).toHaveAttribute('aria-invalid', 'false');
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    expect(await screen.findByText('Name is required before selecting a time.')).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute('aria-describedby', 'join-name-error');
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('organizer share panel copies event link via clipboard', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

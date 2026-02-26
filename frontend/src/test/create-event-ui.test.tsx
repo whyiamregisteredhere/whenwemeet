@@ -20,6 +20,23 @@ function renderCreatePage(initialPath = '/') {
   );
 }
 
+function stubMatchMedia(matches: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }))
+  });
+}
+
 describe('CreateEventPage UI behavior', () => {
   let trafficGateResponse: {
     rolling_30d_unique_visitors: number;
@@ -323,6 +340,25 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Apply suggested free slots' }));
     const suggestedSlot = screen.getByRole('button', { name: /Mon 10:00/ });
     expect(suggestedSlot.className).toContain('bg-teal-600');
+  });
+
+  it('uses mobile wizard steps before enabling final create action', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByText('Create flow')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue to availability' })).toBeInTheDocument();
+    expect(screen.queryByText('Paint proposed slots')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Title'), 'Mobile wizard');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
+
+    expect(screen.getByText('Paint proposed slots')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+
+    expect(screen.getByText('Paint at least one proposed time slot.')).toBeInTheDocument();
+    expect(screen.queryByText('Review before create')).not.toBeInTheDocument();
   });
 
 });

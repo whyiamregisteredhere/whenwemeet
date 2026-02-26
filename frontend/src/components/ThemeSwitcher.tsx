@@ -10,7 +10,7 @@ export function ThemeSwitcher() {
       <button
         type="button"
         onClick={() => setThemePreference('system')}
-        className={`inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
+        className={`touch-target inline-flex items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
           preference === 'system' ? 'bg-ink text-white shadow-sm' : 'text-slate-600 hover:bg-emerald-50'
         }`}
       >
@@ -19,7 +19,7 @@ export function ThemeSwitcher() {
       <button
         type="button"
         onClick={() => setTheme('light')}
-        className={`inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
+        className={`touch-target inline-flex items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
           preference === 'light' ? 'bg-ink text-white shadow-sm' : 'text-slate-600 hover:bg-emerald-50'
         }`}
       >
@@ -28,7 +28,7 @@ export function ThemeSwitcher() {
       <button
         type="button"
         onClick={() => setTheme('dark')}
-        className={`inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
+        className={`touch-target inline-flex items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
           preference === 'dark' ? 'bg-ink text-white shadow-sm' : 'text-slate-600 hover:bg-emerald-50'
         }`}
       >

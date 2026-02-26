@@ -42,6 +42,7 @@ import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i1
 import { buildInviteText } from '../lib/invite';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import type { EventSlot, EventView, HeatmapSlot, ReminderStatus, WebhookStatus } from '../types/api';
 
 type Credentials = {
@@ -137,6 +138,7 @@ export function EventPage() {
   const initialTimezoneDetection = useMemo(() => detectTimezone(), []);
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
+  const isCompactLayout = useMediaQuery('(max-width: 900px)');
 
   const [view, setView] = useState<EventView | null>(null);
   const [heatmap, setHeatmap] = useState<HeatmapSlot[]>([]);
@@ -181,6 +183,7 @@ export function EventPage() {
   const [webhookUrlInput, setWebhookUrlInput] = useState('');
   const [savingWebhookConfig, setSavingWebhookConfig] = useState(false);
   const [sendingWebhookTest, setSendingWebhookTest] = useState(false);
+  const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(true);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -202,6 +205,7 @@ export function EventPage() {
     [credentials, view]
   );
   const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
+  const joinNameFieldMessageId = joinNameError ? 'join-name-error' : 'join-name-help';
 
   useEffect(() => {
     if (initialTimezoneDetection.detected) {
@@ -231,6 +235,10 @@ export function EventPage() {
       setNameDraft(currentParticipant?.name || '');
     }
   }, [currentParticipant?.name, editingName]);
+
+  useEffect(() => {
+    setShowAdvancedOrganizerTools(!isCompactLayout);
+  }, [isCompactLayout]);
 
   async function refresh(
     currentCreds: Credentials | null,
@@ -607,7 +615,7 @@ export function EventPage() {
     const organizerFallback = pick('Organizer', 'Організатор');
     const resolvedName = trimmedName || (view?.is_organizer_view ? organizerFallback : '');
     if (!resolvedName) {
-      setError(joinNameRequiredMessage);
+      setError(null);
       setJoinNameError(true);
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => joinNameRef.current?.focus(), 50);
@@ -1270,14 +1278,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <button
                 type="button"
                 onClick={onCopyLink}
-                className="h-10 rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
               >
                 {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
               </button>
               <button
                 type="button"
                 onClick={onNativeShare}
-                className="h-10 rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
               >
                 {pick('Share', 'Поділитися')}
               </button>
@@ -1291,14 +1299,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     result: 'success'
                   })
                 }
-                className="flex h-10 items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
               >
                 {pick('Email', 'Email')}
               </a>
               <button
                 type="button"
                 onClick={onOpenQR}
-                className="h-10 rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
+                className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
               >
                 {pick('QR code', 'QR-код')}
               </button>
@@ -1308,7 +1316,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 type="button"
                 onClick={() => void onDuplicate('organizer')}
                 disabled={duplicatingFrom !== 'idle'}
-                className="inline-flex h-9 items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                className="touch-target inline-flex items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
               >
                 {duplicatingFrom === 'organizer' ? pick('Duplicating...', 'Дублюємо...') : pick('Duplicate this poll', 'Дублювати це опитування')}
               </button>
@@ -1320,127 +1328,142 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
 
         {isOrganizerView && (
-          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Reminders', 'Нагадування')}</p>
-              <span
-                className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                  reminderStatus?.status === 'overdue'
-                    ? 'border-rose-300 bg-rose-50 text-rose-700'
-                    : reminderStatus?.status === 'due_soon'
-                      ? 'border-amber-300 bg-amber-50 text-amber-800'
-                      : reminderStatus?.configured
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                        : 'border-slate-300 bg-slate-50 text-slate-600'
-                }`}
-              >
-                {reminderStatus?.status === 'overdue'
-                  ? pick('Overdue', 'Прострочено')
-                  : reminderStatus?.status === 'due_soon'
-                    ? pick('Due soon', 'Скоро дедлайн')
-                    : reminderStatus?.configured
-                      ? pick('Scheduled', 'Заплановано')
-                      : pick('Not set', 'Не налаштовано')}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-slate-700">
+          <details
+            className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+            open={showAdvancedOrganizerTools}
+            onToggle={(event) => setShowAdvancedOrganizerTools(event.currentTarget.open)}
+          >
+            <summary className="cursor-pointer text-sm font-semibold text-ink">
+              {pick('Advanced organizer tools', 'Розширені інструменти організатора')}
+            </summary>
+            <p className="mt-2 text-xs text-slate-500">
               {pick(
-                'In-app nudges only: remind participants who have not voted yet.',
-                'Лише нагадування в застосунку: нагадайте учасникам, які ще не проголосували.'
+                'Reminders and integrations are grouped here to keep voting surfaces cleaner on mobile.',
+                'Нагадування та інтеграції згруповані тут, щоб спростити поверхню голосування на мобільних.'
               )}
             </p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-              <label className="grid gap-1 text-xs text-slate-600">
-                <span>{pick('Deadline', 'Дедлайн')}</span>
-                <input
-                  type="datetime-local"
-                  value={reminderDeadlineInput}
-                  onChange={(event) => setReminderDeadlineInput(event.target.value)}
-                  className="h-10 rounded-lg border border-emerald-200 px-3 text-sm"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => void onSaveReminderConfig()}
-                disabled={savingReminderConfig}
-                className="h-10 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
-              >
-                {savingReminderConfig ? pick('Saving...', 'Збереження...') : pick('Save deadline', 'Зберегти дедлайн')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void onSendReminder()}
-                disabled={!reminderStatus?.configured || sendingReminderNudge || (reminderStatus?.non_respondent_count || 0) === 0}
-                className="h-10 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                {sendingReminderNudge ? pick('Sending...', 'Надсилання...') : pick('Send nudge', 'Надіслати нагадування')}
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-slate-600">
-              {pick('Non-respondents', 'Не відповіли')}: {reminderStatus?.non_respondent_count ?? 0}
-            </p>
-            {reminderStatus?.last_sent_at && (
-              <p className="mt-1 text-xs text-emerald-700">
-                {pick('Reminder sent', 'Нагадування надіслано')}: {new Date(reminderStatus.last_sent_at).toLocaleString(getIntlLocale(locale))}
-              </p>
-            )}
-          </section>
-        )}
+            <div className="mt-3 space-y-3">
+              <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Reminders', 'Нагадування')}</p>
+                  <span
+                    className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      reminderStatus?.status === 'overdue'
+                        ? 'border-rose-300 bg-rose-50 text-rose-700'
+                        : reminderStatus?.status === 'due_soon'
+                          ? 'border-amber-300 bg-amber-50 text-amber-800'
+                          : reminderStatus?.configured
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                            : 'border-slate-300 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    {reminderStatus?.status === 'overdue'
+                      ? pick('Overdue', 'Прострочено')
+                      : reminderStatus?.status === 'due_soon'
+                        ? pick('Due soon', 'Скоро дедлайн')
+                        : reminderStatus?.configured
+                          ? pick('Scheduled', 'Заплановано')
+                          : pick('Not set', 'Не налаштовано')}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-slate-700">
+                  {pick(
+                    'In-app nudges only: remind participants who have not voted yet.',
+                    'Лише нагадування в застосунку: нагадайте учасникам, які ще не проголосували.'
+                  )}
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+                  <label className="grid gap-1 text-xs text-slate-600">
+                    <span>{pick('Deadline', 'Дедлайн')}</span>
+                    <input
+                      type="datetime-local"
+                      value={reminderDeadlineInput}
+                      onChange={(event) => setReminderDeadlineInput(event.target.value)}
+                      className="h-10 rounded-lg border border-emerald-200 px-3 text-sm"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void onSaveReminderConfig()}
+                    disabled={savingReminderConfig}
+                    className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                  >
+                    {savingReminderConfig ? pick('Saving...', 'Збереження...') : pick('Save deadline', 'Зберегти дедлайн')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onSendReminder()}
+                    disabled={!reminderStatus?.configured || sendingReminderNudge || (reminderStatus?.non_respondent_count || 0) === 0}
+                    className="touch-target rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {sendingReminderNudge ? pick('Sending...', 'Надсилання...') : pick('Send nudge', 'Надіслати нагадування')}
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-slate-600">
+                  {pick('Non-respondents', 'Не відповіли')}: {reminderStatus?.non_respondent_count ?? 0}
+                </p>
+                {reminderStatus?.last_sent_at && (
+                  <p className="mt-1 text-xs text-emerald-700">
+                    {pick('Reminder sent', 'Нагадування надіслано')}: {new Date(reminderStatus.last_sent_at).toLocaleString(getIntlLocale(locale))}
+                  </p>
+                )}
+              </section>
 
-        {isOrganizerView && (
-          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Integrations</p>
-              <span
-                className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                  webhookStatus?.last_status === 'failed'
-                    ? 'border-rose-300 bg-rose-50 text-rose-700'
-                    : webhookStatus?.last_status === 'delivered'
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                      : 'border-slate-300 bg-slate-50 text-slate-600'
-                }`}
-              >
-                {webhookStatus?.last_status === 'failed' ? 'Delivery failed' : webhookStatus?.last_status === 'delivered' ? 'Delivered' : 'Not tested'}
-              </span>
+              <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Integrations</p>
+                  <span
+                    className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      webhookStatus?.last_status === 'failed'
+                        ? 'border-rose-300 bg-rose-50 text-rose-700'
+                        : webhookStatus?.last_status === 'delivered'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                          : 'border-slate-300 bg-slate-50 text-slate-600'
+                    }`}
+                  >
+                    {webhookStatus?.last_status === 'failed' ? 'Delivery failed' : webhookStatus?.last_status === 'delivered' ? 'Delivered' : 'Not tested'}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-slate-700">Send poll lifecycle events to your endpoint as JSON webhooks.</p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+                  <label className="grid gap-1 text-xs text-slate-600">
+                    <span>Webhook URL</span>
+                    <input
+                      type="url"
+                      placeholder="https://example.com/webhook"
+                      value={webhookUrlInput}
+                      onChange={(event) => setWebhookUrlInput(event.target.value)}
+                      className="h-10 rounded-lg border border-emerald-200 px-3 text-sm"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void onSaveWebhookConfig()}
+                    disabled={savingWebhookConfig}
+                    className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                  >
+                    {savingWebhookConfig ? 'Saving...' : 'Save webhook'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onSendWebhookTest()}
+                    disabled={sendingWebhookTest || !webhookStatus?.configured}
+                    className="touch-target rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {sendingWebhookTest ? 'Sending...' : 'Send test'}
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-slate-600">
+                  Deliveries: {webhookStatus?.delivery_count ?? 0} · Last event: {webhookStatus?.last_event || 'n/a'} · HTTP status:{' '}
+                  {webhookStatus?.last_http_status || 'n/a'}
+                </p>
+                {webhookStatus?.last_delivered_at && (
+                  <p className="mt-1 text-xs text-emerald-700">Last delivered: {new Date(webhookStatus.last_delivered_at).toLocaleString(getIntlLocale(locale))}</p>
+                )}
+                {webhookStatus?.last_error && <p className="mt-1 text-xs text-rose-700">Last error: {webhookStatus.last_error}</p>}
+              </section>
             </div>
-            <p className="mt-1 text-sm text-slate-700">Send poll lifecycle events to your endpoint as JSON webhooks.</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-              <label className="grid gap-1 text-xs text-slate-600">
-                <span>Webhook URL</span>
-                <input
-                  type="url"
-                  placeholder="https://example.com/webhook"
-                  value={webhookUrlInput}
-                  onChange={(event) => setWebhookUrlInput(event.target.value)}
-                  className="h-10 rounded-lg border border-emerald-200 px-3 text-sm"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => void onSaveWebhookConfig()}
-                disabled={savingWebhookConfig}
-                className="h-10 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
-              >
-                {savingWebhookConfig ? 'Saving...' : 'Save webhook'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void onSendWebhookTest()}
-                disabled={sendingWebhookTest || !webhookStatus?.configured}
-                className="h-10 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
-              >
-                {sendingWebhookTest ? 'Sending...' : 'Send test'}
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-slate-600">
-              Deliveries: {webhookStatus?.delivery_count ?? 0} · Last event: {webhookStatus?.last_event || 'n/a'} · HTTP status:{' '}
-              {webhookStatus?.last_http_status || 'n/a'}
-            </p>
-            {webhookStatus?.last_delivered_at && (
-              <p className="mt-1 text-xs text-emerald-700">Last delivered: {new Date(webhookStatus.last_delivered_at).toLocaleString(getIntlLocale(locale))}</p>
-            )}
-            {webhookStatus?.last_error && <p className="mt-1 text-xs text-rose-700">Last error: {webhookStatus.last_error}</p>}
-          </section>
+          </details>
         )}
 
         {isOrganizerView && (
@@ -1482,6 +1505,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   }
                 }}
                 ref={joinNameRef}
+                aria-required="true"
+                aria-invalid={joinNameError}
+                aria-describedby={joinNameFieldMessageId}
                 className={`h-9 w-[170px] rounded-lg border px-3 text-sm outline-none focus:border-accent ${
                   joinNameError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
                 }`}
@@ -1554,14 +1580,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             )}
           </div>
           {(joinNameError || nameSaveError) && (
-            <p className="mt-2 text-xs text-rose-700">
+            <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
               {joinNameError
                 ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
                 : nameSaveError}
             </p>
           )}
           {!credentials && !isOrganizerView && !joinNameError && !nameSaveError && (
-            <p className="mt-2 text-xs text-slate-600">
+            <p id="join-name-help" className="mt-2 text-xs text-slate-600">
               {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
             </p>
           )}
