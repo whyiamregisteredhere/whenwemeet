@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { duplicateEvent, fetchResultsImage, getEvent, getTemplates, resultsImageUrl } from '../api/client';
+import { duplicateEvent, fetchResultsImage, getEvent, getReminderStatus, getTemplates, resultsImageUrl, sendReminderNudge, updateReminderConfig } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
   afterEach(() => {
@@ -126,5 +126,53 @@ describe('api client duplicate event contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/duplicate');
     expect(response.slug).toBe('copy-1');
+  });
+});
+
+describe('api client reminders contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('updates reminder config and fetches status using organizer token header', async () => {
+    const payload = {
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      status: 'due_soon',
+      non_respondent_count: 1,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '2026-01-01T10:00:00Z',
+      cadence: 'daily',
+      in_app_reminder_supported: true
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await updateReminderConfig('abc', {
+      organizer_token: 'org-token',
+      deadline_utc: '2026-01-01T10:00:00Z',
+      cadence: 'daily',
+      enabled: true
+    });
+    await getReminderStatus('abc', 'org-token');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/reminders');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/events/abc/reminders/status');
+    expect((fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token');
+  });
+
+  it('sends reminder nudge payload', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ status: 'sent', sent_count: 1, non_respondents_notified: 2 }), { status: 200 })
+    );
+    const response = await sendReminderNudge('abc', 'org-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/reminders/send');
+    expect(response.sent_count).toBe(1);
   });
 });

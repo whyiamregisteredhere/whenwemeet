@@ -15,7 +15,7 @@ import {
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { createParticipant, deleteEvent, duplicateEvent, eventUpdatesUrl, fetchResultsImage, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, updateParticipant } from '../api/client';
+import { createParticipant, deleteEvent, duplicateEvent, eventUpdatesUrl, fetchResultsImage, getEvent, getReminderStatus, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, sendReminderNudge, updateParticipant, updateReminderConfig } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -24,7 +24,7 @@ import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i1
 import { buildInviteText } from '../lib/invite';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
-import type { EventSlot, EventView, HeatmapSlot } from '../types/api';
+import type { EventSlot, EventView, HeatmapSlot, ReminderStatus } from '../types/api';
 
 type Credentials = {
   participantId: string;
@@ -155,6 +155,10 @@ export function EventPage() {
   const [resultsExportStatus, setResultsExportStatus] = useState<'idle' | 'done' | 'error'>('idle');
   const [exportingResultsImage, setExportingResultsImage] = useState(false);
   const [duplicatingFrom, setDuplicatingFrom] = useState<'idle' | 'organizer' | 'participant'>('idle');
+  const [reminderStatus, setReminderStatus] = useState<ReminderStatus | null>(null);
+  const [reminderDeadlineInput, setReminderDeadlineInput] = useState('');
+  const [savingReminderConfig, setSavingReminderConfig] = useState(false);
+  const [sendingReminderNudge, setSendingReminderNudge] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -323,6 +327,42 @@ export function EventPage() {
       mode: view.event.event_type
     });
   }, [slug, view]);
+
+  useEffect(() => {
+    if (!reminderDeadlineInput) {
+      const nextDay = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      setReminderDeadlineInput(nextDay.toISOString().slice(0, 16));
+    }
+  }, [reminderDeadlineInput]);
+
+  useEffect(() => {
+    if (!slug || !organizerToken || !view?.is_organizer_view) {
+      setReminderStatus(null);
+      return;
+    }
+    let active = true;
+    getReminderStatus(slug, organizerToken)
+      .then((status) => {
+        if (!active) {
+          return;
+        }
+        setReminderStatus(status);
+        if (status.deadline_utc) {
+          const deadline = new Date(status.deadline_utc);
+          if (!Number.isNaN(deadline.getTime())) {
+            setReminderDeadlineInput(deadline.toISOString().slice(0, 16));
+          }
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setReminderStatus(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, organizerToken, view?.is_organizer_view]);
 
   useEffect(() => {
     if (!slug || liveModeTrackedRef.current === liveTransport) {
@@ -806,6 +846,55 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
+  async function onSaveReminderConfig() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    const parsedDeadline = new Date(reminderDeadlineInput);
+    if (Number.isNaN(parsedDeadline.getTime())) {
+      setError(pick('Reminder deadline is required.', 'Потрібно вказати дедлайн нагадування.'));
+      return;
+    }
+    setSavingReminderConfig(true);
+    setError(null);
+    try {
+      const status = await updateReminderConfig(slug, {
+        organizer_token: organizerToken,
+        deadline_utc: parsedDeadline.toISOString(),
+        cadence: 'daily',
+        enabled: true
+      });
+      setReminderStatus(status);
+    } catch (err) {
+      trackApiError('/api/events/:slug/reminders', err);
+      setError(err instanceof Error ? err.message : pick('Failed to save reminders.', 'Не вдалося зберегти нагадування.'));
+    } finally {
+      setSavingReminderConfig(false);
+    }
+  }
+
+  async function onSendReminder() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    setSendingReminderNudge(true);
+    setError(null);
+    try {
+      const sendResult = await sendReminderNudge(slug, organizerToken);
+      trackEvent('reminder_sent', {
+        poll_id: slug,
+        non_respondents_notified: sendResult.non_respondents_notified
+      });
+      const status = await getReminderStatus(slug, organizerToken);
+      setReminderStatus(status);
+    } catch (err) {
+      trackApiError('/api/events/:slug/reminders/send', err);
+      setError(err instanceof Error ? err.message : pick('Failed to send reminder.', 'Не вдалося надіслати нагадування.'));
+    } finally {
+      setSendingReminderNudge(false);
+    }
+  }
+
   if (loading) {
     return (
           <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
@@ -1130,6 +1219,74 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             </div>
             {shareStatus === 'error' && (
               <p className="mt-2 text-xs text-rose-700">{pick('Copy failed in this browser.', 'Копіювання не вдалося у цьому браузері.')}</p>
+            )}
+          </section>
+        )}
+
+        {isOrganizerView && (
+          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Reminders', 'Нагадування')}</p>
+              <span
+                className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                  reminderStatus?.status === 'overdue'
+                    ? 'border-rose-300 bg-rose-50 text-rose-700'
+                    : reminderStatus?.status === 'due_soon'
+                      ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : reminderStatus?.configured
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-300 bg-slate-50 text-slate-600'
+                }`}
+              >
+                {reminderStatus?.status === 'overdue'
+                  ? pick('Overdue', 'Прострочено')
+                  : reminderStatus?.status === 'due_soon'
+                    ? pick('Due soon', 'Скоро дедлайн')
+                    : reminderStatus?.configured
+                      ? pick('Scheduled', 'Заплановано')
+                      : pick('Not set', 'Не налаштовано')}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-slate-700">
+              {pick(
+                'In-app nudges only: remind participants who have not voted yet.',
+                'Лише нагадування в застосунку: нагадайте учасникам, які ще не проголосували.'
+              )}
+            </p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+              <label className="grid gap-1 text-xs text-slate-600">
+                <span>{pick('Deadline', 'Дедлайн')}</span>
+                <input
+                  type="datetime-local"
+                  value={reminderDeadlineInput}
+                  onChange={(event) => setReminderDeadlineInput(event.target.value)}
+                  className="h-10 rounded-lg border border-emerald-200 px-3 text-sm"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void onSaveReminderConfig()}
+                disabled={savingReminderConfig}
+                className="h-10 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+              >
+                {savingReminderConfig ? pick('Saving...', 'Збереження...') : pick('Save deadline', 'Зберегти дедлайн')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void onSendReminder()}
+                disabled={!reminderStatus?.configured || sendingReminderNudge || (reminderStatus?.non_respondent_count || 0) === 0}
+                className="h-10 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {sendingReminderNudge ? pick('Sending...', 'Надсилання...') : pick('Send nudge', 'Надіслати нагадування')}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-slate-600">
+              {pick('Non-respondents', 'Не відповіли')}: {reminderStatus?.non_respondent_count ?? 0}
+            </p>
+            {reminderStatus?.last_sent_at && (
+              <p className="mt-1 text-xs text-emerald-700">
+                {pick('Reminder sent', 'Нагадування надіслано')}: {new Date(reminderStatus.last_sent_at).toLocaleString(getIntlLocale(locale))}
+              </p>
             )}
           </section>
         )}

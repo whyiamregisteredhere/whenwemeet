@@ -940,3 +940,69 @@ func TestDuplicateEvent_NotFound(t *testing.T) {
 		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
 	}
 }
+
+func TestReminders_ConfigStatusAndSend(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	participantID1, editToken1 := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+	_, _ = createParticipantForHandlersTest(t, r, slug, "Bob", "UTC")
+
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken1)
+	availabilityResp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID1),
+		availabilityPayload,
+	)
+	if availabilityResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for availability update, got %d body=%s", availabilityResp.Code, availabilityResp.Body.String())
+	}
+
+	deadline := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
+	configPayload := fmt.Sprintf(`{"organizer_token":%q,"deadline_utc":%q,"cadence":"daily","enabled":true}`, organizerToken, deadline)
+	configResp := performRequest(r, http.MethodPatch, fmt.Sprintf("/api/events/%s/reminders", slug), configPayload)
+	if configResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for reminders config, got %d body=%s", configResp.Code, configResp.Body.String())
+	}
+
+	statusResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/reminders/status", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if statusResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for reminders status, got %d body=%s", statusResp.Code, statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"non_respondent_count":1`) {
+		t.Fatalf("expected one non-respondent, body=%s", statusResp.Body.String())
+	}
+
+	sendPayload := fmt.Sprintf(`{"organizer_token":%q}`, organizerToken)
+	sendResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/reminders/send", slug), sendPayload)
+	if sendResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for reminders send, got %d body=%s", sendResp.Code, sendResp.Body.String())
+	}
+	if !strings.Contains(sendResp.Body.String(), `"sent_count":1`) {
+		t.Fatalf("expected sent_count=1, body=%s", sendResp.Body.String())
+	}
+	if !strings.Contains(sendResp.Body.String(), `"non_respondents_notified":1`) {
+		t.Fatalf("expected one recipient notified, body=%s", sendResp.Body.String())
+	}
+}
+
+func TestReminders_RequiresOrganizerToken(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	configResp := performRequest(
+		r,
+		http.MethodPatch,
+		fmt.Sprintf("/api/events/%s/reminders", slug),
+		`{"deadline_utc":"2026-02-28T10:00:00Z"}`,
+	)
+	if configResp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for missing organizer token, got %d body=%s", configResp.Code, configResp.Body.String())
+	}
+}

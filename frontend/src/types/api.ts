@@ -140,3 +140,23 @@ export type DuplicateEventRequest = {
 export type DuplicateEventResponse = CreateEventResponse & {
   source_slug: string;
 };
+
+export type ReminderConfig = {
+  organizer_token: string;
+  deadline_utc: string;
+  cadence?: string;
+  enabled?: boolean;
+};
+
+export type ReminderStatus = {
+  slug: string;
+  configured: boolean;
+  enabled: boolean;
+  status: 'none' | 'scheduled' | 'due_soon' | 'overdue';
+  non_respondent_count: number;
+  sent_count: number;
+  last_sent_at: string | null;
+  deadline_utc: string;
+  cadence: string;
+  in_app_reminder_supported: boolean;
+};

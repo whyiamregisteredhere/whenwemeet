@@ -10,6 +10,16 @@ type Session = {
 
 const FIXED_NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
 
+function toInputDateTime(date: Date): string {
+  // Use UTC fields so snapshots are deterministic regardless of host timezone.
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  const hour = String(date.getUTCHours()).padStart(2, '0');
+  const minute = String(date.getUTCMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day}T${hour}:${minute}`;
+}
+
 async function createVisualSession(
   browser: Browser,
   api: MockApiServer,
@@ -104,7 +114,7 @@ async function createEventFromCreatePage(page: Page, title: string): Promise<voi
 
 test.describe('Visual baseline @feature-1', () => {
   test('create page states and about page', async ({ browser }) => {
-    const api = new MockApiServer();
+    const api = new MockApiServer({ nowMs: FIXED_NOW });
     const session = await createVisualSession(browser, api, 'UTC');
 
     try {
@@ -145,24 +155,56 @@ test.describe('Visual baseline @feature-1', () => {
   });
 
   test('event organizer and participant states', async ({ browser }) => {
-    const api = new MockApiServer();
+    const api = new MockApiServer({ nowMs: FIXED_NOW });
     const organizer = await createVisualSession(browser, api, 'UTC');
     const participant = await createVisualSession(browser, api, 'America/Toronto');
+    const nudgeParticipant = await createVisualSession(browser, api, 'UTC');
 
     try {
       await createEventFromCreatePage(organizer.page, 'Visual organizer open poll');
       await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      const openEventUrl = organizer.page.url();
       await expect(organizer.page.getByText('Share event')).toBeVisible();
       await shot(organizer.page, 'event-organizer-open.png');
       await expect(organizer.page.getByRole('button', { name: 'Duplicate this poll' })).toBeVisible();
       await shot(organizer.page, 'duplicate-action-organizer.png');
+      await expect(organizer.page.getByText('Reminders')).toBeVisible();
+      await shot(organizer.page, 'reminders-none-set.png');
+
+      const reminderInput = organizer.page.locator('input[type="datetime-local"]').first();
+      await reminderInput.fill(toInputDateTime(new Date(FIXED_NOW + 60 * 60 * 1000)));
+      await organizer.page.getByRole('button', { name: 'Save deadline' }).click();
+      await expect(organizer.page.getByText('Due soon')).toBeVisible();
+      await shot(organizer.page, 'reminders-due-soon.png');
+
+      await reminderInput.fill(toInputDateTime(new Date(FIXED_NOW - 60 * 60 * 1000)));
+      await organizer.page.getByRole('button', { name: 'Save deadline' }).click();
+      await expect(organizer.page.getByText('Overdue')).toBeVisible();
+      await shot(organizer.page, 'reminders-overdue.png');
       await expect(organizer.page.getByText('Low participation')).toBeVisible();
       await shot(organizer.page, 'results-low-participation.png');
+
+      await nudgeParticipant.page.goto(openEventUrl);
+      await nudgeParticipant.page.getByPlaceholder('Your name').fill('Nudge target');
+      const nudgeVoteButton = nudgeParticipant.page.locator('button[title*="available"]').first();
+      await nudgeVoteButton.click();
+      await expect(nudgeParticipant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await nudgeVoteButton.click();
+      await expect(nudgeParticipant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+
+      await organizer.page.reload();
+      await expect(organizer.page.getByText('Reminders')).toBeVisible();
+      await expect(organizer.page.getByText('Non-respondents: 1')).toBeVisible();
+
+      await reminderInput.fill(toInputDateTime(new Date(FIXED_NOW + 60 * 60 * 1000)));
+      await organizer.page.getByRole('button', { name: 'Save deadline' }).click();
+      await organizer.page.getByRole('button', { name: 'Send nudge' }).click();
+      await expect(organizer.page.getByText('Reminder sent')).toBeVisible();
+      await shot(organizer.page, 'reminders-sent-confirmation.png');
 
       await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
       await shot(organizer.page, 'event-organizer-lock-panel.png');
 
-      const openEventUrl = organizer.page.url();
       await participant.page.goto(openEventUrl);
       await expect(participant.page.getByPlaceholder('Your name')).toBeVisible();
       await shot(participant.page, 'event-participant-prejoin.png');
@@ -203,13 +245,14 @@ test.describe('Visual baseline @feature-1', () => {
       await shot(organizer.page, 'event-organizer-locked-no-slot.png');
       await shot(organizer.page, 'results-locked-no-slot.png');
     } finally {
+      await nudgeParticipant.context.close().catch(() => undefined);
       await participant.context.close().catch(() => undefined);
       await organizer.context.close().catch(() => undefined);
     }
   });
 
   test('error states', async ({ browser }) => {
-    const api = new MockApiServer();
+    const api = new MockApiServer({ nowMs: FIXED_NOW });
     const session = await createVisualSession(browser, api, 'UTC');
 
     try {

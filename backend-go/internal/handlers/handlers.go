@@ -13,14 +13,16 @@ import (
 )
 
 type Handler struct {
-	svc     *service.Service
-	streams *eventStreamBroker
+	svc       *service.Service
+	streams   *eventStreamBroker
+	reminders *reminderStore
 }
 
 func New(svc *service.Service) *Handler {
 	return &Handler{
-		svc:     svc,
-		streams: newEventStreamBroker(),
+		svc:       svc,
+		streams:   newEventStreamBroker(),
+		reminders: newReminderStore(),
 	}
 }
 
@@ -35,6 +37,9 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
 		api.POST("/events/:slug/duplicate", h.duplicateEvent)
+		api.PATCH("/events/:slug/reminders", h.updateReminders)
+		api.POST("/events/:slug/reminders/send", h.sendReminders)
+		api.GET("/events/:slug/reminders/status", h.getReminderStatus)
 		api.GET("/events/:slug/results.png", h.resultsImage)
 		api.GET("/events/:slug/stream", h.streamEvent)
 		api.DELETE("/events/:slug", h.deleteEvent)

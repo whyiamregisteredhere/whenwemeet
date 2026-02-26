@@ -6,6 +6,8 @@ import type {
   DuplicateEventRequest,
   DuplicateEventResponse,
   EventView,
+  ReminderConfig,
+  ReminderStatus,
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
   TemplateSummary,
@@ -131,6 +133,28 @@ export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}
   return request(`/api/events/${slug}/duplicate`, {
     method: 'POST',
     body: JSON.stringify(payload)
+  });
+}
+
+export function updateReminderConfig(slug: string, payload: ReminderConfig): Promise<ReminderStatus> {
+  return request(`/api/events/${slug}/reminders`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function sendReminderNudge(slug: string, organizerToken: string): Promise<{ status: string; sent_count: number; non_respondents_notified: number }> {
+  return request(`/api/events/${slug}/reminders/send`, {
+    method: 'POST',
+    body: JSON.stringify({ organizer_token: organizerToken })
+  });
+}
+
+export function getReminderStatus(slug: string, organizerToken: string): Promise<ReminderStatus> {
+  return request(`/api/events/${slug}/reminders/status`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
   });
 }
 

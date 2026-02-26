@@ -101,6 +101,13 @@ type EventState = {
   participants: Map<string, { participant: Participant; editToken: string }>;
   availabilityByParticipant: Map<string, string[]>;
   hiddenParticipants: Set<string>;
+  reminders: {
+    deadline_utc: string;
+    cadence: string;
+    enabled: boolean;
+    last_sent_at: string | null;
+    sent_count: number;
+  } | null;
 };
 
 type SeedSlot = {
@@ -184,10 +191,6 @@ const MOCK_TEMPLATES = [
     ]
   }
 ];
-
-function nowISO(): string {
-  return new Date().toISOString();
-}
 
 function twoDigits(value: number): string {
   return String(value).padStart(2, '0');
@@ -283,8 +286,26 @@ function extractParticipantId(pathname: string): string | null {
 
 export class MockApiServer {
   private readonly events = new Map<string, EventState>();
+  private readonly nowMs: () => number;
   private eventCounter = 0;
   private participantCounter = 0;
+
+  constructor(options: { nowMs?: number } = {}) {
+    if (typeof options.nowMs === 'number') {
+      const fixedNow = options.nowMs;
+      this.nowMs = () => fixedNow;
+      return;
+    }
+    this.nowMs = () => Date.now();
+  }
+
+  private nowDate(): Date {
+    return new Date(this.nowMs());
+  }
+
+  private nowISO(): string {
+    return this.nowDate().toISOString();
+  }
 
   async install(context: BrowserContext): Promise<void> {
     await context.route('**/*', async (route) => {
@@ -314,7 +335,7 @@ export class MockApiServer {
 
   private nextSlug(): string {
     this.eventCounter += 1;
-    return `e2e-${this.eventCounter.toString(36)}-${Date.now().toString(36)}`;
+    return `e2e-${this.eventCounter.toString(36)}-${this.nowMs().toString(36)}`;
   }
 
   private nextId(prefix: string): string {
@@ -334,8 +355,8 @@ export class MockApiServer {
     slots: SeedSlot[];
     allowIfNeeded: boolean;
   }): EventState {
-    const createdAt = nowISO();
-    const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const createdAt = this.nowISO();
+    const expiresAt = new Date(this.nowMs() + 365 * 24 * 60 * 60 * 1000).toISOString();
     const slotDurationMinutes = normalizeDurationMinutes(input.slotDurationMinutes);
 
     const slots = input.slots;
@@ -358,7 +379,7 @@ export class MockApiServer {
 
     eventSlots.sort((a, b) => a.slot_start_utc.localeCompare(b.slot_start_utc));
 
-    const startDate = eventSlots[0]?.day_key || new Date().toISOString().slice(0, 10);
+    const startDate = eventSlots[0]?.day_key || this.nowISO().slice(0, 10);
     const endDate = eventSlots[eventSlots.length - 1]?.day_key || startDate;
 
     const startMinutes = eventSlots.map((slot) => slot.time_sort);
@@ -396,7 +417,8 @@ export class MockApiServer {
       eventSlots,
       participants: new Map(),
       availabilityByParticipant: new Map(),
-      hiddenParticipants: new Set()
+      hiddenParticipants: new Set(),
+      reminders: null
     };
   }
 
@@ -423,6 +445,21 @@ export class MockApiServer {
 
     if (method === 'POST' && /^\/api\/events\/[^/]+\/duplicate$/.test(path)) {
       await this.handleDuplicateEvent(route);
+      return;
+    }
+
+    if (method === 'PATCH' && /^\/api\/events\/[^/]+\/reminders$/.test(path)) {
+      await this.handleUpdateReminders(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/reminders\/status$/.test(path)) {
+      await this.handleReminderStatus(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/reminders\/send$/.test(path)) {
+      await this.handleSendReminders(route);
       return;
     }
 
@@ -596,7 +633,7 @@ export class MockApiServer {
       name: anonymous ? '' : (payload.name || '').trim(),
       timezone: (payload.timezone || '').trim() || 'UTC',
       anonymous,
-      created_at: nowISO()
+      created_at: this.nowISO()
     };
 
     state.participants.set(participantId, {
@@ -651,6 +688,146 @@ export class MockApiServer {
       event: duplicated.event,
       source_slug: slug
     });
+  }
+
+  private async handleUpdateReminders(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string; deadline_utc?: string; cadence?: string; enabled?: boolean }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!payload.deadline_utc) {
+      await this.error(route, 400, 'deadline_utc is required');
+      return;
+    }
+
+    state.reminders = {
+      deadline_utc: payload.deadline_utc,
+      cadence: payload.cadence || 'daily',
+      enabled: payload.enabled !== false,
+      last_sent_at: state.reminders?.last_sent_at || null,
+      sent_count: state.reminders?.sent_count || 0
+    };
+    await this.json(route, 200, this.buildReminderStatusPayload(slug, state));
+  }
+
+  private async handleReminderStatus(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const organizerToken = route.request().headers()['x-organizer-token'] || requestUrl.searchParams.get('organizer_token') || '';
+    if (!organizerToken || organizerToken !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!state.reminders) {
+      await this.json(route, 200, {
+        slug,
+        configured: false,
+        enabled: false,
+        status: 'none',
+        non_respondent_count: this.nonRespondentCount(state),
+        sent_count: 0,
+        last_sent_at: null,
+        deadline_utc: '',
+        cadence: '',
+        in_app_reminder_supported: true
+      });
+      return;
+    }
+    await this.json(route, 200, this.buildReminderStatusPayload(slug, state));
+  }
+
+  private async handleSendReminders(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!state.reminders || !state.reminders.enabled) {
+      await this.error(route, 400, 'reminders are not configured');
+      return;
+    }
+    state.reminders.sent_count += 1;
+    state.reminders.last_sent_at = this.nowISO();
+    await this.json(route, 200, {
+      status: 'sent',
+      sent_count: state.reminders.sent_count,
+      non_respondents_notified: this.nonRespondentCount(state),
+      in_app_reminder_supported: true
+    });
+  }
+
+  private buildReminderStatusPayload(slug: string, state: EventState) {
+    const reminders = state.reminders;
+    const deadline = reminders?.deadline_utc ? new Date(reminders.deadline_utc) : null;
+    const now = this.nowDate();
+    let status: 'none' | 'scheduled' | 'due_soon' | 'overdue' = 'none';
+    if (deadline && !Number.isNaN(deadline.getTime())) {
+      if (now.getTime() > deadline.getTime()) {
+        status = 'overdue';
+      } else if (deadline.getTime() - now.getTime() <= 24 * 60 * 60 * 1000) {
+        status = 'due_soon';
+      } else {
+        status = 'scheduled';
+      }
+    }
+    return {
+      slug,
+      configured: Boolean(reminders),
+      enabled: reminders?.enabled ?? false,
+      status,
+      non_respondent_count: this.nonRespondentCount(state),
+      sent_count: reminders?.sent_count ?? 0,
+      last_sent_at: reminders?.last_sent_at ?? null,
+      deadline_utc: reminders?.deadline_utc ?? '',
+      cadence: reminders?.cadence ?? '',
+      in_app_reminder_supported: true
+    };
+  }
+
+  private nonRespondentCount(state: EventState): number {
+    let count = 0;
+    for (const [participantId] of state.participants.entries()) {
+      if (state.hiddenParticipants.has(participantId)) {
+        continue;
+      }
+      const selectedSlots = state.availabilityByParticipant.get(participantId) || [];
+      if (selectedSlots.length === 0) {
+        count += 1;
+      }
+    }
+    return count;
   }
 
   private async handleUpdateParticipant(route: Route): Promise<void> {

@@ -14,8 +14,11 @@ import {
   eventUpdatesUrl,
   fetchResultsImage,
   getEvent,
+  getReminderStatus,
   lockEvent,
-  replaceAvailability
+  replaceAvailability,
+  sendReminderNudge,
+  updateReminderConfig
 } from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -24,9 +27,12 @@ vi.mock('../api/client', () => ({
   eventUpdatesUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/stream`),
   fetchResultsImage: vi.fn(),
   getEvent: vi.fn(),
+  getReminderStatus: vi.fn(),
   icsUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/ics`),
   lockEvent: vi.fn(),
-  replaceAvailability: vi.fn()
+  sendReminderNudge: vi.fn(),
+  replaceAvailability: vi.fn(),
+  updateReminderConfig: vi.fn()
 }));
 
 const mockedGetEvent = vi.mocked(getEvent);
@@ -36,6 +42,9 @@ const mockedLockEvent = vi.mocked(lockEvent);
 const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
 const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
 const mockedDuplicateEvent = vi.mocked(duplicateEvent);
+const mockedGetReminderStatus = vi.mocked(getReminderStatus);
+const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
+const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
 const SLOT_END = '2026-01-12T09:30:00Z';
@@ -230,6 +239,35 @@ describe('EventPage multi-user + multitasking behavior', () => {
         slug: 'copy-1',
         title: 'Sprint Planning (copy)'
       }
+    });
+    mockedGetReminderStatus.mockResolvedValue({
+      slug: 'abc',
+      configured: false,
+      enabled: false,
+      status: 'none',
+      non_respondent_count: 0,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '',
+      cadence: '',
+      in_app_reminder_supported: true
+    });
+    mockedUpdateReminderConfig.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      status: 'due_soon',
+      non_respondent_count: 1,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '2026-01-01T10:00:00Z',
+      cadence: 'daily',
+      in_app_reminder_supported: true
+    });
+    mockedSendReminderNudge.mockResolvedValue({
+      status: 'sent',
+      sent_count: 1,
+      non_respondents_notified: 1
     });
   });
 
@@ -677,6 +715,60 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(mockedDuplicateEvent).toHaveBeenCalledWith('abc', {
       organizer_token: undefined
     });
+  });
+
+  it('configures reminders and sends nudge from organizer panel', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 2
+      })
+    );
+    mockedGetReminderStatus
+      .mockResolvedValueOnce({
+        slug: 'abc',
+        configured: false,
+        enabled: false,
+        status: 'none',
+        non_respondent_count: 1,
+        sent_count: 0,
+        last_sent_at: null,
+        deadline_utc: '',
+        cadence: '',
+        in_app_reminder_supported: true
+      })
+      .mockResolvedValue({
+        slug: 'abc',
+        configured: true,
+        enabled: true,
+        status: 'due_soon',
+        non_respondent_count: 1,
+        sent_count: 1,
+        last_sent_at: '2026-01-01T10:00:00Z',
+        deadline_utc: '2026-01-01T12:00:00Z',
+        cadence: 'daily',
+        in_app_reminder_supported: true
+      });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Reminders')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save deadline' }));
+    expect(mockedUpdateReminderConfig).toHaveBeenCalledWith(
+      'abc',
+      expect.objectContaining({
+        organizer_token: 'org-token',
+        cadence: 'daily',
+        enabled: true
+      })
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Send nudge' }));
+    expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc', 'org-token');
+    expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {
