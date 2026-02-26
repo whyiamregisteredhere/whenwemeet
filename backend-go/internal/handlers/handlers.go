@@ -34,6 +34,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/templates", h.listTemplates)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
+		api.POST("/events/:slug/duplicate", h.duplicateEvent)
 		api.GET("/events/:slug/results.png", h.resultsImage)
 		api.GET("/events/:slug/stream", h.streamEvent)
 		api.DELETE("/events/:slug", h.deleteEvent)

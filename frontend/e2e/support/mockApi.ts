@@ -421,6 +421,11 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/duplicate$/.test(path)) {
+      await this.handleDuplicateEvent(route);
+      return;
+    }
+
     if (method === 'POST' && /^\/api\/events\/[^/]+\/participants$/.test(path)) {
       await this.handleCreateParticipant(route);
       return;
@@ -603,6 +608,48 @@ export class MockApiServer {
     await this.json(route, 201, {
       participant,
       edit_token: editToken
+    });
+  }
+
+  private async handleDuplicateEvent(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+
+    const payload = this.parseJson<{ title?: string }>(route);
+    const nextSlug = this.nextSlug();
+    const duplicatedTitle = (payload.title || '').trim() || `${state.event.title} (copy)`;
+    const sourceSlots: SeedSlot[] = state.eventSlots.map((slot) => ({
+      date: slot.day_key,
+      time: slot.time_key
+    }));
+
+    const duplicated = this.createEventState({
+      slug: nextSlug,
+      title: duplicatedTitle,
+      eventType: state.event.event_type,
+      eventTimezone: state.event.event_timezone,
+      slotDurationMinutes: state.event.slot_duration_minutes,
+      slots: sourceSlots,
+      allowIfNeeded: state.event.allow_if_needed
+    });
+    this.events.set(nextSlug, duplicated);
+
+    const eventUrl = new URL(route.request().url());
+    await this.json(route, 201, {
+      slug: nextSlug,
+      organizer_token: duplicated.organizerToken,
+      share_url: `${eventUrl.origin}/s/${nextSlug}`,
+      event: duplicated.event,
+      source_slug: slug
     });
   }
 

@@ -10,6 +10,7 @@ import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
 import {
   createParticipant,
+  duplicateEvent,
   eventUpdatesUrl,
   fetchResultsImage,
   getEvent,
@@ -19,6 +20,7 @@ import {
 
 vi.mock('../api/client', () => ({
   createParticipant: vi.fn(),
+  duplicateEvent: vi.fn(),
   eventUpdatesUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/stream`),
   fetchResultsImage: vi.fn(),
   getEvent: vi.fn(),
@@ -33,6 +35,7 @@ const mockedCreateParticipant = vi.mocked(createParticipant);
 const mockedLockEvent = vi.mocked(lockEvent);
 const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
 const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
+const mockedDuplicateEvent = vi.mocked(duplicateEvent);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
 const SLOT_END = '2026-01-12T09:30:00Z';
@@ -217,6 +220,17 @@ describe('EventPage multi-user + multitasking behavior', () => {
       }
     });
     mockedFetchResultsImage.mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
+    mockedDuplicateEvent.mockResolvedValue({
+      slug: 'copy-1',
+      organizer_token: 'copy-org-token',
+      share_url: 'http://localhost/s/copy-1',
+      source_slug: 'abc',
+      event: {
+        ...makeEventView().event,
+        slug: 'copy-1',
+        title: 'Sprint Planning (copy)'
+      }
+    });
   });
 
   afterEach(() => {
@@ -617,6 +631,52 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByText('Scan to join')).not.toBeInTheDocument());
+  });
+
+  it('duplicates poll from organizer share panel', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Duplicate this poll' }));
+
+    expect(mockedDuplicateEvent).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token'
+    });
+  });
+
+  it('shows participant duplicate CTA and calls duplicate API', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        participantCount: 2,
+        participantID: 'p1',
+        isOrganizerView: false
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Plan your own')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Create your own like this' }));
+
+    expect(mockedDuplicateEvent).toHaveBeenCalledWith('abc', {
+      organizer_token: undefined
+    });
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {

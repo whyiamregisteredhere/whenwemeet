@@ -131,3 +131,12 @@ export type TemplateSummary = {
     time: string;
   }>;
 };
+
+export type DuplicateEventRequest = {
+  title?: string;
+  organizer_token?: string;
+};
+
+export type DuplicateEventResponse = CreateEventResponse & {
+  source_slug: string;
+};

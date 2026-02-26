@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fetchResultsImage, getEvent, getTemplates, resultsImageUrl } from '../api/client';
+import { duplicateEvent, fetchResultsImage, getEvent, getTemplates, resultsImageUrl } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
   afterEach(() => {
@@ -99,5 +99,32 @@ describe('api client templates contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/templates');
     expect(response.templates[0]?.id).toBe('study-group');
+  });
+});
+
+describe('api client duplicate event contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('posts duplicate payload to duplicate endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          slug: 'copy-1',
+          organizer_token: 'org-copy',
+          share_url: '/s/copy-1',
+          source_slug: 'abc',
+          event: {}
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await duplicateEvent('abc', { organizer_token: 'org-token' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/duplicate');
+    expect(response.slug).toBe('copy-1');
   });
 });

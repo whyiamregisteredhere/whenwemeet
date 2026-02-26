@@ -3,6 +3,8 @@ import type {
   CreateEventResponse,
   CreateParticipantPayload,
   CreateParticipantResponse,
+  DuplicateEventRequest,
+  DuplicateEventResponse,
   EventView,
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
@@ -122,6 +124,13 @@ export function lockEvent(
   return request(`/api/events/${slug}/lock`, {
     method: 'POST',
     body: JSON.stringify({ organizer_token: organizerToken, slot_start_utc_list: slotStartsUTC })
+  });
+}
+
+export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}): Promise<DuplicateEventResponse> {
+  return request(`/api/events/${slug}/duplicate`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
   });
 }
 

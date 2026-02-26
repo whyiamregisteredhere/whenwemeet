@@ -894,3 +894,49 @@ func TestListTemplates_ReturnsStarterTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestDuplicateEvent_CreatesCopy(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/duplicate", slug), `{}`)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Slug  string `json:"slug"`
+		Event struct {
+			Title string `json:"title"`
+		} `json:"event"`
+		SourceSlug string `json:"source_slug"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode duplicate response: %v", err)
+	}
+	if parsed.Slug == "" {
+		t.Fatalf("duplicate slug should not be empty")
+	}
+	if parsed.Slug == slug {
+		t.Fatalf("expected a new slug, got original slug %q", parsed.Slug)
+	}
+	if parsed.SourceSlug != slug {
+		t.Fatalf("expected source_slug=%q, got %q", slug, parsed.SourceSlug)
+	}
+	if !strings.Contains(parsed.Event.Title, "(copy)") {
+		t.Fatalf("expected duplicated title to include copy marker, got %q", parsed.Event.Title)
+	}
+
+	getResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s", parsed.Slug), "")
+	if getResp.Code != http.StatusOK {
+		t.Fatalf("expected duplicated event to load, got %d body=%s", getResp.Code, getResp.Body.String())
+	}
+}
+
+func TestDuplicateEvent_NotFound(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/events/missing/duplicate", `{}`)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}

@@ -9,12 +9,13 @@ import {
   removeOrganizerEvent,
   removeParticipantEvent,
   saveOrganizerEvent,
+  saveOrganizerToken,
   saveParticipantCredentials,
   saveParticipantEvent
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { createParticipant, deleteEvent, eventUpdatesUrl, fetchResultsImage, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, updateParticipant } from '../api/client';
+import { createParticipant, deleteEvent, duplicateEvent, eventUpdatesUrl, fetchResultsImage, getEvent, hideParticipantEvent, icsUrl, lockEvent, replaceAvailability, updateParticipant } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -153,6 +154,7 @@ export function EventPage() {
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [resultsExportStatus, setResultsExportStatus] = useState<'idle' | 'done' | 'error'>('idle');
   const [exportingResultsImage, setExportingResultsImage] = useState(false);
+  const [duplicatingFrom, setDuplicatingFrom] = useState<'idle' | 'organizer' | 'participant'>('idle');
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -770,6 +772,40 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
+  async function onDuplicate(source: 'organizer' | 'participant') {
+    if (!slug || duplicatingFrom !== 'idle') {
+      return;
+    }
+    setDuplicatingFrom(source);
+    setError(null);
+    try {
+      const duplicated = await duplicateEvent(slug, {
+        organizer_token: organizerToken || undefined
+      });
+      saveOrganizerToken(duplicated.slug, duplicated.organizer_token);
+      const shareUrl = `${window.location.origin}/s/${duplicated.slug}`;
+      saveOrganizerEvent({
+        slug: duplicated.slug,
+        title: duplicated.event.title,
+        eventType: duplicated.event.event_type,
+        shareUrl,
+        createdAt: duplicated.event.created_at
+      });
+      setOrganizerEvents(loadOrganizerEvents());
+      trackEvent('poll_duplicated', {
+        poll_id: slug,
+        new_poll_id: duplicated.slug,
+        source
+      });
+      navigate(`/e/${duplicated.slug}`);
+    } catch (err) {
+      trackApiError('/api/events/:slug/duplicate', err);
+      setError(err instanceof Error ? err.message : pick('Failed to duplicate poll', 'Не вдалося дублювати опитування'));
+    } finally {
+      setDuplicatingFrom('idle');
+    }
+  }
+
   if (loading) {
     return (
           <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
@@ -1082,6 +1118,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 {pick('QR code', 'QR-код')}
               </button>
             </div>
+            <div className="mt-2">
+              <button
+                type="button"
+                onClick={() => void onDuplicate('organizer')}
+                disabled={duplicatingFrom !== 'idle'}
+                className="inline-flex h-9 items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+              >
+                {duplicatingFrom === 'organizer' ? pick('Duplicating...', 'Дублюємо...') : pick('Duplicate this poll', 'Дублювати це опитування')}
+              </button>
+            </div>
             {shareStatus === 'error' && (
               <p className="mt-2 text-xs text-rose-700">{pick('Copy failed in this browser.', 'Копіювання не вдалося у цьому браузері.')}</p>
             )}
@@ -1222,6 +1268,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               )}
             </p>
             <div className="mt-2">
+              <button
+                type="button"
+                onClick={() => void onDuplicate('participant')}
+                disabled={duplicatingFrom !== 'idle'}
+                className="mr-2 inline-flex h-9 items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+              >
+                {duplicatingFrom === 'participant' ? pick('Duplicating...', 'Дублюємо...') : pick('Create your own like this', 'Створити власне схоже')}
+              </button>
               <Link
                 to="/"
                 onClick={() =>
