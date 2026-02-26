@@ -2,10 +2,13 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { usePageMetadata } from '../lib/metadata';
 import { getSeoPage, SEO_PAGES } from '../lib/seoPages';
+import { useUiTemplate } from '../lib/uiTemplate';
 
 export function SeoContentPage() {
+  const { template: uiTemplate } = useUiTemplate();
   const { slug } = useParams();
   const location = useLocation();
   const section = location.pathname.split('/').filter(Boolean)[0];
@@ -49,10 +52,11 @@ export function SeoContentPage() {
   }
 
   const related = SEO_PAGES.filter((item) => item.path !== page.path).slice(0, 4);
+  const isCompactTemplate = uiTemplate === 'compact';
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
-      <div className="mx-auto max-w-5xl space-y-4">
+    <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
+      <div className={`mx-auto max-w-5xl ${isCompactTemplate ? 'space-y-3' : 'space-y-4'}`}>
         <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">{page.eyebrow}</p>
@@ -61,6 +65,7 @@ export function SeoContentPage() {
                 <LanguageSwitcher />
               </div>
               <ThemeSwitcher />
+              <UITemplateSwitcher />
             </div>
           </div>
           <h1 className="mt-3 font-display text-3xl leading-tight text-ink sm:text-4xl">{page.headline}</h1>

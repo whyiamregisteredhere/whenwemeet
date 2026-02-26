@@ -2,7 +2,9 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { type Locale, useI18n } from '../lib/i18n';
+import { useUiTemplate } from '../lib/uiTemplate';
 
 type AboutCopy = {
   heroTitle: string;
@@ -358,12 +360,14 @@ const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
 
 export function AboutPage() {
   const { locale, pick } = useI18n();
+  const { template: uiTemplate } = useUiTemplate();
   const copy = ABOUT_COPY_BY_LOCALE[locale];
   const navigate = useNavigate();
+  const isCompactTemplate = uiTemplate === 'compact';
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-4xl space-y-4">
+    <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-6 sm:px-6 sm:py-8'}`}>
+      <div className={`mx-auto max-w-4xl ${isCompactTemplate ? 'space-y-3' : 'space-y-4'}`}>
         <header className="hero-banner relative overflow-hidden rounded-3xl border p-4 sm:p-5">
           <div className="hero-glow-a pointer-events-none absolute -right-14 -top-16 h-52 w-52 rounded-full blur-2xl" />
           <div className="hero-glow-b pointer-events-none absolute -bottom-16 -left-20 h-56 w-56 rounded-full blur-2xl" />
@@ -377,6 +381,8 @@ export function AboutPage() {
               <LanguageSwitcher />
               <p className="mb-1 mt-2 text-[11px] font-semibold text-slate-700">{pick('Theme', 'Тема')}</p>
               <ThemeSwitcher />
+              <p className="mb-1 mt-2 text-[11px] font-semibold text-slate-700">{pick('Layout', 'Макет')}</p>
+              <UITemplateSwitcher />
               <button
                 type="button"
                 onClick={() => navigate(-1)}

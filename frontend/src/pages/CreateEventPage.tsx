@@ -17,6 +17,7 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { TimezoneSelect } from '../components/TimezoneSelect';
+import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
@@ -31,6 +32,7 @@ import {
   saveOrganizerToken
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
+import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import type {
   CalendarOverlayBlock,
@@ -115,6 +117,7 @@ function parseTimeToMinutes(value: string): number | null {
 
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
+  const { template: uiTemplate } = useUiTemplate();
   const createdSectionRef = useRef<HTMLElement | null>(null);
   const copyLinkButtonRef = useRef<HTMLButtonElement | null>(null);
   const initialTimezoneDetection = useMemo(() => detectTimezone(), []);
@@ -177,6 +180,7 @@ export function CreateEventPage() {
   const isDetailsStep = wizardStep === 'details';
   const isAvailabilityStep = wizardStep === 'availability';
   const isShareStep = wizardStep === 'share';
+  const isCompactTemplate = uiTemplate === 'compact';
   const isSimplePlanningMode = planningMode === 'simple';
   const showQuickAvailabilityBlocks = isMobileWizard || isSimplePlanningMode;
   const showAdvancedAvailabilityEditor = planningMode === 'advanced' && (!isMobileWizard || showAdvancedGridEditorMobile);
@@ -1023,9 +1027,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6">
-      <div className="mx-auto max-w-4xl">
-        <header className="mb-5 rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:p-5">
+    <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-4 sm:px-4 sm:py-5' : 'px-4 py-6 sm:px-6'}`}>
+      <div className={`mx-auto ${isCompactTemplate ? 'max-w-5xl' : 'max-w-4xl'}`}>
+        <header className={`mb-5 rounded-2xl border border-emerald-100 bg-white shadow-panel ${isCompactTemplate ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}`}>
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">whenwemeet.io</p>
             <Link
@@ -1040,6 +1044,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
+            <UITemplateSwitcher />
           </div>
           <h1 className="mt-4 font-display text-[27px] leading-[1.02] tracking-[-0.01em] text-ink sm:text-[32px]">
             {pick('Create your availability poll', 'Створіть опитування доступності')}

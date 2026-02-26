@@ -37,11 +37,13 @@ import {
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
+import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
+import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import type { EventSlot, EventView, HeatmapSlot, ReminderStatus, WebhookStatus } from '../types/api';
 
@@ -157,6 +159,7 @@ async function copyToClipboard(value: string): Promise<boolean> {
 
 export function EventPage() {
   const { locale, pick } = useI18n();
+  const { template: uiTemplate } = useUiTemplate();
   const params = useParams();
   const slug = params.slug ?? '';
   const navigate = useNavigate();
@@ -233,6 +236,7 @@ export function EventPage() {
   );
   const isOrganizerView = Boolean(view?.is_organizer_view);
   const isParticipantView = Boolean(view) && !isOrganizerView;
+  const isCompactTemplate = uiTemplate === 'compact';
   const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
   const joinNameFieldMessageId = joinNameError ? 'join-name-error' : 'join-name-help';
 
@@ -1042,7 +1046,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
   if (loading) {
     return (
-          <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
+      <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
         <div className="mx-auto max-w-4xl rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
           {pick('Loading event...', 'Завантаження події...')}
         </div>
@@ -1054,7 +1058,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     if (isMissingEventError(error)) {
       const isOrganizerAttempt = Boolean(organizerToken) && organizerEvents.some((eventItem) => eventItem.slug === slug);
       return (
-        <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
+        <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
           <div className="mx-auto max-w-4xl rounded-2xl border border-amber-200 bg-white p-6 shadow-panel">
             <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
               {pick('Link unavailable', 'Посилання недоступне')}
@@ -1084,7 +1088,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
 
     return (
-      <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
+      <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
         <div className="mx-auto max-w-4xl rounded-2xl border border-rose-200 bg-white p-6 text-rose-700 shadow-panel">
           {error}
           <div className="mt-4">
@@ -1184,9 +1188,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   return (
-    <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
-      <div className="mx-auto max-w-5xl space-y-4">
-        <header className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}>
+    <main
+      className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 pb-16 pt-3 sm:px-4 sm:pb-6 sm:pt-4' : 'px-4 pb-24 pt-5 sm:pb-8 sm:pt-6'}`}
+      style={{ overflowAnchor: 'none' }}
+    >
+      <div className={`mx-auto ${isCompactTemplate ? 'max-w-6xl space-y-3' : 'max-w-5xl space-y-4'}`}>
+        <header
+          className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${
+            isParticipantView ? (isCompactTemplate ? 'p-2.5 sm:p-3' : 'p-3') : isCompactTemplate ? 'p-2.5 sm:p-3' : 'p-3 sm:p-4'
+          }`}
+        >
           <div className="flex flex-wrap items-start justify-between gap-2 sm:items-center">
             <div className="flex min-w-0 items-center gap-2">
               <span
@@ -1229,6 +1240,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
+            <UITemplateSwitcher />
           </div>
           {error && <p className="relative mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
         </header>
