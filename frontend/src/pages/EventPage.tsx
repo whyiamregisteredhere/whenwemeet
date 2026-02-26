@@ -201,6 +201,7 @@ export function EventPage() {
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
     [credentials, view]
   );
+  const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
 
   useEffect(() => {
     if (initialTimezoneDetection.detected) {
@@ -582,7 +583,7 @@ export function EventPage() {
           setCredentials(null);
           setSelectedSlots(new Set());
           setDirty(false);
-          setError(pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'));
+          setError(joinNameRequiredMessage);
           refresh(null, { setBusy: false, syncMine: false, suppressErrors: true });
           return;
         }
@@ -606,7 +607,7 @@ export function EventPage() {
     const organizerFallback = pick('Organizer', 'Організатор');
     const resolvedName = trimmedName || (view?.is_organizer_view ? organizerFallback : '');
     if (!resolvedName) {
-      setError(pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'));
+      setError(joinNameRequiredMessage);
       setJoinNameError(true);
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => joinNameRef.current?.focus(), 50);
@@ -1476,6 +1477,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   if (joinNameError && e.target.value.trim()) {
                     setJoinNameError(false);
                   }
+                  if (error === joinNameRequiredMessage && e.target.value.trim()) {
+                    setError(null);
+                  }
                 }}
                 ref={joinNameRef}
                 className={`h-9 w-[170px] rounded-lg border px-3 text-sm outline-none focus:border-accent ${
@@ -1554,6 +1558,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               {joinNameError
                 ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
                 : nameSaveError}
+            </p>
+          )}
+          {!credentials && !isOrganizerView && !joinNameError && !nameSaveError && (
+            <p className="mt-2 text-xs text-slate-600">
+              {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
             </p>
           )}
         </section>
@@ -1726,9 +1735,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       {locking ? pick('Locking...', 'Фіксуємо...') : pick('Finalize event', 'Завершити подію')}
                     </button>
                   </div>
-                  {lockSlots.length > 0 && (
+                  {lockSlots.length > 0 ? (
                     <p className="mt-2 text-xs text-slate-600">
                       {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs font-medium text-amber-800">
+                      {pick(
+                        'No slot selected. Finalizing now will close voting without a locked time.',
+                        'Слот не обрано. Якщо завершити зараз, голосування закриється без зафіксованого часу.'
+                      )}
                     </p>
                   )}
                   </details>

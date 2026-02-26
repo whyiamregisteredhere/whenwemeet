@@ -1163,20 +1163,28 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </p>
                 {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
               </section>
-              <ProposedSlotsPicker
-                key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
-                days={dayColumns}
-                selectedSlots={selectedSlots}
-                slotDurationMinutes={slotDurationMinutes}
-                rangeStart={slotRangeStart}
-                rangeEnd={slotRangeEnd}
-                onRangeStartChange={onRangeStartChanged}
-                onRangeEndChange={onRangeEndChanged}
-                onSelectedSlotsChange={setSelectedSlots}
-                overlayEnabled={overlayEnabled}
-                overlayBusySlots={overlayBusySlots}
-                overlaySuggestedSlots={overlaySuggestedSlots}
-              />
+              <div className="max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3">
+                <ProposedSlotsPicker
+                  key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
+                  days={dayColumns}
+                  selectedSlots={selectedSlots}
+                  slotDurationMinutes={slotDurationMinutes}
+                  rangeStart={slotRangeStart}
+                  rangeEnd={slotRangeEnd}
+                  onRangeStartChange={onRangeStartChanged}
+                  onRangeEndChange={onRangeEndChanged}
+                  onSelectedSlotsChange={setSelectedSlots}
+                  overlayEnabled={overlayEnabled}
+                  overlayBusySlots={overlayBusySlots}
+                  overlaySuggestedSlots={overlaySuggestedSlots}
+                />
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                {pick(
+                  'Long grid? Scroll inside this panel to review times faster.',
+                  'Дуже довга сітка? Прокручуйте всередині цієї панелі, щоб швидше переглядати часи.'
+                )}
+              </p>
             </div>
 
             {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
