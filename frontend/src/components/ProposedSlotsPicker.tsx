@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '../lib/i18n';
 
@@ -83,6 +83,11 @@ export function ProposedSlotsPicker({
   const { pick } = useI18n();
   const [dragging, setDragging] = useState(false);
   const [dragMode, setDragMode] = useState<'add' | 'remove'>('add');
+  const suppressClickRef = useRef(false);
+  const touchGestureRef = useRef<{
+    active: boolean;
+    moved: boolean;
+  } | null>(null);
 
   const rows = useMemo(() => buildRows(rangeStart, rangeEnd), [rangeStart, rangeEnd]);
   const selectableTimes = useMemo(() => {
@@ -228,7 +233,7 @@ export function ProposedSlotsPicker({
           }}
         >
           <div
-            className="grid gap-1 touch-none"
+            className="grid gap-1"
             style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` }}
           >
             <div />
@@ -259,7 +264,7 @@ export function ProposedSlotsPicker({
                     <button
                       key={`${day.key}-${row}`}
                       type="button"
-                      className={`relative h-9 rounded-md border transition touch-none ${
+                      className={`relative h-9 rounded-md border transition ${
                         selected
                           ? 'border-teal-700 bg-teal-600'
                           : covered
@@ -284,18 +289,69 @@ export function ProposedSlotsPicker({
                         if (!selectable) {
                           return;
                         }
-                        eventPointer.preventDefault();
-                        const mode = selected ? 'remove' : 'add';
-                        setDragMode(mode);
-                        setDragging(true);
-                        toggleSlot(day.key, row, mode);
+                        if (eventPointer.pointerType === 'mouse') {
+                          eventPointer.preventDefault();
+                          const mode = selected ? 'remove' : 'add';
+                          setDragMode(mode);
+                          setDragging(true);
+                          suppressClickRef.current = true;
+                          toggleSlot(day.key, row, mode);
+                          return;
+                        }
+                        touchGestureRef.current = {
+                          active: true,
+                          moved: false
+                        };
+                      }}
+                      onPointerMove={() => {
+                        const touchGesture = touchGestureRef.current;
+                        if (!touchGesture || !touchGesture.active) {
+                          return;
+                        }
+                        touchGesture.moved = true;
                       }}
                       onPointerEnter={() => {
                         if (dragging) {
                           toggleSlot(day.key, row, dragMode);
                         }
                       }}
-                      onPointerUp={() => setDragging(false)}
+                      onPointerUp={(eventPointer) => {
+                        if (eventPointer.pointerType === 'mouse') {
+                          setDragging(false);
+                          if (suppressClickRef.current) {
+                            window.setTimeout(() => {
+                              suppressClickRef.current = false;
+                            }, 0);
+                          }
+                          return;
+                        }
+                        const touchGesture = touchGestureRef.current;
+                        if (touchGesture?.active) {
+                          if (!touchGesture.moved) {
+                            toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                          }
+                          touchGestureRef.current = null;
+                          suppressClickRef.current = true;
+                          window.setTimeout(() => {
+                            suppressClickRef.current = false;
+                          }, 0);
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        if (dragging) {
+                          setDragging(false);
+                        }
+                        touchGestureRef.current = null;
+                      }}
+                      onClick={() => {
+                        if (!selectable) {
+                          return;
+                        }
+                        if (suppressClickRef.current) {
+                          return;
+                        }
+                        toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                      }}
                     >
                       {selected && (
                         <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-white sm:inline">
