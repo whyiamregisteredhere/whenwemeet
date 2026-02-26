@@ -13,24 +13,26 @@ import (
 )
 
 type Handler struct {
-	svc         *service.Service
-	streams     *eventStreamBroker
-	reminders   *reminderStore
-	webhooks    *webhookStore
-	groups      *groupStore
-	traffic     *trafficGateStore
-	webhookHTTP *http.Client
+	svc           *service.Service
+	streams       *eventStreamBroker
+	reminders     *reminderStore
+	webhooks      *webhookStore
+	groups        *groupStore
+	traffic       *trafficGateStore
+	calendarOAuth *calendarOAuthService
+	webhookHTTP   *http.Client
 }
 
 func New(svc *service.Service) *Handler {
 	return &Handler{
-		svc:         svc,
-		streams:     newEventStreamBroker(),
-		reminders:   newReminderStore(),
-		webhooks:    newWebhookStore(),
-		groups:      newGroupStore(),
-		traffic:     newTrafficGateStore(),
-		webhookHTTP: &http.Client{},
+		svc:           svc,
+		streams:       newEventStreamBroker(),
+		reminders:     newReminderStore(),
+		webhooks:      newWebhookStore(),
+		groups:        newGroupStore(),
+		traffic:       newTrafficGateStore(),
+		calendarOAuth: newCalendarOAuthServiceFromEnv(),
+		webhookHTTP:   &http.Client{},
 	}
 }
 
@@ -43,6 +45,9 @@ func (h *Handler) Register(r *gin.Engine) {
 	api := r.Group("/api")
 	{
 		api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
+		api.GET("/calendar/overlay/providers", h.calendarOverlayProviders)
+		api.POST("/calendar/overlay/oauth/:provider/start", h.calendarOverlayOAuthStart)
+		api.GET("/calendar/overlay/oauth/:provider/callback", h.calendarOverlayOAuthCallback)
 		api.GET("/templates", h.listTemplates)
 		api.GET("/admin/traffic/rolling-30d", h.getRollingTraffic30d)
 		api.POST("/groups", h.createGroup)

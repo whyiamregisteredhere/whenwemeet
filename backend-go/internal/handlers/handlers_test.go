@@ -1128,6 +1128,82 @@ func TestCalendarOverlayICS_RequiresDayKeys(t *testing.T) {
 	}
 }
 
+func TestCalendarOverlayProviders_DefaultDisabled(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/calendar/overlay/providers", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"google":{"enabled":false}`) {
+		t.Fatalf("expected google provider disabled, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"outlook":{"enabled":false}`) {
+		t.Fatalf("expected outlook provider disabled, body=%s", resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayOAuthStart_RequiresConfiguredProvider(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/oauth/google/start", `{
+		"event_type":"one_time",
+		"day_keys":["2026-01-15"],
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"range_start":"08:00",
+		"range_end":"20:00"
+	}`)
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayOAuthStart_ReturnsAuthorizationURLWhenConfigured(t *testing.T) {
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_ID", "google-client-id")
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_SECRET", "google-client-secret")
+	t.Setenv("GO_CALENDAR_GOOGLE_REDIRECT_URI", "http://localhost:8080/api/calendar/overlay/oauth/google/callback")
+
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/oauth/google/start", `{
+		"event_type":"recurring",
+		"day_keys":["1","2","3"],
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"range_start":"08:00",
+		"range_end":"20:00"
+	}`)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"provider":"google"`) {
+		t.Fatalf("expected provider=google in response, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "accounts.google.com/o/oauth2/v2/auth") {
+		t.Fatalf("expected google authorization URL, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "state=") {
+		t.Fatalf("expected authorization URL to include state, body=%s", resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayOAuthCallback_InvalidStateReturnsPopupPayload(t *testing.T) {
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_ID", "google-client-id")
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_SECRET", "google-client-secret")
+	t.Setenv("GO_CALENDAR_GOOGLE_REDIRECT_URI", "http://localhost:8080/api/calendar/overlay/oauth/google/callback")
+
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/calendar/overlay/oauth/google/callback?state=missing&code=test-code", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	body := resp.Body.String()
+	if !strings.Contains(body, "when2plan_calendar_overlay_oauth") {
+		t.Fatalf("expected oauth popup payload marker, body=%s", body)
+	}
+	if !strings.Contains(body, "invalid or expired calendar connection state") {
+		t.Fatalf("expected invalid-state error in popup payload, body=%s", body)
+	}
+}
+
 func TestWebhookIntegration_ConfigStatusAndLifecycleDelivery(t *testing.T) {
 	var (
 		mu        sync.Mutex

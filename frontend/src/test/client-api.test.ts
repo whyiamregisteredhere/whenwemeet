@@ -8,6 +8,7 @@ import {
   getEvent,
   getGroup,
   getGroupHistory,
+  getCalendarOverlayProviders,
   getTrafficGateStatus,
   getWebhookIntegrationStatus,
   getReminderStatus,
@@ -16,6 +17,7 @@ import {
   resultsImageUrl,
   sendWebhookIntegrationTest,
   sendReminderNudge,
+  startCalendarOverlayOAuth,
   updateWebhookIntegration,
   updateReminderConfig
 } from '../api/client';
@@ -278,6 +280,52 @@ describe('api client calendar overlay contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/ics');
     expect(response.privacy_mode).toBe('busy_free_only');
+  });
+
+  it('loads calendar overlay provider availability', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          providers: {
+            google: { enabled: true },
+            outlook: { enabled: false }
+          }
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await getCalendarOverlayProviders();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/providers');
+    expect(response.providers.google.enabled).toBe(true);
+    expect(response.providers.outlook.enabled).toBe(false);
+  });
+
+  it('starts oauth flow for a calendar provider', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          provider: 'google',
+          authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=abc123'
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await startCalendarOverlayOAuth('google', {
+      event_type: 'recurring',
+      day_keys: ['1', '2', '3'],
+      event_timezone: 'UTC',
+      slot_duration_minutes: 30,
+      range_start: '08:00',
+      range_end: '20:00'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/oauth/google/start');
+    expect(response.provider).toBe('google');
+    expect(response.authorization_url).toContain('state=');
   });
 });
 

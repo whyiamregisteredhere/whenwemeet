@@ -207,6 +207,9 @@ Edit `.env` (minimum production values):
 - `GO_CORS_ORIGINS=https://your-domain.com`
 - `PY_CORS_ORIGINS=https://your-domain.com`
 - `GO_TRUSTED_PROXIES=<your reverse proxy CIDR list>` (if using proxy/CDN)
+- optional calendar connect (advanced overlay):
+  - `GO_CALENDAR_GOOGLE_CLIENT_ID`, `GO_CALENDAR_GOOGLE_CLIENT_SECRET`, `GO_CALENDAR_GOOGLE_REDIRECT_URI`
+  - `GO_CALENDAR_OUTLOOK_CLIENT_ID`, `GO_CALENDAR_OUTLOOK_CLIENT_SECRET`, `GO_CALENDAR_OUTLOOK_REDIRECT_URI`
 
 Start:
 

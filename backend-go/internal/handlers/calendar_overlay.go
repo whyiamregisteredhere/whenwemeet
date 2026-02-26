@@ -28,6 +28,13 @@ type overlaySlot struct {
 	SlotEndUTC   string `json:"slot_end_utc"`
 }
 
+type calendarOverlayResponse struct {
+	PrivacyMode    string        `json:"privacy_mode"`
+	ParsedEvents   int           `json:"parsed_events"`
+	BusyBlocks     []overlaySlot `json:"busy_blocks"`
+	SuggestedSlots []overlaySlot `json:"suggested_slots"`
+}
+
 type busyInterval struct {
 	Start time.Time
 	End   time.Time
@@ -45,90 +52,104 @@ func (h *Handler) calendarOverlayFromICS(c *gin.Context) {
 		return
 	}
 
-	icsText := strings.TrimSpace(req.ICSText)
-	if icsText == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "ics_text is required"})
-		return
-	}
-	if len(req.DayKeys) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "day_keys is required"})
-		return
-	}
-
-	eventType := strings.TrimSpace(req.EventType)
-	if eventType == "" {
-		eventType = "one_time"
-	}
-	if eventType != "one_time" && eventType != "recurring" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "event_type must be one_time or recurring"})
-		return
-	}
-
-	eventTimezone := strings.TrimSpace(req.EventTimezone)
-	if eventTimezone == "" {
-		eventTimezone = "UTC"
-	}
-	location, err := time.LoadLocation(eventTimezone)
+	validated, location, startMinutes, endMinutes, err := validateCalendarOverlayRequest(req, true)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid event_timezone"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-
-	duration := req.SlotDurationMinutes
-	if duration <= 0 {
-		duration = 30
-	}
-	if duration > 24*60 || duration%15 != 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "slot_duration_minutes must be a 15-minute increment"})
-		return
-	}
-
-	rangeStart := strings.TrimSpace(req.RangeStart)
-	if rangeStart == "" {
-		rangeStart = "08:00"
-	}
-	rangeEnd := strings.TrimSpace(req.RangeEnd)
-	if rangeEnd == "" {
-		rangeEnd = "20:00"
-	}
-	startMinutes, ok := parseClockMinutes(rangeStart)
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid range_start"})
-		return
-	}
-	endMinutes, ok := parseClockMinutes(rangeEnd)
-	if !ok || endMinutes <= startMinutes {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid range_end"})
-		return
-	}
-	if endMinutes-startMinutes < duration {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "slot duration does not fit in selected range"})
-		return
-	}
-
-	events, err := parseBusyIntervalsFromICS(icsText)
+	events, err := parseBusyIntervalsFromICS(validated.ICSText)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid ics_text"})
 		return
 	}
+	c.JSON(http.StatusOK, buildCalendarOverlayResponse(validated, location, startMinutes, endMinutes, events))
+}
 
+func validateCalendarOverlayRequest(req calendarOverlayRequest, requireICS bool) (calendarOverlayRequest, *time.Location, int, int, error) {
+	normalized := req
+	normalized.ICSText = strings.TrimSpace(req.ICSText)
+	if requireICS && normalized.ICSText == "" {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("ics_text is required")
+	}
+	if len(normalized.DayKeys) == 0 {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("day_keys is required")
+	}
+	for index := range normalized.DayKeys {
+		normalized.DayKeys[index] = strings.TrimSpace(normalized.DayKeys[index])
+	}
+
+	normalized.EventType = strings.TrimSpace(req.EventType)
+	if normalized.EventType == "" {
+		normalized.EventType = "one_time"
+	}
+	if normalized.EventType != "one_time" && normalized.EventType != "recurring" {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("event_type must be one_time or recurring")
+	}
+
+	normalized.EventTimezone = strings.TrimSpace(req.EventTimezone)
+	if normalized.EventTimezone == "" {
+		normalized.EventTimezone = "UTC"
+	}
+	location, err := time.LoadLocation(normalized.EventTimezone)
+	if err != nil {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("invalid event_timezone")
+	}
+
+	normalized.SlotDurationMinutes = req.SlotDurationMinutes
+	if normalized.SlotDurationMinutes <= 0 {
+		normalized.SlotDurationMinutes = 30
+	}
+	if normalized.SlotDurationMinutes > 24*60 || normalized.SlotDurationMinutes%15 != 0 {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("slot_duration_minutes must be a 15-minute increment")
+	}
+
+	normalized.RangeStart = strings.TrimSpace(req.RangeStart)
+	if normalized.RangeStart == "" {
+		normalized.RangeStart = "08:00"
+	}
+	normalized.RangeEnd = strings.TrimSpace(req.RangeEnd)
+	if normalized.RangeEnd == "" {
+		normalized.RangeEnd = "20:00"
+	}
+
+	startMinutes, ok := parseClockMinutes(normalized.RangeStart)
+	if !ok {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("invalid range_start")
+	}
+	endMinutes, ok := parseClockMinutes(normalized.RangeEnd)
+	if !ok || endMinutes <= startMinutes {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("invalid range_end")
+	}
+	if endMinutes-startMinutes < normalized.SlotDurationMinutes {
+		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("slot duration does not fit in selected range")
+	}
+
+	return normalized, location, startMinutes, endMinutes, nil
+}
+
+func buildCalendarOverlayResponse(
+	req calendarOverlayRequest,
+	location *time.Location,
+	startMinutes int,
+	endMinutes int,
+	events []busyInterval,
+) calendarOverlayResponse {
 	busySlots := make([]overlaySlot, 0, 128)
 	suggestedSlots := make([]overlaySlot, 0, 128)
-	if eventType == "one_time" {
-		busySlots, suggestedSlots = buildOneTimeOverlay(events, req.DayKeys, startMinutes, endMinutes, duration, location)
+	if req.EventType == "one_time" {
+		busySlots, suggestedSlots = buildOneTimeOverlay(events, req.DayKeys, startMinutes, endMinutes, req.SlotDurationMinutes, location)
 	} else {
-		busySlots, suggestedSlots = buildRecurringOverlay(events, req.DayKeys, startMinutes, endMinutes, duration, location)
+		busySlots, suggestedSlots = buildRecurringOverlay(events, req.DayKeys, startMinutes, endMinutes, req.SlotDurationMinutes, location)
 	}
 
 	sortOverlaySlots(busySlots)
 	sortOverlaySlots(suggestedSlots)
-
-	c.JSON(http.StatusOK, gin.H{
-		"privacy_mode":    "busy_free_only",
-		"parsed_events":   len(events),
-		"busy_blocks":     busySlots,
-		"suggested_slots": suggestedSlots,
-	})
+	return calendarOverlayResponse{
+		PrivacyMode:    "busy_free_only",
+		ParsedEvents:   len(events),
+		BusyBlocks:     busySlots,
+		SuggestedSlots: suggestedSlots,
+	}
 }
 
 func buildOneTimeOverlay(

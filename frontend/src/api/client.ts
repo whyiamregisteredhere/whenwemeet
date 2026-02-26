@@ -1,6 +1,10 @@
 import type {
   CalendarOverlayRequest,
   CalendarOverlayResponse,
+  CalendarOverlayOAuthStartRequest,
+  CalendarOverlayOAuthStartResponse,
+  CalendarOverlayProvider,
+  CalendarOverlayProvidersResponse,
   CreateGroupEventRequest,
   CreateGroupEventResponse,
   CreateGroupRequest,
@@ -88,6 +92,20 @@ export function getTemplates(): Promise<{ templates: TemplateSummary[] }> {
 
 export function parseCalendarOverlayICS(payload: CalendarOverlayRequest): Promise<CalendarOverlayResponse> {
   return request('/api/calendar/overlay/ics', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getCalendarOverlayProviders(): Promise<CalendarOverlayProvidersResponse> {
+  return request('/api/calendar/overlay/providers');
+}
+
+export function startCalendarOverlayOAuth(
+  provider: CalendarOverlayProvider,
+  payload: CalendarOverlayOAuthStartRequest
+): Promise<CalendarOverlayOAuthStartResponse> {
+  return request(`/api/calendar/overlay/oauth/${provider}/start`, {
     method: 'POST',
     body: JSON.stringify(payload)
   });

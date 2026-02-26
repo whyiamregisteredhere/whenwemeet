@@ -2,7 +2,17 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 
-import { createEvent, deleteEvent, getEvent, getTemplates, getTrafficGateStatus, hideParticipantEvent, parseCalendarOverlayICS } from '../api/client';
+import {
+  createEvent,
+  deleteEvent,
+  getCalendarOverlayProviders,
+  getEvent,
+  getTemplates,
+  getTrafficGateStatus,
+  hideParticipantEvent,
+  parseCalendarOverlayICS,
+  startCalendarOverlayOAuth
+} from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
@@ -22,7 +32,13 @@ import {
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
 import { useMediaQuery } from '../lib/useMediaQuery';
-import type { CalendarOverlayBlock, TemplateSummary, TrafficGateStatus } from '../types/api';
+import type {
+  CalendarOverlayBlock,
+  CalendarOverlayProvider,
+  CalendarOverlayResponse,
+  TemplateSummary,
+  TrafficGateStatus
+} from '../types/api';
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -49,6 +65,14 @@ const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   'pt-BR': 'Compartilhe o link. Reúna votos. Escolha o horário.',
   pl: 'Udostępnij link. Zbierz głosy. Wybierz termin.',
   'zh-Hans': '分享链接，收集投票，选定时段。'
+};
+
+type CalendarOverlayOAuthMessage = {
+  type: 'when2plan_calendar_overlay_oauth';
+  provider: CalendarOverlayProvider;
+  status: 'success' | 'error';
+  overlay?: CalendarOverlayResponse;
+  error?: string;
 };
 
 function isMissingEventError(error: string | null): boolean {
@@ -117,6 +141,11 @@ export function CreateEventPage() {
   const [overlayImportError, setOverlayImportError] = useState<string | null>(null);
   const [overlayFileName, setOverlayFileName] = useState<string | null>(null);
   const [overlayParsedEvents, setOverlayParsedEvents] = useState(0);
+  const [overlayProviders, setOverlayProviders] = useState<Record<CalendarOverlayProvider, boolean>>({
+    google: false,
+    outlook: false
+  });
+  const [overlayOAuthBusyProvider, setOverlayOAuthBusyProvider] = useState<CalendarOverlayProvider | null>(null);
   const [planningMode, setPlanningMode] = useState<CreatePlanningMode>('simple');
   const [showAdvancedGridEditorMobile, setShowAdvancedGridEditorMobile] = useState(false);
   const [blockDayKey, setBlockDayKey] = useState('');
@@ -198,6 +227,33 @@ export function CreateEventPage() {
       active = false;
     };
   }, [initialTimezoneDetection.detected, timezoneTouched]);
+
+  useEffect(() => {
+    let active = true;
+    getCalendarOverlayProviders()
+      .then((response) => {
+        if (!active) {
+          return;
+        }
+        setOverlayProviders({
+          google: Boolean(response.providers.google?.enabled),
+          outlook: Boolean(response.providers.outlook?.enabled)
+        });
+      })
+      .catch((err) => {
+        trackApiError('/api/calendar/overlay/providers', err);
+        if (!active) {
+          return;
+        }
+        setOverlayProviders({
+          google: false,
+          outlook: false
+        });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -449,6 +505,109 @@ export function CreateEventPage() {
     setSlotRangeEnd(value);
   }
 
+  function applyOverlayResult(sourceLabel: string, response: CalendarOverlayResponse, source: 'ics' | 'oauth_google' | 'oauth_outlook') {
+    const busy = new Set(response.busy_blocks.map(toOverlaySlotKey));
+    const suggested = new Set(response.suggested_slots.map(toOverlaySlotKey));
+    for (const key of busy) {
+      suggested.delete(key);
+    }
+
+    setOverlayBusySlots(busy);
+    setOverlaySuggestedSlots(suggested);
+    setOverlayEnabled(true);
+    setOverlayFileName(sourceLabel);
+    setOverlayParsedEvents(response.parsed_events);
+    trackEvent('calendar_overlay_imported', {
+      mode: eventType,
+      parsed_events: response.parsed_events,
+      busy_blocks: busy.size,
+      suggested_slots: suggested.size,
+      source
+    });
+  }
+
+  function waitForOAuthOverlayMessage(provider: CalendarOverlayProvider, popupWindow: Window): Promise<CalendarOverlayResponse> {
+    return new Promise((resolve, reject) => {
+      const timeoutID = window.setTimeout(() => {
+        cleanup();
+        reject(new Error(pick('Calendar connection timed out.', 'Час очікування підключення календаря вичерпано.')));
+      }, 120000);
+      const closedCheckID = window.setInterval(() => {
+        if (!popupWindow.closed) {
+          return;
+        }
+        cleanup();
+        reject(new Error(pick('Failed to connect calendar.', 'Не вдалося підключити календар.')));
+      }, 400);
+      const onMessage = (event: MessageEvent) => {
+        const data = event.data as CalendarOverlayOAuthMessage | null;
+        if (!data || data.type !== 'when2plan_calendar_overlay_oauth' || data.provider !== provider) {
+          return;
+        }
+        cleanup();
+        if (data.status === 'success' && data.overlay) {
+          resolve(data.overlay);
+          return;
+        }
+        reject(new Error(data.error || pick('Failed to connect calendar.', 'Не вдалося підключити календар.')));
+      };
+      const cleanup = () => {
+        window.clearTimeout(timeoutID);
+        window.clearInterval(closedCheckID);
+        window.removeEventListener('message', onMessage);
+      };
+      window.addEventListener('message', onMessage);
+    });
+  }
+
+  async function onConnectCalendarProvider(provider: CalendarOverlayProvider) {
+    if (dayColumns.length === 0) {
+      setOverlayImportError('Select at least one day before importing a calendar overlay.');
+      return;
+    }
+    if (!overlayProviders[provider]) {
+      setOverlayImportError(pick('Calendar provider is not configured yet.', 'Постачальник календаря ще не налаштований.'));
+      return;
+    }
+    const popupWindow = window.open('', `when2plan-calendar-${provider}`, 'popup,width=520,height=700');
+    if (!popupWindow) {
+      setOverlayImportError(pick('Allow pop-ups to connect your calendar.', 'Дозвольте спливаючі вікна для підключення календаря.'));
+      return;
+    }
+
+    setOverlayOAuthBusyProvider(provider);
+    setOverlayImportError(null);
+    try {
+      const start = await startCalendarOverlayOAuth(provider, {
+        event_type: eventType,
+        day_keys: dayColumns.map((day) => day.key),
+        event_timezone: eventTimezone,
+        slot_duration_minutes: slotDurationMinutes,
+        range_start: slotRangeStart,
+        range_end: slotRangeEnd
+      });
+      popupWindow.location.href = start.authorization_url;
+      const overlay = await waitForOAuthOverlayMessage(provider, popupWindow);
+      if (provider === 'google') {
+        applyOverlayResult('Google calendar', overlay, 'oauth_google');
+      } else {
+        applyOverlayResult('Outlook calendar', overlay, 'oauth_outlook');
+      }
+    } catch (err) {
+      trackApiError(`/api/calendar/overlay/oauth/${provider}/start`, err);
+      setOverlayImportError(err instanceof Error ? err.message : pick('Failed to connect calendar.', 'Не вдалося підключити календар.'));
+      setOverlayEnabled(false);
+      setOverlayBusySlots(new Set());
+      setOverlaySuggestedSlots(new Set());
+      setOverlayParsedEvents(0);
+    } finally {
+      setOverlayOAuthBusyProvider(null);
+      if (!popupWindow.closed) {
+        popupWindow.close();
+      }
+    }
+  }
+
   async function onImportCalendarOverlay(file: File | null) {
     if (!file) {
       return;
@@ -479,23 +638,7 @@ export function CreateEventPage() {
         range_start: slotRangeStart,
         range_end: slotRangeEnd
       });
-      const busy = new Set(response.busy_blocks.map(toOverlaySlotKey));
-      const suggested = new Set(response.suggested_slots.map(toOverlaySlotKey));
-      for (const key of busy) {
-        suggested.delete(key);
-      }
-
-      setOverlayBusySlots(busy);
-      setOverlaySuggestedSlots(suggested);
-      setOverlayEnabled(true);
-      setOverlayFileName(file.name);
-      setOverlayParsedEvents(response.parsed_events);
-      trackEvent('calendar_overlay_imported', {
-        mode: eventType,
-        parsed_events: response.parsed_events,
-        busy_blocks: busy.size,
-        suggested_slots: suggested.size
-      });
+      applyOverlayResult(file.name, response, 'ics');
     } catch (err) {
       trackApiError('/api/calendar/overlay/ics', err);
       setOverlayImportError(err instanceof Error ? err.message : 'Failed to import calendar overlay.');
@@ -1447,6 +1590,27 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     <>
                       <details className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3" open={!isMobileWizard}>
                         <summary className="cursor-pointer text-sm font-medium text-ink">Calendar overlay (beta)</summary>
+                        <p className="mt-2 text-xs text-slate-600">
+                          {pick('Connect calendar (Google / Outlook)', 'Підключіть календар (Google / Outlook)')}
+                        </p>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          <button
+                            type="button"
+                            onClick={() => void onConnectCalendarProvider('google')}
+                            disabled={!overlayProviders.google || overlayOAuthBusyProvider !== null}
+                            className="touch-target rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                          >
+                            {overlayOAuthBusyProvider === 'google' ? pick('Connecting...', 'Підключення...') : pick('Connect Google Calendar', 'Підключити Google Calendar')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void onConnectCalendarProvider('outlook')}
+                            disabled={!overlayProviders.outlook || overlayOAuthBusyProvider !== null}
+                            className="touch-target rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900 disabled:opacity-50"
+                          >
+                            {overlayOAuthBusyProvider === 'outlook' ? pick('Connecting...', 'Підключення...') : pick('Connect Outlook Calendar', 'Підключити Outlook Calendar')}
+                          </button>
+                        </div>
                         <p className="mt-2 text-xs text-slate-600">
                           Upload an ICS file to mark busy windows and suggest free starts while keeping private details hidden.
                         </p>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -112,6 +112,35 @@ describe('CreateEventPage UI behavior', () => {
                 slot_end_utc: '2026-01-05T10:30:00Z'
               }
             ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/calendar/overlay/providers')) {
+        return new Response(
+          JSON.stringify({
+            providers: {
+              google: { enabled: true },
+              outlook: { enabled: true }
+            }
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/calendar/overlay/oauth/google/start')) {
+        return new Response(
+          JSON.stringify({
+            provider: 'google',
+            authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=test-google'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/calendar/overlay/oauth/outlook/start')) {
+        return new Response(
+          JSON.stringify({
+            provider: 'outlook',
+            authorization_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=test-outlook'
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
@@ -397,6 +426,61 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Apply suggested free slots' }));
     const suggestedSlot = screen.getByRole('button', { name: /Mon 10:00/ });
     expect(suggestedSlot.className).toContain('bg-teal-600');
+  });
+
+  it('connects Google calendar in advanced mode and applies oauth overlay result', async () => {
+    const user = userEvent.setup();
+    const popupWindow = {
+      closed: false,
+      close: vi.fn(),
+      location: { href: '' }
+    } as unknown as Window;
+    vi.spyOn(window, 'open').mockReturnValue(popupWindow);
+
+    renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+
+    await user.click(screen.getByRole('button', { name: 'Connect Google Calendar' }));
+    const fetchSpy = vi.mocked(globalThis.fetch);
+    await waitFor(() => {
+      expect(fetchSpy.mock.calls.some((call) => String(call[0]).includes('/api/calendar/overlay/oauth/google/start'))).toBe(true);
+    });
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'when2plan_calendar_overlay_oauth',
+            provider: 'google',
+            status: 'success',
+            overlay: {
+              privacy_mode: 'busy_free_only',
+              parsed_events: 2,
+              busy_blocks: [
+                {
+                  day_key: '1',
+                  time_key: '09:00',
+                  slot_start_utc: '2026-01-05T09:00:00Z',
+                  slot_end_utc: '2026-01-05T09:30:00Z'
+                }
+              ],
+              suggested_slots: [
+                {
+                  day_key: '1',
+                  time_key: '10:00',
+                  slot_start_utc: '2026-01-05T10:00:00Z',
+                  slot_end_utc: '2026-01-05T10:30:00Z'
+                }
+              ]
+            }
+          }
+        })
+      );
+    });
+
+    expect(await screen.findByText(/Source: Google calendar/)).toBeInTheDocument();
+    const busySlot = screen.getByRole('button', { name: /Mon 09:00/ });
+    expect(busySlot.className).toContain('bg-rose-50');
   });
 
   it('uses mobile wizard steps before enabling final create action', async () => {

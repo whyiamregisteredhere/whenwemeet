@@ -185,6 +185,30 @@ export type CalendarOverlayResponse = {
   suggested_slots: CalendarOverlayBlock[];
 };
 
+export type CalendarOverlayProvider = 'google' | 'outlook';
+
+export type CalendarOverlayProviderStatus = {
+  enabled: boolean;
+};
+
+export type CalendarOverlayProvidersResponse = {
+  providers: Record<CalendarOverlayProvider, CalendarOverlayProviderStatus>;
+};
+
+export type CalendarOverlayOAuthStartRequest = {
+  event_type: 'one_time' | 'recurring';
+  day_keys: string[];
+  event_timezone: string;
+  slot_duration_minutes: number;
+  range_start: string;
+  range_end: string;
+};
+
+export type CalendarOverlayOAuthStartResponse = {
+  authorization_url: string;
+  provider: CalendarOverlayProvider;
+};
+
 export type WebhookConfigRequest = {
   organizer_token: string;
   url: string;
