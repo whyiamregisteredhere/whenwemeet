@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createGroup,
   createGroupEvent,
+  deleteCalendarConnection,
   replaceAvailability,
   duplicateEvent,
   fetchResultsImage,
+  getCalendarConnectionCalendars,
+  getCalendarConnections,
   getEvent,
   getEventSlugAvailability,
   getGroup,
@@ -20,6 +23,7 @@ import {
   sendWebhookIntegrationTest,
   sendReminderNudge,
   startCalendarOverlayOAuth,
+  updateCalendarConnectionConfig,
   updateWebhookIntegration,
   updateReminderConfig
 } from '../api/client';
@@ -370,6 +374,78 @@ describe('api client calendar overlay contract', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/oauth/google/start');
     expect(response.provider).toBe('google');
     expect(response.authorization_url).toContain('state=');
+  });
+});
+
+describe('api client calendar connections contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('loads organizer calendar connections via organizer token header', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          connections: [{ provider: 'google', status: 'active', account_email: 'owner@example.com' }]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await getCalendarConnections('abc', 'org-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/calendar/connections');
+    expect((fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token');
+    expect(response.connections[0]?.provider).toBe('google');
+  });
+
+  it('loads provider calendars and updates selection config', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provider: 'google',
+            connection: { provider: 'google', status: 'active', account_email: 'owner@example.com' },
+            calendars: [{ id: 'primary', name: 'Primary', is_primary: true, selected_for_conflicts: true, selected_for_writeback: true }]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            provider: 'google',
+            connection: { provider: 'google', status: 'active', account_email: 'owner@example.com' },
+            calendars: [{ id: 'team', name: 'Team', is_primary: false, selected_for_conflicts: true, selected_for_writeback: true }]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    const calendars = await getCalendarConnectionCalendars('abc', 'google', 'org-token');
+    await updateCalendarConnectionConfig('abc', 'google', {
+      organizer_token: 'org-token',
+      conflict_calendar_ids: ['team'],
+      writeback_calendar_id: 'team'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/calendar/connections/google/calendars');
+    expect((fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/events/abc/integrations/calendar/connections/google/config');
+    expect(calendars.calendars[0]?.id).toBe('primary');
+  });
+
+  it('deletes provider connection with organizer token payload', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(null, { status: 204 })
+    );
+
+    await deleteCalendarConnection('abc', 'outlook', 'org-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/calendar/connections/outlook');
+    expect(String(fetchMock.mock.calls[0]?.[1]?.body || '')).toContain('"organizer_token":"org-token"');
   });
 });
 

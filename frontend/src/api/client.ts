@@ -1,4 +1,6 @@
 import type {
+  CalendarConnectionCalendarsResponse,
+  CalendarConnectionsResponse,
   CalendarOverlayRequest,
   CalendarOverlayResponse,
   CalendarOverlayOAuthStartRequest,
@@ -28,7 +30,8 @@ import type {
   WebhookConfigRequest,
   WebhookStatus,
   UpdateParticipantPayload,
-  UpdateParticipantResponse
+  UpdateParticipantResponse,
+  UpdateCalendarConnectionConfigRequest
 } from '../types/api';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -114,6 +117,44 @@ export function startCalendarOverlayOAuth(
   return request(`/api/calendar/overlay/oauth/${provider}/start`, {
     method: 'POST',
     body: JSON.stringify(payload)
+  });
+}
+
+export function getCalendarConnections(slug: string, organizerToken: string): Promise<CalendarConnectionsResponse> {
+  return request(`/api/events/${slug}/integrations/calendar/connections`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function getCalendarConnectionCalendars(
+  slug: string,
+  provider: CalendarOverlayProvider,
+  organizerToken: string
+): Promise<CalendarConnectionCalendarsResponse> {
+  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}/calendars`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function updateCalendarConnectionConfig(
+  slug: string,
+  provider: CalendarOverlayProvider,
+  payload: UpdateCalendarConnectionConfigRequest
+): Promise<CalendarConnectionCalendarsResponse> {
+  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}/config`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteCalendarConnection(slug: string, provider: CalendarOverlayProvider, organizerToken: string): Promise<void> {
+  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ organizer_token: organizerToken })
   });
 }
 

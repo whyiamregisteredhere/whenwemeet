@@ -17,10 +17,14 @@ import { formatInTimeZone } from 'date-fns-tz';
 
 import {
   createParticipant,
+  deleteCalendarConnection,
   deleteEvent,
   duplicateEvent,
   eventUpdatesUrl,
   fetchResultsImage,
+  getCalendarConnectionCalendars,
+  getCalendarConnections,
+  getCalendarOverlayProviders,
   getEvent,
   getReminderStatus,
   getWebhookIntegrationStatus,
@@ -30,7 +34,9 @@ import {
   replaceAvailability,
   sendReminderNudge,
   sendWebhookIntegrationTest,
+  startCalendarOverlayOAuth,
   updateParticipant,
+  updateCalendarConnectionConfig,
   updateReminderConfig,
   updateWebhookIntegration
 } from '../api/client';
@@ -45,7 +51,17 @@ import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
 import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
-import type { EventSlot, EventView, HeatmapSlot, ReminderStatus, WebhookStatus } from '../types/api';
+import type {
+  CalendarConnectionCalendar,
+  CalendarConnectionSummary,
+  CalendarOverlayProvider,
+  CalendarOverlayProviderStatus,
+  EventSlot,
+  EventView,
+  HeatmapSlot,
+  ReminderStatus,
+  WebhookStatus
+} from '../types/api';
 
 type Credentials = {
   participantId: string;
@@ -54,8 +70,45 @@ type Credentials = {
 
 type SlotVoteState = 'none' | 'available' | 'cannot_make';
 type LiveSyncTransport = 'sse' | 'polling';
+type CalendarOAuthMessage = {
+  type: 'when2plan_calendar_overlay_oauth';
+  provider: CalendarOverlayProvider;
+  status: 'success' | 'error';
+  error?: string;
+};
 
 const LIVE_REFRESH_MS = 8000;
+
+function defaultCalendarProviderStatus(provider: CalendarOverlayProvider): CalendarOverlayProviderStatus {
+  return {
+    enabled: false,
+    status: 'not_configured',
+    display_name: provider === 'google' ? 'Google Calendar' : 'Outlook Calendar',
+    setup_hint: 'Server OAuth setup is required.',
+    missing_required_env:
+      provider === 'google'
+        ? ['GO_CALENDAR_GOOGLE_CLIENT_ID', 'GO_CALENDAR_GOOGLE_CLIENT_SECRET', 'GO_CALENDAR_GOOGLE_REDIRECT_URI']
+        : ['GO_CALENDAR_OUTLOOK_CLIENT_ID', 'GO_CALENDAR_OUTLOOK_CLIENT_SECRET', 'GO_CALENDAR_OUTLOOK_REDIRECT_URI']
+  };
+}
+
+function normalizeCalendarProviderStatus(provider: CalendarOverlayProvider, status?: CalendarOverlayProviderStatus | null): CalendarOverlayProviderStatus {
+  const fallback = defaultCalendarProviderStatus(provider);
+  return {
+    enabled: Boolean(status?.enabled),
+    status: status?.status || (status?.enabled ? 'ready' : fallback.status),
+    display_name: status?.display_name || fallback.display_name,
+    setup_hint: status?.setup_hint || (status?.enabled ? 'OAuth configured.' : fallback.setup_hint),
+    missing_required_env: status?.enabled ? [] : status?.missing_required_env || fallback.missing_required_env
+  };
+}
+
+function defaultCalendarProviderMap(): Record<CalendarOverlayProvider, CalendarOverlayProviderStatus> {
+  return {
+    google: defaultCalendarProviderStatus('google'),
+    outlook: defaultCalendarProviderStatus('outlook')
+  };
+}
 
 function isMissingEventError(error: string | null): boolean {
   if (!error) {
@@ -213,6 +266,16 @@ export function EventPage() {
   const [reminderDeadlineInput, setReminderDeadlineInput] = useState('');
   const [savingReminderConfig, setSavingReminderConfig] = useState(false);
   const [sendingReminderNudge, setSendingReminderNudge] = useState(false);
+  const [calendarProviders, setCalendarProviders] = useState<Record<CalendarOverlayProvider, CalendarOverlayProviderStatus>>(defaultCalendarProviderMap);
+  const [calendarConnections, setCalendarConnections] = useState<CalendarConnectionSummary[]>([]);
+  const [calendarCalendars, setCalendarCalendars] = useState<Record<CalendarOverlayProvider, CalendarConnectionCalendar[]>>({
+    google: [],
+    outlook: []
+  });
+  const [loadingCalendarConnections, setLoadingCalendarConnections] = useState(false);
+  const [savingCalendarConfigProvider, setSavingCalendarConfigProvider] = useState<CalendarOverlayProvider | null>(null);
+  const [disconnectingCalendarProvider, setDisconnectingCalendarProvider] = useState<CalendarOverlayProvider | null>(null);
+  const [connectingCalendarProvider, setConnectingCalendarProvider] = useState<CalendarOverlayProvider | null>(null);
   const [webhookStatus, setWebhookStatus] = useState<WebhookStatus | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState('');
   const [savingWebhookConfig, setSavingWebhookConfig] = useState(false);
@@ -466,6 +529,62 @@ export function EventPage() {
       .catch(() => {
         if (active) {
           setWebhookStatus(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, organizerToken, view?.is_organizer_view]);
+
+  useEffect(() => {
+    if (!slug || !organizerToken || !view?.is_organizer_view) {
+      setCalendarProviders(defaultCalendarProviderMap());
+      setCalendarConnections([]);
+      setCalendarCalendars({ google: [], outlook: [] });
+      return;
+    }
+    let active = true;
+    setLoadingCalendarConnections(true);
+    Promise.all([
+      getCalendarOverlayProviders(),
+      getCalendarConnections(slug, organizerToken)
+    ])
+      .then(async ([providerResponse, connectionsResponse]) => {
+        if (!active) {
+          return;
+        }
+        setCalendarProviders({
+          google: normalizeCalendarProviderStatus('google', providerResponse.providers.google),
+          outlook: normalizeCalendarProviderStatus('outlook', providerResponse.providers.outlook)
+        });
+        const connections = connectionsResponse.connections || [];
+        setCalendarConnections(connections);
+        const calendarsByProvider: Record<CalendarOverlayProvider, CalendarConnectionCalendar[]> = {
+          google: [],
+          outlook: []
+        };
+        await Promise.all(
+          connections.map(async (connection) => {
+            const calendars = await getCalendarConnectionCalendars(slug, connection.provider, organizerToken);
+            calendarsByProvider[connection.provider] = calendars.calendars || [];
+          })
+        );
+        if (!active) {
+          return;
+        }
+        setCalendarCalendars(calendarsByProvider);
+      })
+      .catch((err) => {
+        trackApiError('/api/events/:slug/integrations/calendar/connections', err);
+        if (active) {
+          setCalendarConnections([]);
+          setCalendarCalendars({ google: [], outlook: [] });
+          setCalendarProviders(defaultCalendarProviderMap());
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingCalendarConnections(false);
         }
       });
     return () => {
@@ -1092,6 +1211,217 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
+  function organizerDayKeysForCalendarConnect(): string[] {
+    if (!view) {
+      return [];
+    }
+    const keys = new Set<string>();
+    for (const slot of view.event_slots) {
+      if (slot.day_key) {
+        keys.add(slot.day_key);
+      }
+    }
+    return Array.from(keys);
+  }
+
+  function waitForCalendarOAuthPopup(provider: CalendarOverlayProvider, popupWindow: Window): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const timeoutID = window.setTimeout(() => {
+        cleanup();
+        reject(new Error('Calendar connection timed out.'));
+      }, 120000);
+      const closedCheckID = window.setInterval(() => {
+        if (!popupWindow.closed) {
+          return;
+        }
+        cleanup();
+        reject(new Error('Failed to connect calendar.'));
+      }, 400);
+      const onMessage = (event: MessageEvent) => {
+        const data = event.data as CalendarOAuthMessage | null;
+        if (!data || data.type !== 'when2plan_calendar_overlay_oauth' || data.provider !== provider) {
+          return;
+        }
+        cleanup();
+        if (data.status === 'success') {
+          resolve();
+          return;
+        }
+        reject(new Error(data.error || 'Failed to connect calendar.'));
+      };
+      const cleanup = () => {
+        window.clearTimeout(timeoutID);
+        window.clearInterval(closedCheckID);
+        window.removeEventListener('message', onMessage);
+      };
+      window.addEventListener('message', onMessage);
+    });
+  }
+
+  async function refreshCalendarConnections() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    setLoadingCalendarConnections(true);
+    try {
+      const response = await getCalendarConnections(slug, organizerToken);
+      const nextConnections = response.connections || [];
+      setCalendarConnections(nextConnections);
+
+      const calendarsByProvider: Record<CalendarOverlayProvider, CalendarConnectionCalendar[]> = {
+        google: [],
+        outlook: []
+      };
+      await Promise.all(
+        nextConnections.map(async (connection) => {
+          const calendars = await getCalendarConnectionCalendars(slug, connection.provider, organizerToken);
+          calendarsByProvider[connection.provider] = calendars.calendars || [];
+        })
+      );
+      setCalendarCalendars(calendarsByProvider);
+    } catch (err) {
+      trackApiError('/api/events/:slug/integrations/calendar/connections', err);
+      setError(err instanceof Error ? err.message : 'Failed to refresh calendar integrations.');
+    } finally {
+      setLoadingCalendarConnections(false);
+    }
+  }
+
+  async function onConnectCalendar(provider: CalendarOverlayProvider) {
+    if (!slug || !organizerToken || !view) {
+      return;
+    }
+    const providerStatus = calendarProviders[provider];
+    if (!providerStatus?.enabled) {
+      setError(providerStatus?.setup_hint || 'Calendar provider is not configured on this server.');
+      return;
+    }
+    const dayKeys = organizerDayKeysForCalendarConnect();
+    if (dayKeys.length === 0) {
+      setError('Calendar connection needs at least one event day.');
+      return;
+    }
+
+    const popupWindow = window.open('', `when2plan-calendar-${provider}`, 'popup,width=520,height=700');
+    if (!popupWindow) {
+      setError('Allow pop-ups to connect your calendar.');
+      return;
+    }
+
+    setConnectingCalendarProvider(provider);
+    setError(null);
+    try {
+      const start = await startCalendarOverlayOAuth(provider, {
+        event_type: view.event.event_type,
+        day_keys: dayKeys,
+        event_timezone: view.event.event_timezone,
+        slot_duration_minutes: view.event.slot_duration_minutes,
+        range_start: view.event.daily_start_time || '08:00',
+        range_end: view.event.daily_end_time || '20:00',
+        event_slug: slug,
+        organizer_token: organizerToken
+      });
+      popupWindow.location.href = start.authorization_url;
+      await waitForCalendarOAuthPopup(provider, popupWindow);
+      await refreshCalendarConnections();
+      trackEvent('calendar_connected', {
+        poll_id: slug,
+        provider
+      });
+    } catch (err) {
+      trackApiError(`/api/calendar/overlay/oauth/${provider}/start`, err);
+      setError(err instanceof Error ? err.message : 'Failed to connect calendar.');
+    } finally {
+      setConnectingCalendarProvider(null);
+      if (!popupWindow.closed) {
+        popupWindow.close();
+      }
+    }
+  }
+
+  function onToggleCalendarConflict(provider: CalendarOverlayProvider, calendarID: string, selected: boolean) {
+    setCalendarCalendars((prev) => ({
+      ...prev,
+      [provider]: (prev[provider] || []).map((calendar) =>
+        calendar.id === calendarID
+          ? { ...calendar, selected_for_conflicts: selected }
+          : calendar
+      )
+    }));
+  }
+
+  function onSelectCalendarWriteback(provider: CalendarOverlayProvider, calendarID: string) {
+    setCalendarCalendars((prev) => ({
+      ...prev,
+      [provider]: (prev[provider] || []).map((calendar) => ({
+        ...calendar,
+        selected_for_writeback: calendar.id === calendarID
+      }))
+    }));
+  }
+
+  async function onSaveCalendarConfig(provider: CalendarOverlayProvider) {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    const calendars = calendarCalendars[provider] || [];
+    const conflictIDs = calendars.filter((calendar) => calendar.selected_for_conflicts).map((calendar) => calendar.id);
+    const writebackID = calendars.find((calendar) => calendar.selected_for_writeback)?.id || '';
+
+    setSavingCalendarConfigProvider(provider);
+    setError(null);
+    try {
+      const updated = await updateCalendarConnectionConfig(slug, provider, {
+        organizer_token: organizerToken,
+        conflict_calendar_ids: conflictIDs,
+        writeback_calendar_id: writebackID
+      });
+      setCalendarCalendars((prev) => ({
+        ...prev,
+        [provider]: updated.calendars || []
+      }));
+      setCalendarConnections((prev) =>
+        prev.map((connection) => (connection.provider === provider ? updated.connection : connection))
+      );
+      trackEvent('calendar_connection_configured', {
+        poll_id: slug,
+        provider,
+        conflict_calendars: conflictIDs.length,
+        has_writeback_calendar: Boolean(writebackID)
+      });
+    } catch (err) {
+      trackApiError('/api/events/:slug/integrations/calendar/connections/:provider/config', err);
+      setError(err instanceof Error ? err.message : 'Failed to save calendar settings.');
+    } finally {
+      setSavingCalendarConfigProvider(null);
+    }
+  }
+
+  async function onDisconnectCalendar(provider: CalendarOverlayProvider) {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    setDisconnectingCalendarProvider(provider);
+    setError(null);
+    try {
+      await deleteCalendarConnection(slug, provider, organizerToken);
+      setCalendarConnections((prev) => prev.filter((connection) => connection.provider !== provider));
+      setCalendarCalendars((prev) => ({
+        ...prev,
+        [provider]: []
+      }));
+      trackEvent('calendar_disconnected', {
+        poll_id: slug,
+        provider
+      });
+    } catch (err) {
+      trackApiError('/api/events/:slug/integrations/calendar/connections/:provider', err);
+      setError(err instanceof Error ? err.message : 'Failed to disconnect calendar.');
+    } finally {
+      setDisconnectingCalendarProvider(null);
+    }
+  }
+
   if (loading) {
     return (
       <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
@@ -1173,6 +1503,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     ? outlookCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes)
     : null;
   const lastUpdatedLabel = lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString(getIntlLocale(locale), { hour: '2-digit', minute: '2-digit' }) : pick('Not yet', 'Ще ні');
+  const calendarConnectionByProvider = {
+    google: calendarConnections.find((connection) => connection.provider === 'google') || null,
+    outlook: calendarConnections.find((connection) => connection.provider === 'outlook') || null
+  };
   const slotChoices = view.event_slots.slice().sort((a, b) => {
     if (a.day_sort === b.day_sort) {
       return a.time_sort - b.time_sort;
@@ -1500,6 +1834,152 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     {pick('Reminder sent', 'Нагадування надіслано')}: {new Date(reminderStatus.last_sent_at).toLocaleString(getIntlLocale(locale))}
                   </p>
                 )}
+              </section>
+
+              <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    {pick('Calendar sync (beta)', 'Синхронізація календаря (бета)')}
+                  </p>
+                  {loadingCalendarConnections ? (
+                    <span className="text-[11px] text-slate-600">{pick('Refreshing...', 'Оновлення...')}</span>
+                  ) : (
+                    <span className="text-[11px] text-slate-500">
+                      {pick('Connected providers', 'Підключені провайдери')}: {calendarConnections.length}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-sm text-slate-700">
+                  {pick(
+                    'Connect Google or Outlook, choose conflict calendars, and set one write-back calendar for finalized slots.',
+                    'Підключіть Google або Outlook, оберіть календарі для конфліктів і встановіть один календар для запису фінального слота.'
+                  )}
+                </p>
+                <div className="mt-2 grid gap-2">
+                  {(['google', 'outlook'] as CalendarOverlayProvider[]).map((provider) => {
+                    const providerStatus = calendarProviders[provider];
+                    const connection = calendarConnectionByProvider[provider];
+                    const calendars = calendarCalendars[provider] || [];
+                    const providerLabel = providerStatus?.display_name || (provider === 'google' ? 'Google Calendar' : 'Outlook Calendar');
+                    const providerReady = Boolean(providerStatus?.enabled);
+                    const providerStatusLabel = !providerReady
+                      ? pick('Setup required', 'Потрібне налаштування')
+                      : connection
+                        ? pick('Connected', 'Підключено')
+                        : pick('Ready', 'Готово');
+                    const providerStatusClass = !providerReady
+                      ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : connection
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-300 bg-slate-50 text-slate-700';
+                    return (
+                      <div key={provider} className="rounded-xl border border-emerald-100 bg-white p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-semibold text-ink">{providerLabel}</p>
+                          <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${providerStatusClass}`}>
+                            {providerStatusLabel}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {providerStatus?.setup_hint ||
+                            pick('OAuth configured. Connect to import busy/free blocks.', 'OAuth налаштовано. Підключіться для імпорту busy/free блоків.')}
+                        </p>
+                        {!providerReady && providerStatus?.missing_required_env && providerStatus.missing_required_env.length > 0 && (
+                          <p className="mt-1 text-[11px] text-slate-500">{providerStatus.missing_required_env.join(', ')}</p>
+                        )}
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void onConnectCalendar(provider)}
+                            disabled={connectingCalendarProvider !== null || !providerReady}
+                            className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                          >
+                            {connectingCalendarProvider === provider
+                              ? pick('Connecting...', 'Підключення...')
+                              : connection
+                                ? pick('Reconnect', 'Перепідключити')
+                                : pick('Connect', 'Підключити')}
+                          </button>
+                          {connection && (
+                            <button
+                              type="button"
+                              onClick={() => void onDisconnectCalendar(provider)}
+                              disabled={disconnectingCalendarProvider === provider}
+                              className="touch-target rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 disabled:opacity-50"
+                            >
+                              {disconnectingCalendarProvider === provider ? pick('Disconnecting...', 'Відключення...') : pick('Disconnect', 'Відключити')}
+                            </button>
+                          )}
+                        </div>
+
+                        {connection && (
+                          <div className="mt-3 space-y-2 rounded-lg border border-emerald-100 bg-canvas/40 p-2.5">
+                            <p className="text-xs text-slate-700">
+                              {pick('Connected account', 'Підключений акаунт')}: <span className="font-semibold">{connection.account_email || 'n/a'}</span>
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {pick('Calendars discovered', 'Знайдено календарів')}: {connection.calendar_count} ·{' '}
+                              {pick('Conflict calendars selected', 'Вибрано для конфліктів')}: {connection.selected_conflict_calendar_count}
+                            </p>
+                            {calendars.length > 0 ? (
+                              <>
+                                <fieldset className="rounded-lg border border-emerald-100 bg-white p-2">
+                                  <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                                    {pick('Conflict calendars', 'Календарі для конфліктів')}
+                                  </legend>
+                                  <div className="mt-1 grid gap-1.5">
+                                    {calendars.map((calendar) => (
+                                      <label key={`${provider}-${calendar.id}`} className="flex items-center gap-2 text-xs text-slate-700">
+                                        <input
+                                          type="checkbox"
+                                          checked={calendar.selected_for_conflicts}
+                                          onChange={(event) => onToggleCalendarConflict(provider, calendar.id, event.target.checked)}
+                                        />
+                                        <span>
+                                          {calendar.name}
+                                          {calendar.is_primary ? ` (${pick('Primary', 'Основний')})` : ''}
+                                        </span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </fieldset>
+
+                                <label className="grid gap-1 text-xs text-slate-600">
+                                  <span>{pick('Write-back calendar', 'Календар для запису')}</span>
+                                  <select
+                                    value={calendars.find((calendar) => calendar.selected_for_writeback)?.id || ''}
+                                    onChange={(event) => onSelectCalendarWriteback(provider, event.target.value)}
+                                    className="h-9 rounded-lg border border-emerald-200 bg-white px-2 text-sm"
+                                  >
+                                    <option value="">{pick('No write-back calendar', 'Без календаря запису')}</option>
+                                    {calendars.map((calendar) => (
+                                      <option key={`${provider}-writeback-${calendar.id}`} value={calendar.id}>
+                                        {calendar.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+
+                                <button
+                                  type="button"
+                                  onClick={() => void onSaveCalendarConfig(provider)}
+                                  disabled={savingCalendarConfigProvider === provider}
+                                  className="touch-target rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
+                                >
+                                  {savingCalendarConfigProvider === provider ? pick('Saving...', 'Збереження...') : pick('Save calendar settings', 'Зберегти налаштування')}
+                                </button>
+                              </>
+                            ) : (
+                              <p className="text-xs text-slate-500">
+                                {pick('No calendars loaded yet. Reconnect to refresh provider calendars.', 'Календарі ще не завантажені. Перепідключіть провайдера, щоб оновити список.')}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
 
               <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">

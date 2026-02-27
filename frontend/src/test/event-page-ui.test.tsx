@@ -10,9 +10,13 @@ import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
 import {
   createParticipant,
+  deleteCalendarConnection,
   duplicateEvent,
   eventUpdatesUrl,
   fetchResultsImage,
+  getCalendarConnectionCalendars,
+  getCalendarConnections,
+  getCalendarOverlayProviders,
   getEvent,
   getReminderStatus,
   getWebhookIntegrationStatus,
@@ -20,15 +24,21 @@ import {
   replaceAvailability,
   sendReminderNudge,
   sendWebhookIntegrationTest,
+  startCalendarOverlayOAuth,
+  updateCalendarConnectionConfig,
   updateWebhookIntegration,
   updateReminderConfig
 } from '../api/client';
 
 vi.mock('../api/client', () => ({
   createParticipant: vi.fn(),
+  deleteCalendarConnection: vi.fn(),
   duplicateEvent: vi.fn(),
   eventUpdatesUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/stream`),
   fetchResultsImage: vi.fn(),
+  getCalendarConnectionCalendars: vi.fn(),
+  getCalendarConnections: vi.fn(),
+  getCalendarOverlayProviders: vi.fn(),
   getEvent: vi.fn(),
   getReminderStatus: vi.fn(),
   getWebhookIntegrationStatus: vi.fn(),
@@ -36,7 +46,9 @@ vi.mock('../api/client', () => ({
   lockEvent: vi.fn(),
   sendReminderNudge: vi.fn(),
   sendWebhookIntegrationTest: vi.fn(),
+  startCalendarOverlayOAuth: vi.fn(),
   replaceAvailability: vi.fn(),
+  updateCalendarConnectionConfig: vi.fn(),
   updateReminderConfig: vi.fn(),
   updateWebhookIntegration: vi.fn()
 }));
@@ -44,13 +56,19 @@ vi.mock('../api/client', () => ({
 const mockedGetEvent = vi.mocked(getEvent);
 const mockedReplaceAvailability = vi.mocked(replaceAvailability);
 const mockedCreateParticipant = vi.mocked(createParticipant);
+const mockedDeleteCalendarConnection = vi.mocked(deleteCalendarConnection);
 const mockedLockEvent = vi.mocked(lockEvent);
 const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
 const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
 const mockedDuplicateEvent = vi.mocked(duplicateEvent);
+const mockedGetCalendarConnectionCalendars = vi.mocked(getCalendarConnectionCalendars);
+const mockedGetCalendarConnections = vi.mocked(getCalendarConnections);
+const mockedGetCalendarOverlayProviders = vi.mocked(getCalendarOverlayProviders);
 const mockedGetReminderStatus = vi.mocked(getReminderStatus);
 const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
 const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
+const mockedStartCalendarOverlayOAuth = vi.mocked(startCalendarOverlayOAuth);
+const mockedUpdateCalendarConnectionConfig = vi.mocked(updateCalendarConnectionConfig);
 const mockedGetWebhookStatus = vi.mocked(getWebhookIntegrationStatus);
 const mockedUpdateWebhookIntegration = vi.mocked(updateWebhookIntegration);
 const mockedSendWebhookIntegrationTest = vi.mocked(sendWebhookIntegrationTest);
@@ -235,6 +253,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     vi.clearAllMocks();
     stubMatchMedia(false);
     mockedGetEvent.mockReset();
+    mockedGetCalendarOverlayProviders.mockReset();
+    mockedGetCalendarConnections.mockReset();
+    mockedGetCalendarConnectionCalendars.mockReset();
+    mockedUpdateCalendarConnectionConfig.mockReset();
+    mockedDeleteCalendarConnection.mockReset();
+    mockedStartCalendarOverlayOAuth.mockReset();
     localStorage.clear();
     clearCookies();
     HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -313,6 +337,62 @@ describe('EventPage multi-user + multitasking behavior', () => {
       last_http_status: 0,
       last_error: '',
       last_delivered_at: null
+    });
+    mockedGetCalendarOverlayProviders.mockResolvedValue({
+      providers: {
+        google: {
+          enabled: true,
+          status: 'ready',
+          display_name: 'Google Calendar',
+          setup_hint: 'OAuth configured.'
+        },
+        outlook: {
+          enabled: true,
+          status: 'ready',
+          display_name: 'Outlook Calendar',
+          setup_hint: 'OAuth configured.'
+        }
+      }
+    });
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: []
+    });
+    mockedUpdateCalendarConnectionConfig.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: [],
+        calendar_count: 0,
+        selected_conflict_calendar_count: 0,
+        selected_writeback_calendar_id: ''
+      },
+      calendars: []
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: [],
+        calendar_count: 0,
+        selected_conflict_calendar_count: 0,
+        selected_writeback_calendar_id: ''
+      },
+      calendars: []
+    });
+    mockedDeleteCalendarConnection.mockResolvedValue(undefined);
+    mockedStartCalendarOverlayOAuth.mockResolvedValue({
+      provider: 'google',
+      authorization_url: 'https://example.test/oauth'
     });
     mockedUpdateWebhookIntegration.mockResolvedValue({
       slug: 'abc',
@@ -988,6 +1068,190 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Send test' }));
     expect(mockedSendWebhookIntegrationTest).toHaveBeenCalledWith('abc', 'org-token');
     expect(await screen.findByText('Delivered')).toBeInTheDocument();
+  });
+
+  it('renders connected calendar settings and saves selected calendars', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'active',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 2,
+          selected_conflict_calendar_count: 2,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockImplementation(async (_slug, provider) => {
+      if (provider === 'google') {
+        return {
+          provider: 'google',
+          connection: {
+            provider: 'google',
+            status: 'active',
+            account_email: 'owner@example.com',
+            connected_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            token_expires_at: null,
+            scopes: ['Calendars.Read'],
+            calendar_count: 2,
+            selected_conflict_calendar_count: 2,
+            selected_writeback_calendar_id: 'primary'
+          },
+          calendars: [
+            {
+              id: 'primary',
+              name: 'Primary',
+              is_primary: true,
+              selected_for_conflicts: true,
+              selected_for_writeback: true
+            },
+            {
+              id: 'team',
+              name: 'Team',
+              is_primary: false,
+              selected_for_conflicts: true,
+              selected_for_writeback: false
+            }
+          ]
+        };
+      }
+      return {
+        provider,
+        connection: {
+          provider,
+          status: 'active',
+          account_email: '',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: [],
+          calendar_count: 0,
+          selected_conflict_calendar_count: 0,
+          selected_writeback_calendar_id: ''
+        },
+        calendars: []
+      };
+    });
+    mockedUpdateCalendarConnectionConfig.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 2,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'team'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: false,
+          selected_for_writeback: false
+        },
+        {
+          id: 'team',
+          name: 'Team',
+          is_primary: false,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Calendar sync (beta)')).toBeInTheDocument();
+    expect(await screen.findByText(/Connected account/i)).toBeInTheDocument();
+
+    const primaryCheckbox = screen.getByLabelText(/Primary/i);
+    await user.click(primaryCheckbox);
+    await user.selectOptions(screen.getByLabelText('Write-back calendar'), 'team');
+    await user.click(screen.getByRole('button', { name: 'Save calendar settings' }));
+
+    expect(mockedUpdateCalendarConnectionConfig).toHaveBeenCalledWith('abc', 'google', {
+      organizer_token: 'org-token',
+      conflict_calendar_ids: ['team'],
+      writeback_calendar_id: 'team'
+    });
+  });
+
+  it('disconnects an organizer calendar provider', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'active',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 1,
+          selected_conflict_calendar_count: 1,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 1,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'primary'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
+    mockedDeleteCalendarConnection.mockResolvedValue(undefined);
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Calendar sync (beta)')).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    expect(mockedDeleteCalendarConnection).toHaveBeenCalledWith('abc', 'google', 'org-token');
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {

@@ -217,11 +217,50 @@ export type CalendarOverlayOAuthStartRequest = {
   slot_duration_minutes: number;
   range_start: string;
   range_end: string;
+  event_slug?: string;
+  organizer_token?: string;
 };
 
 export type CalendarOverlayOAuthStartResponse = {
   authorization_url: string;
   provider: CalendarOverlayProvider;
+};
+
+export type CalendarConnectionSummary = {
+  provider: CalendarOverlayProvider;
+  status: 'active' | 'revoked' | 'error';
+  account_email: string;
+  connected_at: string;
+  updated_at: string;
+  token_expires_at: string | null;
+  scopes: string[];
+  calendar_count: number;
+  selected_conflict_calendar_count: number;
+  selected_writeback_calendar_id: string;
+};
+
+export type CalendarConnectionCalendar = {
+  id: string;
+  name: string;
+  is_primary: boolean;
+  selected_for_conflicts: boolean;
+  selected_for_writeback: boolean;
+};
+
+export type CalendarConnectionsResponse = {
+  connections: CalendarConnectionSummary[];
+};
+
+export type CalendarConnectionCalendarsResponse = {
+  provider: CalendarOverlayProvider;
+  connection: CalendarConnectionSummary;
+  calendars: CalendarConnectionCalendar[];
+};
+
+export type UpdateCalendarConnectionConfigRequest = {
+  organizer_token: string;
+  conflict_calendar_ids: string[];
+  writeback_calendar_id: string;
 };
 
 export type WebhookConfigRequest = {
