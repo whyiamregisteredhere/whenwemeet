@@ -966,6 +966,34 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
   });
 
+  it('restores focus to share trigger when share sheet closes with Escape', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    const shareButton = await screen.findByRole('button', { name: 'Share event' });
+    shareButton.focus();
+    expect(shareButton).toHaveFocus();
+
+    await user.click(shareButton);
+    const dialog = await screen.findByRole('dialog', { name: 'Share event' });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Share event' })).not.toBeInTheDocument();
+    });
+    expect(shareButton).toHaveFocus();
+  });
+
   it('organizer can open and close QR modal from share panel', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

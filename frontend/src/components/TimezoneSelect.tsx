@@ -3,6 +3,7 @@ import { getTimeZones } from '@vvo/tzdb';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '../lib/i18n';
+import { useDialogA11y } from '../lib/useDialogA11y';
 import { useTheme } from '../lib/theme';
 
 type Props = {
@@ -140,6 +141,8 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
   const { theme } = useTheme();
   const pickerPanelId = useId();
   const pickerTitleId = useId();
+  const pickerListboxId = useId();
+  const panelRef = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -151,6 +154,10 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
     // Prevent immediate click-through reopening the trigger.
     ignoreOpenUntilRef.current = Date.now() + 250;
   }
+
+  useDialogA11y(open, panelRef, closePicker, {
+    initialFocusRef: searchInputRef
+  });
 
   const selected = useMemo(() => {
     return ALL_OPTIONS.find((option) => option.value === value) ?? {
@@ -185,15 +192,8 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
       return;
     }
     const timeout = window.setTimeout(() => searchInputRef.current?.focus(), 10);
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closePicker();
-      }
-    };
-    document.addEventListener('keydown', onEscape);
     return () => {
       window.clearTimeout(timeout);
-      document.removeEventListener('keydown', onEscape);
     };
   }, [open]);
 
@@ -228,9 +228,11 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
           />
           <div
             id={pickerPanelId}
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={pickerTitleId}
+            tabIndex={-1}
             className="timezone-picker-panel fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl"
           >
             <div className="mb-2 flex items-center justify-between">
@@ -249,12 +251,15 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
               type="text"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={pickerListboxId}
               aria-label={pick('Search timezone', 'Пошук часового поясу')}
               placeholder={pick('Search city, country, or timezone', 'Пошук міста, країни або часового поясу')}
               className="mb-2 h-10 w-full rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
             />
 
-            <div role="listbox" className="max-h-[58vh] overflow-auto sm:max-h-[260px]">
+            <div id={pickerListboxId} role="listbox" className="max-h-[58vh] overflow-auto sm:max-h-[260px]">
               {filtered.length === 0 ? (
                 <p className="px-2 py-2 text-xs text-slate-500">{pick('No matching timezone found.', 'Часовий пояс не знайдено.')}</p>
               ) : (

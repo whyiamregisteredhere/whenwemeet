@@ -444,6 +444,27 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
   });
 
+  it('restores focus to template trigger when mobile template sheet closes with Escape', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const browseButton = screen.getByRole('button', { name: 'Browse templates' });
+    browseButton.focus();
+    expect(browseButton).toHaveFocus();
+
+    await user.click(browseButton);
+    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
+    });
+    expect(browseButton).toHaveFocus();
+  });
+
   it('shows one-time validation error when all dates are removed', async () => {
     const user = userEvent.setup();
     renderCreatePage();

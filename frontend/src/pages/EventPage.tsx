@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   loadOrganizerEvents,
@@ -54,6 +54,7 @@ import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
 import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { useDialogA11y } from '../lib/useDialogA11y';
 import type {
   CalendarWritebackStatus,
   CalendarConnectionCalendar,
@@ -295,6 +296,10 @@ export function EventPage() {
   const [showFinalizeMode, setShowFinalizeMode] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const shareDialogRef = useRef<HTMLElement | null>(null);
+  const shareDialogCloseRef = useRef<HTMLButtonElement | null>(null);
+  const qrDialogRef = useRef<HTMLElement | null>(null);
+  const qrDialogCloseRef = useRef<HTMLButtonElement | null>(null);
 
   const lastSynced = useRef<{ slotsKey: string; timezone: string }>({
     slotsKey: '',
@@ -1536,6 +1541,22 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
+  const closeShareSheet = useCallback(() => {
+    setShowShareSheet(false);
+  }, []);
+
+  const closeQR = useCallback(() => {
+    setShowQR(false);
+  }, []);
+
+  useDialogA11y(showShareSheet, shareDialogRef, closeShareSheet, {
+    initialFocusRef: shareDialogCloseRef
+  });
+
+  useDialogA11y(showQR, qrDialogRef, closeQR, {
+    initialFocusRef: qrDialogCloseRef
+  });
+
   if (loading) {
     return (
       <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
@@ -2702,18 +2723,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             <button
               type="button"
               aria-label={pick('Close', 'Закрити')}
-              onClick={() => setShowShareSheet(false)}
+              onClick={closeShareSheet}
               className="fixed inset-0 z-40 bg-black/30"
             />
             <div
+              ref={shareDialogRef}
               role="dialog"
               aria-modal="true"
               aria-label={pick('Share event', 'Поділитися подією')}
+              tabIndex={-1}
               className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
             >
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-semibold text-ink">{pick('Share event', 'Поділитися подією')}</p>
-                <button type="button" onClick={() => setShowShareSheet(false)} className="touch-target rounded-md px-2 py-1 text-xs text-slate-600">
+                <button ref={shareDialogCloseRef} type="button" onClick={closeShareSheet} className="touch-target rounded-md px-2 py-1 text-xs text-slate-600">
                   {pick('Close', 'Закрити')}
                 </button>
               </div>
@@ -2722,7 +2745,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   type="button"
                   onClick={() => {
                     void onCopyLink();
-                    setShowShareSheet(false);
+                    closeShareSheet();
                   }}
                   className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
                 >
@@ -2731,7 +2754,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 <button
                   type="button"
                   onClick={() => {
-                    void onNativeShare().finally(() => setShowShareSheet(false));
+                    void onNativeShare().finally(closeShareSheet);
                   }}
                   className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
                 >
@@ -2746,7 +2769,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       surface: 'organizer_header',
                       result: 'success'
                     });
-                    setShowShareSheet(false);
+                    closeShareSheet();
                   }}
                   className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
                 >
@@ -2756,7 +2779,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   type="button"
                   onClick={() => {
                     void onOpenQR();
-                    setShowShareSheet(false);
+                    closeShareSheet();
                   }}
                   className="touch-target rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"
                 >
@@ -2772,13 +2795,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             <button
               type="button"
               aria-label={pick('Close QR code', 'Закрити QR-код')}
-              onClick={() => setShowQR(false)}
+              onClick={closeQR}
               className="fixed inset-0 z-40 bg-black/30"
             />
-            <div className="fixed inset-x-6 top-1/2 z-50 -translate-y-1/2 rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:inset-x-auto sm:left-1/2 sm:w-[360px] sm:-translate-x-1/2">
+            <div
+              ref={qrDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={pick('Event QR code', 'QR-код події')}
+              tabIndex={-1}
+              className="fixed inset-x-6 top-1/2 z-50 -translate-y-1/2 rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:inset-x-auto sm:left-1/2 sm:w-[360px] sm:-translate-x-1/2"
+            >
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-semibold text-ink">{pick('Scan to join', 'Скануйте, щоб приєднатися')}</p>
-                <button type="button" onClick={() => setShowQR(false)} className="rounded-md px-2 py-1 text-xs text-slate-600">
+                <button ref={qrDialogCloseRef} type="button" onClick={closeQR} className="rounded-md px-2 py-1 text-xs text-slate-600">
                   {pick('Close', 'Закрити')}
                 </button>
               </div>

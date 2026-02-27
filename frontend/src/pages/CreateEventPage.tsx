@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 
@@ -35,6 +35,7 @@ import {
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
 import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { useDialogA11y } from '../lib/useDialogA11y';
 import type {
   CalendarOverlayBlock,
   CalendarOverlayProvider,
@@ -256,6 +257,8 @@ export function CreateEventPage() {
   const [backgroundUploadBusy, setBackgroundUploadBusy] = useState(false);
   const [backgroundUploadError, setBackgroundUploadError] = useState<string | null>(null);
   const [showTemplateSheet, setShowTemplateSheet] = useState(false);
+  const templateSheetRef = useRef<HTMLElement | null>(null);
+  const templateSheetCloseRef = useRef<HTMLButtonElement | null>(null);
   const [showAdvancedGridEditorMobile, setShowAdvancedGridEditorMobile] = useState(false);
   const [blockDayKey, setBlockDayKey] = useState('');
   const [blockStartInput, setBlockStartInput] = useState('09:00');
@@ -291,6 +294,7 @@ export function CreateEventPage() {
   const showQuickAvailabilityBlocks = isMobileWizard;
   const showAdvancedAvailabilityEditor = !isMobileWizard || (planningMode === 'advanced' && showAdvancedGridEditorMobile);
   const showOverlayTools = planningMode === 'advanced';
+  const showTemplateSheetDialog = showTemplateSheet && planningMode === 'advanced' && templates.length > 0;
   const noCalendarOAuthProvidersEnabled = !overlayProviders.google.enabled && !overlayProviders.outlook.enabled;
   const weekdayLabel = (weekday: number): string => {
     switch (weekday) {
@@ -312,6 +316,14 @@ export function CreateEventPage() {
   };
 
   const toOverlaySlotKey = (block: CalendarOverlayBlock): string => `${block.day_key}${SLOT_KEY_SEP}${block.time_key}`;
+
+  const closeTemplateSheet = useCallback(() => {
+    setShowTemplateSheet(false);
+  }, []);
+
+  useDialogA11y(showTemplateSheetDialog, templateSheetRef, closeTemplateSheet, {
+    initialFocusRef: templateSheetCloseRef
+  });
 
   const clearOverlay = () => {
     setOverlayEnabled(false);
@@ -2223,18 +2235,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </div>
             )}
             </form>
-            {showTemplateSheet && planningMode === 'advanced' && templates.length > 0 && (
+            {showTemplateSheetDialog && (
               <>
                 <button
                   type="button"
                   aria-label={pick('Close template picker', 'Закрити вибір шаблону')}
-                  onClick={() => setShowTemplateSheet(false)}
+                  onClick={closeTemplateSheet}
                   className="fixed inset-0 z-40 bg-black/30"
                 />
                 <section
+                  ref={templateSheetRef}
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="template-sheet-title"
+                  tabIndex={-1}
                   className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] overflow-auto rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel"
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
@@ -2242,8 +2256,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       {pick('Template library', 'Бібліотека шаблонів')}
                     </p>
                     <button
+                      ref={templateSheetCloseRef}
                       type="button"
-                      onClick={() => setShowTemplateSheet(false)}
+                      onClick={closeTemplateSheet}
                       className="touch-target rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
                     >
                       {pick('Close', 'Закрити')}
