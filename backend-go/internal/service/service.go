@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,33 @@ const (
 	eventTypeRecurring      = "recurring"
 	voteTypeAvailable       = "available"
 	voteTypeIfNeeded        = "if_needed"
+	minCustomSlugLen        = 3
+	maxCustomSlugLen        = 64
+	maxBackgroundDataURLLen = 450000
+	maxSlugCreateAttempts   = 5
+)
+
+var (
+	customSlugPattern      = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	allowedDataURLPrefixes = []string{
+		"data:image/png;base64,",
+		"data:image/jpeg;base64,",
+		"data:image/jpg;base64,",
+		"data:image/webp;base64,",
+		"data:image/gif;base64,",
+	}
+	reservedEventSlugs = map[string]struct{}{
+		"about":        {},
+		"admin":        {},
+		"alternatives": {},
+		"api":          {},
+		"e":            {},
+		"guides":       {},
+		"groups":       {},
+		"healthz":      {},
+		"og":           {},
+		"s":            {},
+	}
 )
 
 type Service struct {
@@ -42,6 +70,8 @@ type ProposedSlotInput struct {
 
 type CreateEventInput struct {
 	Title               string              `json:"title"`
+	CustomSlug          string              `json:"custom_slug,omitempty"`
+	BackgroundImageData string              `json:"background_image_data_url,omitempty"`
 	EventType           string              `json:"event_type"`
 	EventTimezone       string              `json:"event_timezone"`
 	SlotDurationMinutes int                 `json:"slot_duration_minutes"`
@@ -128,6 +158,54 @@ type normalizedSlot struct {
 	timeSort int
 }
 
+func normalizeCustomSlug(raw string) (string, error) {
+	slug := strings.ToLower(strings.TrimSpace(raw))
+	if slug == "" {
+		return "", nil
+	}
+	if len(slug) < minCustomSlugLen || len(slug) > maxCustomSlugLen {
+		return "", fmt.Errorf("custom_slug must be %d-%d characters", minCustomSlugLen, maxCustomSlugLen)
+	}
+	if !customSlugPattern.MatchString(slug) {
+		return "", fmt.Errorf("custom_slug must use lowercase letters, numbers, and hyphens only")
+	}
+	if _, reserved := reservedEventSlugs[slug]; reserved {
+		return "", fmt.Errorf("custom_slug is reserved")
+	}
+	return slug, nil
+}
+
+func normalizeBackgroundImageDataURL(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", nil
+	}
+	if len(value) > maxBackgroundDataURLLen {
+		return "", fmt.Errorf("background_image_data_url is too large")
+	}
+	for _, prefix := range allowedDataURLPrefixes {
+		if strings.HasPrefix(value, prefix) {
+			return value, nil
+		}
+	}
+	return "", fmt.Errorf("background_image_data_url must be a base64 image data URL")
+}
+
+func (s *Service) CheckSlugAvailability(ctx context.Context, rawSlug string) (string, bool, error) {
+	slug, err := normalizeCustomSlug(rawSlug)
+	if err != nil {
+		return "", false, err
+	}
+	if slug == "" {
+		return "", false, fmt.Errorf("custom_slug is required")
+	}
+	exists, err := s.repo.EventSlugExists(ctx, slug)
+	if err != nil {
+		return "", false, err
+	}
+	return slug, !exists, nil
+}
+
 func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateEventOutput, error) {
 	if strings.TrimSpace(in.Title) == "" {
 		return CreateEventOutput{}, fmt.Errorf("title is required")
@@ -155,36 +233,71 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 		return CreateEventOutput{}, err
 	}
 
-	slug, err := utils.NewSlug()
+	customSlug, err := normalizeCustomSlug(in.CustomSlug)
 	if err != nil {
 		return CreateEventOutput{}, err
 	}
+	if customSlug != "" {
+		exists, err := s.repo.EventSlugExists(ctx, customSlug)
+		if err != nil {
+			return CreateEventOutput{}, err
+		}
+		if exists {
+			return CreateEventOutput{}, fmt.Errorf("custom_slug is already taken")
+		}
+	}
+	backgroundImageDataURL, err := normalizeBackgroundImageDataURL(in.BackgroundImageData)
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+
 	orgToken, err := utils.NewToken()
 	if err != nil {
 		return CreateEventOutput{}, err
 	}
+	organizerTokenHash := utils.HashToken(orgToken)
+	title := strings.TrimSpace(in.Title)
 
-	ev, err := s.repo.CreateEvent(ctx, repository.CreateEventInput{
-		Slug:               slug,
-		Title:              strings.TrimSpace(in.Title),
-		EventType:          mode,
-		EventTimezone:      tz,
-		SlotDurationMins:   slotDurationMins,
-		AllowIfNeeded:      in.AllowIfNeeded,
-		StartDate:          startDate,
-		EndDate:            endDate,
-		DailyStartTime:     dailyStart,
-		DailyEndTime:       dailyEnd,
-		OrganizerTokenHash: utils.HashToken(orgToken),
-		// Keep events long-lived; access recency is tracked via last_accessed_at.
-		ExpiresAt:     time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC),
-		ProposedSlots: slots,
-	})
-	if err != nil {
-		return CreateEventOutput{}, err
+	for attempt := 0; attempt < maxSlugCreateAttempts; attempt++ {
+		slug := customSlug
+		if slug == "" {
+			generatedSlug, genErr := utils.NewSlug()
+			if genErr != nil {
+				return CreateEventOutput{}, genErr
+			}
+			slug = generatedSlug
+		}
+
+		ev, createErr := s.repo.CreateEvent(ctx, repository.CreateEventInput{
+			Slug:               slug,
+			Title:              title,
+			BackgroundImage:    backgroundImageDataURL,
+			EventType:          mode,
+			EventTimezone:      tz,
+			SlotDurationMins:   slotDurationMins,
+			AllowIfNeeded:      in.AllowIfNeeded,
+			StartDate:          startDate,
+			EndDate:            endDate,
+			DailyStartTime:     dailyStart,
+			DailyEndTime:       dailyEnd,
+			OrganizerTokenHash: organizerTokenHash,
+			// Keep events long-lived; access recency is tracked via last_accessed_at.
+			ExpiresAt:     time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC),
+			ProposedSlots: slots,
+		})
+		if createErr == nil {
+			return CreateEventOutput{Event: ev, Slug: slug, OrganizerToken: orgToken}, nil
+		}
+		if errors.Is(createErr, repository.ErrConflict) {
+			if customSlug != "" {
+				return CreateEventOutput{}, fmt.Errorf("custom_slug is already taken")
+			}
+			continue
+		}
+		return CreateEventOutput{}, createErr
 	}
 
-	return CreateEventOutput{Event: ev, Slug: slug, OrganizerToken: orgToken}, nil
+	return CreateEventOutput{}, fmt.Errorf("failed to allocate unique slug")
 }
 
 func (s *Service) GetEvent(ctx context.Context, slug string, participantID string, editToken string, organizerToken string) (EventView, error) {

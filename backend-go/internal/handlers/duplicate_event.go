@@ -75,6 +75,7 @@ func (h *Handler) duplicateEvent(c *gin.Context) {
 
 	out, err := h.svc.CreateEvent(c.Request.Context(), service.CreateEventInput{
 		Title:               title,
+		BackgroundImageData: sourceView.Event.BackgroundImageDataURL,
 		EventType:           sourceView.Event.EventType,
 		EventTimezone:       sourceView.Event.EventTimezone,
 		SlotDurationMinutes: sourceView.Event.SlotDurationMins,

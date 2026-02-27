@@ -27,7 +27,7 @@ services:
       TRUSTED_PROXIES: ${GO_TRUSTED_PROXIES:-}
       RATE_LIMIT_RPS: ${GO_RATE_LIMIT_RPS:-5}
       RATE_LIMIT_BURST: ${GO_RATE_LIMIT_BURST:-20}
-      MAX_BODY_BYTES: ${GO_MAX_BODY_BYTES:-131072}
+      MAX_BODY_BYTES: ${GO_MAX_BODY_BYTES:-1048576}
     depends_on:
       postgres:
         condition: service_healthy

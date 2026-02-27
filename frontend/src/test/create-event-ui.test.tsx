@@ -50,6 +50,9 @@ describe('CreateEventPage UI behavior', () => {
     google: { enabled: boolean };
     outlook: { enabled: boolean };
   };
+  let slugAvailabilityResponse: {
+    available: boolean;
+  };
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -76,7 +79,21 @@ describe('CreateEventPage UI behavior', () => {
       google: { enabled: true },
       outlook: { enabled: true }
     };
+    slugAvailabilityResponse = {
+      available: true
+    };
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('/api/events/slug-availability')) {
+        const url = new URL(String(input), 'http://localhost');
+        const slug = url.searchParams.get('slug') || '';
+        return new Response(
+          JSON.stringify({
+            slug,
+            available: slugAvailabilityResponse.available
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
       if (String(input).includes('/api/templates')) {
         return new Response(
           JSON.stringify({
@@ -371,6 +388,33 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(await screen.findByText('Template library')).toBeInTheDocument();
     expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+  });
+
+  it('supports advanced custom URL checks and advanced background controls', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const slugInput = screen.getByLabelText('Custom event URL');
+    await user.type(slugInput, 'team-sync');
+    await waitFor(() => {
+      expect(screen.getByTestId('custom-slug-status')).toHaveTextContent('available');
+    });
+    expect(screen.getByLabelText('Upload custom background image')).toBeInTheDocument();
+    expect(screen.getByText('No custom background uploaded.')).toBeInTheDocument();
+  });
+
+  it('shows taken status for unavailable custom URL', async () => {
+    slugAvailabilityResponse = { available: false };
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    await user.type(screen.getByLabelText('Custom event URL'), 'already-used');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('custom-slug-status')).toHaveTextContent('already taken');
+    });
   });
 
   it('uses a mobile template sheet in advanced mode', async () => {

@@ -6,6 +6,7 @@ import {
   duplicateEvent,
   fetchResultsImage,
   getEvent,
+  getEventSlugAvailability,
   getGroup,
   getGroupHistory,
   getCalendarOverlayProviders,
@@ -59,6 +60,24 @@ describe('api client getEvent auth transport', () => {
     expect((init?.headers as Record<string, string>)['X-Participant-Id']).toBe('p-1');
     expect((init?.headers as Record<string, string>)['X-Edit-Token']).toBe('edit-token-1');
     expect((init?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token-1');
+  });
+});
+
+describe('api client slug availability contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('checks custom slug availability via query endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ slug: 'team-sync', available: true }), { status: 200 })
+    );
+
+    const response = await getEventSlugAvailability('team-sync');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/slug-availability?slug=team-sync');
+    expect(response.available).toBe(true);
   });
 });
 

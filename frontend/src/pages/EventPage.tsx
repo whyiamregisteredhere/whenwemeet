@@ -1132,6 +1132,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     return a.day_sort - b.day_sort;
   });
   const currentParticipantName = currentParticipant?.name?.trim() || pick('Anonymous', 'Анонім');
+  const mainBackgroundStyle = view.event.background_image_data_url?.trim()
+    ? {
+        overflowAnchor: 'none' as const,
+        backgroundImage: `linear-gradient(rgba(245, 249, 247, 0.92), rgba(245, 249, 247, 0.95)), url(${view.event.background_image_data_url})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundAttachment: isCompactLayout ? 'scroll' : 'fixed'
+      }
+    : { overflowAnchor: 'none' as const };
 
   async function onSaveName() {
     if (!slug || !credentials) {
@@ -1190,7 +1199,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   return (
     <main
       className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 pb-16 pt-3 sm:px-4 sm:pb-6 sm:pt-4' : 'px-4 pb-24 pt-5 sm:pb-8 sm:pt-6'}`}
-      style={{ overflowAnchor: 'none' }}
+      style={mainBackgroundStyle}
     >
       <div className={`mx-auto ${isCompactTemplate ? 'max-w-6xl space-y-3' : 'max-w-5xl space-y-4'}`}>
         <header

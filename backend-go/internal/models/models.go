@@ -6,6 +6,7 @@ type Event struct {
 	ID                     string    `json:"id"`
 	Slug                   string    `json:"slug"`
 	Title                  string    `json:"title"`
+	BackgroundImageDataURL string    `json:"background_image_data_url,omitempty"`
 	EventType              string    `json:"event_type"`
 	EventTimezone          string    `json:"event_timezone"`
 	SlotDurationMins       int       `json:"slot_duration_minutes"`

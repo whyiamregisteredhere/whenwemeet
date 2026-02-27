@@ -2,6 +2,7 @@ export type EventRecord = {
   id: string;
   slug: string;
   title: string;
+  background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
   event_timezone: string;
   slot_duration_minutes: number;
@@ -67,6 +68,8 @@ export type EventView = {
 
 export type CreateEventPayload = {
   title: string;
+  custom_slug?: string;
+  background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
   event_timezone: string;
   slot_duration_minutes?: number;
@@ -76,6 +79,11 @@ export type CreateEventPayload = {
     weekday?: number;
     time: string;
   }>;
+};
+
+export type SlugAvailabilityResponse = {
+  slug: string;
+  available: boolean;
 };
 
 export type CreateEventResponse = {

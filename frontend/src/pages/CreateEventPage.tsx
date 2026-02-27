@@ -7,6 +7,7 @@ import {
   deleteEvent,
   getCalendarOverlayProviders,
   getEvent,
+  getEventSlugAvailability,
   getTemplates,
   getTrafficGateStatus,
   hideParticipantEvent,
@@ -55,8 +56,14 @@ const MAX_SLOT_DURATION_MINUTES = 1440;
 const DEFAULT_VISIBLE_START = '08:00';
 const DEFAULT_VISIBLE_END = '20:00';
 const SLOT_KEY_SEP = '__';
+const CUSTOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_BACKGROUND_IMAGE_DATA_URL_CHARS = 450000;
+const MAX_BACKGROUND_UPLOAD_BYTES = 8 * 1024 * 1024;
+const MAX_BACKGROUND_WIDTH = 1600;
+const MAX_BACKGROUND_HEIGHT = 900;
 type CreateWizardStep = 'details' | 'availability' | 'share';
 type CreatePlanningMode = 'simple' | 'advanced';
+type SlugAvailabilityState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
 const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   en: 'Create in minutes: set options, share link, collect votes, finalize.',
   uk: 'Створіть за хвилини: налаштуйте, поділіться, зберіть голоси, зафіксуйте час.',
@@ -115,6 +122,70 @@ function parseTimeToMinutes(value: string): number | null {
   return hours * 60 + minutes;
 }
 
+function normalizeCustomSlugInput(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+/, '')
+    .replace(/-+$/, '')
+    .slice(0, 64);
+}
+
+function isValidCustomSlug(value: string): boolean {
+  return value.length >= 3 && value.length <= 64 && CUSTOM_SLUG_PATTERN.test(value);
+}
+
+function loadImageElement(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Failed to decode image file.'));
+    image.src = dataUrl;
+  });
+}
+
+function toCompressedBackgroundDataURL(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onload = async () => {
+      try {
+        const raw = String(reader.result || '');
+        const image = await loadImageElement(raw);
+        const ratio = Math.min(MAX_BACKGROUND_WIDTH / image.width, MAX_BACKGROUND_HEIGHT / image.height, 1);
+        const width = Math.max(1, Math.round(image.width * ratio));
+        const height = Math.max(1, Math.round(image.height * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          throw new Error('Failed to process image.');
+        }
+        context.drawImage(image, 0, 0, width, height);
+
+        const candidates: Array<{ type: string; quality?: number }> = [
+          { type: 'image/webp', quality: 0.82 },
+          { type: 'image/jpeg', quality: 0.84 },
+          { type: 'image/jpeg', quality: 0.72 }
+        ];
+        for (const candidate of candidates) {
+          const dataUrl = canvas.toDataURL(candidate.type, candidate.quality);
+          if (dataUrl.length <= MAX_BACKGROUND_IMAGE_DATA_URL_CHARS) {
+            resolve(dataUrl);
+            return;
+          }
+        }
+        reject(new Error('Image is too large after compression. Try a smaller file.'));
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error('Failed to process image.'));
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
   const { template: uiTemplate } = useUiTemplate();
@@ -150,6 +221,12 @@ export function CreateEventPage() {
   });
   const [overlayOAuthBusyProvider, setOverlayOAuthBusyProvider] = useState<CalendarOverlayProvider | null>(null);
   const [planningMode, setPlanningMode] = useState<CreatePlanningMode>('simple');
+  const [customSlugInput, setCustomSlugInput] = useState('');
+  const [customSlugAvailabilityState, setCustomSlugAvailabilityState] = useState<SlugAvailabilityState>('idle');
+  const [customSlugAvailabilityMessage, setCustomSlugAvailabilityMessage] = useState<string | null>(null);
+  const [backgroundImageDataURL, setBackgroundImageDataURL] = useState('');
+  const [backgroundUploadBusy, setBackgroundUploadBusy] = useState(false);
+  const [backgroundUploadError, setBackgroundUploadError] = useState<string | null>(null);
   const [showTemplateSheet, setShowTemplateSheet] = useState(false);
   const [showAdvancedGridEditorMobile, setShowAdvancedGridEditorMobile] = useState(false);
   const [blockDayKey, setBlockDayKey] = useState('');
@@ -303,6 +380,60 @@ export function CreateEventPage() {
       active = false;
     };
   }, [showPricingExperiment]);
+
+  useEffect(() => {
+    const next = customSlugInput.trim();
+    if (!next) {
+      setCustomSlugAvailabilityState('idle');
+      setCustomSlugAvailabilityMessage(null);
+      return;
+    }
+    if (!isValidCustomSlug(next)) {
+      setCustomSlugAvailabilityState('invalid');
+      setCustomSlugAvailabilityMessage(
+        pick(
+          'Use 3-64 chars: lowercase letters, numbers, and hyphens only.',
+          'Використайте 3-64 символи: малі літери, цифри та дефіси.'
+        )
+      );
+      return;
+    }
+    if (planningMode !== 'advanced') {
+      setCustomSlugAvailabilityState('idle');
+      setCustomSlugAvailabilityMessage(null);
+      return;
+    }
+    let active = true;
+    setCustomSlugAvailabilityState('checking');
+    setCustomSlugAvailabilityMessage(pick('Checking availability...', 'Перевіряємо доступність...'));
+    const timer = window.setTimeout(() => {
+      getEventSlugAvailability(next)
+        .then((response) => {
+          if (!active) {
+            return;
+          }
+          if (response.available) {
+            setCustomSlugAvailabilityState('available');
+            setCustomSlugAvailabilityMessage(pick('This URL is available.', 'Ця URL-назва доступна.'));
+            return;
+          }
+          setCustomSlugAvailabilityState('taken');
+          setCustomSlugAvailabilityMessage(pick('This URL is already taken.', 'Ця URL-назва вже зайнята.'));
+        })
+        .catch((err) => {
+          trackApiError('/api/events/slug-availability', err);
+          if (!active) {
+            return;
+          }
+          setCustomSlugAvailabilityState('error');
+          setCustomSlugAvailabilityMessage(err instanceof Error ? err.message : pick('Failed to check slug.', 'Не вдалося перевірити назву URL.'));
+        });
+    }, 280);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [customSlugInput, planningMode, pick]);
 
   const dayColumns = useMemo(() => {
     if (eventType === 'one_time') {
@@ -526,6 +657,54 @@ export function CreateEventPage() {
   function onRangeEndChanged(value: string) {
     clearOverlay();
     setSlotRangeEnd(value);
+  }
+
+  function onCustomSlugChanged(value: string) {
+    const normalized = normalizeCustomSlugInput(value.trimStart());
+    setCustomSlugInput(normalized);
+    if (!normalized) {
+      setCustomSlugAvailabilityState('idle');
+      setCustomSlugAvailabilityMessage(null);
+      return;
+    }
+    if (!isValidCustomSlug(normalized)) {
+      setCustomSlugAvailabilityState('invalid');
+      setCustomSlugAvailabilityMessage(
+        pick(
+          'Use 3-64 chars: lowercase letters, numbers, and hyphens only.',
+          'Використайте 3-64 символи: малі літери, цифри та дефіси.'
+        )
+      );
+    }
+  }
+
+  async function onBackgroundImageSelected(file: File | null) {
+    if (!file) {
+      return;
+    }
+    if (file.size > MAX_BACKGROUND_UPLOAD_BYTES) {
+      setBackgroundUploadError(pick('Image file is too large (max 8 MB).', 'Файл зображення завеликий (макс. 8 МБ).'));
+      return;
+    }
+    setBackgroundUploadBusy(true);
+    setBackgroundUploadError(null);
+    try {
+      const compressed = await toCompressedBackgroundDataURL(file);
+      setBackgroundImageDataURL(compressed);
+      trackEvent('background_uploaded', {
+        file_type: file.type || 'unknown',
+        bytes: file.size
+      });
+    } catch (err) {
+      setBackgroundUploadError(err instanceof Error ? err.message : pick('Failed to process background image.', 'Не вдалося обробити фон.'));
+    } finally {
+      setBackgroundUploadBusy(false);
+    }
+  }
+
+  function onClearBackgroundImage() {
+    setBackgroundImageDataURL('');
+    setBackgroundUploadError(null);
   }
 
   function applyOverlayResult(sourceLabel: string, response: CalendarOverlayResponse, source: 'ics' | 'oauth_google' | 'oauth_outlook') {
@@ -817,6 +996,15 @@ export function CreateEventPage() {
     if (!title.trim()) {
       return pick('Title is required.', 'Потрібно вказати назву.');
     }
+    if (customSlugInput.trim() && !isValidCustomSlug(customSlugInput.trim())) {
+      return pick(
+        'Custom URL must use 3-64 lowercase letters, numbers, and hyphens.',
+        'Кастомна URL-назва має містити 3-64 символи: малі літери, цифри та дефіси.'
+      );
+    }
+    if (customSlugAvailabilityState === 'taken') {
+      return pick('Custom URL is already taken.', 'Кастомна URL-назва вже зайнята.');
+    }
     if (eventType === 'one_time' && oneTimeDays.length === 0) {
       return pick('Add at least one date for one-time events.', 'Додайте щонайменше одну дату для одноразової події.');
     }
@@ -912,10 +1100,24 @@ export function CreateEventPage() {
       return;
     }
 
+    const customSlug = customSlugInput.trim() || undefined;
     setLoading(true);
     try {
+      if (customSlug) {
+        const slugCheck = await getEventSlugAvailability(customSlug);
+        if (!slugCheck.available) {
+          setCustomSlugAvailabilityState('taken');
+          setCustomSlugAvailabilityMessage(pick('This URL is already taken.', 'Ця URL-назва вже зайнята.'));
+          setError(pick('Custom URL is already taken.', 'Кастомна URL-назва вже зайнята.'));
+          return;
+        }
+        setCustomSlugAvailabilityState('available');
+        setCustomSlugAvailabilityMessage(pick('This URL is available.', 'Ця URL-назва доступна.'));
+      }
       const response = await createEvent({
         title,
+        custom_slug: customSlug,
+        background_image_data_url: backgroundImageDataURL || undefined,
         event_type: eventType,
         event_timezone: eventTimezone,
         slot_duration_minutes: slotDurationMinutes,
@@ -946,6 +1148,8 @@ export function CreateEventPage() {
         slots_count: proposedSlots.length,
         slot_duration_minutes: slotDurationMinutes,
         template_id: selectedTemplateId || 'none',
+        has_custom_slug: Boolean(customSlug),
+        has_custom_background: Boolean(backgroundImageDataURL),
       });
     } catch (err) {
       trackApiError('/api/events', err);
@@ -1410,6 +1614,82 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       placeholder={pick('Team sync', 'Командна синхронізація')}
                     />
                   </label>
+
+                  {planningMode === 'advanced' && (
+                    <section className="grid gap-2 rounded-xl border border-emerald-100 bg-white/80 p-3 text-sm sm:col-span-2">
+                      <label className="grid gap-1">
+                        <span className="font-medium">{pick('Custom event URL', 'Кастомна URL-назва')}</span>
+                        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3">
+                          <span className="text-xs text-slate-500">{window.location.origin.replace(/^https?:\/\//, '')}/e/</span>
+                          <input
+                            value={customSlugInput}
+                            onChange={(eventInput) => onCustomSlugChanged(eventInput.target.value)}
+                            placeholder="team-sync-weekly"
+                            className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
+                            autoComplete="off"
+                            spellCheck={false}
+                            aria-label={pick('Custom event URL', 'Кастомна URL-назва')}
+                          />
+                        </div>
+                      </label>
+                      {customSlugAvailabilityMessage && (
+                        <p
+                          data-testid="custom-slug-status"
+                          className={`text-xs ${
+                            customSlugAvailabilityState === 'available'
+                              ? 'text-emerald-700'
+                              : customSlugAvailabilityState === 'checking'
+                                ? 'text-slate-600'
+                                : customSlugAvailabilityState === 'taken' || customSlugAvailabilityState === 'invalid' || customSlugAvailabilityState === 'error'
+                                  ? 'text-rose-700'
+                                  : 'text-slate-600'
+                          }`}
+                        >
+                          {customSlugAvailabilityMessage}
+                        </p>
+                      )}
+
+                      <div className="grid gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-medium">{pick('Custom background', 'Кастомний фон')}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <label className="touch-target inline-flex cursor-pointer items-center rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-900">
+                              {backgroundUploadBusy ? pick('Processing...', 'Обробка...') : pick('Upload image', 'Завантажити зображення')}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="sr-only"
+                                aria-label={pick('Upload custom background image', 'Завантажити кастомний фон')}
+                                onChange={(eventInput) => void onBackgroundImageSelected(eventInput.target.files?.[0] || null)}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={onClearBackgroundImage}
+                              disabled={!backgroundImageDataURL}
+                              className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                            >
+                              {pick('Remove', 'Прибрати')}
+                            </button>
+                          </div>
+                        </div>
+                        {backgroundUploadError && <p className="text-xs text-rose-700">{backgroundUploadError}</p>}
+                        {backgroundImageDataURL ? (
+                          <div
+                            data-testid="background-preview"
+                            className="h-24 rounded-xl border border-emerald-200 bg-cover bg-center"
+                            style={{
+                              backgroundImage: `linear-gradient(rgba(248,252,250,0.12), rgba(248,252,250,0.12)), url(${backgroundImageDataURL})`
+                            }}
+                          />
+                        ) : (
+                          <p className="text-xs text-slate-500">
+                            {pick('No custom background uploaded.', 'Кастомний фон не завантажено.')}
+                          </p>
+                        )}
+                      </div>
+                    </section>
+                  )}
 
                   <div className="grid gap-2">
                     <span className="text-sm font-medium">{pick('Event type', 'Тип події')}</span>

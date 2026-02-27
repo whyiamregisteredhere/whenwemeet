@@ -11,6 +11,7 @@ import type {
   CreateGroupResponse,
   CreateEventPayload,
   CreateEventResponse,
+  SlugAvailabilityResponse,
   CreateParticipantPayload,
   CreateParticipantResponse,
   DuplicateEventRequest,
@@ -64,6 +65,11 @@ export function createEvent(payload: CreateEventPayload): Promise<CreateEventRes
     method: 'POST',
     body: JSON.stringify(payload)
   });
+}
+
+export function getEventSlugAvailability(slug: string): Promise<SlugAvailabilityResponse> {
+  const params = new URLSearchParams({ slug });
+  return request(`/api/events/slug-availability?${params.toString()}`);
 }
 
 type GetEventOptions = {

@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS events (
   id UUID PRIMARY KEY,
   slug TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,
+  background_image_data_url TEXT NOT NULL DEFAULT '',
   event_type TEXT NOT NULL DEFAULT 'one_time',
   event_timezone TEXT NOT NULL,
   slot_duration_minutes INTEGER NOT NULL DEFAULT 30,
@@ -25,6 +26,7 @@ CREATE INDEX IF NOT EXISTS idx_events_last_accessed_at ON events(last_accessed_a
 ALTER TABLE events ADD COLUMN IF NOT EXISTS event_type TEXT NOT NULL DEFAULT 'one_time';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS allow_if_needed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS slot_duration_minutes INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS background_image_data_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE events DROP CONSTRAINT IF EXISTS events_slot_duration_minutes_check;
 ALTER TABLE events ADD CONSTRAINT events_slot_duration_minutes_check CHECK (slot_duration_minutes >= 15 AND slot_duration_minutes <= 1440 AND slot_duration_minutes % 15 = 0);
 

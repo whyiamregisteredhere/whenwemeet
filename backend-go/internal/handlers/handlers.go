@@ -50,6 +50,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/calendar/overlay/oauth/:provider/callback", h.calendarOverlayOAuthCallback)
 		api.GET("/templates", h.listTemplates)
 		api.GET("/admin/traffic/rolling-30d", h.getRollingTraffic30d)
+		api.GET("/events/slug-availability", h.eventSlugAvailability)
 		api.POST("/groups", h.createGroup)
 		api.GET("/groups/:group_slug", h.getGroup)
 		api.POST("/groups/:group_slug/events", h.createGroupEvent)
@@ -98,6 +99,19 @@ func (h *Handler) createEvent(c *gin.Context) {
 		"organizer_token": out.OrganizerToken,
 		"share_url":       shareURL,
 		"event":           out.Event,
+	})
+}
+
+func (h *Handler) eventSlugAvailability(c *gin.Context) {
+	rawSlug := strings.TrimSpace(c.Query("slug"))
+	slug, available, err := h.svc.CheckSlugAvailability(c.Request.Context(), rawSlug)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"slug":      slug,
+		"available": available,
 	})
 }
 
@@ -258,10 +272,16 @@ func (h *Handler) handleErr(c *gin.Context, err error) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 	case errors.Is(err, repository.ErrAlreadyLocked):
 		c.JSON(http.StatusConflict, gin.H{"error": "event already locked"})
+	case errors.Is(err, repository.ErrConflict):
+		c.JSON(http.StatusConflict, gin.H{"error": "conflict"})
 	default:
 		msg := err.Error()
-		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") {
+		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") || strings.Contains(msg, "reserved") || strings.Contains(msg, "too large") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		if strings.Contains(msg, "already taken") {
+			c.JSON(http.StatusConflict, gin.H{"error": msg})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})

@@ -80,26 +80,30 @@ func (r *handlersFakeRepo) TouchEventAccess(context.Context, string) error { ret
 func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEventInput) (models.Event, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, exists := r.eventBySlug[in.Slug]; exists {
+		return models.Event{}, repository.ErrConflict
+	}
 
 	r.nextEventID++
 	eventID := fmt.Sprintf("e-%d", r.nextEventID)
 
 	ev := models.Event{
-		ID:               eventID,
-		Slug:             in.Slug,
-		Title:            in.Title,
-		EventType:        in.EventType,
-		EventTimezone:    in.EventTimezone,
-		SlotDurationMins: in.SlotDurationMins,
-		AllowIfNeeded:    in.AllowIfNeeded,
-		StartDate:        in.StartDate,
-		EndDate:          in.EndDate,
-		DailyStartTime:   in.DailyStartTime,
-		DailyEndTime:     in.DailyEndTime,
-		IsLocked:         false,
-		CreatedAt:        time.Now().UTC(),
-		ExpiresAt:        in.ExpiresAt.UTC(),
-		LastAccessedAt:   time.Now().UTC(),
+		ID:                     eventID,
+		Slug:                   in.Slug,
+		Title:                  in.Title,
+		BackgroundImageDataURL: in.BackgroundImage,
+		EventType:              in.EventType,
+		EventTimezone:          in.EventTimezone,
+		SlotDurationMins:       in.SlotDurationMins,
+		AllowIfNeeded:          in.AllowIfNeeded,
+		StartDate:              in.StartDate,
+		EndDate:                in.EndDate,
+		DailyStartTime:         in.DailyStartTime,
+		DailyEndTime:           in.DailyEndTime,
+		IsLocked:               false,
+		CreatedAt:              time.Now().UTC(),
+		ExpiresAt:              in.ExpiresAt.UTC(),
+		LastAccessedAt:         time.Now().UTC(),
 	}
 
 	slots := make([]models.EventSlot, 0, len(in.ProposedSlots))
@@ -122,6 +126,13 @@ func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEv
 	r.organizerHashBySlug[in.Slug] = in.OrganizerTokenHash
 
 	return ev, nil
+}
+
+func (r *handlersFakeRepo) EventSlugExists(_ context.Context, slug string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.eventBySlug[slug]
+	return ok, nil
 }
 
 func (r *handlersFakeRepo) GetEventBySlug(_ context.Context, slug string) (models.Event, error) {
@@ -543,6 +554,65 @@ func TestCreateEvent_InvalidTimezone_Returns400(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), "invalid timezone") {
 		t.Fatalf("expected invalid timezone error, got %s", resp.Body.String())
+	}
+}
+
+func TestCreateEvent_CustomSlugConflict_Returns409(t *testing.T) {
+	r := newHandlersTestRouter()
+	first := `{
+		"title":"Team Sync",
+		"custom_slug":"team-sync",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+	}`
+	firstResp := performRequest(r, http.MethodPost, "/api/events", first)
+	if firstResp.Code != http.StatusCreated {
+		t.Fatalf("expected first create 201, got %d, body=%s", firstResp.Code, firstResp.Body.String())
+	}
+
+	secondResp := performRequest(r, http.MethodPost, "/api/events", first)
+	if secondResp.Code != http.StatusConflict {
+		t.Fatalf("expected conflict 409, got %d, body=%s", secondResp.Code, secondResp.Body.String())
+	}
+	if !strings.Contains(secondResp.Body.String(), "already taken") {
+		t.Fatalf("expected already taken message, got %s", secondResp.Body.String())
+	}
+}
+
+func TestEventSlugAvailability_ReflectsExistingEvents(t *testing.T) {
+	r := newHandlersTestRouter()
+
+	initialResp := performRequest(r, http.MethodGet, "/api/events/slug-availability?slug=Team-Sync", "")
+	if initialResp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", initialResp.Code, initialResp.Body.String())
+	}
+	if !strings.Contains(initialResp.Body.String(), `"slug":"team-sync"`) {
+		t.Fatalf("expected normalized slug, body=%s", initialResp.Body.String())
+	}
+	if !strings.Contains(initialResp.Body.String(), `"available":true`) {
+		t.Fatalf("expected available=true before create, body=%s", initialResp.Body.String())
+	}
+
+	createResp := performRequest(r, http.MethodPost, "/api/events", `{
+		"title":"Team Sync",
+		"custom_slug":"team-sync",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+	}`)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected create 201, got %d, body=%s", createResp.Code, createResp.Body.String())
+	}
+
+	afterResp := performRequest(r, http.MethodGet, "/api/events/slug-availability?slug=team-sync", "")
+	if afterResp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", afterResp.Code, afterResp.Body.String())
+	}
+	if !strings.Contains(afterResp.Body.String(), `"available":false`) {
+		t.Fatalf("expected available=false after create, body=%s", afterResp.Body.String())
 	}
 }
 
