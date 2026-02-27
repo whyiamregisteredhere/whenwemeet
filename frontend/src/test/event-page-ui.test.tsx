@@ -1283,6 +1283,46 @@ describe('EventPage multi-user + multitasking behavior', () => {
         lockedSlotStartUTCList: [SLOT_START]
       })
     );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'active',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 1,
+          selected_conflict_calendar_count: 1,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 1,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'primary'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
     mockedGetCalendarWritebackStatus
       .mockResolvedValueOnce({
         slug: 'abc',
@@ -1384,6 +1424,63 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Disconnect' }));
     expect(mockedDeleteCalendarConnection).toHaveBeenCalledWith('abc', 'google', 'org-token');
+  });
+
+  it('shows reconnect-required state for revoked calendar connections', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'revoked',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 1,
+          selected_conflict_calendar_count: 1,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'revoked',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 1,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'primary'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Reconnect required')).toBeInTheDocument();
+    expect(await screen.findByText(/Connection is stale or revoked/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Primary/i)).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save calendar settings' })).toBeDisabled();
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {

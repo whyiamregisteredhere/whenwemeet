@@ -710,11 +710,21 @@ func lockFirstSlotForHandlersTest(t *testing.T, r *gin.Engine, slug string, orga
 	return slotStart
 }
 
-func seedCalendarConnectionForHandlersTest(t *testing.T, repo *handlersFakeRepo, slug string, provider string) repository.CalendarConnection {
+func seedCalendarConnectionWithStatusForHandlersTest(
+	t *testing.T,
+	repo *handlersFakeRepo,
+	slug string,
+	provider string,
+	status string,
+) repository.CalendarConnection {
 	t.Helper()
 	event, err := repo.GetEventBySlug(context.Background(), slug)
 	if err != nil {
 		t.Fatalf("failed to load event by slug: %v", err)
+	}
+	normalizedStatus := strings.TrimSpace(status)
+	if normalizedStatus == "" {
+		normalizedStatus = "active"
 	}
 	connection, err := repo.UpsertCalendarConnection(context.Background(), repository.UpsertCalendarConnectionInput{
 		EventID:      event.ID,
@@ -723,7 +733,7 @@ func seedCalendarConnectionForHandlersTest(t *testing.T, repo *handlersFakeRepo,
 		AccessToken:  "access-token",
 		RefreshToken: "refresh-token",
 		Scopes:       []string{"Calendars.Read"},
-		Status:       "active",
+		Status:       normalizedStatus,
 	})
 	if err != nil {
 		t.Fatalf("failed to upsert calendar connection: %v", err)
@@ -748,6 +758,11 @@ func seedCalendarConnectionForHandlersTest(t *testing.T, repo *handlersFakeRepo,
 		t.Fatalf("failed to seed calendars: %v", err)
 	}
 	return connection
+}
+
+func seedCalendarConnectionForHandlersTest(t *testing.T, repo *handlersFakeRepo, slug string, provider string) repository.CalendarConnection {
+	t.Helper()
+	return seedCalendarConnectionWithStatusForHandlersTest(t, repo, slug, provider, "active")
 }
 
 func TestCreateEvent_InvalidJSONBody_Returns400(t *testing.T) {
@@ -1920,6 +1935,45 @@ func TestCalendarWriteback_ManualGoogleSuccess(t *testing.T) {
 	defer mu.Unlock()
 	if requestHits != 1 {
 		t.Fatalf("expected exactly 1 provider request, got %d", requestHits)
+	}
+}
+
+func TestCalendarWriteback_ManualRejectsRevokedConnection(t *testing.T) {
+	t.Setenv("GO_CALENDAR_WRITEBACK_ENABLED", "true")
+	r, repo, _ := newHandlersTestRouterWithHandler()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	seedCalendarConnectionWithStatusForHandlersTest(t, repo, slug, oauthProviderGoogle, "revoked")
+	lockFirstSlotForHandlersTest(t, r, slug, organizerToken)
+
+	patchResp := performRequest(
+		r,
+		http.MethodPatch,
+		fmt.Sprintf("/api/events/%s/integrations/calendar", slug),
+		fmt.Sprintf(`{
+			"organizer_token":%q,
+			"writeback_enabled":true,
+			"auto_writeback_on_finalize":false,
+			"preferred_provider":"google"
+		}`, organizerToken),
+	)
+	if patchResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 integration patch, got %d body=%s", patchResp.Code, patchResp.Body.String())
+	}
+
+	writebackResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/calendar/writeback", slug),
+		fmt.Sprintf(`{"organizer_token":%q}`, organizerToken),
+	)
+	if writebackResp.Code != http.StatusConflict {
+		t.Fatalf("expected 409 writeback trigger for revoked connection, got %d body=%s", writebackResp.Code, writebackResp.Body.String())
+	}
+	if !strings.Contains(writebackResp.Body.String(), "requires reconnect") {
+		t.Fatalf("expected reconnect hint, body=%s", writebackResp.Body.String())
+	}
+	if !strings.Contains(writebackResp.Body.String(), `"status":"failed"`) {
+		t.Fatalf("expected failed writeback state in response, body=%s", writebackResp.Body.String())
 	}
 }
 

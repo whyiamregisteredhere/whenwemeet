@@ -470,39 +470,65 @@ func (h *Handler) resolveCalendarWritebackTarget(
 	addCandidate(oauthProviderGoogle)
 	addCandidate(oauthProviderOutlook)
 
-	findByProvider := func(provider string) (calendarWritebackTarget, error) {
+	type providerConnectionState struct {
+		Provider                   string
+		Status                     string
+		HasSelectedWritebackTarget bool
+	}
+	inactiveConnections := make([]providerConnectionState, 0, len(candidates))
+
+	findByProvider := func(provider string) (calendarWritebackTarget, providerConnectionState, error) {
 		connection, err := h.svc.GetCalendarConnection(ctx, eventID, provider)
 		if err != nil {
-			return calendarWritebackTarget{}, err
-		}
-		if strings.ToLower(strings.TrimSpace(connection.Status)) != "active" {
-			return calendarWritebackTarget{}, repository.ErrNotFound
+			return calendarWritebackTarget{}, providerConnectionState{}, err
 		}
 		calendars, err := h.svc.ListCalendarConnectionCalendars(ctx, connection.ID)
 		if err != nil {
-			return calendarWritebackTarget{}, err
+			return calendarWritebackTarget{}, providerConnectionState{}, err
+		}
+		state := providerConnectionState{
+			Provider: provider,
+			Status:   strings.ToLower(strings.TrimSpace(connection.Status)),
 		}
 		for _, calendar := range calendars {
 			if calendar.SelectedForWriteback {
-				return calendarWritebackTarget{
-					Connection: connection,
-					Calendar:   calendar,
-					Provider:   provider,
-				}, nil
+				state.HasSelectedWritebackTarget = true
+				if state.Status == "active" {
+					return calendarWritebackTarget{
+						Connection: connection,
+						Calendar:   calendar,
+						Provider:   provider,
+					}, state, nil
+				}
+				return calendarWritebackTarget{}, state, repository.ErrNotFound
 			}
 		}
-		return calendarWritebackTarget{}, repository.ErrNotFound
+		return calendarWritebackTarget{}, state, repository.ErrNotFound
 	}
 
 	for _, provider := range candidates {
-		target, err := findByProvider(provider)
+		target, state, err := findByProvider(provider)
 		if err == nil {
 			return target, nil
 		}
 		if errors.Is(err, repository.ErrNotFound) {
+			if state.Provider != "" && state.Status != "" && state.Status != "active" && state.HasSelectedWritebackTarget {
+				inactiveConnections = append(inactiveConnections, state)
+			}
 			continue
 		}
 		return calendarWritebackTarget{}, err
+	}
+
+	if len(inactiveConnections) > 0 {
+		providers := make([]string, 0, len(inactiveConnections))
+		for _, state := range inactiveConnections {
+			providers = append(providers, state.Provider)
+		}
+		return calendarWritebackTarget{}, calendarWritebackFailure{
+			Code:    http.StatusConflict,
+			Message: fmt.Sprintf("calendar connection requires reconnect (%s)", strings.Join(providers, ", ")),
+		}
 	}
 
 	return calendarWritebackTarget{}, calendarWritebackFailure{

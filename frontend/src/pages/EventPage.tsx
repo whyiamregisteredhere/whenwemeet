@@ -1621,10 +1621,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     google: calendarConnections.find((connection) => connection.provider === 'google') || null,
     outlook: calendarConnections.find((connection) => connection.provider === 'outlook') || null
   };
+  const activeCalendarConnectionsCount = calendarConnections.filter((connection) => connection.status === 'active').length;
   const calendarWritebackFeatureEnabled = Boolean(calendarWritebackStatus?.feature_enabled);
   const calendarWritebackLastAttempt = calendarWritebackStatus?.last_writeback || null;
   const calendarWritebackCanTriggerManual = Boolean(
-    view.event.is_locked && calendarWritebackFeatureEnabled && calendarWritebackEnabled && primaryLockedSlotStartUTC
+    view.event.is_locked &&
+      calendarWritebackFeatureEnabled &&
+      calendarWritebackEnabled &&
+      primaryLockedSlotStartUTC &&
+      activeCalendarConnectionsCount > 0
   );
   const calendarWritebackStatusLabel = !calendarWritebackFeatureEnabled
     ? 'Feature disabled'
@@ -2003,13 +2008,19 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     const calendars = calendarCalendars[provider] || [];
                     const providerLabel = providerStatus?.display_name || (provider === 'google' ? 'Google Calendar' : 'Outlook Calendar');
                     const providerReady = Boolean(providerStatus?.enabled);
+                    const connectionStatus = (connection?.status || '').toLowerCase();
+                    const connectionNeedsReconnect = Boolean(connection && connectionStatus !== 'active');
                     const providerStatusLabel = !providerReady
                       ? pick('Setup required', 'Потрібне налаштування')
+                      : connectionNeedsReconnect
+                        ? 'Reconnect required'
                       : connection
                         ? pick('Connected', 'Підключено')
                         : pick('Ready', 'Готово');
                     const providerStatusClass = !providerReady
                       ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : connectionNeedsReconnect
+                        ? 'border-rose-300 bg-rose-50 text-rose-700'
                       : connection
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                         : 'border-slate-300 bg-slate-50 text-slate-700';
@@ -2022,8 +2033,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-slate-600">
-                          {providerStatus?.setup_hint ||
-                            pick('OAuth configured. Connect to import busy/free blocks.', 'OAuth налаштовано. Підключіться для імпорту busy/free блоків.')}
+                          {connectionNeedsReconnect
+                            ? 'Connection is stale or revoked. Reconnect before saving calendars or write-back.'
+                            : providerStatus?.setup_hint ||
+                              pick('OAuth configured. Connect to import busy/free blocks.', 'OAuth налаштовано. Підключіться для імпорту busy/free блоків.')}
                         </p>
                         {!providerReady && providerStatus?.missing_required_env && providerStatus.missing_required_env.length > 0 && (
                           <p className="mt-1 text-[11px] text-slate-500">{providerStatus.missing_required_env.join(', ')}</p>
@@ -2058,10 +2071,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                             <p className="text-xs text-slate-700">
                               {pick('Connected account', 'Підключений акаунт')}: <span className="font-semibold">{connection.account_email || 'n/a'}</span>
                             </p>
+                            <p className="text-[11px] text-slate-500">Status: {connection.status}</p>
                             <p className="text-[11px] text-slate-500">
                               {pick('Calendars discovered', 'Знайдено календарів')}: {connection.calendar_count} ·{' '}
                               {pick('Conflict calendars selected', 'Вибрано для конфліктів')}: {connection.selected_conflict_calendar_count}
                             </p>
+                            {connectionNeedsReconnect && (
+                              <p className="text-xs text-rose-700">
+                                Reconnect this provider to refresh access before editing conflict/write-back calendars.
+                              </p>
+                            )}
                             {calendars.length > 0 ? (
                               <>
                                 <fieldset className="rounded-lg border border-emerald-100 bg-white p-2">
@@ -2074,6 +2093,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                         <input
                                           type="checkbox"
                                           checked={calendar.selected_for_conflicts}
+                                          disabled={connectionNeedsReconnect}
                                           onChange={(event) => onToggleCalendarConflict(provider, calendar.id, event.target.checked)}
                                         />
                                         <span>
@@ -2089,6 +2109,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                   <span>{pick('Write-back calendar', 'Календар для запису')}</span>
                                   <select
                                     value={calendars.find((calendar) => calendar.selected_for_writeback)?.id || ''}
+                                    disabled={connectionNeedsReconnect}
                                     onChange={(event) => onSelectCalendarWriteback(provider, event.target.value)}
                                     className="h-9 rounded-lg border border-emerald-200 bg-white px-2 text-sm"
                                   >
@@ -2104,7 +2125,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                 <button
                                   type="button"
                                   onClick={() => void onSaveCalendarConfig(provider)}
-                                  disabled={savingCalendarConfigProvider === provider}
+                                  disabled={savingCalendarConfigProvider === provider || connectionNeedsReconnect}
                                   className="touch-target rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
                                 >
                                   {savingCalendarConfigProvider === provider ? pick('Saving...', 'Збереження...') : pick('Save calendar settings', 'Зберегти налаштування')}
@@ -2131,6 +2152,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <p className="mt-1 text-xs text-slate-600">
                     Write the finalized slot to one connected calendar. Manual write is available after finalization.
                   </p>
+                  {activeCalendarConnectionsCount === 0 && (
+                    <p className="mt-2 text-xs text-rose-700">
+                      No active calendar connections are available. Connect or reconnect Google/Outlook first.
+                    </p>
+                  )}
                   {!calendarWritebackFeatureEnabled && (
                     <p className="mt-2 text-xs text-amber-800">
                       Feature is disabled on this server. Set <code>GO_CALENDAR_WRITEBACK_ENABLED=true</code> to enable it.
