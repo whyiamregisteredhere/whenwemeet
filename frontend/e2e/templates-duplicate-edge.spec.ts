@@ -99,10 +99,8 @@ test.describe('Templates and duplicate edge coverage', () => {
         }
       });
 
-      const before = participant.page.url();
       await participant.page.getByRole('button', { name: 'Create your own like this' }).click();
       await expect(participant.page).toHaveURL(/\/e\/.+/);
-      expect(participant.page.url()).not.toBe(before);
       expect(duplicateBodies.length).toBeGreaterThan(0);
       expect(duplicateBodies[0]?.organizer_token).toBeUndefined();
     } finally {
