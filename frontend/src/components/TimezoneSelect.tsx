@@ -234,7 +234,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
             aria-modal="true"
             aria-labelledby={pickerTitleId}
             tabIndex={-1}
-            className="timezone-picker-panel fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl"
+            className="timezone-picker-panel safe-bottom-sheet fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl"
           >
             <div className="mb-2 flex items-center justify-between">
               <p id={pickerTitleId} className="text-sm font-semibold text-ink">{pick('Select timezone', 'Оберіть часовий пояс')}</p>

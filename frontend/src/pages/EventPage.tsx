@@ -2733,7 +2733,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               aria-modal="true"
               aria-label={pick('Share event', 'Поділитися подією')}
               tabIndex={-1}
-              className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
+              className="safe-bottom-sheet fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
             >
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-semibold text-ink">{pick('Share event', 'Поділитися подією')}</p>

@@ -2218,7 +2218,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
 
             {(!isMobileWizard || isShareStep) && (
-              <div className="sticky bottom-2 z-20 -mx-1 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur">
+              <div className="safe-sticky-actions sticky z-20 -mx-1 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur">
                 <p className="mb-2 text-xs text-slate-600">
                   {pick(
                     "We'll scroll to the ready section after create.",
@@ -2250,7 +2250,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   aria-modal="true"
                   aria-labelledby="template-sheet-title"
                   tabIndex={-1}
-                  className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] overflow-auto rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel"
+                  className="safe-bottom-sheet fixed inset-x-0 bottom-0 z-50 max-h-[78vh] overflow-auto rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel"
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <p id="template-sheet-title" className="text-sm font-semibold text-ink">
