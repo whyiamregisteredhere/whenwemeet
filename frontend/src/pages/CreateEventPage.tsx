@@ -1330,7 +1330,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
   return (
     <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-4 sm:px-4 sm:py-5' : 'px-4 py-6 sm:px-6'}`}>
-      <div className={`mx-auto ${isCompactTemplate ? 'max-w-5xl' : 'max-w-4xl'}`}>
+      <div className={`mx-auto ${isCompactTemplate ? 'max-w-5xl' : 'max-w-6xl'}`}>
         <header className={`mb-5 rounded-2xl border border-emerald-100 bg-white shadow-panel ${isCompactTemplate ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}`}>
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">whenwemeet.io</p>
@@ -1341,18 +1341,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               {pick('About', 'Про сервіс')}
             </Link>
           </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(180px,220px)_auto] sm:items-center">
-            <div className="w-full max-w-full sm:w-[200px]">
+          <div className="mt-3 grid gap-2 lg:grid-cols-[220px_minmax(0,1fr)_minmax(220px,320px)] lg:items-start">
+            <div className="w-full max-w-full sm:w-[200px] lg:w-full">
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
+            <details className="rounded-xl border border-emerald-100 bg-canvas/40 p-2">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-700">{pick('Layout template', 'Шаблон інтерфейсу')}</summary>
+              <div className="mt-2">
+                <UITemplateSwitcher />
+              </div>
+            </details>
           </div>
-          <details className="mt-2 rounded-xl border border-emerald-100 bg-canvas/40 p-2">
-            <summary className="cursor-pointer text-xs font-semibold text-slate-700">{pick('Layout template', 'Шаблон інтерфейсу')}</summary>
-            <div className="mt-2">
-              <UITemplateSwitcher />
-            </div>
-          </details>
           <h1 className="mt-4 font-display text-[27px] leading-[1.02] tracking-[-0.01em] text-ink sm:text-[32px]">
             {pick('Create your availability poll', 'Створіть опитування доступності')}
           </h1>
@@ -1530,7 +1530,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {!created && (
           <section className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
             <h2 className="font-display text-xl">{pick('Create event', 'Створити подію')}</h2>
-            <form id="create-event-form" className="mt-4 grid gap-4" onSubmit={onSubmit}>
+            <form id="create-event-form" data-testid="create-event-form" className="mt-4 grid gap-4" onSubmit={onSubmit}>
             {isMobileWizard && (
               <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Create flow', 'Створення')}</p>
@@ -1561,7 +1561,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             )}
 
             {(!isMobileWizard || isDetailsStep) && (
-              <>
+              <div className={isMobileWizard ? 'grid gap-3' : 'grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.95fr)] xl:items-start'}>
+                <div
+                  data-testid="create-setup-rail"
+                  className={isMobileWizard ? 'grid gap-3' : 'grid gap-3 xl:col-start-2 xl:row-start-1'}
+                >
                 <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                   <p className="text-sm font-medium">{pick('Planning mode', 'Режим планування')}</p>
                   <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1646,6 +1650,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     )}
                   </section>
                 )}
+                </div>
+                <div
+                  data-testid="create-details-main"
+                  className={isMobileWizard ? 'grid gap-3' : 'grid gap-3 xl:col-start-1 xl:row-start-1'}
+                >
                 <div className={`grid gap-3 ${isSimplePlanningMode && !isMobileWizard ? 'lg:grid-cols-2' : ''}`}>
                   <label className="grid gap-1 text-sm">
                     <span className="font-medium">{pick('Title', 'Назва')}</span>
@@ -1914,7 +1923,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </button>
                   </div>
                 )}
-              </>
+                </div>
+              </div>
             )}
 
             {(!isMobileWizard || isAvailabilityStep) && (
@@ -2023,9 +2033,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </section>
                   )}
                   {showAdvancedAvailabilityEditor && (
-                    <>
+                    <div className={isMobileWizard ? 'grid gap-2' : 'grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start'}>
                       {showOverlayTools && (
-                        <details className="mb-3 rounded-2xl border border-emerald-100 bg-canvas/50 p-3" open={!isMobileWizard}>
+                        <details
+                          className={`rounded-2xl border border-emerald-100 bg-canvas/50 p-3 ${isMobileWizard ? '' : 'xl:col-start-2 xl:row-start-1'}`}
+                          open={!isMobileWizard}
+                        >
                           <summary className="cursor-pointer text-sm font-medium text-ink">Calendar overlay (beta)</summary>
                           <p className="mt-2 text-xs text-slate-600">
                             {pick('Connect calendar (Google / Outlook)', 'Підключіть календар (Google / Outlook)')}
@@ -2135,7 +2148,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       )}
                       <DeferredMount
                         testId="proposed-slots-grid-panel"
-                        className="defer-render max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3"
+                        className={`defer-render max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3 ${
+                          isMobileWizard ? '' : 'xl:col-start-1 xl:row-start-1'
+                        }`}
                         rootMargin="460px 0px"
                         minHeight={420}
                         placeholder={
@@ -2159,13 +2174,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           overlaySuggestedSlots={overlaySuggestedSlots}
                         />
                       </DeferredMount>
-                      <p className="mt-2 text-xs text-slate-500">
+                      <p className={`mt-2 text-xs text-slate-500 ${isMobileWizard ? '' : 'xl:col-start-1'}`}>
                         {pick(
                           'Long grid? Scroll inside this panel to review times faster.',
                           'Дуже довга сітка? Прокручуйте всередині цієї панелі, щоб швидше переглядати часи.'
                         )}
                       </p>
-                    </>
+                    </div>
                   )}
                 </div>
                 {isMobileWizard && (

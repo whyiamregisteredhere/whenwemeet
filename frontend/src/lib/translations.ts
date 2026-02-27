@@ -1701,7 +1701,9 @@ const FALLBACK_TRANSLATION_KEYS = [
   "Can't make",
   "You can't make",
   'can make',
-  "can't make"
+  "can't make",
+  'Open availability poll | whenwemeet.io',
+  'Open this availability poll and vote in one tap.'
 ] as const;
 
 for (const dictionary of Object.values(TRANSLATIONS_BY_LOCALE)) {

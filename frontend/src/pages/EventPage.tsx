@@ -1751,7 +1751,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 pb-16 pt-3 sm:px-4 sm:pb-6 sm:pt-4' : 'px-4 pb-24 pt-5 sm:pb-8 sm:pt-6'}`}
       style={mainBackgroundStyle}
     >
-      <div className={`mx-auto ${isCompactTemplate ? 'max-w-6xl space-y-3' : 'max-w-5xl space-y-4'}`}>
+      <div className={`mx-auto ${isCompactTemplate ? 'max-w-6xl space-y-3' : 'max-w-6xl space-y-4'}`}>
         <header
           className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${
             isParticipantView ? (isCompactTemplate ? 'p-2.5 sm:p-3' : 'p-3') : isCompactTemplate ? 'p-2.5 sm:p-3' : 'p-3 sm:p-4'
@@ -1794,18 +1794,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </span>
             </div>
           </div>
-          <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(180px,220px)_auto] sm:items-center">
-            <div className="w-full max-w-full sm:w-[200px]">
+          <div className="mt-2 grid gap-2 lg:grid-cols-[220px_minmax(0,1fr)_minmax(220px,320px)] lg:items-start">
+            <div className="w-full max-w-full sm:w-[200px] lg:w-full">
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
+            <details className="rounded-xl border border-emerald-100 bg-canvas/40 p-2">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-700">{pick('Layout template', 'Шаблон інтерфейсу')}</summary>
+              <div className="mt-2">
+                <UITemplateSwitcher />
+              </div>
+            </details>
           </div>
-          <details className="mt-2 rounded-xl border border-emerald-100 bg-canvas/40 p-2">
-            <summary className="cursor-pointer text-xs font-semibold text-slate-700">{pick('Layout template', 'Шаблон інтерфейсу')}</summary>
-            <div className="mt-2">
-              <UITemplateSwitcher />
-            </div>
-          </details>
           {error && <p className="relative mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
         </header>
 
@@ -1889,7 +1889,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
 
         {isOrganizerView && (
-          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+          <section className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.45fr)]">
+          <section data-testid="organizer-share-panel" className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share event', 'Поділитися подією')}</p>
             <p className="mb-2 text-xs text-slate-500">
               {participantCount > 0
@@ -1920,10 +1921,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <p className="mt-2 text-xs text-rose-700">{pick('Copy failed in this browser.', 'Копіювання не вдалося у цьому браузері.')}</p>
             )}
           </section>
-        )}
-
-        {isOrganizerView && (
           <details
+            data-testid="organizer-advanced-panel"
             className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
             open={showAdvancedOrganizerTools}
             onToggle={(event) => setShowAdvancedOrganizerTools(event.currentTarget.open)}
@@ -2320,6 +2319,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </section>
             </div>
           </details>
+          </section>
         )}
 
         {isOrganizerView && (
