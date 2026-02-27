@@ -142,7 +142,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
   const pickerPanelId = useId();
   const pickerTitleId = useId();
   const pickerListboxId = useId();
-  const panelRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);

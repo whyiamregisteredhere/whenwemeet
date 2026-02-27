@@ -297,9 +297,9 @@ export function EventPage() {
   const [showFinalizeMode, setShowFinalizeMode] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const shareDialogRef = useRef<HTMLElement | null>(null);
+  const shareDialogRef = useRef<HTMLDivElement | null>(null);
   const shareDialogCloseRef = useRef<HTMLButtonElement | null>(null);
-  const qrDialogRef = useRef<HTMLElement | null>(null);
+  const qrDialogRef = useRef<HTMLDivElement | null>(null);
   const qrDialogCloseRef = useRef<HTMLButtonElement | null>(null);
 
   const lastSynced = useRef<{ slotsKey: string; timezone: string }>({

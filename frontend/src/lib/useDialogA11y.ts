@@ -31,11 +31,13 @@ type HiddenTargetState = {
 function markElementInert(element: HTMLElement): HiddenTargetState {
   const prevAriaHidden = element.getAttribute('aria-hidden');
   const hadInertAttribute = element.hasAttribute('inert');
-  const prevInertValue = 'inert' in element ? Boolean((element as HTMLElement & { inert?: boolean }).inert) : false;
+  const elementWithInert = element as HTMLElement & { inert?: boolean };
+  const canUseInertProperty = typeof elementWithInert.inert === 'boolean';
+  const prevInertValue = canUseInertProperty ? Boolean(elementWithInert.inert) : false;
 
   element.setAttribute('aria-hidden', 'true');
-  if ('inert' in element) {
-    (element as HTMLElement & { inert?: boolean }).inert = true;
+  if (canUseInertProperty) {
+    elementWithInert.inert = true;
   } else {
     element.setAttribute('inert', '');
   }
@@ -49,14 +51,17 @@ function markElementInert(element: HTMLElement): HiddenTargetState {
 }
 
 function restoreElementInert(state: HiddenTargetState) {
+  const elementWithInert = state.element as HTMLElement & { inert?: boolean };
+  const canUseInertProperty = typeof elementWithInert.inert === 'boolean';
+
   if (state.prevAriaHidden === null) {
     state.element.removeAttribute('aria-hidden');
   } else {
     state.element.setAttribute('aria-hidden', state.prevAriaHidden);
   }
 
-  if ('inert' in state.element) {
-    (state.element as HTMLElement & { inert?: boolean }).inert = state.prevInertValue;
+  if (canUseInertProperty) {
+    elementWithInert.inert = state.prevInertValue;
   } else if (state.hadInertAttribute) {
     state.element.setAttribute('inert', '');
   } else {
@@ -70,8 +75,8 @@ function collectBackgroundTargets(dialog: HTMLElement): HiddenTargetState[] {
   let node: HTMLElement | null = dialog;
 
   while (node && node.parentElement) {
-    const parent = node.parentElement;
-    for (const sibling of Array.from(parent.children)) {
+    const parentElement: HTMLElement = node.parentElement;
+    for (const sibling of Array.from(parentElement.children)) {
       if (!(sibling instanceof HTMLElement) || sibling === node) {
         continue;
       }
@@ -84,10 +89,10 @@ function collectBackgroundTargets(dialog: HTMLElement): HiddenTargetState[] {
       seen.add(sibling);
       hiddenStates.push(markElementInert(sibling));
     }
-    if (parent === document.body) {
+    if (parentElement === document.body) {
       break;
     }
-    node = parent;
+    node = parentElement;
   }
 
   return hiddenStates;
