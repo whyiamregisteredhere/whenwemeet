@@ -56,6 +56,7 @@ type HeatmapSlot = {
   count: number;
   available_count: number;
   if_needed_count: number;
+  cannot_make_count: number;
 };
 
 type EventView = {
@@ -65,6 +66,7 @@ type EventView = {
   heatmap: HeatmapSlot[];
   my_availability: string[];
   my_if_needed_availability: string[];
+  my_cannot_make_availability: string[];
   slot_votes: Record<string, SlotVote[]>;
   is_organizer_view: boolean;
 };
@@ -93,6 +95,7 @@ type AvailabilityInput = {
   edit_token?: string;
   slot_start_utc?: string[];
   if_needed_slot_start_utc?: string[];
+  cannot_make_slot_start_utc?: string[];
 };
 
 type CalendarProviderStatus = {
@@ -150,6 +153,7 @@ type EventState = {
   eventSlots: EventSlot[];
   participants: Map<string, { participant: Participant; editToken: string }>;
   availabilityByParticipant: Map<string, string[]>;
+  cannotMakeByParticipant: Map<string, string[]>;
   hiddenParticipants: Set<string>;
   reminders: {
     deadline_utc: string;
@@ -672,6 +676,7 @@ export class MockApiServer {
       eventSlots,
       participants: new Map(),
       availabilityByParticipant: new Map(),
+      cannotMakeByParticipant: new Map(),
       hiddenParticipants: new Set(),
       reminders: null,
       webhook: null,
@@ -932,6 +937,7 @@ export class MockApiServer {
     const isOrganizerView = organizerToken === state.organizerToken;
 
     let myAvailability: string[] = [];
+    let myCannotMakeAvailability: string[] = [];
     if (participantId || editToken) {
       if (!participantId || !editToken) {
         await this.error(route, 401, 'participant_id and edit_token are required together');
@@ -947,6 +953,7 @@ export class MockApiServer {
         return;
       }
       myAvailability = state.availabilityByParticipant.get(participantId) || [];
+      myCannotMakeAvailability = state.cannotMakeByParticipant.get(participantId) || [];
     }
 
     const payload: EventView = {
@@ -958,6 +965,7 @@ export class MockApiServer {
       heatmap: this.buildHeatmap(state),
       my_availability: myAvailability,
       my_if_needed_availability: [],
+      my_cannot_make_availability: myCannotMakeAvailability,
       slot_votes: this.buildSlotVotes(state),
       is_organizer_view: isOrganizerView
     };
@@ -1229,6 +1237,7 @@ export class MockApiServer {
       editToken
     });
     state.availabilityByParticipant.set(participantId, []);
+    state.cannotMakeByParticipant.set(participantId, []);
     this.recordWebhookDelivery(state, 'participant.created');
 
     await this.json(route, 201, {
@@ -2006,7 +2015,8 @@ export class MockApiServer {
         continue;
       }
       const selectedSlots = state.availabilityByParticipant.get(participantId) || [];
-      if (selectedSlots.length === 0) {
+      const cannotMakeSlots = state.cannotMakeByParticipant.get(participantId) || [];
+      if (selectedSlots.length === 0 && cannotMakeSlots.length === 0) {
         count += 1;
       }
     }
@@ -2081,7 +2091,12 @@ export class MockApiServer {
     const nextSlots = [...new Set(nextSlotsRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
       a.localeCompare(b)
     );
+    const nextCannotMakeRaw = Array.isArray(payload.cannot_make_slot_start_utc) ? payload.cannot_make_slot_start_utc : [];
+    const nextCannotMake = [...new Set(nextCannotMakeRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
+      a.localeCompare(b)
+    );
     state.availabilityByParticipant.set(participantId, nextSlots);
+    state.cannotMakeByParticipant.set(participantId, nextCannotMake);
     this.recordWebhookDelivery(state, 'availability.updated');
 
     await this.json(route, 200, {
@@ -2226,8 +2241,10 @@ export class MockApiServer {
 
   private buildHeatmap(state: EventState): HeatmapSlot[] {
     const countBySlot = new Map<string, number>();
+    const cannotMakeBySlot = new Map<string, number>();
     for (const slot of state.eventSlots) {
       countBySlot.set(slot.slot_start_utc, 0);
+      cannotMakeBySlot.set(slot.slot_start_utc, 0);
     }
 
     for (const [participantId, selectedSlots] of state.availabilityByParticipant.entries()) {
@@ -2242,14 +2259,28 @@ export class MockApiServer {
       }
     }
 
+    for (const [participantId, selectedSlots] of state.cannotMakeByParticipant.entries()) {
+      if (state.hiddenParticipants.has(participantId)) {
+        continue;
+      }
+      for (const slot of selectedSlots) {
+        if (!cannotMakeBySlot.has(slot)) {
+          continue;
+        }
+        cannotMakeBySlot.set(slot, (cannotMakeBySlot.get(slot) || 0) + 1);
+      }
+    }
+
     return state.eventSlots.map((slot) => {
       const count = countBySlot.get(slot.slot_start_utc) || 0;
+      const cannotMakeCount = cannotMakeBySlot.get(slot.slot_start_utc) || 0;
       return {
         slot_start_utc: slot.slot_start_utc,
         slot_end_utc: slot.slot_end_utc,
         count,
         available_count: count,
-        if_needed_count: 0
+        if_needed_count: 0,
+        cannot_make_count: cannotMakeCount
       };
     });
   }
