@@ -212,6 +212,11 @@ describe('CreateEventPage UI behavior', () => {
     expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
   });
 
+  it('marks the heavy create-grid panel with deferred rendering hints', async () => {
+    renderCreatePage();
+    expect(await screen.findByTestId('proposed-slots-grid-panel')).toHaveClass('defer-render');
+  });
+
   it('applies template values in create form', async () => {
     const user = userEvent.setup();
     renderCreatePage();

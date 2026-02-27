@@ -556,6 +556,15 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
   });
 
+  it('marks the heavy availability grid with deferred rendering hints', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView());
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByTestId('availability-grid-surface')).toHaveClass('defer-render');
+  });
+
   it('skips live refresh while edits are dirty, then refreshes after save', async () => {
     saveParticipantCredentials('abc', {
       participantId: 'p1',

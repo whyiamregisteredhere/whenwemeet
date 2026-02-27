@@ -135,6 +135,12 @@ html[lang='uk'] body {
   padding-bottom: calc(1rem + env(safe-area-inset-bottom));
 }
 
+/* Reduce work for heavy sections until they approach the viewport. */
+.defer-render {
+  content-visibility: auto;
+  contain-intrinsic-size: 900px;
+}
+
 html.dark {
   color-scheme: dark;
 }

@@ -2132,7 +2132,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
                         </details>
                       )}
-                      <div className="max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3">
+                      <div data-testid="proposed-slots-grid-panel" className="defer-render max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3">
                         <ProposedSlotsPicker
                           key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
                           days={dayColumns}

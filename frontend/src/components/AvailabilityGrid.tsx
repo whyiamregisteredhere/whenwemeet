@@ -152,7 +152,8 @@ export function AvailabilityGrid({
 
   return (
     <div
-      className="overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+      data-testid="availability-grid-surface"
+      className="defer-render overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
       style={{ overflowAnchor: 'none' }}
       onPointerUp={() => setDragging(false)}
       onPointerCancel={() => setDragging(false)}

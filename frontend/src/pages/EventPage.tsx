@@ -2537,7 +2537,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
 
         {isOrganizerView && (
-          <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+          <section className="defer-render rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Slot voters', 'Голоси по слотах')}</p>
               <p className="text-[11px] text-slate-500">
