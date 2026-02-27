@@ -1151,6 +1151,38 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
   });
 
+  it('keeps Send nudge disabled until reminders are configured and non-respondents exist', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetReminderStatus.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      status: 'due_soon',
+      non_respondent_count: 0,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '2026-01-01T12:00:00Z',
+      cadence: 'daily',
+      in_app_reminder_supported: true
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Reminders')).toBeInTheDocument();
+
+    const sendNudgeButton = screen.getByRole('button', { name: 'Send nudge' });
+    expect(sendNudgeButton).toBeDisabled();
+    await user.click(sendNudgeButton);
+    expect(mockedSendReminderNudge).not.toHaveBeenCalled();
+  });
+
   it('configures webhook integration and sends test delivery', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

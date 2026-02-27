@@ -692,6 +692,39 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
   });
 
+  it('keeps mobile wizard hot-path buttons active and selected starts increasing', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const continueToAvailability = screen.getByRole('button', { name: 'Continue to availability' });
+    expect(continueToAvailability).toBeEnabled();
+
+    await user.type(screen.getByLabelText('Title'), 'Hot path mobile');
+    await user.click(continueToAvailability);
+
+    const selectedStartsLabel = screen.getByText(/Selected starts:\s*\d+/);
+    const parseSelectedStarts = (text: string | null): number => {
+      const match = text?.match(/(\d+)/);
+      return match ? Number.parseInt(match[1], 10) : 0;
+    };
+    const before = parseSelectedStarts(selectedStartsLabel.textContent);
+
+    const addBlockButton = screen.getByRole('button', { name: 'Add block' });
+    expect(addBlockButton).toBeEnabled();
+    await user.click(addBlockButton);
+
+    const after = parseSelectedStarts(selectedStartsLabel.textContent);
+    expect(after).toBeGreaterThan(before);
+
+    const continueToShare = screen.getByRole('button', { name: 'Continue to share' });
+    expect(continueToShare).toBeEnabled();
+    await user.click(continueToShare);
+
+    expect(screen.getByText('Share prep before create')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create event' })).toBeEnabled();
+  });
+
   it('does not show no-valid-starts error when starts are already selected', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
