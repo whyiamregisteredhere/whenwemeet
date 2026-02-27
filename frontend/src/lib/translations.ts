@@ -1668,6 +1668,8 @@ const FALLBACK_TRANSLATION_KEYS = [
   'Finalize mode',
   'Lock one or more final times only when responses are ready.',
   'Long grid? Scroll inside this panel to review times faster.',
+  'Loading availability grid...',
+  'Loading slot voter details...',
   'No slot selected. Finalizing now will close voting without a locked time.',
   'Reminders and integrations are grouped here to keep voting surfaces cleaner on mobile.',
   'Review',

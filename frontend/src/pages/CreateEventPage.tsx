@@ -15,6 +15,7 @@ import {
   startCalendarOverlayOAuth
 } from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { DeferredMount } from '../components/DeferredMount';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { TimezoneSelect } from '../components/TimezoneSelect';
@@ -2132,7 +2133,17 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           {overlayImportError && <p className="mt-2 text-xs text-rose-700">{overlayImportError}</p>}
                         </details>
                       )}
-                      <div data-testid="proposed-slots-grid-panel" className="defer-render max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3">
+                      <DeferredMount
+                        testId="proposed-slots-grid-panel"
+                        className="defer-render max-h-[70vh] overflow-auto rounded-2xl border border-emerald-100 bg-white p-2 sm:p-3"
+                        rootMargin="460px 0px"
+                        minHeight={420}
+                        placeholder={
+                          <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-emerald-100 bg-canvas/40 text-xs text-slate-600">
+                            {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
+                          </div>
+                        }
+                      >
                         <ProposedSlotsPicker
                           key={`${eventType}-${slotDurationMinutes}-${slotPickerRevision}`}
                           days={dayColumns}
@@ -2147,7 +2158,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           overlayBusySlots={overlayBusySlots}
                           overlaySuggestedSlots={overlaySuggestedSlots}
                         />
-                      </div>
+                      </DeferredMount>
                       <p className="mt-2 text-xs text-slate-500">
                         {pick(
                           'Long grid? Scroll inside this panel to review times faster.',

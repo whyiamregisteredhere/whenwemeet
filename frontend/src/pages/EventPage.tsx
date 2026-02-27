@@ -44,6 +44,7 @@ import {
   updateWebhookIntegration
 } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
+import { DeferredMount } from '../components/DeferredMount';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
@@ -2537,42 +2538,54 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
 
         {isOrganizerView && (
-          <section className="defer-render rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+          <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Slot voters', 'Голоси по слотах')}</p>
               <p className="text-[11px] text-slate-500">
                 {pick('Names update live as people vote.', 'Імена оновлюються наживо, коли люди голосують.')}
               </p>
             </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {slotChoices.map((slot) => {
-                const voters = slotVotes[slot.slot_start_utc] || [];
-                return (
-                  <div key={slot.slot_start_utc} className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
-                    <p className="text-[11px] font-semibold text-slate-700">
-                      {formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
-                    </p>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {pick('Voters', 'Голосів')}: {voters.length}
-                    </p>
-                    {voters.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {voters.map((voter) => (
-                          <span
-                            key={`${slot.slot_start_utc}-${voter.participant_id}`}
-                            className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-800"
-                          >
-                            {voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-2 text-[11px] text-slate-400">{pick('No votes yet', 'Ще немає голосів')}</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+            <DeferredMount
+              testId="slot-voters-lazy-section"
+              className="defer-render mt-3"
+              rootMargin="340px 0px"
+              minHeight={280}
+              placeholder={
+                <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-emerald-100 bg-canvas/40 text-xs text-slate-600">
+                  {pick('Loading slot voter details...', 'Завантаження деталей голосів...')}
+                </div>
+              }
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                {slotChoices.map((slot) => {
+                  const voters = slotVotes[slot.slot_start_utc] || [];
+                  return (
+                    <div key={slot.slot_start_utc} className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
+                      <p className="text-[11px] font-semibold text-slate-700">
+                        {formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {pick('Voters', 'Голосів')}: {voters.length}
+                      </p>
+                      {voters.length > 0 ? (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {voters.map((voter) => (
+                            <span
+                              key={`${slot.slot_start_utc}-${voter.participant_id}`}
+                              className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-800"
+                            >
+                              {voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-[11px] text-slate-400">{pick('No votes yet', 'Ще немає голосів')}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </DeferredMount>
           </section>
         )}
 
