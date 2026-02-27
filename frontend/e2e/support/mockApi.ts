@@ -101,6 +101,42 @@ type EventState = {
   participants: Map<string, { participant: Participant; editToken: string }>;
   availabilityByParticipant: Map<string, string[]>;
   hiddenParticipants: Set<string>;
+  reminders: {
+    deadline_utc: string;
+    cadence: string;
+    enabled: boolean;
+    last_sent_at: string | null;
+    sent_count: number;
+  } | null;
+  webhook: {
+    url: string;
+    enabled: boolean;
+    delivery_count: number;
+    last_event: string;
+    last_status: string;
+    last_http_status: number;
+    last_error: string;
+    last_delivered_at: string | null;
+  } | null;
+};
+
+type GroupRecord = {
+  slug: string;
+  name: string;
+  description: string;
+  default_event_type: EventType;
+  event_timezone: string;
+  slot_duration_minutes: number;
+  allow_if_needed: boolean;
+  proposed_slots: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+  event_count: number;
+  last_event_slug: string;
+  created_at: string;
+  eventSlugs: string[];
 };
 
 type SeedSlot = {
@@ -118,10 +154,72 @@ type SeedOneTimeEventInput = {
 
 const DEFAULT_DURATION_MINUTES = 30;
 const RECURRING_BASE_MONDAY = '2026-01-05';
-
-function nowISO(): string {
-  return new Date().toISOString();
-}
+const MOCK_OG_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WfQf3sAAAAASUVORK5CYII=',
+  'base64'
+);
+const MOCK_TEMPLATES = [
+  {
+    id: 'study-group',
+    name: 'Study group',
+    description: 'Evening recurring sessions for classmates.',
+    suggested_title: 'Study Group Session',
+    event_type: 'recurring',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 60,
+    proposed_slots: [
+      { weekday: 2, time: '18:00' },
+      { weekday: 2, time: '19:00' },
+      { weekday: 4, time: '18:00' },
+      { weekday: 4, time: '19:00' }
+    ]
+  },
+  {
+    id: 'standup',
+    name: 'Standup',
+    description: 'Weekday morning quick sync for teams.',
+    suggested_title: 'Team Standup',
+    event_type: 'recurring',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 15,
+    proposed_slots: [
+      { weekday: 1, time: '09:30' },
+      { weekday: 2, time: '09:30' },
+      { weekday: 3, time: '09:30' },
+      { weekday: 4, time: '09:30' },
+      { weekday: 5, time: '09:30' }
+    ]
+  },
+  {
+    id: 'dnd-night',
+    name: 'D&D night',
+    description: 'One-time weekend session planning.',
+    suggested_title: 'D&D Session',
+    event_type: 'one_time',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 180,
+    proposed_slots: [
+      { date: '2026-01-16', time: '18:00' },
+      { date: '2026-01-17', time: '18:00' },
+      { date: '2026-01-18', time: '18:00' }
+    ]
+  },
+  {
+    id: 'interview-loop',
+    name: 'Interview loop',
+    description: 'One-time hiring panel blocks.',
+    suggested_title: 'Interview Loop',
+    event_type: 'one_time',
+    event_timezone: 'UTC',
+    slot_duration_minutes: 60,
+    proposed_slots: [
+      { date: '2026-01-13', time: '10:00' },
+      { date: '2026-01-13', time: '11:00' },
+      { date: '2026-01-14', time: '10:00' },
+      { date: '2026-01-14', time: '11:00' }
+    ]
+  }
+];
 
 function twoDigits(value: number): string {
   return String(value).padStart(2, '0');
@@ -215,15 +313,47 @@ function extractParticipantId(pathname: string): string | null {
   return decodeURIComponent(match[1]);
 }
 
+function extractGroupSlugFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/api\/groups\/([^/]+)/);
+  if (!match) {
+    return null;
+  }
+  return decodeURIComponent(match[1]);
+}
+
 export class MockApiServer {
   private readonly events = new Map<string, EventState>();
+  private readonly groups = new Map<string, GroupRecord>();
+  private readonly nowMs: () => number;
+  private readonly trafficUniqueVisitors30d: number;
+  private readonly adsMinUniqueVisitors30d: number;
   private eventCounter = 0;
+  private groupCounter = 0;
   private participantCounter = 0;
+
+  constructor(options: { nowMs?: number; trafficUniqueVisitors30d?: number; adsMinUniqueVisitors30d?: number } = {}) {
+    if (typeof options.nowMs === 'number') {
+      const fixedNow = options.nowMs;
+      this.nowMs = () => fixedNow;
+    } else {
+      this.nowMs = () => Date.now();
+    }
+    this.trafficUniqueVisitors30d = typeof options.trafficUniqueVisitors30d === 'number' ? options.trafficUniqueVisitors30d : 5200;
+    this.adsMinUniqueVisitors30d = typeof options.adsMinUniqueVisitors30d === 'number' ? options.adsMinUniqueVisitors30d : 100000;
+  }
+
+  private nowDate(): Date {
+    return new Date(this.nowMs());
+  }
+
+  private nowISO(): string {
+    return this.nowDate().toISOString();
+  }
 
   async install(context: BrowserContext): Promise<void> {
     await context.route('**/*', async (route) => {
       const pathname = new URL(route.request().url()).pathname;
-      if (!pathname.startsWith('/api/')) {
+      if (!pathname.startsWith('/api/') && !pathname.startsWith('/og/events/')) {
         await route.continue();
         return;
       }
@@ -248,7 +378,7 @@ export class MockApiServer {
 
   private nextSlug(): string {
     this.eventCounter += 1;
-    return `e2e-${this.eventCounter.toString(36)}-${Date.now().toString(36)}`;
+    return `e2e-${this.eventCounter.toString(36)}-${this.nowMs().toString(36)}`;
   }
 
   private nextId(prefix: string): string {
@@ -268,8 +398,8 @@ export class MockApiServer {
     slots: SeedSlot[];
     allowIfNeeded: boolean;
   }): EventState {
-    const createdAt = nowISO();
-    const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const createdAt = this.nowISO();
+    const expiresAt = new Date(this.nowMs() + 365 * 24 * 60 * 60 * 1000).toISOString();
     const slotDurationMinutes = normalizeDurationMinutes(input.slotDurationMinutes);
 
     const slots = input.slots;
@@ -292,7 +422,7 @@ export class MockApiServer {
 
     eventSlots.sort((a, b) => a.slot_start_utc.localeCompare(b.slot_start_utc));
 
-    const startDate = eventSlots[0]?.day_key || new Date().toISOString().slice(0, 10);
+    const startDate = eventSlots[0]?.day_key || this.nowISO().slice(0, 10);
     const endDate = eventSlots[eventSlots.length - 1]?.day_key || startDate;
 
     const startMinutes = eventSlots.map((slot) => slot.time_sort);
@@ -330,7 +460,9 @@ export class MockApiServer {
       eventSlots,
       participants: new Map(),
       availabilityByParticipant: new Map(),
-      hiddenParticipants: new Set()
+      hiddenParticipants: new Set(),
+      reminders: null,
+      webhook: null
     };
   }
 
@@ -345,8 +477,78 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'GET' && path === '/api/admin/traffic/rolling-30d') {
+      await this.handleTrafficGate(route);
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/groups') {
+      await this.handleCreateGroup(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/groups\/[^/]+$/.test(path)) {
+      await this.handleGetGroup(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/groups\/[^/]+\/events$/.test(path)) {
+      await this.handleCreateGroupEvent(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/groups\/[^/]+\/history$/.test(path)) {
+      await this.handleGroupHistory(route);
+      return;
+    }
+
+    if (method === 'GET' && path === '/api/templates') {
+      await this.json(route, 200, { templates: MOCK_TEMPLATES });
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/calendar/overlay/ics') {
+      await this.handleCalendarOverlay(route);
+      return;
+    }
+
     if (method === 'GET' && /^\/api\/events\/[^/]+$/.test(path)) {
       await this.handleGetEvent(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/duplicate$/.test(path)) {
+      await this.handleDuplicateEvent(route);
+      return;
+    }
+
+    if (method === 'PATCH' && /^\/api\/events\/[^/]+\/reminders$/.test(path)) {
+      await this.handleUpdateReminders(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/reminders\/status$/.test(path)) {
+      await this.handleReminderStatus(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/reminders\/send$/.test(path)) {
+      await this.handleSendReminders(route);
+      return;
+    }
+
+    if (method === 'PATCH' && /^\/api\/events\/[^/]+\/integrations\/webhook$/.test(path)) {
+      await this.handleUpdateWebhookIntegration(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/integrations\/webhook\/status$/.test(path)) {
+      await this.handleWebhookStatus(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/integrations\/webhook\/test$/.test(path)) {
+      await this.handleWebhookTest(route);
       return;
     }
 
@@ -380,6 +582,11 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/results\.png$/.test(path)) {
+      await this.handleResultsImage(route);
+      return;
+    }
+
     if (method === 'GET' && /^\/api\/events\/[^/]+\/stream$/.test(path)) {
       await route.fulfill({
         status: 200,
@@ -388,6 +595,18 @@ export class MockApiServer {
           'Cache-Control': 'no-cache'
         },
         body: 'event: ready\ndata: {}\n\n'
+      });
+      return;
+    }
+
+    if (method === 'GET' && /^\/og\/events\/[^/]+\.png$/.test(path)) {
+      await route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=300, s-maxage=86400, stale-while-revalidate=600'
+        },
+        body: MOCK_OG_PNG
       });
       return;
     }
@@ -417,7 +636,7 @@ export class MockApiServer {
     this.events.set(slug, state);
 
     const eventUrl = new URL(route.request().url());
-    const shareURL = `${eventUrl.origin}/e/${slug}`;
+    const shareURL = `${eventUrl.origin}/s/${slug}`;
 
     await this.json(route, 201, {
       slug,
@@ -480,6 +699,239 @@ export class MockApiServer {
     await this.json(route, 200, payload);
   }
 
+  private async handleTrafficGate(route: Route): Promise<void> {
+    const adsEnabled = this.trafficUniqueVisitors30d >= this.adsMinUniqueVisitors30d;
+    await this.json(route, 200, {
+      rolling_30d_unique_visitors: this.trafficUniqueVisitors30d,
+      ads_min_unique_visitors_30d: this.adsMinUniqueVisitors30d,
+      ads_enabled: adsEnabled,
+      pricing_experiment_variant: adsEnabled ? 'founder_plus' : 'control',
+      as_of: this.nowISO()
+    });
+  }
+
+  private nextGroupSlug(name: string): string {
+    const normalized = name
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const base = normalized || 'group';
+    if (!this.groups.has(base)) {
+      return base;
+    }
+    this.groupCounter += 1;
+    return `${base}-${this.groupCounter}`;
+  }
+
+  private defaultGroupSlots(type: EventType): Array<{ date?: string; weekday?: number; time: string }> {
+    if (type === 'one_time') {
+      return [
+        { date: '2026-01-20', time: '18:00' },
+        { date: '2026-01-21', time: '18:00' }
+      ];
+    }
+    return [
+      { weekday: 2, time: '18:00' },
+      { weekday: 4, time: '18:00' }
+    ];
+  }
+
+  private async handleCreateGroup(route: Route): Promise<void> {
+    const payload = this.parseJson<{
+      name?: string;
+      description?: string;
+      default_event_type?: EventType;
+      event_timezone?: string;
+      slot_duration_minutes?: number;
+      allow_if_needed?: boolean;
+      proposed_slots?: Array<{ date?: string; weekday?: number; time?: string }>;
+    }>(route);
+
+    const name = (payload.name || '').trim();
+    if (!name) {
+      await this.error(route, 400, 'name is required');
+      return;
+    }
+    const defaultEventType: EventType = payload.default_event_type === 'one_time' ? 'one_time' : 'recurring';
+    const proposedSlots = Array.isArray(payload.proposed_slots)
+      ? payload.proposed_slots
+          .filter((slot) => typeof slot?.time === 'string' && /^\d{2}:\d{2}$/.test(slot.time))
+          .map((slot) => ({
+            date: typeof slot.date === 'string' ? slot.date : undefined,
+            weekday: typeof slot.weekday === 'number' ? slot.weekday : undefined,
+            time: slot.time as string
+          }))
+      : this.defaultGroupSlots(defaultEventType);
+
+    const group: GroupRecord = {
+      slug: this.nextGroupSlug(name),
+      name,
+      description: (payload.description || '').trim(),
+      default_event_type: defaultEventType,
+      event_timezone: (payload.event_timezone || '').trim() || 'UTC',
+      slot_duration_minutes: normalizeDurationMinutes(payload.slot_duration_minutes),
+      allow_if_needed: Boolean(payload.allow_if_needed),
+      proposed_slots: proposedSlots.length > 0 ? proposedSlots : this.defaultGroupSlots(defaultEventType),
+      event_count: 0,
+      last_event_slug: '',
+      created_at: this.nowISO(),
+      eventSlugs: []
+    };
+    this.groups.set(group.slug, group);
+    await this.json(route, 201, { group: this.groupPayload(group) });
+  }
+
+  private groupPayload(group: GroupRecord) {
+    return {
+      slug: group.slug,
+      name: group.name,
+      description: group.description,
+      default_event_type: group.default_event_type,
+      event_timezone: group.event_timezone,
+      slot_duration_minutes: group.slot_duration_minutes,
+      allow_if_needed: group.allow_if_needed,
+      proposed_slots: group.proposed_slots,
+      event_count: group.event_count,
+      last_event_slug: group.last_event_slug,
+      created_at: group.created_at
+    };
+  }
+
+  private groupHistoryPayload(group: GroupRecord, eventType?: EventType): Array<{
+    slug: string;
+    title: string;
+    event_type: EventType;
+    is_locked: boolean;
+    participant_count: number;
+    created_at: string;
+    last_accessed_at: string;
+  }> {
+    const events = [...group.eventSlugs]
+      .reverse()
+      .map((slug) => this.events.get(slug))
+      .filter((state): state is EventState => Boolean(state))
+      .filter((state) => (eventType ? state.event.event_type === eventType : true))
+      .map((state) => ({
+        slug: state.event.slug,
+        title: state.event.title,
+        event_type: state.event.event_type,
+        is_locked: state.event.is_locked,
+        participant_count: [...state.participants.keys()].filter((participantId) => !state.hiddenParticipants.has(participantId)).length,
+        created_at: state.event.created_at,
+        last_accessed_at: state.event.created_at
+      }));
+    return events;
+  }
+
+  private async handleGetGroup(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const groupSlug = extractGroupSlugFromPath(requestUrl.pathname);
+    if (!groupSlug) {
+      await this.error(route, 400, 'Invalid group slug');
+      return;
+    }
+    const group = this.groups.get(groupSlug);
+    if (!group) {
+      await this.error(route, 404, 'Group not found');
+      return;
+    }
+    const recentEvents = this.groupHistoryPayload(group).slice(0, 5);
+    await this.json(route, 200, {
+      group: this.groupPayload(group),
+      recent_events: recentEvents
+    });
+  }
+
+  private async handleCreateGroupEvent(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const groupSlug = extractGroupSlugFromPath(requestUrl.pathname);
+    if (!groupSlug) {
+      await this.error(route, 400, 'Invalid group slug');
+      return;
+    }
+    const group = this.groups.get(groupSlug);
+    if (!group) {
+      await this.error(route, 404, 'Group not found');
+      return;
+    }
+    const payload = this.parseJson<{
+      title?: string;
+      event_type?: EventType;
+      event_timezone?: string;
+      slot_duration_minutes?: number;
+      allow_if_needed?: boolean;
+      proposed_slots?: Array<{ date?: string; weekday?: number; time?: string }>;
+    }>(route);
+
+    const eventType: EventType = payload.event_type === 'one_time' ? 'one_time' : payload.event_type === 'recurring' ? 'recurring' : group.default_event_type;
+    const normalizedPayload: CreateEventPayload = {
+      title: (payload.title || '').trim() || `${group.name} scheduling`,
+      event_type: eventType,
+      event_timezone: (payload.event_timezone || '').trim() || group.event_timezone,
+      slot_duration_minutes: payload.slot_duration_minutes ?? group.slot_duration_minutes,
+      allow_if_needed: payload.allow_if_needed ?? group.allow_if_needed,
+      proposed_slots:
+        Array.isArray(payload.proposed_slots) && payload.proposed_slots.length > 0
+          ? payload.proposed_slots
+          : eventType === group.default_event_type
+            ? group.proposed_slots
+            : this.defaultGroupSlots(eventType)
+    };
+    const slots = toSeedSlots(normalizedPayload);
+    if (slots.length === 0) {
+      await this.error(route, 400, 'At least one proposed slot is required');
+      return;
+    }
+
+    const slug = this.nextSlug();
+    const state = this.createEventState({
+      slug,
+      title: normalizedPayload.title || 'Untitled event',
+      eventType,
+      eventTimezone: normalizedPayload.event_timezone || 'UTC',
+      slotDurationMinutes: normalizedPayload.slot_duration_minutes ?? DEFAULT_DURATION_MINUTES,
+      slots,
+      allowIfNeeded: Boolean(normalizedPayload.allow_if_needed)
+    });
+    this.events.set(slug, state);
+    group.eventSlugs.push(slug);
+    group.event_count = group.eventSlugs.length;
+    group.last_event_slug = slug;
+    this.groups.set(groupSlug, group);
+
+    await this.json(route, 201, {
+      group_slug: groupSlug,
+      slug,
+      organizer_token: state.organizerToken,
+      share_url: `${requestUrl.origin}/s/${slug}`,
+      event: state.event
+    });
+  }
+
+  private async handleGroupHistory(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const groupSlug = extractGroupSlugFromPath(requestUrl.pathname);
+    if (!groupSlug) {
+      await this.error(route, 400, 'Invalid group slug');
+      return;
+    }
+    const group = this.groups.get(groupSlug);
+    if (!group) {
+      await this.error(route, 404, 'Group not found');
+      return;
+    }
+    const eventType = requestUrl.searchParams.get('event_type');
+    if (eventType && eventType !== 'one_time' && eventType !== 'recurring') {
+      await this.error(route, 400, 'event_type must be one_time or recurring');
+      return;
+    }
+    await this.json(route, 200, {
+      group: this.groupPayload(group),
+      events: this.groupHistoryPayload(group, eventType === 'one_time' || eventType === 'recurring' ? eventType : undefined)
+    });
+  }
+
   private async handleCreateParticipant(route: Route): Promise<void> {
     const requestUrl = new URL(route.request().url());
     const slug = extractSlugFromPath(requestUrl.pathname);
@@ -503,7 +955,7 @@ export class MockApiServer {
       name: anonymous ? '' : (payload.name || '').trim(),
       timezone: (payload.timezone || '').trim() || 'UTC',
       anonymous,
-      created_at: nowISO()
+      created_at: this.nowISO()
     };
 
     state.participants.set(participantId, {
@@ -511,11 +963,491 @@ export class MockApiServer {
       editToken
     });
     state.availabilityByParticipant.set(participantId, []);
+    this.recordWebhookDelivery(state, 'participant.created');
 
     await this.json(route, 201, {
       participant,
       edit_token: editToken
     });
+  }
+
+  private async handleDuplicateEvent(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+
+    const payload = this.parseJson<{ title?: string }>(route);
+    const nextSlug = this.nextSlug();
+    const duplicatedTitle = (payload.title || '').trim() || `${state.event.title} (copy)`;
+    const sourceSlots: SeedSlot[] = state.eventSlots.map((slot) => ({
+      date: slot.day_key,
+      time: slot.time_key
+    }));
+
+    const duplicated = this.createEventState({
+      slug: nextSlug,
+      title: duplicatedTitle,
+      eventType: state.event.event_type,
+      eventTimezone: state.event.event_timezone,
+      slotDurationMinutes: state.event.slot_duration_minutes,
+      slots: sourceSlots,
+      allowIfNeeded: state.event.allow_if_needed
+    });
+    this.events.set(nextSlug, duplicated);
+
+    const eventUrl = new URL(route.request().url());
+    await this.json(route, 201, {
+      slug: nextSlug,
+      organizer_token: duplicated.organizerToken,
+      share_url: `${eventUrl.origin}/s/${nextSlug}`,
+      event: duplicated.event,
+      source_slug: slug
+    });
+  }
+
+  private async handleCalendarOverlay(route: Route): Promise<void> {
+    const payload = this.parseJson<{
+      ics_text?: string;
+      event_type?: 'one_time' | 'recurring';
+      day_keys?: string[];
+      event_timezone?: string;
+      slot_duration_minutes?: number;
+      range_start?: string;
+      range_end?: string;
+    }>(route);
+
+    const icsText = (payload.ics_text || '').trim();
+    if (!icsText) {
+      await this.error(route, 400, 'ics_text is required');
+      return;
+    }
+    const dayKeys = Array.isArray(payload.day_keys) ? payload.day_keys.filter((value) => typeof value === 'string' && value.trim().length > 0) : [];
+    if (dayKeys.length === 0) {
+      await this.error(route, 400, 'day_keys is required');
+      return;
+    }
+
+    const eventType = payload.event_type === 'recurring' ? 'recurring' : 'one_time';
+    const duration = typeof payload.slot_duration_minutes === 'number' && Number.isFinite(payload.slot_duration_minutes) ? payload.slot_duration_minutes : 30;
+    const rangeStart = this.parseRangeClock(payload.range_start || '08:00');
+    const rangeEnd = this.parseRangeClock(payload.range_end || '20:00');
+    if (rangeStart === null || rangeEnd === null || rangeEnd <= rangeStart) {
+      await this.error(route, 400, 'invalid range');
+      return;
+    }
+
+    const busyIntervals = this.parseICSBusyIntervals(icsText);
+    const busyBlocks: Array<{ day_key: string; time_key: string; slot_start_utc: string; slot_end_utc: string }> = [];
+    const suggestedSlots: Array<{ day_key: string; time_key: string; slot_start_utc: string; slot_end_utc: string }> = [];
+
+    for (const dayKey of dayKeys) {
+      let baseDate: Date | null = null;
+      if (eventType === 'one_time') {
+        const parsed = Date.parse(`${dayKey}T00:00:00Z`);
+        if (Number.isNaN(parsed)) {
+          continue;
+        }
+        baseDate = new Date(parsed);
+      } else {
+        const weekday = Number.parseInt(dayKey, 10);
+        if (Number.isNaN(weekday) || weekday < 0 || weekday > 6) {
+          continue;
+        }
+        baseDate = this.recurringReferenceDateUTC(weekday);
+      }
+
+      for (let minute = rangeStart; minute + duration <= rangeEnd; minute += 15) {
+        const slotStart = new Date(baseDate.getTime() + minute * 60_000);
+        const slotEnd = new Date(slotStart.getTime() + duration * 60_000);
+        const slot = {
+          day_key: dayKey,
+          time_key: this.formatClock(minute),
+          slot_start_utc: slotStart.toISOString(),
+          slot_end_utc: slotEnd.toISOString()
+        };
+        if (this.overlapsBusyIntervals(busyIntervals, slotStart.getTime(), slotEnd.getTime())) {
+          busyBlocks.push(slot);
+        } else {
+          suggestedSlots.push(slot);
+        }
+      }
+    }
+
+    await this.json(route, 200, {
+      privacy_mode: 'busy_free_only',
+      parsed_events: busyIntervals.length,
+      busy_blocks: busyBlocks,
+      suggested_slots: suggestedSlots
+    });
+  }
+
+  private parseICSBusyIntervals(icsText: string): Array<{ startMs: number; endMs: number }> {
+    const content = icsText.replace(/\r\n/g, '\n');
+    const eventBlocks = content
+      .split('BEGIN:VEVENT')
+      .slice(1)
+      .map((block) => block.split('END:VEVENT')[0] || '');
+    const intervals: Array<{ startMs: number; endMs: number }> = [];
+
+    for (const block of eventBlocks) {
+      const startMatch = block.match(/DTSTART[^:]*:([^\n]+)/i);
+      const endMatch = block.match(/DTEND[^:]*:([^\n]+)/i);
+      if (!startMatch || !endMatch) {
+        continue;
+      }
+      const start = this.parseICSDateTime(startMatch[1].trim());
+      const end = this.parseICSDateTime(endMatch[1].trim());
+      if (!start || !end) {
+        continue;
+      }
+      if (end.getTime() <= start.getTime()) {
+        continue;
+      }
+      intervals.push({ startMs: start.getTime(), endMs: end.getTime() });
+    }
+    return intervals;
+  }
+
+  private parseICSDateTime(value: string): Date | null {
+    const trimmed = value.trim();
+    const longZulu = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
+    const shortZulu = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})Z$/;
+    const longLocal = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})$/;
+    const shortLocal = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})$/;
+    const dateOnly = /^(\d{4})(\d{2})(\d{2})$/;
+
+    const parseParts = (match: RegExpMatchArray, hasSeconds: boolean, isZulu: boolean): Date => {
+      const year = Number.parseInt(match[1], 10);
+      const month = Number.parseInt(match[2], 10) - 1;
+      const day = Number.parseInt(match[3], 10);
+      const hour = Number.parseInt(match[4], 10);
+      const minute = Number.parseInt(match[5], 10);
+      const second = hasSeconds ? Number.parseInt(match[6], 10) : 0;
+      if (isZulu) {
+        return new Date(Date.UTC(year, month, day, hour, minute, second));
+      }
+      return new Date(Date.UTC(year, month, day, hour, minute, second));
+    };
+
+    const longZuluMatch = trimmed.match(longZulu);
+    if (longZuluMatch) {
+      return parseParts(longZuluMatch, true, true);
+    }
+    const shortZuluMatch = trimmed.match(shortZulu);
+    if (shortZuluMatch) {
+      return parseParts(shortZuluMatch, false, true);
+    }
+    const longLocalMatch = trimmed.match(longLocal);
+    if (longLocalMatch) {
+      return parseParts(longLocalMatch, true, false);
+    }
+    const shortLocalMatch = trimmed.match(shortLocal);
+    if (shortLocalMatch) {
+      return parseParts(shortLocalMatch, false, false);
+    }
+    const dateOnlyMatch = trimmed.match(dateOnly);
+    if (dateOnlyMatch) {
+      const year = Number.parseInt(dateOnlyMatch[1], 10);
+      const month = Number.parseInt(dateOnlyMatch[2], 10) - 1;
+      const day = Number.parseInt(dateOnlyMatch[3], 10);
+      return new Date(Date.UTC(year, month, day, 0, 0, 0));
+    }
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  private parseRangeClock(value: string): number | null {
+    const match = value.trim().match(/^(\d{2}):(\d{2})$/);
+    if (!match) {
+      return null;
+    }
+    const hours = Number.parseInt(match[1], 10);
+    const minutes = Number.parseInt(match[2], 10);
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+      return null;
+    }
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+      return null;
+    }
+    return hours * 60 + minutes;
+  }
+
+  private formatClock(totalMinutes: number): string {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  }
+
+  private recurringReferenceDateUTC(weekday: number): Date {
+    const monday = new Date(Date.UTC(2026, 0, 5, 0, 0, 0, 0));
+    const offset = weekday === 0 ? 6 : weekday - 1;
+    return new Date(monday.getTime() + offset * 24 * 60 * 60 * 1000);
+  }
+
+  private overlapsBusyIntervals(intervals: Array<{ startMs: number; endMs: number }>, slotStartMs: number, slotEndMs: number): boolean {
+    return intervals.some((interval) => slotStartMs < interval.endMs && slotEndMs > interval.startMs);
+  }
+
+  private async handleUpdateReminders(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string; deadline_utc?: string; cadence?: string; enabled?: boolean }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!payload.deadline_utc) {
+      await this.error(route, 400, 'deadline_utc is required');
+      return;
+    }
+
+    state.reminders = {
+      deadline_utc: payload.deadline_utc,
+      cadence: payload.cadence || 'daily',
+      enabled: payload.enabled !== false,
+      last_sent_at: state.reminders?.last_sent_at || null,
+      sent_count: state.reminders?.sent_count || 0
+    };
+    await this.json(route, 200, this.buildReminderStatusPayload(slug, state));
+  }
+
+  private async handleReminderStatus(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const organizerToken = route.request().headers()['x-organizer-token'] || requestUrl.searchParams.get('organizer_token') || '';
+    if (!organizerToken || organizerToken !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!state.reminders) {
+      await this.json(route, 200, {
+        slug,
+        configured: false,
+        enabled: false,
+        status: 'none',
+        non_respondent_count: this.nonRespondentCount(state),
+        sent_count: 0,
+        last_sent_at: null,
+        deadline_utc: '',
+        cadence: '',
+        in_app_reminder_supported: true
+      });
+      return;
+    }
+    await this.json(route, 200, this.buildReminderStatusPayload(slug, state));
+  }
+
+  private async handleSendReminders(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!state.reminders || !state.reminders.enabled) {
+      await this.error(route, 400, 'reminders are not configured');
+      return;
+    }
+    state.reminders.sent_count += 1;
+    state.reminders.last_sent_at = this.nowISO();
+    await this.json(route, 200, {
+      status: 'sent',
+      sent_count: state.reminders.sent_count,
+      non_respondents_notified: this.nonRespondentCount(state),
+      in_app_reminder_supported: true
+    });
+  }
+
+  private async handleUpdateWebhookIntegration(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string; url?: string; enabled?: boolean }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+
+    const url = (payload.url || '').trim();
+    const enabled = payload.enabled !== false && url.length > 0;
+    if (payload.enabled !== false && url.length === 0) {
+      await this.error(route, 400, 'url is required when webhook is enabled');
+      return;
+    }
+    if (!state.webhook) {
+      state.webhook = {
+        url: '',
+        enabled: false,
+        delivery_count: 0,
+        last_event: '',
+        last_status: '',
+        last_http_status: 0,
+        last_error: '',
+        last_delivered_at: null
+      };
+    }
+    state.webhook.url = url;
+    state.webhook.enabled = enabled;
+    await this.json(route, 200, this.webhookStatusPayload(slug, state));
+  }
+
+  private async handleWebhookStatus(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const organizerToken = route.request().headers()['x-organizer-token'] || requestUrl.searchParams.get('organizer_token') || '';
+    if (!organizerToken || organizerToken !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    await this.json(route, 200, this.webhookStatusPayload(slug, state));
+  }
+
+  private async handleWebhookTest(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!state.webhook || !state.webhook.enabled || !state.webhook.url) {
+      await this.error(route, 400, 'webhook is not configured');
+      return;
+    }
+    this.recordWebhookDelivery(state, 'webhook.test');
+    await this.json(route, 200, this.webhookStatusPayload(slug, state));
+  }
+
+  private recordWebhookDelivery(state: EventState, eventName: string) {
+    if (!state.webhook || !state.webhook.enabled || !state.webhook.url) {
+      return;
+    }
+    state.webhook.delivery_count += 1;
+    state.webhook.last_event = eventName;
+    state.webhook.last_status = 'delivered';
+    state.webhook.last_http_status = 204;
+    state.webhook.last_error = '';
+    state.webhook.last_delivered_at = this.nowISO();
+  }
+
+  private webhookStatusPayload(slug: string, state: EventState) {
+    const webhook = state.webhook;
+    return {
+      slug,
+      configured: Boolean(webhook && webhook.url),
+      enabled: webhook?.enabled ?? false,
+      url: webhook?.url ?? '',
+      delivery_count: webhook?.delivery_count ?? 0,
+      last_event: webhook?.last_event ?? '',
+      last_status: webhook?.last_status ?? '',
+      last_http_status: webhook?.last_http_status ?? 0,
+      last_error: webhook?.last_error ?? '',
+      last_delivered_at: webhook?.last_delivered_at ?? null
+    };
+  }
+
+  private buildReminderStatusPayload(slug: string, state: EventState) {
+    const reminders = state.reminders;
+    const deadline = reminders?.deadline_utc ? new Date(reminders.deadline_utc) : null;
+    const now = this.nowDate();
+    let status: 'none' | 'scheduled' | 'due_soon' | 'overdue' = 'none';
+    if (deadline && !Number.isNaN(deadline.getTime())) {
+      if (now.getTime() > deadline.getTime()) {
+        status = 'overdue';
+      } else if (deadline.getTime() - now.getTime() <= 24 * 60 * 60 * 1000) {
+        status = 'due_soon';
+      } else {
+        status = 'scheduled';
+      }
+    }
+    return {
+      slug,
+      configured: Boolean(reminders),
+      enabled: reminders?.enabled ?? false,
+      status,
+      non_respondent_count: this.nonRespondentCount(state),
+      sent_count: reminders?.sent_count ?? 0,
+      last_sent_at: reminders?.last_sent_at ?? null,
+      deadline_utc: reminders?.deadline_utc ?? '',
+      cadence: reminders?.cadence ?? '',
+      in_app_reminder_supported: true
+    };
+  }
+
+  private nonRespondentCount(state: EventState): number {
+    let count = 0;
+    for (const [participantId] of state.participants.entries()) {
+      if (state.hiddenParticipants.has(participantId)) {
+        continue;
+      }
+      const selectedSlots = state.availabilityByParticipant.get(participantId) || [];
+      if (selectedSlots.length === 0) {
+        count += 1;
+      }
+    }
+    return count;
   }
 
   private async handleUpdateParticipant(route: Route): Promise<void> {
@@ -587,6 +1519,7 @@ export class MockApiServer {
       a.localeCompare(b)
     );
     state.availabilityByParticipant.set(participantId, nextSlots);
+    this.recordWebhookDelivery(state, 'availability.updated');
 
     await this.json(route, 200, {
       updated_slots: nextSlots.length,
@@ -659,6 +1592,7 @@ export class MockApiServer {
     state.event.locked_slot_start_utc_list = uniqueSlots;
     state.event.locked_slot_start_utc = validSlots[0]?.slot_start_utc || null;
     state.event.locked_slot_end_utc = validSlots[0]?.slot_end_utc || null;
+    this.recordWebhookDelivery(state, 'poll.completed');
 
     await this.json(route, 200, {
       event: {
@@ -702,6 +1636,28 @@ export class MockApiServer {
       status: 200,
       headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
       body
+    });
+  }
+
+  private async handleResultsImage(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'public, max-age=60, s-maxage=600, stale-while-revalidate=300'
+      },
+      body: MOCK_OG_PNG
     });
   }
 

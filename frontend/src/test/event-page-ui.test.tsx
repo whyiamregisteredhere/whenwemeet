@@ -10,19 +10,35 @@ import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
 import {
   createParticipant,
+  duplicateEvent,
   eventUpdatesUrl,
+  fetchResultsImage,
   getEvent,
+  getReminderStatus,
+  getWebhookIntegrationStatus,
   lockEvent,
-  replaceAvailability
+  replaceAvailability,
+  sendReminderNudge,
+  sendWebhookIntegrationTest,
+  updateWebhookIntegration,
+  updateReminderConfig
 } from '../api/client';
 
 vi.mock('../api/client', () => ({
   createParticipant: vi.fn(),
+  duplicateEvent: vi.fn(),
   eventUpdatesUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/stream`),
+  fetchResultsImage: vi.fn(),
   getEvent: vi.fn(),
+  getReminderStatus: vi.fn(),
+  getWebhookIntegrationStatus: vi.fn(),
   icsUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/ics`),
   lockEvent: vi.fn(),
-  replaceAvailability: vi.fn()
+  sendReminderNudge: vi.fn(),
+  sendWebhookIntegrationTest: vi.fn(),
+  replaceAvailability: vi.fn(),
+  updateReminderConfig: vi.fn(),
+  updateWebhookIntegration: vi.fn()
 }));
 
 const mockedGetEvent = vi.mocked(getEvent);
@@ -30,6 +46,14 @@ const mockedReplaceAvailability = vi.mocked(replaceAvailability);
 const mockedCreateParticipant = vi.mocked(createParticipant);
 const mockedLockEvent = vi.mocked(lockEvent);
 const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
+const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
+const mockedDuplicateEvent = vi.mocked(duplicateEvent);
+const mockedGetReminderStatus = vi.mocked(getReminderStatus);
+const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
+const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
+const mockedGetWebhookStatus = vi.mocked(getWebhookIntegrationStatus);
+const mockedUpdateWebhookIntegration = vi.mocked(updateWebhookIntegration);
+const mockedSendWebhookIntegrationTest = vi.mocked(sendWebhookIntegrationTest);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
 const SLOT_END = '2026-01-12T09:30:00Z';
@@ -141,6 +165,23 @@ function renderEventPage(path = '/e/abc') {
   );
 }
 
+function stubMatchMedia(matches: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }))
+  });
+}
+
 class MockEventSource {
   static instances: MockEventSource[] = [];
 
@@ -186,6 +227,7 @@ class MockEventSource {
 describe('EventPage multi-user + multitasking behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    stubMatchMedia(false);
     mockedGetEvent.mockReset();
     localStorage.clear();
     clearCookies();
@@ -212,6 +254,83 @@ describe('EventPage multi-user + multitasking behavior', () => {
         locked_slot_start_utc_list: [SLOT_START],
         is_locked: true
       }
+    });
+    mockedFetchResultsImage.mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
+    mockedDuplicateEvent.mockResolvedValue({
+      slug: 'copy-1',
+      organizer_token: 'copy-org-token',
+      share_url: 'http://localhost/s/copy-1',
+      source_slug: 'abc',
+      event: {
+        ...makeEventView().event,
+        slug: 'copy-1',
+        title: 'Sprint Planning (copy)'
+      }
+    });
+    mockedGetReminderStatus.mockResolvedValue({
+      slug: 'abc',
+      configured: false,
+      enabled: false,
+      status: 'none',
+      non_respondent_count: 0,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '',
+      cadence: '',
+      in_app_reminder_supported: true
+    });
+    mockedUpdateReminderConfig.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      status: 'due_soon',
+      non_respondent_count: 1,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '2026-01-01T10:00:00Z',
+      cadence: 'daily',
+      in_app_reminder_supported: true
+    });
+    mockedSendReminderNudge.mockResolvedValue({
+      status: 'sent',
+      sent_count: 1,
+      non_respondents_notified: 1
+    });
+    mockedGetWebhookStatus.mockResolvedValue({
+      slug: 'abc',
+      configured: false,
+      enabled: false,
+      url: '',
+      delivery_count: 0,
+      last_event: '',
+      last_status: '',
+      last_http_status: 0,
+      last_error: '',
+      last_delivered_at: null
+    });
+    mockedUpdateWebhookIntegration.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      url: 'https://example.com/webhook',
+      delivery_count: 0,
+      last_event: '',
+      last_status: '',
+      last_http_status: 0,
+      last_error: '',
+      last_delivered_at: null
+    });
+    mockedSendWebhookIntegrationTest.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      url: 'https://example.com/webhook',
+      delivery_count: 1,
+      last_event: 'webhook.test',
+      last_status: 'delivered',
+      last_http_status: 204,
+      last_error: '',
+      last_delivered_at: '2026-01-01T10:00:00Z'
     });
   });
 
@@ -362,6 +481,26 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(3));
   });
 
+  it('keeps finalize controls in a dedicated mode for organizers', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 2
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('button', { name: 'Enter finalize mode' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Enter finalize mode' }));
+    expect(screen.getByRole('button', { name: 'Finalize event' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Exit finalize mode' })).toBeInTheDocument();
+  });
+
   it('renders multiple locked final slots in organizer summary', async () => {
     vi.stubGlobal('EventSource', undefined);
     const secondSlotStart = '2026-01-12T09:30:00Z';
@@ -402,6 +541,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Final times locked')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Google' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
     expect(screen.queryByText('No final slot was selected.')).not.toBeInTheDocument();
   });
 
@@ -420,6 +561,65 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Final times locked')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Google' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
+  });
+
+  it('exports results png from locked organizer view', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:results')
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn()
+    });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('button', { name: 'Share results PNG' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share results PNG' }));
+
+    expect(mockedFetchResultsImage).toHaveBeenCalledWith('abc');
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('PNG downloaded.')).toBeInTheDocument();
+  });
+
+  it('shows export error state when results image request fails', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+    mockedFetchResultsImage.mockRejectedValueOnce(new Error('network failed'));
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('button', { name: 'Share results PNG' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share results PNG' }));
+
+    expect(await screen.findByText('Failed to export PNG.')).toBeInTheDocument();
   });
 
   it('keeps vote UI usable with short title containing descenders', async () => {
@@ -510,6 +710,31 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
   });
 
+  it('announces name-required error through aria attributes on participant input', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const nameInput = screen.getByPlaceholderText('Your name');
+    expect(nameInput).toHaveAttribute('aria-describedby', 'join-name-help');
+    expect(nameInput).toHaveAttribute('aria-invalid', 'false');
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    expect(await screen.findByText('Name is required before selecting a time.')).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute('aria-describedby', 'join-name-error');
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('organizer share panel copies event link via clipboard', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
@@ -530,11 +755,33 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
 
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/e/abc');
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/s/abc');
+  });
+
+  it('uses a compact share sheet on mobile organizer layout', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const shareButton = screen.getByRole('button', { name: 'Share event' });
+    await user.click(shareButton);
+    expect(await screen.findByRole('dialog', { name: 'Share event' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
   });
 
   it('organizer can open and close QR modal from share panel', async () => {
@@ -551,11 +798,141 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'QR code' }));
     expect(await screen.findByText('Scan to join')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByText('Scan to join')).not.toBeInTheDocument());
+  });
+
+  it('duplicates poll from organizer share panel', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Duplicate this poll' }));
+
+    expect(mockedDuplicateEvent).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token'
+    });
+  });
+
+  it('shows participant duplicate CTA and calls duplicate API', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        participantCount: 2,
+        participantID: 'p1',
+        isOrganizerView: false
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Plan your own')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Create your own like this' }));
+
+    expect(mockedDuplicateEvent).toHaveBeenCalledWith('abc', {
+      organizer_token: undefined
+    });
+  });
+
+  it('configures reminders and sends nudge from organizer panel', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 2
+      })
+    );
+    mockedGetReminderStatus
+      .mockResolvedValueOnce({
+        slug: 'abc',
+        configured: false,
+        enabled: false,
+        status: 'none',
+        non_respondent_count: 1,
+        sent_count: 0,
+        last_sent_at: null,
+        deadline_utc: '',
+        cadence: '',
+        in_app_reminder_supported: true
+      })
+      .mockResolvedValue({
+        slug: 'abc',
+        configured: true,
+        enabled: true,
+        status: 'due_soon',
+        non_respondent_count: 1,
+        sent_count: 1,
+        last_sent_at: '2026-01-01T10:00:00Z',
+        deadline_utc: '2026-01-01T12:00:00Z',
+        cadence: 'daily',
+        in_app_reminder_supported: true
+      });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Reminders')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save deadline' }));
+    expect(mockedUpdateReminderConfig).toHaveBeenCalledWith(
+      'abc',
+      expect.objectContaining({
+        organizer_token: 'org-token',
+        cadence: 'daily',
+        enabled: true
+      })
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Send nudge' }));
+    expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc', 'org-token');
+    expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
+  });
+
+  it('configures webhook integration and sends test delivery', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Integrations')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Webhook URL'));
+    await user.type(screen.getByLabelText('Webhook URL'), 'https://example.com/webhook');
+    await user.click(screen.getByRole('button', { name: 'Save webhook' }));
+
+    expect(mockedUpdateWebhookIntegration).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token',
+      url: 'https://example.com/webhook',
+      enabled: true
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Send test' }));
+    expect(mockedSendWebhookIntegrationTest).toHaveBeenCalledWith('abc', 'org-token');
+    expect(await screen.findByText('Delivered')).toBeInTheDocument();
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {
@@ -583,13 +960,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Share' }));
 
     expect(share).toHaveBeenCalledTimes(1);
     expect(share).toHaveBeenCalledWith(
       expect.objectContaining({
         title: 'Sprint Planning',
-        url: expect.stringContaining('/e/abc')
+        url: expect.stringContaining('/s/abc')
       })
     );
     expect(writeText).not.toHaveBeenCalled();
@@ -620,11 +998,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Share' }));
 
     expect(share).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
   it('shows copy error when clipboard and legacy fallback both fail', async () => {
@@ -650,11 +1028,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(screen.getByText('Copy failed in this browser.')).toBeInTheDocument();
   });
 
   it('builds organizer email share link with encoded subject and event url', async () => {
+    const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
       makeEventView({
@@ -667,11 +1047,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Share event' }));
     const emailLink = screen.getByRole('link', { name: 'Email' });
     const href = emailLink.getAttribute('href') || '';
     expect(href.startsWith('mailto:?subject=')).toBe(true);
     const decoded = decodeURIComponent(href);
     expect(decoded).toContain('Availability poll: Sprint Planning');
-    expect(decoded).toContain('/e/abc');
+    expect(decoded).toContain('/s/abc');
   });
 });

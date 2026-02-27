@@ -17,6 +17,53 @@ body {
     #f6f7f3;
 }
 
+html[data-ui-template='compact'] .shadow-panel {
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-ui-template='compact'] .rounded-3xl {
+  border-radius: 1.1rem !important;
+}
+
+html[data-ui-template='compact'] .font-display {
+  letter-spacing: -0.015em;
+}
+
+html[data-ui-template='booking'] body {
+  background:
+    radial-gradient(circle at 12% 14%, rgba(191, 219, 254, 0.58), transparent 42%),
+    radial-gradient(circle at 88% 8%, rgba(167, 243, 208, 0.45), transparent 38%),
+    #f4f8ff;
+}
+
+html[data-ui-template='booking'] .bg-canvas {
+  background-color: rgba(244, 248, 255, 0.88) !important;
+}
+
+html[data-ui-template='booking'] .bg-soft,
+html[data-ui-template='booking'] .bg-soft\/60,
+html[data-ui-template='booking'] .bg-soft\/70 {
+  background-color: rgba(219, 234, 254, 0.5) !important;
+}
+
+html[data-ui-template='booking'] .border-emerald-100,
+html[data-ui-template='booking'] .border-emerald-200,
+html[data-ui-template='booking'] .border-emerald-300 {
+  border-color: rgba(96, 165, 250, 0.45) !important;
+}
+
+html[data-ui-template='booking'] .bg-accent {
+  background-color: #2563eb !important;
+}
+
+html[data-ui-template='booking'] .text-accent {
+  color: #1d4ed8 !important;
+}
+
+html[data-ui-template='booking'] .shadow-panel {
+  box-shadow: 0 20px 36px rgba(30, 64, 175, 0.15) !important;
+}
+
 /* Shared hero header surfaces used on create and event pages. */
 .hero-banner {
   border-color: rgba(167, 243, 208, 0.78);
@@ -54,6 +101,27 @@ html[lang='uk'] body {
 
 * {
   box-sizing: border-box;
+}
+
+/* High-visibility keyboard focus ring across interactive controls. */
+:where(
+    button,
+    [href],
+    input,
+    select,
+    textarea,
+    summary,
+    [role='button'],
+    [role='tab'],
+    [role='combobox']
+  ):focus-visible {
+  outline: 3px solid #0f766e;
+  outline-offset: 2px;
+}
+
+.touch-target {
+  min-height: 48px;
+  min-width: 48px;
 }
 
 html.dark {

@@ -45,6 +45,9 @@ func (r *fakeRepo) TouchEventAccess(context.Context, string) error    { return n
 func (r *fakeRepo) CreateEvent(context.Context, repository.CreateEventInput) (models.Event, error) {
 	return r.event, nil
 }
+func (r *fakeRepo) EventSlugExists(_ context.Context, slug string) (bool, error) {
+	return slug == r.event.Slug, nil
+}
 func (r *fakeRepo) GetEventBySlug(context.Context, string) (models.Event, error) { return r.event, nil }
 func (r *fakeRepo) VerifyOrganizerToken(_ context.Context, slug string, tokenHash string) error {
 	if slug != r.event.Slug || tokenHash != r.organizerHash {
@@ -589,6 +592,53 @@ func TestCreateEvent_OneTimeDayLimit(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatalf("expected validation error for >10 days")
+	}
+}
+
+func TestCheckSlugAvailability(t *testing.T) {
+	event := models.Event{ID: "e1", Slug: "taken-slug", Title: "X", EventType: "one_time", EventTimezone: "UTC"}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	slug, available, err := svc.CheckSlugAvailability(context.Background(), "Taken-Slug")
+	if err != nil {
+		t.Fatalf("check slug availability error: %v", err)
+	}
+	if slug != "taken-slug" {
+		t.Fatalf("expected normalized slug, got %q", slug)
+	}
+	if available {
+		t.Fatalf("expected slug to be unavailable")
+	}
+}
+
+func TestCheckSlugAvailability_InvalidSlug(t *testing.T) {
+	event := models.Event{ID: "e1", Slug: "existing", Title: "X", EventType: "one_time", EventTimezone: "UTC"}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, _, err := svc.CheckSlugAvailability(context.Background(), "bad slug!")
+	if err == nil {
+		t.Fatalf("expected validation error for invalid slug")
+	}
+}
+
+func TestCreateEvent_InvalidBackgroundImageDataURL(t *testing.T) {
+	event := models.Event{ID: "e1", Slug: "abc", Title: "X", EventType: "one_time", EventTimezone: "UTC"}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
+		Title:               "Bad background",
+		EventType:           "one_time",
+		EventTimezone:       "UTC",
+		BackgroundImageData: "https://example.com/background.png",
+		ProposedSlots: []ProposedSlotInput{
+			{Date: "2026-01-10", Time: "09:00"},
+		},
+	})
+	if err == nil {
+		t.Fatalf("expected background image validation error")
 	}
 }
 

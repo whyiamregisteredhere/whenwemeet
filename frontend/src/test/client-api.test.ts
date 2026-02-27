@@ -1,6 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getEvent } from '../api/client';
+import {
+  createGroup,
+  createGroupEvent,
+  duplicateEvent,
+  fetchResultsImage,
+  getEvent,
+  getEventSlugAvailability,
+  getGroup,
+  getGroupHistory,
+  getCalendarOverlayProviders,
+  getTrafficGateStatus,
+  getWebhookIntegrationStatus,
+  getReminderStatus,
+  getTemplates,
+  parseCalendarOverlayICS,
+  resultsImageUrl,
+  sendWebhookIntegrationTest,
+  sendReminderNudge,
+  startCalendarOverlayOAuth,
+  updateWebhookIntegration,
+  updateReminderConfig
+} from '../api/client';
 
 describe('api client getEvent auth transport', () => {
   afterEach(() => {
@@ -39,5 +60,352 @@ describe('api client getEvent auth transport', () => {
     expect((init?.headers as Record<string, string>)['X-Participant-Id']).toBe('p-1');
     expect((init?.headers as Record<string, string>)['X-Edit-Token']).toBe('edit-token-1');
     expect((init?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token-1');
+  });
+});
+
+describe('api client slug availability contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('checks custom slug availability via query endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ slug: 'team-sync', available: true }), { status: 200 })
+    );
+
+    const response = await getEventSlugAvailability('team-sync');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/slug-availability?slug=team-sync');
+    expect(response.available).toBe(true);
+  });
+});
+
+describe('api client results image export contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('builds results image URL using API base prefix', () => {
+    expect(resultsImageUrl('abc')).toBe('/api/events/abc/results.png');
+  });
+
+  it('fetches png payload from results image endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Uint8Array([137, 80, 78, 71]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/png' }
+      })
+    );
+
+    const blob = await fetchResultsImage('abc');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('/api/events/abc/results.png');
+    expect(blob.size).toBeGreaterThan(0);
+  });
+
+  it('throws API error message when image export fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    );
+
+    await expect(fetchResultsImage('missing')).rejects.toThrow('not found');
+  });
+});
+
+describe('api client templates contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('loads template catalog from api', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          templates: [{ id: 'study-group', name: 'Study group', event_type: 'recurring', proposed_slots: [] }]
+        }),
+        { status: 200 }
+      )
+    );
+
+    const response = await getTemplates();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/templates');
+    expect(response.templates[0]?.id).toBe('study-group');
+  });
+});
+
+describe('api client duplicate event contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('posts duplicate payload to duplicate endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          slug: 'copy-1',
+          organizer_token: 'org-copy',
+          share_url: '/s/copy-1',
+          source_slug: 'abc',
+          event: {}
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await duplicateEvent('abc', { organizer_token: 'org-token' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/duplicate');
+    expect(response.slug).toBe('copy-1');
+  });
+});
+
+describe('api client groups contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('creates group, loads summary, creates group poll, and filters history', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group: { slug: 'product-ops' } }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group: { slug: 'product-ops' }, recent_events: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group_slug: 'product-ops', slug: 'event-1', organizer_token: 'org-1', share_url: '/s/event-1', event: {} }), { status: 201, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ group: { slug: 'product-ops' }, events: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await createGroup({ name: 'Product Ops' });
+    await getGroup('product-ops');
+    await createGroupEvent('product-ops', { title: 'Weekly sync' });
+    await getGroupHistory('product-ops', 'recurring');
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/groups');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/groups/product-ops');
+    expect(String(fetchMock.mock.calls[2]?.[0])).toBe('/api/groups/product-ops/events');
+    expect(String(fetchMock.mock.calls[3]?.[0])).toBe('/api/groups/product-ops/history?event_type=recurring');
+  });
+});
+
+describe('api client monetization traffic gate contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('loads rolling traffic and ad gate status', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          rolling_30d_unique_visitors: 99000,
+          ads_min_unique_visitors_30d: 100000,
+          ads_enabled: false,
+          pricing_experiment_variant: 'control',
+          as_of: '2026-01-15T12:00:00Z'
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await getTrafficGateStatus();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/admin/traffic/rolling-30d');
+    expect(response.ads_enabled).toBe(false);
+  });
+});
+
+describe('api client reminders contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('updates reminder config and fetches status using organizer token header', async () => {
+    const payload = {
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      status: 'due_soon',
+      non_respondent_count: 1,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '2026-01-01T10:00:00Z',
+      cadence: 'daily',
+      in_app_reminder_supported: true
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await updateReminderConfig('abc', {
+      organizer_token: 'org-token',
+      deadline_utc: '2026-01-01T10:00:00Z',
+      cadence: 'daily',
+      enabled: true
+    });
+    await getReminderStatus('abc', 'org-token');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/reminders');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/events/abc/reminders/status');
+    expect((fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token');
+  });
+
+  it('sends reminder nudge payload', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ status: 'sent', sent_count: 1, non_respondents_notified: 2 }), { status: 200 })
+    );
+    const response = await sendReminderNudge('abc', 'org-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/reminders/send');
+    expect(response.sent_count).toBe(1);
+  });
+});
+
+describe('api client calendar overlay contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('posts ICS payload to calendar overlay endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          privacy_mode: 'busy_free_only',
+          parsed_events: 1,
+          busy_blocks: [],
+          suggested_slots: []
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await parseCalendarOverlayICS({
+      ics_text: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+      event_type: 'one_time',
+      day_keys: ['2026-01-15'],
+      event_timezone: 'UTC',
+      slot_duration_minutes: 30,
+      range_start: '08:00',
+      range_end: '20:00'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/ics');
+    expect(response.privacy_mode).toBe('busy_free_only');
+  });
+
+  it('loads calendar overlay provider availability', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          providers: {
+            google: { enabled: true },
+            outlook: { enabled: false }
+          }
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await getCalendarOverlayProviders();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/providers');
+    expect(response.providers.google.enabled).toBe(true);
+    expect(response.providers.outlook.enabled).toBe(false);
+  });
+
+  it('starts oauth flow for a calendar provider', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          provider: 'google',
+          authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=abc123'
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await startCalendarOverlayOAuth('google', {
+      event_type: 'recurring',
+      day_keys: ['1', '2', '3'],
+      event_timezone: 'UTC',
+      slot_duration_minutes: 30,
+      range_start: '08:00',
+      range_end: '20:00'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/calendar/overlay/oauth/google/start');
+    expect(response.provider).toBe('google');
+    expect(response.authorization_url).toContain('state=');
+  });
+});
+
+describe('api client webhook integration contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('configures webhook and requests status with organizer token header', async () => {
+    const payload = {
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      url: 'https://example.com/webhook',
+      delivery_count: 0,
+      last_event: '',
+      last_status: '',
+      last_http_status: 0,
+      last_error: '',
+      last_delivered_at: null
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await updateWebhookIntegration('abc', {
+      organizer_token: 'org-token',
+      url: 'https://example.com/webhook',
+      enabled: true
+    });
+    await getWebhookIntegrationStatus('abc', 'org-token');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/webhook');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/events/abc/integrations/webhook/status');
+    expect((fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token');
+  });
+
+  it('triggers webhook test endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          slug: 'abc',
+          configured: true,
+          enabled: true,
+          url: 'https://example.com/webhook',
+          delivery_count: 1,
+          last_event: 'webhook.test',
+          last_status: 'delivered',
+          last_http_status: 204,
+          last_error: '',
+          last_delivered_at: '2026-01-01T00:00:00Z'
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await sendWebhookIntegrationTest('abc', 'org-token');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/webhook/test');
+    expect(response.last_event).toBe('webhook.test');
   });
 });

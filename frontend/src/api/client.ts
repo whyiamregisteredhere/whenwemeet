@@ -1,11 +1,32 @@
 import type {
+  CalendarOverlayRequest,
+  CalendarOverlayResponse,
+  CalendarOverlayOAuthStartRequest,
+  CalendarOverlayOAuthStartResponse,
+  CalendarOverlayProvider,
+  CalendarOverlayProvidersResponse,
+  CreateGroupEventRequest,
+  CreateGroupEventResponse,
+  CreateGroupRequest,
+  CreateGroupResponse,
   CreateEventPayload,
   CreateEventResponse,
+  SlugAvailabilityResponse,
   CreateParticipantPayload,
   CreateParticipantResponse,
+  DuplicateEventRequest,
+  DuplicateEventResponse,
   EventView,
+  GroupHistoryEvent,
+  GroupSummary,
+  ReminderConfig,
+  ReminderStatus,
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
+  TemplateSummary,
+  TrafficGateStatus,
+  WebhookConfigRequest,
+  WebhookStatus,
   UpdateParticipantPayload,
   UpdateParticipantResponse
 } from '../types/api';
@@ -46,6 +67,11 @@ export function createEvent(payload: CreateEventPayload): Promise<CreateEventRes
   });
 }
 
+export function getEventSlugAvailability(slug: string): Promise<SlugAvailabilityResponse> {
+  const params = new URLSearchParams({ slug });
+  return request(`/api/events/slug-availability?${params.toString()}`);
+}
+
 type GetEventOptions = {
   participantId?: string;
   editToken?: string;
@@ -64,6 +90,58 @@ export function getEvent(slug: string, options?: GetEventOptions): Promise<Event
   return request(`/api/events/${slug}`, {
     headers
   });
+}
+
+export function getTemplates(): Promise<{ templates: TemplateSummary[] }> {
+  return request('/api/templates');
+}
+
+export function parseCalendarOverlayICS(payload: CalendarOverlayRequest): Promise<CalendarOverlayResponse> {
+  return request('/api/calendar/overlay/ics', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getCalendarOverlayProviders(): Promise<CalendarOverlayProvidersResponse> {
+  return request('/api/calendar/overlay/providers');
+}
+
+export function startCalendarOverlayOAuth(
+  provider: CalendarOverlayProvider,
+  payload: CalendarOverlayOAuthStartRequest
+): Promise<CalendarOverlayOAuthStartResponse> {
+  return request(`/api/calendar/overlay/oauth/${provider}/start`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getTrafficGateStatus(): Promise<TrafficGateStatus> {
+  return request('/api/admin/traffic/rolling-30d');
+}
+
+export function createGroup(payload: CreateGroupRequest): Promise<CreateGroupResponse> {
+  return request('/api/groups', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getGroup(groupSlug: string): Promise<{ group: GroupSummary; recent_events: GroupHistoryEvent[] }> {
+  return request(`/api/groups/${groupSlug}`);
+}
+
+export function createGroupEvent(groupSlug: string, payload: CreateGroupEventRequest = {}): Promise<CreateGroupEventResponse> {
+  return request(`/api/groups/${groupSlug}/events`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getGroupHistory(groupSlug: string, eventType?: 'one_time' | 'recurring'): Promise<{ group: GroupSummary; events: GroupHistoryEvent[] }> {
+  const suffix = eventType ? `?event_type=${eventType}` : '';
+  return request(`/api/groups/${groupSlug}/history${suffix}`);
 }
 
 export function createParticipant(
@@ -120,11 +198,85 @@ export function lockEvent(
   });
 }
 
+export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}): Promise<DuplicateEventResponse> {
+  return request(`/api/events/${slug}/duplicate`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateReminderConfig(slug: string, payload: ReminderConfig): Promise<ReminderStatus> {
+  return request(`/api/events/${slug}/reminders`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function sendReminderNudge(slug: string, organizerToken: string): Promise<{ status: string; sent_count: number; non_respondents_notified: number }> {
+  return request(`/api/events/${slug}/reminders/send`, {
+    method: 'POST',
+    body: JSON.stringify({ organizer_token: organizerToken })
+  });
+}
+
+export function getReminderStatus(slug: string, organizerToken: string): Promise<ReminderStatus> {
+  return request(`/api/events/${slug}/reminders/status`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function updateWebhookIntegration(slug: string, payload: WebhookConfigRequest): Promise<WebhookStatus> {
+  return request(`/api/events/${slug}/integrations/webhook`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getWebhookIntegrationStatus(slug: string, organizerToken: string): Promise<WebhookStatus> {
+  return request(`/api/events/${slug}/integrations/webhook/status`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function sendWebhookIntegrationTest(slug: string, organizerToken: string): Promise<WebhookStatus> {
+  return request(`/api/events/${slug}/integrations/webhook/test`, {
+    method: 'POST',
+    body: JSON.stringify({ organizer_token: organizerToken })
+  });
+}
+
 export function deleteEvent(slug: string, organizerToken: string): Promise<void> {
   return request(`/api/events/${slug}`, {
     method: 'DELETE',
     body: JSON.stringify({ organizer_token: organizerToken })
   });
+}
+
+export function resultsImageUrl(slug: string): string {
+  return `${API_BASE}/api/events/${slug}/results.png`;
+}
+
+export async function fetchResultsImage(slug: string): Promise<Blob> {
+  const res = await fetch(resultsImageUrl(slug), {
+    headers: {
+      Accept: 'image/png'
+    }
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    try {
+      const parsed = JSON.parse(body);
+      const message = parsed.error || parsed.detail || `HTTP ${res.status}`;
+      throw new Error(message);
+    } catch {
+      throw new Error(body || `HTTP ${res.status}`);
+    }
+  }
+  return res.blob();
 }
 
 export function icsUrl(slug: string): string {

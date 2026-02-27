@@ -13,24 +13,58 @@ import (
 )
 
 type Handler struct {
-	svc     *service.Service
-	streams *eventStreamBroker
+	svc           *service.Service
+	streams       *eventStreamBroker
+	reminders     *reminderStore
+	webhooks      *webhookStore
+	groups        *groupStore
+	traffic       *trafficGateStore
+	calendarOAuth *calendarOAuthService
+	webhookHTTP   *http.Client
 }
 
 func New(svc *service.Service) *Handler {
 	return &Handler{
-		svc:     svc,
-		streams: newEventStreamBroker(),
+		svc:           svc,
+		streams:       newEventStreamBroker(),
+		reminders:     newReminderStore(),
+		webhooks:      newWebhookStore(),
+		groups:        newGroupStore(),
+		traffic:       newTrafficGateStore(),
+		calendarOAuth: newCalendarOAuthServiceFromEnv(),
+		webhookHTTP:   &http.Client{},
 	}
 }
 
 func (h *Handler) Register(r *gin.Engine) {
+	r.Use(h.trafficTrackingMiddleware)
 	r.GET("/healthz", h.healthz)
+	r.GET("/s/:slug", h.sharePage)
+	r.GET("/og/events/:slug", h.ogEventImage)
 
 	api := r.Group("/api")
 	{
+		api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
+		api.GET("/calendar/overlay/providers", h.calendarOverlayProviders)
+		api.POST("/calendar/overlay/oauth/:provider/start", h.calendarOverlayOAuthStart)
+		api.GET("/calendar/overlay/oauth/:provider/callback", h.calendarOverlayOAuthCallback)
+		api.GET("/templates", h.listTemplates)
+		api.GET("/admin/traffic/rolling-30d", h.getRollingTraffic30d)
+		api.GET("/events/slug-availability", h.eventSlugAvailability)
+		api.POST("/groups", h.createGroup)
+		api.GET("/groups/:group_slug", h.getGroup)
+		api.POST("/groups/:group_slug/events", h.createGroupEvent)
+		api.GET("/groups/:group_slug/history", h.getGroupHistory)
+		api.PATCH("/events/:slug/integrations/webhook", h.updateWebhookIntegration)
+		api.GET("/events/:slug/integrations/webhook/status", h.getWebhookStatus)
+		api.POST("/events/:slug/integrations/webhook/test", h.sendWebhookTest)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
+		api.POST("/events/:slug/duplicate", h.duplicateEvent)
+		api.PATCH("/events/:slug/reminders", h.updateReminders)
+		api.POST("/events/:slug/reminders/send", h.sendReminders)
+		api.GET("/events/:slug/reminders/status", h.getReminderStatus)
+		api.GET("/events/:slug/results.png", h.resultsImage)
 		api.GET("/events/:slug/stream", h.streamEvent)
 		api.DELETE("/events/:slug", h.deleteEvent)
 		api.POST("/events/:slug/participants", h.createParticipant)
@@ -59,12 +93,25 @@ func (h *Handler) createEvent(c *gin.Context) {
 		return
 	}
 
-	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/e/" + out.Slug
+	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/s/" + out.Slug
 	c.JSON(http.StatusCreated, gin.H{
 		"slug":            out.Slug,
 		"organizer_token": out.OrganizerToken,
 		"share_url":       shareURL,
 		"event":           out.Event,
+	})
+}
+
+func (h *Handler) eventSlugAvailability(c *gin.Context) {
+	rawSlug := strings.TrimSpace(c.Query("slug"))
+	slug, available, err := h.svc.CheckSlugAvailability(c.Request.Context(), rawSlug)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"slug":      slug,
+		"available": available,
 	})
 }
 
@@ -103,6 +150,9 @@ func (h *Handler) deleteEvent(c *gin.Context) {
 		h.handleErr(c, err)
 		return
 	}
+	h.emitWebhook(slug, "poll.deleted", gin.H{
+		"deleted": true,
+	})
 	c.Status(http.StatusNoContent)
 }
 
@@ -119,6 +169,10 @@ func (h *Handler) createParticipant(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
+	h.emitWebhook(slug, "participant.created", gin.H{
+		"participant_id": out.Participant.ID,
+		"timezone":       out.Participant.Timezone,
+	})
 	c.JSON(http.StatusCreated, out)
 }
 
@@ -136,6 +190,10 @@ func (h *Handler) replaceAvailability(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
+	h.emitWebhook(slug, "availability.updated", gin.H{
+		"participant_id": participantID,
+		"updated_slots":  out.UpdatedSlots,
+	})
 	c.JSON(http.StatusOK, out)
 }
 
@@ -184,6 +242,9 @@ func (h *Handler) lockEvent(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
+	h.emitWebhook(slug, "poll.completed", gin.H{
+		"locked_slots": len(out.Event.LockedSlotStartUTCList),
+	})
 	c.JSON(http.StatusOK, out)
 }
 
@@ -211,10 +272,16 @@ func (h *Handler) handleErr(c *gin.Context, err error) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 	case errors.Is(err, repository.ErrAlreadyLocked):
 		c.JSON(http.StatusConflict, gin.H{"error": "event already locked"})
+	case errors.Is(err, repository.ErrConflict):
+		c.JSON(http.StatusConflict, gin.H{"error": "conflict"})
 	default:
 		msg := err.Error()
-		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") {
+		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") || strings.Contains(msg, "reserved") || strings.Contains(msg, "too large") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		if strings.Contains(msg, "already taken") {
+			c.JSON(http.StatusConflict, gin.H{"error": msg})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})

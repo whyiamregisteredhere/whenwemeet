@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -17,6 +18,7 @@ var (
 	ErrNotFound      = errors.New("not found")
 	ErrUnauthorized  = errors.New("unauthorized")
 	ErrAlreadyLocked = errors.New("already locked")
+	ErrConflict      = errors.New("conflict")
 )
 
 type CreateEventSlotInput struct {
@@ -33,6 +35,7 @@ type CreateEventSlotInput struct {
 type CreateEventInput struct {
 	Slug               string
 	Title              string
+	BackgroundImage    string
 	EventType          string
 	EventTimezone      string
 	SlotDurationMins   int
@@ -76,6 +79,7 @@ type EventRepository interface {
 	DeleteEvent(ctx context.Context, slug string, organizerTokenHash string) error
 	TouchEventAccess(ctx context.Context, eventID string) error
 	CreateEvent(ctx context.Context, in CreateEventInput) (models.Event, error)
+	EventSlugExists(ctx context.Context, slug string) (bool, error)
 	GetEventBySlug(ctx context.Context, slug string) (models.Event, error)
 	VerifyOrganizerToken(ctx context.Context, slug string, tokenHash string) error
 	GetEventSlots(ctx context.Context, eventID string) ([]models.EventSlot, error)
@@ -152,13 +156,13 @@ func (r *PostgresRepo) CreateEvent(ctx context.Context, in CreateEventInput) (mo
 	id := uuid.NewString()
 	row := tx.QueryRow(ctx, `
 		INSERT INTO events (
-			id, slug, title, event_type, event_timezone, slot_duration_minutes, start_date, end_date, daily_start_time, daily_end_time,
+			id, slug, title, background_image_data_url, event_type, event_timezone, slot_duration_minutes, start_date, end_date, daily_start_time, daily_end_time,
 			allow_if_needed, organizer_token_hash, expires_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-		RETURNING id, slug, title, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
 			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at
-	`, id, in.Slug, in.Title, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.OrganizerTokenHash, in.ExpiresAt)
+	`, id, in.Slug, in.Title, in.BackgroundImage, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.OrganizerTokenHash, in.ExpiresAt)
 
 	ev, err := scanEvent(row)
 	if err != nil {
@@ -193,9 +197,17 @@ func (r *PostgresRepo) CreateEvent(ctx context.Context, in CreateEventInput) (mo
 	return ev, nil
 }
 
+func (r *PostgresRepo) EventSlugExists(ctx context.Context, slug string) (bool, error) {
+	var exists bool
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE slug = $1)`, slug).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists, nil
+}
+
 func (r *PostgresRepo) GetEventBySlug(ctx context.Context, slug string) (models.Event, error) {
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, slug, title, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
+		SELECT id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
 			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at
 		FROM events
@@ -548,6 +560,7 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	var tz string
 	var allowIfNeeded bool
 	var title string
+	var backgroundImageDataURL string
 	var startDate string
 	var endDate string
 	var dailyStart string
@@ -559,7 +572,7 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 
 	err = tx.QueryRow(ctx, `
 		SELECT id, is_locked, locked_slot_start_utc, locked_slot_end_utc,
-			title, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
+			title, background_image_data_url, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
 			daily_start_time::text, daily_end_time::text, slot_duration_minutes, created_at, expires_at, last_accessed_at
 		FROM events
 		WHERE slug = $1 AND organizer_token_hash = $2
@@ -570,6 +583,7 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		new(*time.Time),
 		new(*time.Time),
 		&title,
+		&backgroundImageDataURL,
 		&eventType,
 		&tz,
 		&allowIfNeeded,
@@ -650,23 +664,24 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		endPtr = &endStr
 	}
 	return models.Event{
-		ID:                 eventID,
-		Slug:               slug,
-		Title:              title,
-		EventType:          eventType,
-		EventTimezone:      tz,
-		SlotDurationMins:   slotDurationMins,
-		AllowIfNeeded:      allowIfNeeded,
-		StartDate:          startDate,
-		EndDate:            endDate,
-		DailyStartTime:     dailyStart,
-		DailyEndTime:       dailyEnd,
-		IsLocked:           true,
-		LockedSlotStartUTC: startPtr,
-		LockedSlotEndUTC:   endPtr,
-		CreatedAt:          createdAt,
-		ExpiresAt:          expiresAt,
-		LastAccessedAt:     lastAccessedAt,
+		ID:                     eventID,
+		Slug:                   slug,
+		Title:                  title,
+		BackgroundImageDataURL: backgroundImageDataURL,
+		EventType:              eventType,
+		EventTimezone:          tz,
+		SlotDurationMins:       slotDurationMins,
+		AllowIfNeeded:          allowIfNeeded,
+		StartDate:              startDate,
+		EndDate:                endDate,
+		DailyStartTime:         dailyStart,
+		DailyEndTime:           dailyEnd,
+		IsLocked:               true,
+		LockedSlotStartUTC:     startPtr,
+		LockedSlotEndUTC:       endPtr,
+		CreatedAt:              createdAt,
+		ExpiresAt:              expiresAt,
+		LastAccessedAt:         lastAccessedAt,
 	}, nil
 }
 
@@ -682,6 +697,7 @@ func scanEvent(row rowScanner) (models.Event, error) {
 		&ev.ID,
 		&ev.Slug,
 		&ev.Title,
+		&ev.BackgroundImageDataURL,
 		&ev.EventType,
 		&ev.EventTimezone,
 		&ev.AllowIfNeeded,
@@ -713,6 +729,12 @@ func scanEvent(row rowScanner) (models.Event, error) {
 func mapPgErr(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		if pgErr.Code == "23505" {
+			return ErrConflict
+		}
 	}
 	return fmt.Errorf("db error: %w", err)
 }

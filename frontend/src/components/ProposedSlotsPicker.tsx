@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '../lib/i18n';
 
@@ -16,6 +16,9 @@ type Props = {
   onRangeStartChange: (value: string) => void;
   onRangeEndChange: (value: string) => void;
   onSelectedSlotsChange: (next: Set<string>) => void;
+  overlayEnabled?: boolean;
+  overlayBusySlots?: Set<string>;
+  overlaySuggestedSlots?: Set<string>;
 };
 
 const SLOT_KEY_SEP = '__';
@@ -72,11 +75,19 @@ export function ProposedSlotsPicker({
   rangeEnd,
   onRangeStartChange,
   onRangeEndChange,
-  onSelectedSlotsChange
+  onSelectedSlotsChange,
+  overlayEnabled = false,
+  overlayBusySlots = new Set<string>(),
+  overlaySuggestedSlots = new Set<string>()
 }: Props) {
   const { pick } = useI18n();
   const [dragging, setDragging] = useState(false);
   const [dragMode, setDragMode] = useState<'add' | 'remove'>('add');
+  const suppressClickRef = useRef(false);
+  const touchGestureRef = useRef<{
+    active: boolean;
+    moved: boolean;
+  } | null>(null);
 
   const rows = useMemo(() => buildRows(rangeStart, rangeEnd), [rangeStart, rangeEnd]);
   const selectableTimes = useMemo(() => {
@@ -172,7 +183,7 @@ export function ProposedSlotsPicker({
 
   return (
     <section className="rounded-2xl border border-emerald-100 bg-canvas/60 p-3">
-      <div className="mb-3 grid grid-cols-2 gap-2">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="grid gap-1 text-xs text-slate-600">
           <span>{pick('Earliest start time', 'Найраніший час початку')}</span>
           <input
@@ -222,7 +233,7 @@ export function ProposedSlotsPicker({
           }}
         >
           <div
-            className="grid gap-1 touch-none"
+            className="grid gap-1"
             style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` }}
           >
             <div />
@@ -241,6 +252,8 @@ export function ProposedSlotsPicker({
                   const selectable = selectableTimes.has(row);
                   const coverage = coverageByCell.get(key);
                   const covered = !selected && Boolean(coverage);
+                  const busyByOverlay = overlayEnabled && overlayBusySlots.has(key);
+                  const suggestedByOverlay = overlayEnabled && overlaySuggestedSlots.has(key);
                   const rangeLabel = coverage
                     ? `${coverage.start} ${pick('to', 'до')} ${coverage.end}`
                     : `${row} ${pick('to', 'до')} ${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
@@ -251,14 +264,18 @@ export function ProposedSlotsPicker({
                     <button
                       key={`${day.key}-${row}`}
                       type="button"
-                      className={`relative h-9 rounded-md border transition touch-none ${
+                      className={`relative h-9 rounded-md border transition ${
                         selected
                           ? 'border-teal-700 bg-teal-600'
                           : covered
                             ? 'border-teal-600 bg-teal-600/20'
-                            : selectable
-                              ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
-                              : 'border-slate-100 bg-slate-50'
+                            : busyByOverlay
+                              ? 'border-rose-300 bg-rose-50'
+                              : suggestedByOverlay
+                                ? 'border-emerald-400 bg-emerald-50'
+                                : selectable
+                                  ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
+                                  : 'border-slate-100 bg-slate-50'
                       }`}
                       disabled={!selectable}
                       title={
@@ -272,18 +289,69 @@ export function ProposedSlotsPicker({
                         if (!selectable) {
                           return;
                         }
-                        eventPointer.preventDefault();
-                        const mode = selected ? 'remove' : 'add';
-                        setDragMode(mode);
-                        setDragging(true);
-                        toggleSlot(day.key, row, mode);
+                        if (eventPointer.pointerType === 'mouse') {
+                          eventPointer.preventDefault();
+                          const mode = selected ? 'remove' : 'add';
+                          setDragMode(mode);
+                          setDragging(true);
+                          suppressClickRef.current = true;
+                          toggleSlot(day.key, row, mode);
+                          return;
+                        }
+                        touchGestureRef.current = {
+                          active: true,
+                          moved: false
+                        };
+                      }}
+                      onPointerMove={() => {
+                        const touchGesture = touchGestureRef.current;
+                        if (!touchGesture || !touchGesture.active) {
+                          return;
+                        }
+                        touchGesture.moved = true;
                       }}
                       onPointerEnter={() => {
                         if (dragging) {
                           toggleSlot(day.key, row, dragMode);
                         }
                       }}
-                      onPointerUp={() => setDragging(false)}
+                      onPointerUp={(eventPointer) => {
+                        if (eventPointer.pointerType === 'mouse') {
+                          setDragging(false);
+                          if (suppressClickRef.current) {
+                            window.setTimeout(() => {
+                              suppressClickRef.current = false;
+                            }, 0);
+                          }
+                          return;
+                        }
+                        const touchGesture = touchGestureRef.current;
+                        if (touchGesture?.active) {
+                          if (!touchGesture.moved) {
+                            toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                          }
+                          touchGestureRef.current = null;
+                          suppressClickRef.current = true;
+                          window.setTimeout(() => {
+                            suppressClickRef.current = false;
+                          }, 0);
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        if (dragging) {
+                          setDragging(false);
+                        }
+                        touchGestureRef.current = null;
+                      }}
+                      onClick={() => {
+                        if (!selectable) {
+                          return;
+                        }
+                        if (suppressClickRef.current) {
+                          return;
+                        }
+                        toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                      }}
                     >
                       {selected && (
                         <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-white sm:inline">
@@ -293,6 +361,16 @@ export function ProposedSlotsPicker({
                       {covered && !selected && (
                         <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-teal-900 sm:inline">
                           {pick('COVERED', 'ПОКРИТО')}
+                        </span>
+                      )}
+                      {busyByOverlay && !selected && (
+                        <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-rose-700 sm:inline">
+                          BUSY
+                        </span>
+                      )}
+                      {suggestedByOverlay && !selected && !covered && (
+                        <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-emerald-700 sm:inline">
+                          FREE
                         </span>
                       )}
                       {selected && (
@@ -318,6 +396,18 @@ export function ProposedSlotsPicker({
           <span className="h-2.5 w-2.5 rounded-sm bg-teal-600/20 ring-1 ring-teal-600" />
           {pick('Covered by selected duration', 'Покрито вибраною тривалістю')}
         </span>
+        {overlayEnabled && (
+          <>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-rose-100 ring-1 ring-rose-300" />
+              Busy from calendar
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-100 ring-1 ring-emerald-400" />
+              Suggested free slot
+            </span>
+          </>
+        )}
       </div>
     </section>
   );

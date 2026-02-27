@@ -6,12 +6,12 @@ export function ThemeSwitcher() {
   const { pick } = useI18n();
 
   return (
-    <div className="inline-flex h-11 rounded-2xl border border-emerald-300/80 bg-white/90 p-1 shadow-[0_6px_16px_rgba(15,118,110,0.12)]">
+    <div className="inline-flex min-h-11 flex-wrap rounded-xl border border-emerald-300 bg-white p-1">
       <button
         type="button"
         onClick={() => setThemePreference('system')}
-        className={`inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
-          preference === 'system' ? 'bg-ink text-white shadow-sm' : 'text-slate-600 hover:bg-emerald-50'
+        className={`inline-flex h-9 items-center rounded-lg px-3 text-sm font-semibold transition ${
+          preference === 'system' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-emerald-50'
         }`}
       >
         {pick('Auto', 'Авто')}
@@ -19,8 +19,8 @@ export function ThemeSwitcher() {
       <button
         type="button"
         onClick={() => setTheme('light')}
-        className={`inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
-          preference === 'light' ? 'bg-ink text-white shadow-sm' : 'text-slate-600 hover:bg-emerald-50'
+        className={`inline-flex h-9 items-center rounded-lg px-3 text-sm font-semibold transition ${
+          preference === 'light' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-emerald-50'
         }`}
       >
         {pick('Light', 'Світла')}
@@ -28,8 +28,8 @@ export function ThemeSwitcher() {
       <button
         type="button"
         onClick={() => setTheme('dark')}
-        className={`inline-flex h-9 items-center rounded-xl px-3 text-xs font-semibold tracking-wide transition ${
-          preference === 'dark' ? 'bg-ink text-white shadow-sm' : 'text-slate-600 hover:bg-emerald-50'
+        className={`inline-flex h-9 items-center rounded-lg px-3 text-sm font-semibold transition ${
+          preference === 'dark' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-emerald-50'
         }`}
       >
         {pick('Dark', 'Темна')}

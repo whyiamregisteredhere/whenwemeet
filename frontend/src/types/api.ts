@@ -2,6 +2,7 @@ export type EventRecord = {
   id: string;
   slug: string;
   title: string;
+  background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
   event_timezone: string;
   slot_duration_minutes: number;
@@ -67,6 +68,8 @@ export type EventView = {
 
 export type CreateEventPayload = {
   title: string;
+  custom_slug?: string;
+  background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
   event_timezone: string;
   slot_duration_minutes?: number;
@@ -76,6 +79,11 @@ export type CreateEventPayload = {
     weekday?: number;
     time: string;
   }>;
+};
+
+export type SlugAvailabilityResponse = {
+  slug: string;
+  available: boolean;
 };
 
 export type CreateEventResponse = {
@@ -115,4 +123,186 @@ export type ReplaceAvailabilityPayload = {
 export type ReplaceAvailabilityResponse = {
   updated_slots: number;
   heatmap: HeatmapSlot[];
+};
+
+export type TemplateSummary = {
+  id: string;
+  name: string;
+  description: string;
+  suggested_title: string;
+  event_type: 'one_time' | 'recurring';
+  event_timezone: string;
+  slot_duration_minutes: number;
+  proposed_slots: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+};
+
+export type DuplicateEventRequest = {
+  title?: string;
+  organizer_token?: string;
+};
+
+export type DuplicateEventResponse = CreateEventResponse & {
+  source_slug: string;
+};
+
+export type ReminderConfig = {
+  organizer_token: string;
+  deadline_utc: string;
+  cadence?: string;
+  enabled?: boolean;
+};
+
+export type ReminderStatus = {
+  slug: string;
+  configured: boolean;
+  enabled: boolean;
+  status: 'none' | 'scheduled' | 'due_soon' | 'overdue';
+  non_respondent_count: number;
+  sent_count: number;
+  last_sent_at: string | null;
+  deadline_utc: string;
+  cadence: string;
+  in_app_reminder_supported: boolean;
+};
+
+export type CalendarOverlayBlock = {
+  day_key: string;
+  time_key: string;
+  slot_start_utc: string;
+  slot_end_utc: string;
+};
+
+export type CalendarOverlayRequest = {
+  ics_text: string;
+  event_type: 'one_time' | 'recurring';
+  day_keys: string[];
+  event_timezone: string;
+  slot_duration_minutes: number;
+  range_start: string;
+  range_end: string;
+};
+
+export type CalendarOverlayResponse = {
+  privacy_mode: 'busy_free_only';
+  parsed_events: number;
+  busy_blocks: CalendarOverlayBlock[];
+  suggested_slots: CalendarOverlayBlock[];
+};
+
+export type CalendarOverlayProvider = 'google' | 'outlook';
+
+export type CalendarOverlayProviderStatus = {
+  enabled: boolean;
+};
+
+export type CalendarOverlayProvidersResponse = {
+  providers: Record<CalendarOverlayProvider, CalendarOverlayProviderStatus>;
+};
+
+export type CalendarOverlayOAuthStartRequest = {
+  event_type: 'one_time' | 'recurring';
+  day_keys: string[];
+  event_timezone: string;
+  slot_duration_minutes: number;
+  range_start: string;
+  range_end: string;
+};
+
+export type CalendarOverlayOAuthStartResponse = {
+  authorization_url: string;
+  provider: CalendarOverlayProvider;
+};
+
+export type WebhookConfigRequest = {
+  organizer_token: string;
+  url: string;
+  enabled?: boolean;
+};
+
+export type WebhookStatus = {
+  slug: string;
+  configured: boolean;
+  enabled: boolean;
+  url: string;
+  delivery_count: number;
+  last_event: string;
+  last_status: string;
+  last_http_status: number;
+  last_error: string;
+  last_delivered_at: string | null;
+};
+
+export type GroupSummary = {
+  slug: string;
+  name: string;
+  description: string;
+  default_event_type: 'one_time' | 'recurring';
+  event_timezone: string;
+  slot_duration_minutes: number;
+  allow_if_needed: boolean;
+  proposed_slots: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+  event_count: number;
+  last_event_slug: string;
+  created_at: string;
+};
+
+export type GroupHistoryEvent = {
+  slug: string;
+  title: string;
+  event_type: 'one_time' | 'recurring';
+  is_locked: boolean;
+  participant_count: number;
+  created_at: string;
+  last_accessed_at: string;
+};
+
+export type CreateGroupRequest = {
+  name: string;
+  description?: string;
+  default_event_type?: 'one_time' | 'recurring';
+  event_timezone?: string;
+  slot_duration_minutes?: number;
+  allow_if_needed?: boolean;
+  proposed_slots?: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+};
+
+export type CreateGroupResponse = {
+  group: GroupSummary;
+};
+
+export type CreateGroupEventRequest = {
+  title?: string;
+  event_type?: 'one_time' | 'recurring';
+  event_timezone?: string;
+  slot_duration_minutes?: number;
+  allow_if_needed?: boolean;
+  proposed_slots?: Array<{
+    date?: string;
+    weekday?: number;
+    time: string;
+  }>;
+};
+
+export type CreateGroupEventResponse = CreateEventResponse & {
+  group_slug: string;
+};
+
+export type TrafficGateStatus = {
+  rolling_30d_unique_visitors: number;
+  ads_min_unique_visitors_30d: number;
+  ads_enabled: boolean;
+  pricing_experiment_variant: string;
+  as_of: string;
 };

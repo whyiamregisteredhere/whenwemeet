@@ -25,7 +25,7 @@ func Load() (Config, error) {
 		TrustedProxies: splitCSV(getEnv("TRUSTED_PROXIES", "")),
 		RateLimitRPS:   getEnvFloat("RATE_LIMIT_RPS", 5),
 		RateLimitBurst: getEnvInt("RATE_LIMIT_BURST", 20),
-		MaxBodyBytes:   int64(getEnvInt("MAX_BODY_BYTES", 131072)),
+		MaxBodyBytes:   int64(getEnvInt("MAX_BODY_BYTES", 1048576)),
 	}
 
 	if cfg.DatabaseURL == "" {

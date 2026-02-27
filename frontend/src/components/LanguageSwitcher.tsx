@@ -20,7 +20,7 @@ export function LanguageSwitcher() {
   const { locale, setLocale, pick } = useI18n();
 
   return (
-    <div className="inline-flex w-full rounded-2xl border border-emerald-300/80 bg-white/90 p-1 shadow-[0_6px_16px_rgba(15,118,110,0.12)]">
+    <div className="inline-flex w-full rounded-xl border border-emerald-300 bg-white p-1">
       <select
         value={locale}
         onChange={(event) => {
@@ -30,7 +30,7 @@ export function LanguageSwitcher() {
           }
         }}
         aria-label={pick('Language', 'Мова')}
-        className="h-9 w-full rounded-xl border border-transparent bg-white px-3 text-xs font-semibold tracking-wide text-slate-700 outline-none focus:border-accent"
+        className="h-10 w-full rounded-lg border border-transparent bg-white px-3 text-sm font-semibold text-slate-700 outline-none focus:border-accent"
       >
         {SUPPORTED_LOCALES.map((value) => (
           <option key={value} value={value}>

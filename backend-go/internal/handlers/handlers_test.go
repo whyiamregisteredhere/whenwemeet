@@ -1,9 +1,11 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,26 +80,30 @@ func (r *handlersFakeRepo) TouchEventAccess(context.Context, string) error { ret
 func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEventInput) (models.Event, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, exists := r.eventBySlug[in.Slug]; exists {
+		return models.Event{}, repository.ErrConflict
+	}
 
 	r.nextEventID++
 	eventID := fmt.Sprintf("e-%d", r.nextEventID)
 
 	ev := models.Event{
-		ID:               eventID,
-		Slug:             in.Slug,
-		Title:            in.Title,
-		EventType:        in.EventType,
-		EventTimezone:    in.EventTimezone,
-		SlotDurationMins: in.SlotDurationMins,
-		AllowIfNeeded:    in.AllowIfNeeded,
-		StartDate:        in.StartDate,
-		EndDate:          in.EndDate,
-		DailyStartTime:   in.DailyStartTime,
-		DailyEndTime:     in.DailyEndTime,
-		IsLocked:         false,
-		CreatedAt:        time.Now().UTC(),
-		ExpiresAt:        in.ExpiresAt.UTC(),
-		LastAccessedAt:   time.Now().UTC(),
+		ID:                     eventID,
+		Slug:                   in.Slug,
+		Title:                  in.Title,
+		BackgroundImageDataURL: in.BackgroundImage,
+		EventType:              in.EventType,
+		EventTimezone:          in.EventTimezone,
+		SlotDurationMins:       in.SlotDurationMins,
+		AllowIfNeeded:          in.AllowIfNeeded,
+		StartDate:              in.StartDate,
+		EndDate:                in.EndDate,
+		DailyStartTime:         in.DailyStartTime,
+		DailyEndTime:           in.DailyEndTime,
+		IsLocked:               false,
+		CreatedAt:              time.Now().UTC(),
+		ExpiresAt:              in.ExpiresAt.UTC(),
+		LastAccessedAt:         time.Now().UTC(),
 	}
 
 	slots := make([]models.EventSlot, 0, len(in.ProposedSlots))
@@ -120,6 +126,13 @@ func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEv
 	r.organizerHashBySlug[in.Slug] = in.OrganizerTokenHash
 
 	return ev, nil
+}
+
+func (r *handlersFakeRepo) EventSlugExists(_ context.Context, slug string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.eventBySlug[slug]
+	return ok, nil
 }
 
 func (r *handlersFakeRepo) GetEventBySlug(_ context.Context, slug string) (models.Event, error) {
@@ -439,6 +452,16 @@ func newHandlersTestRouterWithRepo() (*gin.Engine, *handlersFakeRepo) {
 	return r, repo
 }
 
+func newHandlersTestRouterWithHandler() (*gin.Engine, *handlersFakeRepo, *Handler) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := New(svc)
+	r := gin.New()
+	h.Register(r)
+	return r, repo, h
+}
+
 func performRequest(r *gin.Engine, method string, path string, body string) *httptest.ResponseRecorder {
 	return performRequestWithHeaders(r, method, path, body, nil)
 }
@@ -534,6 +557,65 @@ func TestCreateEvent_InvalidTimezone_Returns400(t *testing.T) {
 	}
 }
 
+func TestCreateEvent_CustomSlugConflict_Returns409(t *testing.T) {
+	r := newHandlersTestRouter()
+	first := `{
+		"title":"Team Sync",
+		"custom_slug":"team-sync",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+	}`
+	firstResp := performRequest(r, http.MethodPost, "/api/events", first)
+	if firstResp.Code != http.StatusCreated {
+		t.Fatalf("expected first create 201, got %d, body=%s", firstResp.Code, firstResp.Body.String())
+	}
+
+	secondResp := performRequest(r, http.MethodPost, "/api/events", first)
+	if secondResp.Code != http.StatusConflict {
+		t.Fatalf("expected conflict 409, got %d, body=%s", secondResp.Code, secondResp.Body.String())
+	}
+	if !strings.Contains(secondResp.Body.String(), "already taken") {
+		t.Fatalf("expected already taken message, got %s", secondResp.Body.String())
+	}
+}
+
+func TestEventSlugAvailability_ReflectsExistingEvents(t *testing.T) {
+	r := newHandlersTestRouter()
+
+	initialResp := performRequest(r, http.MethodGet, "/api/events/slug-availability?slug=Team-Sync", "")
+	if initialResp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", initialResp.Code, initialResp.Body.String())
+	}
+	if !strings.Contains(initialResp.Body.String(), `"slug":"team-sync"`) {
+		t.Fatalf("expected normalized slug, body=%s", initialResp.Body.String())
+	}
+	if !strings.Contains(initialResp.Body.String(), `"available":true`) {
+		t.Fatalf("expected available=true before create, body=%s", initialResp.Body.String())
+	}
+
+	createResp := performRequest(r, http.MethodPost, "/api/events", `{
+		"title":"Team Sync",
+		"custom_slug":"team-sync",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+	}`)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected create 201, got %d, body=%s", createResp.Code, createResp.Body.String())
+	}
+
+	afterResp := performRequest(r, http.MethodGet, "/api/events/slug-availability?slug=team-sync", "")
+	if afterResp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", afterResp.Code, afterResp.Body.String())
+	}
+	if !strings.Contains(afterResp.Body.String(), `"available":false`) {
+		t.Fatalf("expected available=false after create, body=%s", afterResp.Body.String())
+	}
+}
+
 func TestCreateParticipant_RequiresNameWhenNotAnonymous(t *testing.T) {
 	r := newHandlersTestRouter()
 	slug, _ := createEventForHandlersTest(t, r)
@@ -626,6 +708,38 @@ func TestDownloadICS_RequiresLockedEvent(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), "event is not locked") {
 		t.Fatalf("expected event is not locked error, got %s", resp.Body.String())
+	}
+}
+
+func TestDownloadICS_InteroperabilityFieldsAndMultipleEvents(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	lockPayload := fmt.Sprintf(`{
+		"organizer_token":%q,
+		"slot_start_utc_list":["2026-01-10T09:00:00Z","2026-01-10T09:30:00Z"]
+	}`, organizerToken)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 lock response, got %d body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/ics", slug), "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	body := resp.Body.String()
+	if !strings.Contains(body, "METHOD:PUBLISH") {
+		t.Fatalf("expected METHOD:PUBLISH in ics payload, body=%s", body)
+	}
+	if !strings.Contains(body, "X-WHENWEMEET-SLUG:") {
+		t.Fatalf("expected slug metadata in ics payload, body=%s", body)
+	}
+	if !strings.Contains(body, "X-WHENWEMEET-SLOT-DURATION-MINUTES:30") {
+		t.Fatalf("expected slot duration metadata in ics payload, body=%s", body)
+	}
+	if strings.Count(body, "BEGIN:VEVENT") != 2 {
+		t.Fatalf("expected 2 VEVENT blocks in ics payload, got %d body=%s", strings.Count(body, "BEGIN:VEVENT"), body)
 	}
 }
 
@@ -733,5 +847,673 @@ func TestStreamEvent_UsesLightweightValidationPath(t *testing.T) {
 	}
 	if repo.getHeatmapCalls != 0 {
 		t.Fatalf("expected no heatmap load on stream setup, got %d calls", repo.getHeatmapCalls)
+	}
+}
+
+func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/s/%s", slug), nil)
+	req.Host = "whenwemeet.io"
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", w.Code, w.Body.String())
+	}
+
+	body := w.Body.String()
+	expectedCanonical := fmt.Sprintf("http://whenwemeet.io/s/%s", slug)
+	expectedRedirect := fmt.Sprintf("http://whenwemeet.io/e/%s", slug)
+	if !strings.Contains(body, `property="og:title"`) {
+		t.Fatalf("expected og:title meta tag, body=%s", body)
+	}
+	if !strings.Contains(body, `property="og:url"`) || !strings.Contains(body, expectedCanonical) {
+		t.Fatalf("expected og:url canonical %s, body=%s", expectedCanonical, body)
+	}
+	if !strings.Contains(body, `property="og:image"`) || !strings.Contains(body, "/og/events/") {
+		t.Fatalf("expected og:image metadata, body=%s", body)
+	}
+	if !strings.Contains(body, `http-equiv="refresh"`) || !strings.Contains(body, expectedRedirect) {
+		t.Fatalf("expected redirect to %s, body=%s", expectedRedirect, body)
+	}
+}
+
+func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/s/missing-slug", "")
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `noindex,nofollow`) {
+		t.Fatalf("expected noindex robots on missing share page, body=%s", resp.Body.String())
+	}
+}
+
+func TestOGEventImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	_, _ = createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/og/events/%s.png", slug), "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if got := resp.Header().Get("Content-Type"); !strings.Contains(got, "image/png") {
+		t.Fatalf("expected image/png content type, got %q", got)
+	}
+	if got := resp.Header().Get("Cache-Control"); !strings.Contains(got, "max-age=300") {
+		t.Fatalf("expected cache header max-age=300, got %q", got)
+	}
+	if _, err := png.Decode(bytes.NewReader(resp.Body.Bytes())); err != nil {
+		t.Fatalf("expected valid png payload, decode error: %v", err)
+	}
+}
+
+func TestOGEventImage_NotFound(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/og/events/missing.png", "")
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestResultsImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken)
+	replaceResp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		availabilityPayload,
+	)
+	if replaceResp.Code != http.StatusOK {
+		t.Fatalf("expected availability replace 200, got %d, body=%s", replaceResp.Code, replaceResp.Body.String())
+	}
+
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected lock 200, got %d, body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/results.png", slug), "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+	if got := resp.Header().Get("Content-Type"); !strings.Contains(got, "image/png") {
+		t.Fatalf("expected image/png content type, got %q", got)
+	}
+	if got := resp.Header().Get("Cache-Control"); !strings.Contains(got, "max-age=60") {
+		t.Fatalf("expected cache header max-age=60, got %q", got)
+	}
+	if _, err := png.Decode(bytes.NewReader(resp.Body.Bytes())); err != nil {
+		t.Fatalf("expected valid png payload, decode error: %v", err)
+	}
+}
+
+func TestResultsImage_NotFound(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/events/missing/results.png", "")
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestListTemplates_ReturnsStarterTemplates(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/templates", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Templates []struct {
+			ID            string `json:"id"`
+			Name          string `json:"name"`
+			EventType     string `json:"event_type"`
+			ProposedSlots []struct {
+				Time string `json:"time"`
+			} `json:"proposed_slots"`
+		} `json:"templates"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode templates response: %v", err)
+	}
+	if len(parsed.Templates) < 4 {
+		t.Fatalf("expected at least 4 templates, got %d", len(parsed.Templates))
+	}
+	ids := map[string]bool{}
+	for _, tpl := range parsed.Templates {
+		ids[tpl.ID] = true
+		if tpl.Name == "" {
+			t.Fatalf("template name should not be empty: %+v", tpl)
+		}
+		if tpl.EventType == "" {
+			t.Fatalf("template event_type should not be empty: %+v", tpl)
+		}
+		if len(tpl.ProposedSlots) == 0 {
+			t.Fatalf("template should include proposed slots: %+v", tpl)
+		}
+	}
+	for _, expected := range []string{"study-group", "standup", "dnd-night", "interview-loop"} {
+		if !ids[expected] {
+			t.Fatalf("missing template id %q", expected)
+		}
+	}
+}
+
+func TestDuplicateEvent_CreatesCopy(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/duplicate", slug), `{}`)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Slug  string `json:"slug"`
+		Event struct {
+			Title string `json:"title"`
+		} `json:"event"`
+		SourceSlug string `json:"source_slug"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode duplicate response: %v", err)
+	}
+	if parsed.Slug == "" {
+		t.Fatalf("duplicate slug should not be empty")
+	}
+	if parsed.Slug == slug {
+		t.Fatalf("expected a new slug, got original slug %q", parsed.Slug)
+	}
+	if parsed.SourceSlug != slug {
+		t.Fatalf("expected source_slug=%q, got %q", slug, parsed.SourceSlug)
+	}
+	if !strings.Contains(parsed.Event.Title, "(copy)") {
+		t.Fatalf("expected duplicated title to include copy marker, got %q", parsed.Event.Title)
+	}
+
+	getResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s", parsed.Slug), "")
+	if getResp.Code != http.StatusOK {
+		t.Fatalf("expected duplicated event to load, got %d body=%s", getResp.Code, getResp.Body.String())
+	}
+}
+
+func TestDuplicateEvent_NotFound(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/events/missing/duplicate", `{}`)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestReminders_ConfigStatusAndSend(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	participantID1, editToken1 := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+	_, _ = createParticipantForHandlersTest(t, r, slug, "Bob", "UTC")
+
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken1)
+	availabilityResp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID1),
+		availabilityPayload,
+	)
+	if availabilityResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for availability update, got %d body=%s", availabilityResp.Code, availabilityResp.Body.String())
+	}
+
+	deadline := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
+	configPayload := fmt.Sprintf(`{"organizer_token":%q,"deadline_utc":%q,"cadence":"daily","enabled":true}`, organizerToken, deadline)
+	configResp := performRequest(r, http.MethodPatch, fmt.Sprintf("/api/events/%s/reminders", slug), configPayload)
+	if configResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for reminders config, got %d body=%s", configResp.Code, configResp.Body.String())
+	}
+
+	statusResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/reminders/status", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if statusResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for reminders status, got %d body=%s", statusResp.Code, statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"non_respondent_count":1`) {
+		t.Fatalf("expected one non-respondent, body=%s", statusResp.Body.String())
+	}
+
+	sendPayload := fmt.Sprintf(`{"organizer_token":%q}`, organizerToken)
+	sendResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/reminders/send", slug), sendPayload)
+	if sendResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for reminders send, got %d body=%s", sendResp.Code, sendResp.Body.String())
+	}
+	if !strings.Contains(sendResp.Body.String(), `"sent_count":1`) {
+		t.Fatalf("expected sent_count=1, body=%s", sendResp.Body.String())
+	}
+	if !strings.Contains(sendResp.Body.String(), `"non_respondents_notified":1`) {
+		t.Fatalf("expected one recipient notified, body=%s", sendResp.Body.String())
+	}
+}
+
+func TestReminders_RequiresOrganizerToken(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	configResp := performRequest(
+		r,
+		http.MethodPatch,
+		fmt.Sprintf("/api/events/%s/reminders", slug),
+		`{"deadline_utc":"2026-02-28T10:00:00Z"}`,
+	)
+	if configResp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for missing organizer token, got %d body=%s", configResp.Code, configResp.Body.String())
+	}
+}
+
+func TestCalendarOverlayICS_ParsesBusyAndSuggestions(t *testing.T) {
+	r := newHandlersTestRouter()
+	ics := strings.Join([]string{
+		"BEGIN:VCALENDAR",
+		"VERSION:2.0",
+		"BEGIN:VEVENT",
+		"UID:test-1",
+		"DTSTART:20260115T090000Z",
+		"DTEND:20260115T100000Z",
+		"END:VEVENT",
+		"END:VCALENDAR",
+	}, "\r\n")
+
+	payload := fmt.Sprintf(`{
+		"ics_text": %q,
+		"event_type":"one_time",
+		"day_keys":["2026-01-15"],
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"range_start":"08:00",
+		"range_end":"12:00"
+	}`, ics)
+
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/ics", payload)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		ParsedEvents int `json:"parsed_events"`
+		BusyBlocks   []struct {
+			DayKey  string `json:"day_key"`
+			TimeKey string `json:"time_key"`
+		} `json:"busy_blocks"`
+		SuggestedSlots []struct {
+			DayKey  string `json:"day_key"`
+			TimeKey string `json:"time_key"`
+		} `json:"suggested_slots"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if parsed.ParsedEvents != 1 {
+		t.Fatalf("expected parsed_events=1, got %d", parsed.ParsedEvents)
+	}
+
+	foundBusy0900 := false
+	for _, block := range parsed.BusyBlocks {
+		if block.DayKey == "2026-01-15" && block.TimeKey == "09:00" {
+			foundBusy0900 = true
+			break
+		}
+	}
+	if !foundBusy0900 {
+		t.Fatalf("expected busy slot 2026-01-15 09:00, busy_blocks=%v", parsed.BusyBlocks)
+	}
+
+	foundSuggested1000 := false
+	for _, slot := range parsed.SuggestedSlots {
+		if slot.DayKey == "2026-01-15" && slot.TimeKey == "10:00" {
+			foundSuggested1000 = true
+			break
+		}
+	}
+	if !foundSuggested1000 {
+		t.Fatalf("expected suggested slot 2026-01-15 10:00, suggested_slots=%v", parsed.SuggestedSlots)
+	}
+}
+
+func TestCalendarOverlayICS_RequiresDayKeys(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/ics", `{
+		"ics_text":"BEGIN:VCALENDAR\r\nEND:VCALENDAR"
+	}`)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayProviders_DefaultDisabled(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/calendar/overlay/providers", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"google":{"enabled":false}`) {
+		t.Fatalf("expected google provider disabled, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"outlook":{"enabled":false}`) {
+		t.Fatalf("expected outlook provider disabled, body=%s", resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayOAuthStart_RequiresConfiguredProvider(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/oauth/google/start", `{
+		"event_type":"one_time",
+		"day_keys":["2026-01-15"],
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"range_start":"08:00",
+		"range_end":"20:00"
+	}`)
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayOAuthStart_ReturnsAuthorizationURLWhenConfigured(t *testing.T) {
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_ID", "google-client-id")
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_SECRET", "google-client-secret")
+	t.Setenv("GO_CALENDAR_GOOGLE_REDIRECT_URI", "http://localhost:8080/api/calendar/overlay/oauth/google/callback")
+
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/calendar/overlay/oauth/google/start", `{
+		"event_type":"recurring",
+		"day_keys":["1","2","3"],
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"range_start":"08:00",
+		"range_end":"20:00"
+	}`)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"provider":"google"`) {
+		t.Fatalf("expected provider=google in response, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "accounts.google.com/o/oauth2/v2/auth") {
+		t.Fatalf("expected google authorization URL, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "state=") {
+		t.Fatalf("expected authorization URL to include state, body=%s", resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayOAuthCallback_InvalidStateReturnsPopupPayload(t *testing.T) {
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_ID", "google-client-id")
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_SECRET", "google-client-secret")
+	t.Setenv("GO_CALENDAR_GOOGLE_REDIRECT_URI", "http://localhost:8080/api/calendar/overlay/oauth/google/callback")
+
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/calendar/overlay/oauth/google/callback?state=missing&code=test-code", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	body := resp.Body.String()
+	if !strings.Contains(body, "when2plan_calendar_overlay_oauth") {
+		t.Fatalf("expected oauth popup payload marker, body=%s", body)
+	}
+	if !strings.Contains(body, "invalid or expired calendar connection state") {
+		t.Fatalf("expected invalid-state error in popup payload, body=%s", body)
+	}
+}
+
+func TestWebhookIntegration_ConfigStatusAndLifecycleDelivery(t *testing.T) {
+	var (
+		mu        sync.Mutex
+		eventsHit []string
+	)
+	webhookServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer r.Body.Close()
+		var payload struct {
+			Event string `json:"event"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		mu.Lock()
+		eventsHit = append(eventsHit, payload.Event)
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer webhookServer.Close()
+
+	r, _, h := newHandlersTestRouterWithHandler()
+	h.webhookHTTP = webhookServer.Client()
+
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	configPayload := fmt.Sprintf(`{"organizer_token":%q,"url":%q,"enabled":true}`, organizerToken, webhookServer.URL)
+	configResp := performRequest(r, http.MethodPatch, fmt.Sprintf("/api/events/%s/integrations/webhook", slug), configPayload)
+	if configResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 webhook config, got %d body=%s", configResp.Code, configResp.Body.String())
+	}
+
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Webhook User", "UTC")
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken)
+	availabilityResp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		availabilityPayload,
+	)
+	if availabilityResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 availability, got %d body=%s", availabilityResp.Code, availabilityResp.Body.String())
+	}
+
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 lock response, got %d body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	testPayload := fmt.Sprintf(`{"organizer_token":%q}`, organizerToken)
+	testResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/integrations/webhook/test", slug), testPayload)
+	if testResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 webhook test, got %d body=%s", testResp.Code, testResp.Body.String())
+	}
+
+	statusResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/integrations/webhook/status", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if statusResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 webhook status, got %d body=%s", statusResp.Code, statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"delivery_count":`) {
+		t.Fatalf("expected delivery_count in status response, body=%s", statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"last_status":"delivered"`) {
+		t.Fatalf("expected delivered status, body=%s", statusResp.Body.String())
+	}
+
+	mu.Lock()
+	received := append([]string(nil), eventsHit...)
+	mu.Unlock()
+	if len(received) < 4 {
+		t.Fatalf("expected at least 4 webhook deliveries, got %d events=%v", len(received), received)
+	}
+	expectedEvents := []string{"participant.created", "availability.updated", "poll.completed", "webhook.test"}
+	for _, expected := range expectedEvents {
+		found := false
+		for _, actual := range received {
+			if actual == expected {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("expected webhook event %q in %v", expected, received)
+		}
+	}
+}
+
+func TestWebhookIntegration_TestRequiresConfiguredWebhook(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	testPayload := fmt.Sprintf(`{"organizer_token":%q}`, organizerToken)
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/integrations/webhook/test", slug), testPayload)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing webhook config, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestGroupsLifecycle_CreateGetHistoryAndRecurringFilter(t *testing.T) {
+	r := newHandlersTestRouter()
+
+	createGroupResp := performRequest(r, http.MethodPost, "/api/groups", `{
+		"name":"Product Ops Team",
+		"description":"Recurring planning for the product ops pod.",
+		"default_event_type":"recurring",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[
+			{"weekday":2,"time":"18:00"},
+			{"weekday":4,"time":"18:00"}
+		]
+	}`)
+	if createGroupResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 group create, got %d body=%s", createGroupResp.Code, createGroupResp.Body.String())
+	}
+
+	var createGroupBody struct {
+		Group struct {
+			Slug string `json:"slug"`
+		} `json:"group"`
+	}
+	if err := json.Unmarshal(createGroupResp.Body.Bytes(), &createGroupBody); err != nil {
+		t.Fatalf("failed to decode group create response: %v", err)
+	}
+	groupSlug := createGroupBody.Group.Slug
+	if groupSlug == "" {
+		t.Fatalf("expected created group slug, body=%s", createGroupResp.Body.String())
+	}
+
+	createRecurringResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/groups/%s/events", groupSlug),
+		`{"title":"Weekly Product Ops Sync"}`,
+	)
+	if createRecurringResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 recurring event create, got %d body=%s", createRecurringResp.Code, createRecurringResp.Body.String())
+	}
+
+	createOneTimeResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/groups/%s/events", groupSlug),
+		`{
+			"title":"Quarterly Retro",
+			"event_type":"one_time",
+			"proposed_slots":[{"date":"2026-01-21","time":"16:00"}]
+		}`,
+	)
+	if createOneTimeResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 one-time event create, got %d body=%s", createOneTimeResp.Code, createOneTimeResp.Body.String())
+	}
+
+	getGroupResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/groups/%s", groupSlug), "")
+	if getGroupResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 group get, got %d body=%s", getGroupResp.Code, getGroupResp.Body.String())
+	}
+	if !strings.Contains(getGroupResp.Body.String(), `"event_count":2`) {
+		t.Fatalf("expected event_count=2 in group response, body=%s", getGroupResp.Body.String())
+	}
+	if !strings.Contains(getGroupResp.Body.String(), `"recent_events"`) {
+		t.Fatalf("expected recent_events in group response, body=%s", getGroupResp.Body.String())
+	}
+
+	historyResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/groups/%s/history?event_type=recurring", groupSlug), "")
+	if historyResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 recurring history, got %d body=%s", historyResp.Code, historyResp.Body.String())
+	}
+	if !strings.Contains(historyResp.Body.String(), `"event_type":"recurring"`) {
+		t.Fatalf("expected recurring event_type in filtered history, body=%s", historyResp.Body.String())
+	}
+	if strings.Contains(historyResp.Body.String(), `"event_type":"one_time"`) {
+		t.Fatalf("did not expect one_time events in recurring filter, body=%s", historyResp.Body.String())
+	}
+}
+
+func TestGroups_CreateRequiresName(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/groups", `{"description":"missing name"}`)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing name, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestTrafficGateStatus_CountsRollingVisitorsAndEnablesAdsAtThreshold(t *testing.T) {
+	t.Setenv("ADS_MIN_UNIQUE_VISITORS_30D", "2")
+	r, _, _ := newHandlersTestRouterWithHandler()
+
+	first := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		"/api/admin/traffic/rolling-30d",
+		"",
+		map[string]string{"X-Visitor-Id": "visitor-a"},
+	)
+	if first.Code != http.StatusOK {
+		t.Fatalf("expected 200 for first traffic request, got %d body=%s", first.Code, first.Body.String())
+	}
+	if !strings.Contains(first.Body.String(), `"rolling_30d_unique_visitors":1`) {
+		t.Fatalf("expected rolling visitor count 1, body=%s", first.Body.String())
+	}
+	if !strings.Contains(first.Body.String(), `"ads_enabled":false`) {
+		t.Fatalf("expected ads disabled below threshold, body=%s", first.Body.String())
+	}
+
+	second := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		"/api/admin/traffic/rolling-30d",
+		"",
+		map[string]string{"X-Visitor-Id": "visitor-b"},
+	)
+	if second.Code != http.StatusOK {
+		t.Fatalf("expected 200 for second traffic request, got %d body=%s", second.Code, second.Body.String())
+	}
+	if !strings.Contains(second.Body.String(), `"rolling_30d_unique_visitors":2`) {
+		t.Fatalf("expected rolling visitor count 2, body=%s", second.Body.String())
+	}
+	if !strings.Contains(second.Body.String(), `"ads_enabled":true`) {
+		t.Fatalf("expected ads enabled at threshold, body=%s", second.Body.String())
+	}
+}
+
+func TestTrafficGateStatus_UsesOverrideForAdGate(t *testing.T) {
+	t.Setenv("ADS_MIN_UNIQUE_VISITORS_30D", "100000")
+	t.Setenv("TRAFFIC_ROLLING_30D_UNIQUE_VISITORS", "120000")
+	r := newHandlersTestRouter()
+
+	resp := performRequest(r, http.MethodGet, "/api/admin/traffic/rolling-30d", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for traffic request, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"rolling_30d_unique_visitors":120000`) {
+		t.Fatalf("expected rolling override in response, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"ads_enabled":true`) {
+		t.Fatalf("expected ads enabled from override value, body=%s", resp.Body.String())
 	}
 }

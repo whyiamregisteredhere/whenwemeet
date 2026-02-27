@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -7,6 +7,7 @@ import { ThemeProvider } from '../lib/theme';
 import { I18nProvider } from '../lib/i18n';
 import { CreateEventPage } from '../pages/CreateEventPage';
 import { saveOrganizerEvent, saveParticipantEvent } from '../lib/sessionStore';
+import * as timezoneLib from '../lib/timezone';
 
 function renderCreatePage(initialPath = '/') {
   return render(
@@ -20,9 +21,162 @@ function renderCreatePage(initialPath = '/') {
   );
 }
 
+function stubMatchMedia(matches: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }))
+  });
+}
+
 describe('CreateEventPage UI behavior', () => {
+  let trafficGateResponse: {
+    rolling_30d_unique_visitors: number;
+    ads_min_unique_visitors_30d: number;
+    ads_enabled: boolean;
+    pricing_experiment_variant: string;
+    as_of: string;
+  };
+  let overlayProvidersResponse: {
+    google: { enabled: boolean };
+    outlook: { enabled: boolean };
+  };
+  let slugAvailabilityResponse: {
+    available: boolean;
+  };
+
   beforeEach(() => {
     window.localStorage.clear();
+    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'false');
+    stubMatchMedia(false);
+    vi.spyOn(timezoneLib, 'detectTimezone').mockReturnValue({
+      timezone: 'America/Toronto',
+      detected: true,
+      source: 'browser'
+    });
+    vi.spyOn(timezoneLib, 'detectTimezoneWithFallback').mockResolvedValue({
+      timezone: 'America/Toronto',
+      detected: true,
+      source: 'browser'
+    });
+    trafficGateResponse = {
+      rolling_30d_unique_visitors: 5200,
+      ads_min_unique_visitors_30d: 100000,
+      ads_enabled: false,
+      pricing_experiment_variant: 'control',
+      as_of: '2026-01-15T12:00:00Z'
+    };
+    overlayProvidersResponse = {
+      google: { enabled: true },
+      outlook: { enabled: true }
+    };
+    slugAvailabilityResponse = {
+      available: true
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('/api/events/slug-availability')) {
+        const url = new URL(String(input), 'http://localhost');
+        const slug = url.searchParams.get('slug') || '';
+        return new Response(
+          JSON.stringify({
+            slug,
+            available: slugAvailabilityResponse.available
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/templates')) {
+        return new Response(
+          JSON.stringify({
+            templates: [
+              {
+                id: 'study-group',
+                name: 'Study group',
+                description: 'Evening recurring sessions for classmates.',
+                suggested_title: 'Study Group Session',
+                event_type: 'recurring',
+                event_timezone: 'UTC',
+                slot_duration_minutes: 60,
+                proposed_slots: [
+                  { weekday: 2, time: '18:00' },
+                  { weekday: 4, time: '18:00' }
+                ]
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/calendar/overlay/ics')) {
+        return new Response(
+          JSON.stringify({
+            privacy_mode: 'busy_free_only',
+            parsed_events: 1,
+            busy_blocks: [
+              {
+                day_key: '1',
+                time_key: '09:00',
+                slot_start_utc: '2026-01-05T09:00:00Z',
+                slot_end_utc: '2026-01-05T09:30:00Z'
+              }
+            ],
+            suggested_slots: [
+              {
+                day_key: '1',
+                time_key: '10:00',
+                slot_start_utc: '2026-01-05T10:00:00Z',
+                slot_end_utc: '2026-01-05T10:30:00Z'
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/calendar/overlay/providers')) {
+        return new Response(
+          JSON.stringify({
+            providers: overlayProvidersResponse
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/calendar/overlay/oauth/google/start')) {
+        return new Response(
+          JSON.stringify({
+            provider: 'google',
+            authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=test-google'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/calendar/overlay/oauth/outlook/start')) {
+        return new Response(
+          JSON.stringify({
+            provider: 'outlook',
+            authorization_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=test-outlook'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (String(input).includes('/api/admin/traffic/rolling-30d')) {
+        return new Response(JSON.stringify(trafficGateResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it('renders recurring weekdays Monday-first and keeps labels when unselected', async () => {
@@ -48,6 +202,19 @@ describe('CreateEventPage UI behavior', () => {
     expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
   });
 
+  it('applies template values in create form', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(await screen.findByText('Template library')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Study group/i }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
+    expect(screen.getByRole('button', { name: 'Recurring' })).toHaveClass('border-accent');
+    expect(screen.getByLabelText('Hours')).toHaveValue('1');
+  });
+
   it('switches to one-time mode and shows date picker controls', async () => {
     const user = userEvent.setup();
     renderCreatePage();
@@ -68,13 +235,29 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Crear evento' })).toBeInTheDocument();
   });
 
-  it('limits event length hour options to current visible range', () => {
+  it('limits event length hour options to current visible range in advanced mode', async () => {
+    const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
 
     const hoursSelect = screen.getByLabelText('Hours');
     const hoursOptions = within(hoursSelect).getAllByRole('option').map((option) => option.textContent?.trim());
     expect(hoursOptions).toContain('12');
     expect(hoursOptions).not.toContain('24');
+  });
+
+  it('uses a simplified event-length selector in simple mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
+    expect(screen.getByLabelText('Event length')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Minutes')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByLabelText('Hours')).toBeInTheDocument();
+    expect(screen.getByLabelText('Minutes')).toBeInTheDocument();
   });
 
   it('does not duplicate organizer-created events in Events you joined', () => {
@@ -127,6 +310,34 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('link', { name: '000yube@gmail.com' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
   });
 
+  it('keeps ad slot hidden while traffic gate is below threshold', async () => {
+    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'true');
+    renderCreatePage();
+    expect(await screen.findByLabelText('Pricing experiment')).toBeInTheDocument();
+    expect(screen.getByTestId('ad-slot-hidden')).toBeInTheDocument();
+  });
+
+  it('shows ad slot preview once traffic gate is enabled', async () => {
+    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'true');
+    trafficGateResponse = {
+      rolling_30d_unique_visitors: 120000,
+      ads_min_unique_visitors_30d: 100000,
+      ads_enabled: true,
+      pricing_experiment_variant: 'founder_plus',
+      as_of: '2026-01-15T12:00:00Z'
+    };
+    renderCreatePage();
+    expect(await screen.findByTestId('ad-slot')).toBeInTheDocument();
+    expect(screen.getByText('Variant: founder_plus')).toBeInTheDocument();
+  });
+
+  it('hides pricing experiment card by default', () => {
+    renderCreatePage();
+    expect(screen.queryByLabelText('Pricing experiment')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ad-slot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ad-slot-hidden')).not.toBeInTheDocument();
+  });
+
   it('updates event timezone and closes picker after selection', async () => {
     const user = userEvent.setup();
     renderCreatePage();
@@ -145,6 +356,82 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
+  });
+
+  it('auto-detects event timezone on initial load', () => {
+    renderCreatePage();
+    expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
+  });
+
+  it('keeps auto-detected timezone when applying templates', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const timezoneTrigger = screen.getByRole('button', { name: 'Event timezone' });
+    expect(timezoneTrigger).toHaveTextContent(/Toronto/i);
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    await user.click(await screen.findByRole('button', { name: /Study group/i }));
+    expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
+  });
+
+  it('defaults to simple mode and reveals advanced controls only after switching mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
+    expect(screen.queryByText('Template library')).not.toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Quick availability blocks')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(await screen.findByText('Template library')).toBeInTheDocument();
+    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+  });
+
+  it('supports advanced custom URL checks and advanced background controls', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const slugInput = screen.getByLabelText('Custom event URL');
+    await user.type(slugInput, 'team-sync');
+    await waitFor(() => {
+      expect(screen.getByTestId('custom-slug-status')).toHaveTextContent('available');
+    });
+    expect(screen.getByLabelText('Upload custom background image')).toBeInTheDocument();
+    expect(screen.getByText('No custom background uploaded.')).toBeInTheDocument();
+  });
+
+  it('shows taken status for unavailable custom URL', async () => {
+    slugAvailabilityResponse = { available: false };
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    await user.type(screen.getByLabelText('Custom event URL'), 'already-used');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('custom-slug-status')).toHaveTextContent('already taken');
+    });
+  });
+
+  it('uses a mobile template sheet in advanced mode', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByRole('button', { name: 'Browse templates' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Study group/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Browse templates' }));
+    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Study group/i }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
+    expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
   });
 
   it('shows one-time validation error when all dates are removed', async () => {
@@ -188,6 +475,7 @@ describe('CreateEventPage UI behavior', () => {
   it('shows visible-range validation when earliest and latest times collapse', async () => {
     const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
 
     await user.type(screen.getByLabelText('Title'), 'Invalid range');
     fireEvent.change(screen.getByLabelText('Earliest start time'), { target: { value: '09:00' } });
@@ -195,6 +483,180 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Create event' }));
     expect(screen.getByText('Choose a visible time range of at least 15 minutes.')).toBeInTheDocument();
+  });
+
+  it('imports calendar overlay and applies suggested free slots', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+
+    const icsInput = screen.getByLabelText('Import ICS file');
+    const file = new File(
+      [
+        ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'DTSTART:20260105T090000Z', 'DTEND:20260105T093000Z', 'END:VEVENT', 'END:VCALENDAR'].join(
+          '\r\n'
+        )
+      ],
+      'busy.ics',
+      { type: 'text/calendar' }
+    );
+    await user.upload(icsInput, file);
+
+    expect(await screen.findByText(/Source: busy\.ics/)).toBeInTheDocument();
+    const busySlot = screen.getByRole('button', { name: /Mon 09:00/ });
+    expect(busySlot.className).toContain('bg-rose-50');
+
+    await user.click(screen.getByRole('button', { name: 'Apply suggested free slots' }));
+    const suggestedSlot = screen.getByRole('button', { name: /Mon 10:00/ });
+    expect(suggestedSlot.className).toContain('bg-teal-600');
+  });
+
+  it('connects Google calendar in advanced mode and applies oauth overlay result', async () => {
+    const user = userEvent.setup();
+    const popupWindow = {
+      closed: false,
+      close: vi.fn(),
+      location: { href: '' }
+    } as unknown as Window;
+    vi.spyOn(window, 'open').mockReturnValue(popupWindow);
+
+    renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+
+    await user.click(screen.getByRole('button', { name: 'Connect Google Calendar' }));
+    const fetchSpy = vi.mocked(globalThis.fetch);
+    await waitFor(() => {
+      expect(fetchSpy.mock.calls.some((call) => String(call[0]).includes('/api/calendar/overlay/oauth/google/start'))).toBe(true);
+    });
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'when2plan_calendar_overlay_oauth',
+            provider: 'google',
+            status: 'success',
+            overlay: {
+              privacy_mode: 'busy_free_only',
+              parsed_events: 2,
+              busy_blocks: [
+                {
+                  day_key: '1',
+                  time_key: '09:00',
+                  slot_start_utc: '2026-01-05T09:00:00Z',
+                  slot_end_utc: '2026-01-05T09:30:00Z'
+                }
+              ],
+              suggested_slots: [
+                {
+                  day_key: '1',
+                  time_key: '10:00',
+                  slot_start_utc: '2026-01-05T10:00:00Z',
+                  slot_end_utc: '2026-01-05T10:30:00Z'
+                }
+              ]
+            }
+          }
+        })
+      );
+    });
+
+    expect(await screen.findByText(/Source: Google calendar/)).toBeInTheDocument();
+    const busySlot = screen.getByRole('button', { name: /Mon 09:00/ });
+    expect(busySlot.className).toContain('bg-rose-50');
+  });
+
+  it('shows setup guidance when Google/Outlook OAuth is unavailable', async () => {
+    overlayProvidersResponse = {
+      google: { enabled: false },
+      outlook: { enabled: false }
+    };
+
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+
+    expect(await screen.findByText('Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.')).toBeInTheDocument();
+    const googleButton = screen.getByRole('button', { name: 'Google setup required' });
+    const outlookButton = screen.getByRole('button', { name: 'Outlook setup required' });
+    expect(googleButton).toBeEnabled();
+    expect(outlookButton).toBeEnabled();
+
+    await user.click(googleButton);
+    expect(await screen.findByText('Google Calendar OAuth is not configured on this server yet. Use ICS import for now.')).toBeInTheDocument();
+  });
+
+  it('uses mobile wizard steps before enabling final create action', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByText('Create flow')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue to availability' })).toBeInTheDocument();
+    expect(screen.queryByText('Paint proposed slots')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Title'), 'Mobile wizard');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
+
+    expect(screen.getByText('Paint proposed slots')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue to share' }));
+
+    expect(screen.getByText('Paint at least one proposed time slot.')).toBeInTheDocument();
+    expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
+  });
+
+  it('supports quick availability blocks on mobile before opening advanced grid', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.type(screen.getByLabelText('Title'), 'Quick blocks');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
+
+    expect(screen.getByText('Quick availability blocks')).toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
+    expect(screen.getByText('Selected starts: 0')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Switch to advanced mode' }));
+    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+  });
+
+  it('does not show no-valid-starts error when starts are already selected', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.type(screen.getByLabelText('Title'), 'No-op quick block');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
+
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '09:00' } });
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '10:00' } });
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '09:10' } });
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '09:40' } });
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+
+    expect(screen.queryByText('No valid starts could be added from that block. Try a wider block or adjust event length.')).not.toBeInTheDocument();
+    expect(screen.getByText('No new starts were added from that block.')).toBeInTheDocument();
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
+  });
+
+  it('falls back to first available day when quick-block day selection is empty', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.type(screen.getByLabelText('Title'), 'Fallback day');
+    await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
+
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Add block' }));
+
+    expect(screen.queryByText('Add days first, then paint proposed time slots.')).not.toBeInTheDocument();
+    expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
   });
 
 });
