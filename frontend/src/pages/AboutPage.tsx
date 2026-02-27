@@ -2,7 +2,6 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { type Locale, useI18n } from '../lib/i18n';
 import { useUiTemplate } from '../lib/uiTemplate';
 
@@ -381,8 +380,6 @@ export function AboutPage() {
               <LanguageSwitcher />
               <p className="mb-1 mt-2 text-[11px] font-semibold text-slate-700">{pick('Theme', 'Тема')}</p>
               <ThemeSwitcher />
-              <p className="mb-1 mt-2 text-[11px] font-semibold text-slate-700">{pick('Layout', 'Макет')}</p>
-              <UITemplateSwitcher />
               <button
                 type="button"
                 onClick={() => navigate(-1)}

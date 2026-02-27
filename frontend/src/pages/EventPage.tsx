@@ -47,7 +47,6 @@ import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { DeferredMount } from '../components/DeferredMount';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
@@ -1794,17 +1793,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </span>
             </div>
           </div>
-          <div className="mt-2 grid gap-2 lg:grid-cols-[220px_minmax(0,1fr)_minmax(220px,320px)] lg:items-start">
+          <div className="mt-2 grid gap-2 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start">
             <div className="w-full max-w-full sm:w-[200px] lg:w-full">
               <LanguageSwitcher />
             </div>
             <ThemeSwitcher />
-            <details className="rounded-xl border border-emerald-100 bg-canvas/40 p-2">
-              <summary className="cursor-pointer text-xs font-semibold text-slate-700">{pick('Layout template', 'Шаблон інтерфейсу')}</summary>
-              <div className="mt-2">
-                <UITemplateSwitcher />
-              </div>
-            </details>
           </div>
           {error && <p className="relative mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
         </header>

@@ -3,45 +3,54 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { I18nProvider } from '../lib/i18n';
-import { UiTemplateProvider } from '../lib/uiTemplate';
-import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
+import { UiTemplateProvider, useUiTemplate } from '../lib/uiTemplate';
 
-function renderTemplateSwitcher() {
+function TemplateHarness() {
+  const { template, setTemplate } = useUiTemplate();
+  return (
+    <div>
+      <p data-testid="active-template">{template}</p>
+      <button type="button" onClick={() => setTemplate('classic')}>
+        Switch
+      </button>
+    </div>
+  );
+}
+
+function renderTemplateHarness() {
   return render(
     <UiTemplateProvider>
       <I18nProvider>
-        <UITemplateSwitcher />
+        <TemplateHarness />
       </I18nProvider>
     </UiTemplateProvider>
   );
 }
 
-describe('UI template switcher', () => {
+describe('UI template provider', () => {
   afterEach(() => {
     window.localStorage.clear();
     delete document.documentElement.dataset.uiTemplate;
   });
 
-  it('switches between classic, compact, and booking templates', async () => {
+  it('stays on board template and ignores setTemplate calls', async () => {
     const user = userEvent.setup();
-    renderTemplateSwitcher();
+    renderTemplateHarness();
 
-    expect(document.documentElement.dataset.uiTemplate).toBe('classic');
+    expect(screen.getByTestId('active-template')).toHaveTextContent('workspace');
+    expect(document.documentElement.dataset.uiTemplate).toBe('workspace');
 
-    await user.click(screen.getByRole('button', { name: 'Compact' }));
-    expect(document.documentElement.dataset.uiTemplate).toBe('compact');
-    expect(window.localStorage.getItem('when2plan_ui_template')).toBe('compact');
-
-    await user.click(screen.getByRole('button', { name: 'Booking' }));
-    expect(document.documentElement.dataset.uiTemplate).toBe('booking');
-    expect(window.localStorage.getItem('when2plan_ui_template')).toBe('booking');
+    await user.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(screen.getByTestId('active-template')).toHaveTextContent('workspace');
+    expect(document.documentElement.dataset.uiTemplate).toBe('workspace');
+    expect(window.localStorage.getItem('when2plan_ui_template')).toBeNull();
   });
 
-  it('restores persisted template on init', () => {
+  it('ignores previously persisted template values', () => {
     window.localStorage.setItem('when2plan_ui_template', 'compact');
-    renderTemplateSwitcher();
+    renderTemplateHarness();
 
-    expect(document.documentElement.dataset.uiTemplate).toBe('compact');
+    expect(screen.getByTestId('active-template')).toHaveTextContent('workspace');
+    expect(document.documentElement.dataset.uiTemplate).toBe('workspace');
   });
 });
-

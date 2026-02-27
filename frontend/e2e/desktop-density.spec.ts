@@ -65,6 +65,71 @@ test.describe('Desktop density layout', () => {
     }
   });
 
+  test('board layout gives one-time grid most of the center width on desktop @desktop', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, 'UTC');
+
+    try {
+      await session.page.goto('/');
+      await session.page.getByRole('button', { name: 'One-time' }).click();
+      await assertNoHorizontalOverflow(session.page);
+
+      const availabilityMain = session.page.getByTestId('create-availability-main');
+      const gridPanel = session.page.getByTestId('proposed-slots-grid-panel');
+      await expect(availabilityMain).toBeVisible();
+      await expect(gridPanel).toBeVisible();
+
+      const availabilityBox = await availabilityMain.boundingBox();
+      const gridBox = await gridPanel.boundingBox();
+      if (!availabilityBox || !gridBox) {
+        throw new Error('Missing board layout bounds');
+      }
+
+      expect(gridBox.width).toBeGreaterThan(availabilityBox.width * 0.88);
+      const gridOverflowY = await gridPanel.evaluate((element) => getComputedStyle(element).overflowY);
+      expect(gridOverflowY).toBe('visible');
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
+  test('board left rail keeps event-type buttons fitting across all supported locales @desktop', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, 'UTC');
+    const locales = ['en', 'uk', 'es', 'hi', 'fr', 'de', 'pt-BR', 'pl', 'zh-Hans'];
+
+    try {
+      await session.page.goto('/');
+      for (const locale of locales) {
+        await session.page.evaluate((nextLocale) => {
+          window.localStorage.setItem('when2plan_locale', nextLocale);
+        }, locale);
+        await session.page.reload();
+        await assertNoHorizontalOverflow(session.page);
+
+        const recurringButton = session.page.getByTestId('event-type-recurring-btn');
+        const oneTimeButton = session.page.getByTestId('event-type-one-time-btn');
+        const detailsPanel = session.page.getByTestId('create-details-main');
+        await expect(recurringButton).toBeVisible();
+        await expect(oneTimeButton).toBeVisible();
+        await expect(detailsPanel).toBeVisible();
+
+        const recurringFits = await recurringButton.evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
+        const oneTimeFits = await oneTimeButton.evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
+        expect(recurringFits).toBeTruthy();
+        expect(oneTimeFits).toBeTruthy();
+
+        const detailsBox = await detailsPanel.boundingBox();
+        if (!detailsBox) {
+          throw new Error(`Missing details panel bounds for locale ${locale}`);
+        }
+        expect(detailsBox.width).toBeGreaterThan(340);
+      }
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
   test('organizer page keeps share and advanced tools side-by-side on desktop @desktop', async ({ browser }) => {
     const api = new MockApiServer();
     const organizer = await createSession(browser, api, 'UTC');

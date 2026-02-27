@@ -217,17 +217,17 @@ describe('CreateEventPage UI behavior', () => {
     expect(await screen.findByTestId('proposed-slots-grid-panel')).toHaveClass('defer-render');
   });
 
-  it('applies template values in create form', async () => {
+  it('keeps advanced mode functional without showing template library UI', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    expect(await screen.findByText('Template library')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Study group/i }));
-
-    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
-    expect(screen.getByRole('button', { name: 'Recurring' })).toHaveClass('border-accent');
-    expect(screen.getByLabelText('Hours')).toHaveValue('1');
+    expect(screen.queryByText('Template library')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Browse templates' })).not.toBeInTheDocument();
+    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Title'), 'Advanced no templates');
+    expect(screen.getByLabelText('Hours')).toHaveValue('0');
+    expect(screen.getByLabelText('Minutes')).toHaveValue('30');
   });
 
   it('switches to one-time mode and shows date picker controls', async () => {
@@ -273,6 +273,29 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(screen.getByLabelText('Hours')).toBeInTheDocument();
     expect(screen.getByLabelText('Minutes')).toBeInTheDocument();
+  });
+
+  it('supports entire-day length while keeping start/end controls visible', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const eventLengthSelect = screen.getByLabelText('Event length');
+    await user.selectOptions(eventLengthSelect, 'all_day');
+    expect(eventLengthSelect).toHaveValue('all_day');
+    expect(screen.getByText('Selected length: Entire day (08:00 to 20:00).')).toBeInTheDocument();
+    expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
+    expect(screen.getByLabelText('Latest end time')).toBeInTheDocument();
+
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: new RegExp(`${day} 08:00`) }).className).toContain('bg-teal-600');
+      });
+    }
+
+    fireEvent.change(screen.getByLabelText('Latest end time'), { target: { value: '18:00' } });
+    await waitFor(() => {
+      expect(screen.getByText('Selected length: Entire day (08:00 to 18:00).')).toBeInTheDocument();
+    });
   });
 
   it('does not duplicate organizer-created events in Events you joined', () => {
@@ -378,7 +401,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
   });
 
-  it('keeps auto-detected timezone when applying templates', async () => {
+  it('keeps auto-detected timezone when switching planning modes', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
@@ -386,7 +409,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(timezoneTrigger).toHaveTextContent(/Toronto/i);
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    await user.click(await screen.findByRole('button', { name: /Study group/i }));
+    await user.click(screen.getByRole('button', { name: 'Simple' }));
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
   });
 
@@ -401,8 +424,15 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    expect(await screen.findByText('Template library')).toBeInTheDocument();
+    expect(screen.queryByText('Template library')).not.toBeInTheDocument();
     expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+  });
+
+  it('keeps language and event-timezone selectors on the same control height', () => {
+    renderCreatePage();
+
+    expect(screen.getByLabelText('Language').className).toContain('h-11');
+    expect(screen.getByRole('button', { name: 'Event timezone' }).className).toContain('h-11');
   });
 
   it('supports advanced custom URL checks and advanced background controls', async () => {
@@ -432,62 +462,36 @@ describe('CreateEventPage UI behavior', () => {
     });
   });
 
-  it('uses a mobile template sheet in advanced mode', async () => {
+  it('does not render mobile template library controls in advanced mode', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    expect(screen.getByRole('button', { name: 'Browse templates' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Study group/i })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Browse templates' }));
-    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Study group/i }));
-
-    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
+    expect(screen.queryByRole('button', { name: 'Browse templates' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
   });
 
-  it('restores focus to template trigger when mobile template sheet closes with Escape', async () => {
+  it('does not open template sheet with keyboard in mobile advanced mode', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    const browseButton = screen.getByRole('button', { name: 'Browse templates' });
-    browseButton.focus();
-    expect(browseButton).toHaveFocus();
-
-    await user.click(browseButton);
-    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
-
     await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
-    });
-    expect(browseButton).toHaveFocus();
+    expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
   });
 
-  it('hides background content from assistive tech while template sheet is open', async () => {
+  it('keeps create form visible in mobile advanced mode without template dialog overlays', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     const titleInput = screen.getByLabelText('Title');
-    const browseButton = screen.getByRole('button', { name: 'Browse templates' });
-
-    await user.click(browseButton);
-    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
-    expect(titleInput.closest('form')).toHaveAttribute('aria-hidden', 'true');
-
-    await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
-    });
     expect(titleInput.closest('form')).not.toHaveAttribute('aria-hidden');
+    await user.type(titleInput, 'Mobile advanced');
+    expect(titleInput).toHaveValue('Mobile advanced');
   });
 
   it('shows one-time validation error when all dates are removed', async () => {

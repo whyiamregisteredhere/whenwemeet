@@ -2,7 +2,6 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { usePageMetadata } from '../lib/metadata';
 import { getSeoPage, SEO_PAGES } from '../lib/seoPages';
 import { useUiTemplate } from '../lib/uiTemplate';
@@ -66,12 +65,6 @@ export function SeoContentPage() {
               </div>
               <ThemeSwitcher />
             </div>
-            <details className="rounded-xl border border-emerald-100 bg-canvas/40 p-2">
-              <summary className="cursor-pointer text-xs font-semibold text-slate-700">Layout template</summary>
-              <div className="mt-2">
-                <UITemplateSwitcher />
-              </div>
-            </details>
           </div>
           <h1 className="mt-3 font-display text-3xl leading-tight text-ink sm:text-4xl">{page.headline}</h1>
           <p className="mt-3 max-w-3xl text-sm text-slate-700 sm:text-base">{page.intro}</p>
