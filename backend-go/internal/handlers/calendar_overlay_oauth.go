@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"commontime-go/internal/repository"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -46,6 +48,14 @@ type calendarOAuthPendingState struct {
 	Request  calendarOverlayRequest
 	Origin   string
 	Expires  time.Time
+	EventID  string
+}
+
+type calendarOAuthToken struct {
+	AccessToken  string
+	RefreshToken string
+	TokenExpires *time.Time
+	Scopes       []string
 }
 
 type calendarOAuthService struct {
@@ -194,7 +204,7 @@ func (s *calendarOAuthService) providerStatuses() map[string]calendarOAuthProvid
 	return out
 }
 
-func (s *calendarOAuthService) putPendingState(provider string, req calendarOverlayRequest, origin string) (string, error) {
+func (s *calendarOAuthService) putPendingState(provider string, req calendarOverlayRequest, origin string, eventID string) (string, error) {
 	if s == nil {
 		return "", fmt.Errorf("oauth service unavailable")
 	}
@@ -217,6 +227,7 @@ func (s *calendarOAuthService) putPendingState(provider string, req calendarOver
 		Request:  req,
 		Origin:   origin,
 		Expires:  now.Add(10 * time.Minute),
+		EventID:  strings.TrimSpace(eventID),
 	}
 	return state, nil
 }
@@ -290,7 +301,21 @@ func (h *Handler) calendarOverlayOAuthStart(c *gin.Context) {
 		return
 	}
 
-	state, err := h.calendarOAuth.putPendingState(provider, validated, requestOrigin(c))
+	eventID := ""
+	if strings.TrimSpace(validated.EventSlug) != "" {
+		organizerToken := strings.TrimSpace(validated.OrganizerToken)
+		if organizerToken == "" {
+			organizerToken = strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
+		}
+		view, err := h.loadOrganizerEventView(c.Request.Context(), strings.TrimSpace(validated.EventSlug), organizerToken)
+		if err != nil {
+			h.handleErr(c, err)
+			return
+		}
+		eventID = view.Event.ID
+	}
+
+	state, err := h.calendarOAuth.putPendingState(provider, validated, requestOrigin(c), eventID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to start oauth"})
 		return
@@ -375,7 +400,7 @@ func (h *Handler) calendarOverlayOAuthCallback(c *gin.Context) {
 	}
 
 	fetchFrom, fetchTo := overlayFetchWindow(validated, location, h.calendarOAuth.now().UTC())
-	intervals, err := h.calendarOAuth.fetchBusyIntervals(cfg, token, fetchFrom, fetchTo)
+	intervals, err := h.calendarOAuth.fetchBusyIntervals(cfg, token.AccessToken, fetchFrom, fetchTo)
 	if err != nil {
 		h.renderCalendarOAuthPopupResult(c, pending.Origin, gin.H{
 			"type":     calendarOverlayOAuthMessageType,
@@ -384,6 +409,41 @@ func (h *Handler) calendarOverlayOAuthCallback(c *gin.Context) {
 			"error":    "failed to load calendar events",
 		})
 		return
+	}
+
+	if pending.EventID != "" {
+		accountEmail, _ := h.calendarOAuth.fetchAccountEmail(cfg, token.AccessToken)
+		connection, err := h.svc.UpsertCalendarConnection(c.Request.Context(), repository.UpsertCalendarConnectionInput{
+			EventID:      pending.EventID,
+			Provider:     provider,
+			AccountEmail: accountEmail,
+			AccessToken:  token.AccessToken,
+			RefreshToken: token.RefreshToken,
+			TokenExpires: token.TokenExpires,
+			Scopes:       token.Scopes,
+			Status:       "active",
+		})
+		if err != nil {
+			h.renderCalendarOAuthPopupResult(c, pending.Origin, gin.H{
+				"type":     calendarOverlayOAuthMessageType,
+				"provider": provider,
+				"status":   "error",
+				"error":    "failed to persist calendar connection",
+			})
+			return
+		}
+		calendars, err := h.calendarOAuth.fetchCalendars(cfg, token.AccessToken)
+		if err == nil {
+			if err := h.svc.ReplaceCalendarConnectionCalendars(c.Request.Context(), connection.ID, calendars); err != nil {
+				h.renderCalendarOAuthPopupResult(c, pending.Origin, gin.H{
+					"type":     calendarOverlayOAuthMessageType,
+					"provider": provider,
+					"status":   "error",
+					"error":    "failed to persist calendar selections",
+				})
+				return
+			}
+		}
 	}
 
 	overlay := buildCalendarOverlayResponse(validated, location, startMinutes, endMinutes, intervals)
@@ -465,7 +525,7 @@ func overlayFetchWindow(req calendarOverlayRequest, location *time.Location, now
 	return startOfDay.AddDate(0, 0, -7).UTC(), startOfDay.AddDate(0, 0, 56).UTC()
 }
 
-func (s *calendarOAuthService) exchangeToken(cfg calendarOAuthProviderConfig, code string) (string, error) {
+func (s *calendarOAuthService) exchangeToken(cfg calendarOAuthProviderConfig, code string) (calendarOAuthToken, error) {
 	form := url.Values{}
 	form.Set("client_id", cfg.ClientID)
 	form.Set("client_secret", cfg.ClientSecret)
@@ -478,9 +538,63 @@ func (s *calendarOAuthService) exchangeToken(cfg calendarOAuthProviderConfig, co
 
 	req, err := http.NewRequest(http.MethodPost, cfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return calendarOAuthToken{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := s.http.Do(req)
+	if err != nil {
+		return calendarOAuthToken{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return calendarOAuthToken{}, fmt.Errorf("token exchange failed with status %d", resp.StatusCode)
+	}
+
+	var payload struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		ExpiresIn    int    `json:"expires_in"`
+		Scope        string `json:"scope"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return calendarOAuthToken{}, err
+	}
+	if strings.TrimSpace(payload.AccessToken) == "" {
+		return calendarOAuthToken{}, fmt.Errorf("missing access token")
+	}
+	token := calendarOAuthToken{
+		AccessToken:  strings.TrimSpace(payload.AccessToken),
+		RefreshToken: strings.TrimSpace(payload.RefreshToken),
+		Scopes:       cfg.Scopes,
+	}
+	if scope := strings.TrimSpace(payload.Scope); scope != "" {
+		token.Scopes = strings.Fields(scope)
+	}
+	if payload.ExpiresIn > 0 {
+		exp := s.now().UTC().Add(time.Duration(payload.ExpiresIn) * time.Second)
+		token.TokenExpires = &exp
+	}
+	return token, nil
+}
+
+func (s *calendarOAuthService) fetchAccountEmail(cfg calendarOAuthProviderConfig, accessToken string) (string, error) {
+	switch cfg.Provider {
+	case oauthProviderGoogle:
+		return s.fetchGoogleAccountEmail(accessToken)
+	case oauthProviderOutlook:
+		return s.fetchOutlookAccountEmail(accessToken)
+	default:
+		return "", fmt.Errorf("unknown provider")
+	}
+}
+
+func (s *calendarOAuthService) fetchGoogleAccountEmail(accessToken string) (string, error) {
+	req, err := http.NewRequest(http.MethodGet, "https://www.googleapis.com/oauth2/v3/userinfo", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
 
 	resp, err := s.http.Do(req)
 	if err != nil {
@@ -488,19 +602,207 @@ func (s *calendarOAuthService) exchangeToken(cfg calendarOAuthProviderConfig, co
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("token exchange failed with status %d", resp.StatusCode)
+		return "", fmt.Errorf("google userinfo failed with status %d", resp.StatusCode)
 	}
 
 	var payload struct {
-		AccessToken string `json:"access_token"`
+		Email string `json:"email"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(payload.AccessToken) == "" {
-		return "", fmt.Errorf("missing access token")
+	email := strings.ToLower(strings.TrimSpace(payload.Email))
+	if email == "" {
+		return "", fmt.Errorf("missing google account email")
 	}
-	return payload.AccessToken, nil
+	return email, nil
+}
+
+func (s *calendarOAuthService) fetchOutlookAccountEmail(accessToken string) (string, error) {
+	req, err := http.NewRequest(http.MethodGet, "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	resp, err := s.http.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("outlook user lookup failed with status %d", resp.StatusCode)
+	}
+
+	var payload struct {
+		Mail              string `json:"mail"`
+		UserPrincipalName string `json:"userPrincipalName"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return "", err
+	}
+	email := strings.ToLower(strings.TrimSpace(payload.Mail))
+	if email == "" {
+		email = strings.ToLower(strings.TrimSpace(payload.UserPrincipalName))
+	}
+	if email == "" {
+		return "", fmt.Errorf("missing outlook account email")
+	}
+	return email, nil
+}
+
+func (s *calendarOAuthService) fetchCalendars(cfg calendarOAuthProviderConfig, accessToken string) ([]repository.CalendarConnectionCalendar, error) {
+	switch cfg.Provider {
+	case oauthProviderGoogle:
+		return s.fetchGoogleCalendars(accessToken)
+	case oauthProviderOutlook:
+		return s.fetchOutlookCalendars(accessToken)
+	default:
+		return nil, fmt.Errorf("unknown provider")
+	}
+}
+
+func defaultCalendarSelections(calendars []repository.CalendarConnectionCalendar) []repository.CalendarConnectionCalendar {
+	if len(calendars) == 0 {
+		return calendars
+	}
+	writebackIdx := 0
+	for idx := range calendars {
+		calendars[idx].SelectedForConflicts = true
+		calendars[idx].SelectedForWriteback = false
+		if calendars[idx].IsPrimary {
+			writebackIdx = idx
+		}
+	}
+	calendars[writebackIdx].SelectedForWriteback = true
+	return calendars
+}
+
+func (s *calendarOAuthService) fetchGoogleCalendars(accessToken string) ([]repository.CalendarConnectionCalendar, error) {
+	pageToken := ""
+	seen := map[string]struct{}{}
+	calendars := make([]repository.CalendarConnectionCalendar, 0, 8)
+
+	for {
+		endpoint := "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250&minAccessRole=reader&showHidden=false"
+		if pageToken != "" {
+			endpoint = endpoint + "&pageToken=" + url.QueryEscape(pageToken)
+		}
+		req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+accessToken)
+
+		resp, err := s.http.Do(req)
+		if err != nil {
+			return nil, err
+		}
+
+		var payload struct {
+			Items []struct {
+				ID      string `json:"id"`
+				Summary string `json:"summary"`
+				Primary bool   `json:"primary"`
+			} `json:"items"`
+			NextPageToken string `json:"nextPageToken"`
+		}
+		decodeErr := json.NewDecoder(resp.Body).Decode(&payload)
+		resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("google calendar list failed with status %d", resp.StatusCode)
+		}
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+
+		for _, item := range payload.Items {
+			id := strings.TrimSpace(item.ID)
+			if id == "" {
+				continue
+			}
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			name := strings.TrimSpace(item.Summary)
+			if name == "" {
+				name = "Google Calendar"
+			}
+			calendars = append(calendars, repository.CalendarConnectionCalendar{
+				ProviderCalendarID: id,
+				Name:               name,
+				IsPrimary:          item.Primary,
+			})
+		}
+
+		pageToken = strings.TrimSpace(payload.NextPageToken)
+		if pageToken == "" {
+			break
+		}
+	}
+
+	return defaultCalendarSelections(calendars), nil
+}
+
+func (s *calendarOAuthService) fetchOutlookCalendars(accessToken string) ([]repository.CalendarConnectionCalendar, error) {
+	nextURL := "https://graph.microsoft.com/v1.0/me/calendars?$select=id,name,isDefaultCalendar&$top=100"
+	seen := map[string]struct{}{}
+	calendars := make([]repository.CalendarConnectionCalendar, 0, 8)
+
+	for strings.TrimSpace(nextURL) != "" {
+		req, err := http.NewRequest(http.MethodGet, nextURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+accessToken)
+
+		resp, err := s.http.Do(req)
+		if err != nil {
+			return nil, err
+		}
+
+		var payload struct {
+			Value []struct {
+				ID                string `json:"id"`
+				Name              string `json:"name"`
+				IsDefaultCalendar bool   `json:"isDefaultCalendar"`
+			} `json:"value"`
+			NextLink string `json:"@odata.nextLink"`
+		}
+		decodeErr := json.NewDecoder(resp.Body).Decode(&payload)
+		resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("outlook calendar list failed with status %d", resp.StatusCode)
+		}
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+
+		for _, item := range payload.Value {
+			id := strings.TrimSpace(item.ID)
+			if id == "" {
+				continue
+			}
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			name := strings.TrimSpace(item.Name)
+			if name == "" {
+				name = "Outlook Calendar"
+			}
+			calendars = append(calendars, repository.CalendarConnectionCalendar{
+				ProviderCalendarID: id,
+				Name:               name,
+				IsPrimary:          item.IsDefaultCalendar,
+			})
+		}
+
+		nextURL = strings.TrimSpace(payload.NextLink)
+	}
+
+	return defaultCalendarSelections(calendars), nil
 }
 
 func (s *calendarOAuthService) fetchBusyIntervals(

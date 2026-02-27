@@ -302,6 +302,44 @@ func (r *fakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash 
 	return r.event, nil
 }
 
+func (r *fakeRepo) UpsertCalendarConnection(_ context.Context, in repository.UpsertCalendarConnectionInput) (repository.CalendarConnection, error) {
+	return repository.CalendarConnection{
+		ID:           "conn-test",
+		EventID:      in.EventID,
+		Provider:     in.Provider,
+		AccountEmail: in.AccountEmail,
+		AccessToken:  in.AccessToken,
+		RefreshToken: in.RefreshToken,
+		TokenExpires: in.TokenExpires,
+		Scopes:       in.Scopes,
+		Status:       in.Status,
+	}, nil
+}
+
+func (r *fakeRepo) ListCalendarConnections(_ context.Context, eventID string) ([]repository.CalendarConnection, error) {
+	return []repository.CalendarConnection{}, nil
+}
+
+func (r *fakeRepo) GetCalendarConnection(_ context.Context, eventID string, provider string) (repository.CalendarConnection, error) {
+	return repository.CalendarConnection{}, repository.ErrNotFound
+}
+
+func (r *fakeRepo) DeleteCalendarConnection(_ context.Context, eventID string, provider string) error {
+	return nil
+}
+
+func (r *fakeRepo) ReplaceCalendarConnectionCalendars(_ context.Context, connectionID string, calendars []repository.CalendarConnectionCalendar) error {
+	return nil
+}
+
+func (r *fakeRepo) ListCalendarConnectionCalendars(_ context.Context, connectionID string) ([]repository.CalendarConnectionCalendar, error) {
+	return []repository.CalendarConnectionCalendar{}, nil
+}
+
+func (r *fakeRepo) UpdateCalendarConnectionSelections(_ context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	return nil
+}
+
 func TestReplaceAvailability_UpdatesHeatmap(t *testing.T) {
 	event := models.Event{
 		ID:            "e1",

@@ -39,6 +39,8 @@ type handlersFakeRepo struct {
 	availabilityByPartID  map[string]map[string]string
 	hiddenByParticipant   map[string]map[string]bool
 	lockedSlotsByEventID  map[string][]repository.LockedSlot
+	calendarConnections   map[string]repository.CalendarConnection
+	calendarCalendars     map[string][]repository.CalendarConnectionCalendar
 	deletedSlug           string
 	deletedOrganizerToken string
 	deleteErr             error
@@ -63,6 +65,8 @@ func newHandlersFakeRepo() *handlersFakeRepo {
 		availabilityByPartID: map[string]map[string]string{},
 		hiddenByParticipant:  map[string]map[string]bool{},
 		lockedSlotsByEventID: map[string][]repository.LockedSlot{},
+		calendarConnections:  map[string]repository.CalendarConnection{},
+		calendarCalendars:    map[string][]repository.CalendarConnectionCalendar{},
 	}
 }
 
@@ -454,6 +458,117 @@ func (r *handlersFakeRepo) LockEvent(_ context.Context, slug string, organizerTo
 	return ev, nil
 }
 
+func handlersCalendarConnectionKey(eventID string, provider string) string {
+	return eventID + "|" + strings.ToLower(strings.TrimSpace(provider))
+}
+
+func (r *handlersFakeRepo) UpsertCalendarConnection(_ context.Context, in repository.UpsertCalendarConnectionInput) (repository.CalendarConnection, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := handlersCalendarConnectionKey(in.EventID, in.Provider)
+	existing, exists := r.calendarConnections[key]
+	if !exists {
+		existing.ID = fmt.Sprintf("conn-%d", len(r.calendarConnections)+1)
+		existing.CreatedAt = time.Now().UTC()
+	}
+	existing.EventID = in.EventID
+	existing.Provider = strings.ToLower(strings.TrimSpace(in.Provider))
+	existing.AccountEmail = in.AccountEmail
+	existing.AccessToken = in.AccessToken
+	existing.RefreshToken = in.RefreshToken
+	existing.TokenExpires = in.TokenExpires
+	existing.Scopes = append([]string{}, in.Scopes...)
+	if strings.TrimSpace(in.Status) == "" {
+		existing.Status = "active"
+	} else {
+		existing.Status = strings.TrimSpace(in.Status)
+	}
+	existing.UpdatedAt = time.Now().UTC()
+	r.calendarConnections[key] = existing
+	return existing, nil
+}
+
+func (r *handlersFakeRepo) ListCalendarConnections(_ context.Context, eventID string) ([]repository.CalendarConnection, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]repository.CalendarConnection, 0, len(r.calendarConnections))
+	for _, conn := range r.calendarConnections {
+		if conn.EventID != eventID {
+			continue
+		}
+		out = append(out, conn)
+	}
+	return out, nil
+}
+
+func (r *handlersFakeRepo) GetCalendarConnection(_ context.Context, eventID string, provider string) (repository.CalendarConnection, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	conn, ok := r.calendarConnections[handlersCalendarConnectionKey(eventID, provider)]
+	if !ok {
+		return repository.CalendarConnection{}, repository.ErrNotFound
+	}
+	return conn, nil
+}
+
+func (r *handlersFakeRepo) DeleteCalendarConnection(_ context.Context, eventID string, provider string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := handlersCalendarConnectionKey(eventID, provider)
+	conn, ok := r.calendarConnections[key]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	delete(r.calendarConnections, key)
+	delete(r.calendarCalendars, conn.ID)
+	return nil
+}
+
+func (r *handlersFakeRepo) ReplaceCalendarConnectionCalendars(_ context.Context, connectionID string, calendars []repository.CalendarConnectionCalendar) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	dup := make([]repository.CalendarConnectionCalendar, len(calendars))
+	copy(dup, calendars)
+	r.calendarCalendars[connectionID] = dup
+	return nil
+}
+
+func (r *handlersFakeRepo) ListCalendarConnectionCalendars(_ context.Context, connectionID string) ([]repository.CalendarConnectionCalendar, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	calendars := r.calendarCalendars[connectionID]
+	dup := make([]repository.CalendarConnectionCalendar, len(calendars))
+	copy(dup, calendars)
+	return dup, nil
+}
+
+func (r *handlersFakeRepo) UpdateCalendarConnectionSelections(_ context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cals, ok := r.calendarCalendars[connectionID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	conflictSet := map[string]struct{}{}
+	for _, id := range conflictCalendarIDs {
+		conflictSet[id] = struct{}{}
+	}
+	foundWriteback := strings.TrimSpace(writebackCalendarID) == ""
+	for i := range cals {
+		_, selectedConflict := conflictSet[cals[i].ProviderCalendarID]
+		cals[i].SelectedForConflicts = selectedConflict
+		cals[i].SelectedForWriteback = strings.TrimSpace(writebackCalendarID) != "" && cals[i].ProviderCalendarID == strings.TrimSpace(writebackCalendarID)
+		if cals[i].SelectedForWriteback {
+			foundWriteback = true
+		}
+	}
+	if !foundWriteback {
+		return repository.ErrNotFound
+	}
+	r.calendarCalendars[connectionID] = cals
+	return nil
+}
+
 func newHandlersTestRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	repo := newHandlersFakeRepo()
@@ -552,6 +667,46 @@ func createParticipantForHandlersTest(t *testing.T, r *gin.Engine, slug string, 
 		t.Fatalf("create participant missing id or token: %+v", parsed)
 	}
 	return parsed.Participant.ID, parsed.EditToken
+}
+
+func seedCalendarConnectionForHandlersTest(t *testing.T, repo *handlersFakeRepo, slug string, provider string) repository.CalendarConnection {
+	t.Helper()
+	event, err := repo.GetEventBySlug(context.Background(), slug)
+	if err != nil {
+		t.Fatalf("failed to load event by slug: %v", err)
+	}
+	connection, err := repo.UpsertCalendarConnection(context.Background(), repository.UpsertCalendarConnectionInput{
+		EventID:      event.ID,
+		Provider:     provider,
+		AccountEmail: "owner@example.com",
+		AccessToken:  "access-token",
+		RefreshToken: "refresh-token",
+		Scopes:       []string{"Calendars.Read"},
+		Status:       "active",
+	})
+	if err != nil {
+		t.Fatalf("failed to upsert calendar connection: %v", err)
+	}
+	err = repo.ReplaceCalendarConnectionCalendars(context.Background(), connection.ID, []repository.CalendarConnectionCalendar{
+		{
+			ProviderCalendarID:   "primary",
+			Name:                 "Primary",
+			IsPrimary:            true,
+			SelectedForConflicts: true,
+			SelectedForWriteback: true,
+		},
+		{
+			ProviderCalendarID:   "team",
+			Name:                 "Team",
+			IsPrimary:            false,
+			SelectedForConflicts: true,
+			SelectedForWriteback: false,
+		},
+	})
+	if err != nil {
+		t.Fatalf("failed to seed calendars: %v", err)
+	}
+	return connection
 }
 
 func TestCreateEvent_InvalidJSONBody_Returns400(t *testing.T) {
@@ -1437,6 +1592,144 @@ func TestCalendarOverlayOAuthCallback_InvalidStateReturnsPopupPayload(t *testing
 	}
 	if !strings.Contains(body, "invalid or expired calendar connection state") {
 		t.Fatalf("expected invalid-state error in popup payload, body=%s", body)
+	}
+}
+
+func TestCalendarConnections_ListRequiresOrganizerToken(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/integrations/calendar/connections", slug), "")
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCalendarConnections_ListCalendarsUpdateAndDeleteLifecycle(t *testing.T) {
+	r, repo := newHandlersTestRouterWithRepo()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	seedCalendarConnectionForHandlersTest(t, repo, slug, oauthProviderGoogle)
+
+	headers := map[string]string{"X-Organizer-Token": organizerToken}
+	listResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/integrations/calendar/connections", slug),
+		"",
+		headers,
+	)
+	if listResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 connection list, got %d body=%s", listResp.Code, listResp.Body.String())
+	}
+	if !strings.Contains(listResp.Body.String(), `"provider":"google"`) {
+		t.Fatalf("expected google provider in connection list, body=%s", listResp.Body.String())
+	}
+
+	calendarsResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/integrations/calendar/connections/google/calendars", slug),
+		"",
+		headers,
+	)
+	if calendarsResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 calendars list, got %d body=%s", calendarsResp.Code, calendarsResp.Body.String())
+	}
+
+	var calendarsPayload struct {
+		Calendars []struct {
+			ID                   string `json:"id"`
+			SelectedForConflicts bool   `json:"selected_for_conflicts"`
+			SelectedForWriteback bool   `json:"selected_for_writeback"`
+		} `json:"calendars"`
+	}
+	if err := json.Unmarshal(calendarsResp.Body.Bytes(), &calendarsPayload); err != nil {
+		t.Fatalf("failed to decode calendars response: %v body=%s", err, calendarsResp.Body.String())
+	}
+	if len(calendarsPayload.Calendars) != 2 {
+		t.Fatalf("expected 2 calendars, got %d body=%s", len(calendarsPayload.Calendars), calendarsResp.Body.String())
+	}
+
+	updateResp := performRequest(
+		r,
+		http.MethodPatch,
+		fmt.Sprintf("/api/events/%s/integrations/calendar/connections/google/config", slug),
+		fmt.Sprintf(`{
+			"organizer_token":%q,
+			"conflict_calendar_ids":["team"],
+			"writeback_calendar_id":"team"
+		}`, organizerToken),
+	)
+	if updateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 config update, got %d body=%s", updateResp.Code, updateResp.Body.String())
+	}
+
+	var updatePayload struct {
+		Connection struct {
+			SelectedConflictCalendarCount int    `json:"selected_conflict_calendar_count"`
+			SelectedWritebackCalendarID   string `json:"selected_writeback_calendar_id"`
+		} `json:"connection"`
+		Calendars []struct {
+			ID                   string `json:"id"`
+			SelectedForConflicts bool   `json:"selected_for_conflicts"`
+			SelectedForWriteback bool   `json:"selected_for_writeback"`
+		} `json:"calendars"`
+	}
+	if err := json.Unmarshal(updateResp.Body.Bytes(), &updatePayload); err != nil {
+		t.Fatalf("failed to decode update response: %v body=%s", err, updateResp.Body.String())
+	}
+	if updatePayload.Connection.SelectedConflictCalendarCount != 1 {
+		t.Fatalf("expected selected_conflict_calendar_count=1, got %d body=%s", updatePayload.Connection.SelectedConflictCalendarCount, updateResp.Body.String())
+	}
+	if updatePayload.Connection.SelectedWritebackCalendarID != "team" {
+		t.Fatalf("expected writeback calendar id team, got %q body=%s", updatePayload.Connection.SelectedWritebackCalendarID, updateResp.Body.String())
+	}
+
+	deleteResp := performRequest(
+		r,
+		http.MethodDelete,
+		fmt.Sprintf("/api/events/%s/integrations/calendar/connections/google", slug),
+		fmt.Sprintf(`{"organizer_token":%q}`, organizerToken),
+	)
+	if deleteResp.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 delete, got %d body=%s", deleteResp.Code, deleteResp.Body.String())
+	}
+
+	afterDelete := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/integrations/calendar/connections", slug),
+		"",
+		headers,
+	)
+	if afterDelete.Code != http.StatusOK {
+		t.Fatalf("expected 200 list after delete, got %d body=%s", afterDelete.Code, afterDelete.Body.String())
+	}
+	if strings.Contains(afterDelete.Body.String(), `"provider":"google"`) {
+		t.Fatalf("expected provider removed after delete, body=%s", afterDelete.Body.String())
+	}
+}
+
+func TestCalendarConnections_ConfigRejectsUnknownCalendarID(t *testing.T) {
+	r, repo := newHandlersTestRouterWithRepo()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	seedCalendarConnectionForHandlersTest(t, repo, slug, oauthProviderGoogle)
+
+	resp := performRequest(
+		r,
+		http.MethodPatch,
+		fmt.Sprintf("/api/events/%s/integrations/calendar/connections/google/config", slug),
+		fmt.Sprintf(`{
+			"organizer_token":%q,
+			"conflict_calendar_ids":["missing-calendar"],
+			"writeback_calendar_id":"primary"
+		}`, organizerToken),
+	)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 invalid config, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "invalid conflict_calendar_ids") {
+		t.Fatalf("expected conflict calendar validation error, body=%s", resp.Body.String())
 	}
 }
 

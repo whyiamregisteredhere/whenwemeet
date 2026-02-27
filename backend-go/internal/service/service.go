@@ -931,6 +931,34 @@ func normalizeProposedSlots(inputs []ProposedSlotInput, mode string, loc *time.L
 	return out, startDate, endDate, dailyStart, dailyEnd, nil
 }
 
+func (s *Service) UpsertCalendarConnection(ctx context.Context, in repository.UpsertCalendarConnectionInput) (repository.CalendarConnection, error) {
+	return s.repo.UpsertCalendarConnection(ctx, in)
+}
+
+func (s *Service) ListCalendarConnections(ctx context.Context, eventID string) ([]repository.CalendarConnection, error) {
+	return s.repo.ListCalendarConnections(ctx, eventID)
+}
+
+func (s *Service) GetCalendarConnection(ctx context.Context, eventID string, provider string) (repository.CalendarConnection, error) {
+	return s.repo.GetCalendarConnection(ctx, eventID, provider)
+}
+
+func (s *Service) DeleteCalendarConnection(ctx context.Context, eventID string, provider string) error {
+	return s.repo.DeleteCalendarConnection(ctx, eventID, provider)
+}
+
+func (s *Service) ReplaceCalendarConnectionCalendars(ctx context.Context, connectionID string, calendars []repository.CalendarConnectionCalendar) error {
+	return s.repo.ReplaceCalendarConnectionCalendars(ctx, connectionID, calendars)
+}
+
+func (s *Service) ListCalendarConnectionCalendars(ctx context.Context, connectionID string) ([]repository.CalendarConnectionCalendar, error) {
+	return s.repo.ListCalendarConnectionCalendars(ctx, connectionID)
+}
+
+func (s *Service) UpdateCalendarConnectionSelections(ctx context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	return s.repo.UpdateCalendarConnectionSelections(ctx, connectionID, conflictCalendarIDs, writebackCalendarID)
+}
+
 func parseSlotTime(raw string) (int, int, error) {
 	parts := strings.Split(strings.TrimSpace(raw), ":")
 	if len(parts) != 2 {

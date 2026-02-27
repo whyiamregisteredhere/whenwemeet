@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"commontime-go/internal/models"
@@ -73,6 +74,39 @@ type AvailabilityVote struct {
 	VoteType     string
 }
 
+type UpsertCalendarConnectionInput struct {
+	EventID      string
+	Provider     string
+	AccountEmail string
+	AccessToken  string
+	RefreshToken string
+	TokenExpires *time.Time
+	Scopes       []string
+	Status       string
+}
+
+type CalendarConnection struct {
+	ID           string
+	EventID      string
+	Provider     string
+	AccountEmail string
+	AccessToken  string
+	RefreshToken string
+	TokenExpires *time.Time
+	Scopes       []string
+	Status       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type CalendarConnectionCalendar struct {
+	ProviderCalendarID   string
+	Name                 string
+	IsPrimary            bool
+	SelectedForConflicts bool
+	SelectedForWriteback bool
+}
+
 type EventRepository interface {
 	CleanupExpired(ctx context.Context) error
 	DeleteExpiredBySlug(ctx context.Context, slug string) error
@@ -99,6 +133,13 @@ type EventRepository interface {
 	IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error)
 	GetLockedSlots(ctx context.Context, eventID string) ([]LockedSlot, error)
 	LockEvent(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error)
+	UpsertCalendarConnection(ctx context.Context, in UpsertCalendarConnectionInput) (CalendarConnection, error)
+	ListCalendarConnections(ctx context.Context, eventID string) ([]CalendarConnection, error)
+	GetCalendarConnection(ctx context.Context, eventID string, provider string) (CalendarConnection, error)
+	DeleteCalendarConnection(ctx context.Context, eventID string, provider string) error
+	ReplaceCalendarConnectionCalendars(ctx context.Context, connectionID string, calendars []CalendarConnectionCalendar) error
+	ListCalendarConnectionCalendars(ctx context.Context, connectionID string) ([]CalendarConnectionCalendar, error)
+	UpdateCalendarConnectionSelections(ctx context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error
 }
 
 type PostgresRepo struct {
@@ -710,6 +751,290 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		ExpiresAt:              expiresAt,
 		LastAccessedAt:         lastAccessedAt,
 	}, nil
+}
+
+func encodeScopes(scopes []string) string {
+	if len(scopes) == 0 {
+		return ""
+	}
+	normalized := make([]string, 0, len(scopes))
+	for _, scope := range scopes {
+		value := strings.TrimSpace(scope)
+		if value == "" {
+			continue
+		}
+		normalized = append(normalized, value)
+	}
+	return strings.Join(normalized, " ")
+}
+
+func decodeScopes(raw string) []string {
+	parts := strings.Fields(strings.TrimSpace(raw))
+	if len(parts) == 0 {
+		return []string{}
+	}
+	return parts
+}
+
+func scanCalendarConnection(row rowScanner) (CalendarConnection, error) {
+	var (
+		conn       CalendarConnection
+		expiresAt  *time.Time
+		scopeValue string
+	)
+	if err := row.Scan(
+		&conn.ID,
+		&conn.EventID,
+		&conn.Provider,
+		&conn.AccountEmail,
+		&conn.AccessToken,
+		&conn.RefreshToken,
+		&expiresAt,
+		&scopeValue,
+		&conn.Status,
+		&conn.CreatedAt,
+		&conn.UpdatedAt,
+	); err != nil {
+		return CalendarConnection{}, mapPgErr(err)
+	}
+	conn.TokenExpires = expiresAt
+	conn.Scopes = decodeScopes(scopeValue)
+	return conn, nil
+}
+
+func (r *PostgresRepo) UpsertCalendarConnection(ctx context.Context, in UpsertCalendarConnectionInput) (CalendarConnection, error) {
+	if strings.TrimSpace(in.EventID) == "" || strings.TrimSpace(in.Provider) == "" {
+		return CalendarConnection{}, fmt.Errorf("event_id and provider are required")
+	}
+	status := strings.TrimSpace(in.Status)
+	if status == "" {
+		status = "active"
+	}
+	row := r.pool.QueryRow(ctx, `
+		INSERT INTO calendar_connections (
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		ON CONFLICT (event_id, provider) DO UPDATE
+		SET
+			account_email = EXCLUDED.account_email,
+			access_token = EXCLUDED.access_token,
+			refresh_token = EXCLUDED.refresh_token,
+			token_expires_at = EXCLUDED.token_expires_at,
+			scopes = EXCLUDED.scopes,
+			status = EXCLUDED.status,
+			updated_at = NOW()
+		RETURNING
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status,
+			created_at,
+			updated_at
+	`, uuid.NewString(), in.EventID, in.Provider, strings.TrimSpace(in.AccountEmail), in.AccessToken, in.RefreshToken, in.TokenExpires, encodeScopes(in.Scopes), status)
+	return scanCalendarConnection(row)
+}
+
+func (r *PostgresRepo) ListCalendarConnections(ctx context.Context, eventID string) ([]CalendarConnection, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status,
+			created_at,
+			updated_at
+		FROM calendar_connections
+		WHERE event_id = $1
+		ORDER BY provider ASC
+	`, eventID)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer rows.Close()
+
+	out := make([]CalendarConnection, 0, 4)
+	for rows.Next() {
+		conn, err := scanCalendarConnection(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, conn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapPgErr(err)
+	}
+	return out, nil
+}
+
+func (r *PostgresRepo) GetCalendarConnection(ctx context.Context, eventID string, provider string) (CalendarConnection, error) {
+	row := r.pool.QueryRow(ctx, `
+		SELECT
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status,
+			created_at,
+			updated_at
+		FROM calendar_connections
+		WHERE event_id = $1 AND provider = $2
+	`, eventID, provider)
+	return scanCalendarConnection(row)
+}
+
+func (r *PostgresRepo) DeleteCalendarConnection(ctx context.Context, eventID string, provider string) error {
+	cmd, err := r.pool.Exec(ctx, `DELETE FROM calendar_connections WHERE event_id = $1 AND provider = $2`, eventID, provider)
+	if err != nil {
+		return mapPgErr(err)
+	}
+	if cmd.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepo) ReplaceCalendarConnectionCalendars(ctx context.Context, connectionID string, calendars []CalendarConnectionCalendar) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return mapPgErr(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `DELETE FROM calendar_connection_calendars WHERE connection_id = $1`, connectionID); err != nil {
+		return mapPgErr(err)
+	}
+
+	if len(calendars) > 0 {
+		batch := &pgx.Batch{}
+		for _, calendar := range calendars {
+			batch.Queue(`
+				INSERT INTO calendar_connection_calendars (
+					id,
+					connection_id,
+					provider_calendar_id,
+					name,
+					selected_for_conflicts,
+					selected_for_writeback,
+					is_primary
+				) VALUES ($1,$2,$3,$4,$5,$6,$7)
+			`, uuid.NewString(), connectionID, calendar.ProviderCalendarID, calendar.Name, calendar.SelectedForConflicts, calendar.SelectedForWriteback, calendar.IsPrimary)
+		}
+		results := tx.SendBatch(ctx, batch)
+		for i := 0; i < len(calendars); i++ {
+			if _, err := results.Exec(); err != nil {
+				results.Close()
+				return mapPgErr(err)
+			}
+		}
+		if err := results.Close(); err != nil {
+			return mapPgErr(err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return mapPgErr(err)
+	}
+	return nil
+}
+
+func (r *PostgresRepo) ListCalendarConnectionCalendars(ctx context.Context, connectionID string) ([]CalendarConnectionCalendar, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT provider_calendar_id, name, is_primary, selected_for_conflicts, selected_for_writeback
+		FROM calendar_connection_calendars
+		WHERE connection_id = $1
+		ORDER BY is_primary DESC, name ASC, provider_calendar_id ASC
+	`, connectionID)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer rows.Close()
+
+	out := make([]CalendarConnectionCalendar, 0, 8)
+	for rows.Next() {
+		var calendar CalendarConnectionCalendar
+		if err := rows.Scan(
+			&calendar.ProviderCalendarID,
+			&calendar.Name,
+			&calendar.IsPrimary,
+			&calendar.SelectedForConflicts,
+			&calendar.SelectedForWriteback,
+		); err != nil {
+			return nil, mapPgErr(err)
+		}
+		out = append(out, calendar)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapPgErr(err)
+	}
+	return out, nil
+}
+
+func (r *PostgresRepo) UpdateCalendarConnectionSelections(ctx context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return mapPgErr(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE calendar_connection_calendars
+		SET selected_for_conflicts = FALSE, selected_for_writeback = FALSE
+		WHERE connection_id = $1
+	`, connectionID); err != nil {
+		return mapPgErr(err)
+	}
+
+	if len(conflictCalendarIDs) > 0 {
+		if _, err := tx.Exec(ctx, `
+			UPDATE calendar_connection_calendars
+			SET selected_for_conflicts = TRUE
+			WHERE connection_id = $1 AND provider_calendar_id = ANY($2)
+		`, connectionID, conflictCalendarIDs); err != nil {
+			return mapPgErr(err)
+		}
+	}
+
+	writebackID := strings.TrimSpace(writebackCalendarID)
+	if writebackID != "" {
+		cmd, err := tx.Exec(ctx, `
+			UPDATE calendar_connection_calendars
+			SET selected_for_writeback = TRUE
+			WHERE connection_id = $1 AND provider_calendar_id = $2
+		`, connectionID, writebackID)
+		if err != nil {
+			return mapPgErr(err)
+		}
+		if cmd.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return mapPgErr(err)
+	}
+	return nil
 }
 
 type rowScanner interface {

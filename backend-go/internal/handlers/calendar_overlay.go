@@ -13,6 +13,8 @@ import (
 
 type calendarOverlayRequest struct {
 	ICSText             string   `json:"ics_text"`
+	EventSlug           string   `json:"event_slug,omitempty"`
+	OrganizerToken      string   `json:"organizer_token,omitempty"`
 	EventType           string   `json:"event_type"`
 	DayKeys             []string `json:"day_keys"`
 	EventTimezone       string   `json:"event_timezone"`
@@ -68,6 +70,8 @@ func (h *Handler) calendarOverlayFromICS(c *gin.Context) {
 func validateCalendarOverlayRequest(req calendarOverlayRequest, requireICS bool) (calendarOverlayRequest, *time.Location, int, int, error) {
 	normalized := req
 	normalized.ICSText = strings.TrimSpace(req.ICSText)
+	normalized.EventSlug = strings.TrimSpace(req.EventSlug)
+	normalized.OrganizerToken = strings.TrimSpace(req.OrganizerToken)
 	if requireICS && normalized.ICSText == "" {
 		return calendarOverlayRequest{}, nil, 0, 0, fmt.Errorf("ics_text is required")
 	}

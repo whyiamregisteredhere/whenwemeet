@@ -116,6 +116,7 @@ func resolveMigrationPaths() ([]string, error) {
 	files := []string{
 		"0001_init.sql",
 		"0002_participant_event_hides.sql",
+		"0003_calendar_connections.sql",
 	}
 	paths := make([]string, 0, len(files))
 	for _, file := range files {
