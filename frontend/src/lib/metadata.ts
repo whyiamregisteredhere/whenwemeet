@@ -6,6 +6,7 @@ type MetadataInput = {
   title: string;
   description: string;
   path: string;
+  image?: string;
   type?: 'website' | 'article';
   robots?: string;
 };
@@ -42,6 +43,7 @@ function upsertCanonical(href: string) {
 
 export function usePageMetadata(input: MetadataInput) {
   const canonicalUrl = `${SITE_ORIGIN}${input.path.startsWith('/') ? input.path : `/${input.path}`}`;
+  const imageUrl = input.image ? `${SITE_ORIGIN}${input.image.startsWith('/') ? input.image : `/${input.image}`}` : null;
 
   useEffect(() => {
     document.title = input.title;
@@ -54,7 +56,10 @@ export function usePageMetadata(input: MetadataInput) {
     upsertMetaByProperty('og:description', input.description);
     upsertMetaByProperty('og:type', input.type || 'website');
     upsertMetaByProperty('og:url', canonicalUrl);
+    if (imageUrl) {
+      upsertMetaByProperty('og:image', imageUrl);
+      upsertMetaByName('twitter:image', imageUrl);
+    }
     upsertCanonical(canonicalUrl);
-  }, [canonicalUrl, input.description, input.robots, input.title, input.type]);
+  }, [canonicalUrl, imageUrl, input.description, input.robots, input.title, input.type]);
 }
-

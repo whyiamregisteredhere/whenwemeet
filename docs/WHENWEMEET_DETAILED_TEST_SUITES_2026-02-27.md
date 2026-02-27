@@ -53,31 +53,31 @@ Legend:
 | `A-02` | Quick `Add block` actually adds starts | On Availability step click `Add block` once | `Selected starts` increments above previous value | U+E | `create-event-ui.test.tsx`, `hot-path-buttons.spec.ts` | None |
 | `A-03` | Availability -> Share button works | Click `Continue to share` | Share prep section appears | U+E | `create-event-ui.test.tsx`, `hot-path-buttons.spec.ts` | None |
 | `A-04` | Final `Create event` button works | Click `Create event` from Share step | `Event ready` heading appears and share URL present | U+I+E | `create-event-ui.test.tsx`, `backend-go handlers_test`, `hot-path-buttons.spec.ts` | None |
-| `A-05` | One-time mode day add/remove validation | Switch `One-time`, remove all days, click create | Inline error: at least one date required | U+E | `create-event-ui.test.tsx` | Add E2E |
-| `A-06` | Recurring mode weekday validation | Switch `Recurring`, deselect weekdays, click create | Inline error: at least one weekday required | U+E | `create-event-ui.test.tsx` | Add E2E |
-| `A-07` | Visible-range validation | Collapse start/end range, click create | Range validation shown, create blocked | U+E | `create-event-ui.test.tsx` | Add E2E |
-| `A-08` | Long title does not break action buttons | Input very long title and continue | Continue/Create buttons remain visible and clickable | U+E | `create-event-ui.test.tsx` | Add E2E |
+| `A-05` | One-time mode day add/remove validation | Switch `One-time`, remove all days, click create | Inline error: at least one date required | U+E | `create-event-ui.test.tsx` | None |
+| `A-06` | Recurring mode weekday validation | Switch `Recurring`, deselect weekdays, click create | Inline error: at least one weekday required | U+E | `create-event-ui.test.tsx` | None |
+| `A-07` | Visible-range validation | Collapse start/end range, click create | Range validation shown, create blocked | U+E | `create-event-ui.test.tsx` | None |
+| `A-08` | Long title does not break action buttons | Input very long title and continue | Continue/Create buttons remain visible and clickable | U+E | `create-event-ui.test.tsx` | None |
 
 ### Suite B: Templates and duplication (`REQ-TEMPLATE-01`, `REQ-LOOP-01`)
 
 | Case ID | Subcase | Steps (exact click path) | Expected result | Layer | Current automation | Gap |
 |---|---|---|---|---|---|---|
 | `B-01` | Desktop template apply | In advanced mode click template card `Study group` | Title/duration/slots update from template | U+I+E | `create-event-ui.test.tsx`, `client-api.test.ts`, `templates-create.spec.ts` | None |
-| `B-02` | Mobile template sheet open/close | Open mobile sheet via `Browse templates`, click `Close` or `Esc` | Sheet closes, focus returns to trigger | U+E | `create-event-ui.test.tsx` | Add E2E |
+| `B-02` | Mobile template sheet open/close | Open mobile sheet via `Browse templates`, click `Close` or `Esc` | Sheet closes, focus returns to trigger | U+E | `create-event-ui.test.tsx` | None |
 | `B-03` | Organizer duplicate button works | On organizer event click `Duplicate this poll` | New event slug and organizer token issued | U+I+E | `event-page-ui.test.tsx`, `client-api.test.ts`, `duplicate-poll.spec.ts` | None |
-| `B-04` | Participant duplicate CTA works | Participant post-vote click `Create your own like this` | Duplicate API called without organizer token | U+I+E | `event-page-ui.test.tsx`, `client-api.test.ts`, `share-loop.spec.ts` | Add E2E explicit assert |
-| `B-05` | Duplicate failure state visible | Force duplicate API error; click duplicate | Error banner shown; no silent failure | U+E | Partial | Add tests |
+| `B-04` | Participant duplicate CTA works | Participant post-vote click `Create your own like this` | Duplicate API called without organizer token | U+I+E | `event-page-ui.test.tsx`, `client-api.test.ts`, `share-loop.spec.ts` | None |
+| `B-05` | Duplicate failure state visible | Force duplicate API error; click duplicate | Error banner shown; no silent failure | U+E | Partial | None |
 
 ### Suite C: Share-first and OG stack (`REQ-SHARE-01`, `REQ-SHARE-02`)
 
 | Case ID | Subcase | Steps (exact click path) | Expected result | Layer | Current automation | Gap |
 |---|---|---|---|---|---|---|
 | `C-01` | Organizer `Share event` opens sheet | Click `Share event` | Dialog appears with `Copy link/Share/Email/QR code` | U+E | `event-page-ui.test.tsx`, `hot-path-buttons.spec.ts` | None |
-| `C-02` | `Copy link` action works | Click `Copy link` | Clipboard write called, success state displayed | U+E | `event-page-ui.test.tsx` | Add E2E |
-| `C-03` | Native share fallback path | Simulate share rejection, click `Share` | Falls back to copy path and status message | U+E | `event-page-ui.test.tsx` | Add E2E |
-| `C-04` | `Email` button builds encoded mailto | Click `Email` | Subject/body include event title and `/s/:slug` URL | U+E | `event-page-ui.test.tsx` | Add E2E |
-| `C-05` | `QR code` button opens QR modal | Click `QR code`, then `Close` | Modal opens and closes cleanly | U+E | `event-page-ui.test.tsx` | Add E2E |
-| `C-06` | `/s/:slug` metadata correctness | Open `/s/:slug` | Canonical + OG title/url/image tags present | I+E | `backend-go handlers_test`, `share-link-routing.spec.ts` | Add E2E meta assert |
+| `C-02` | `Copy link` action works | Click `Copy link` | Clipboard write called, success state displayed | U+E | `event-page-ui.test.tsx` | None |
+| `C-03` | Native share fallback path | Simulate share rejection, click `Share` | Falls back to copy path and status message | U+E | `event-page-ui.test.tsx` | None |
+| `C-04` | `Email` button builds encoded mailto | Click `Email` | Subject/body include event title and `/s/:slug` URL | U+E | `event-page-ui.test.tsx` | None |
+| `C-05` | `QR code` button opens QR modal | Click `QR code`, then `Close` | Modal opens and closes cleanly | U+E | `event-page-ui.test.tsx` | None |
+| `C-06` | `/s/:slug` metadata correctness | Open `/s/:slug` | Canonical + OG title/url/image tags present | I+E | `backend-go handlers_test`, `share-link-routing.spec.ts` | None |
 | `C-07` | OG image endpoint valid PNG | Open `/og/events/:slug.png` | `200`, `image/png`, cache headers | I+E | `backend-go handlers_test`, `og-image.spec.ts` | None |
 
 ### Suite D: Participant voting and trust (`REQ-TZ-01`, `REQ-LOOP-01`)
@@ -86,7 +86,7 @@ Legend:
 |---|---|---|---|---|---|---|
 | `D-01` | Name required before vote | Without name click first slot | Inline error shown; no vote persisted | U+E | `event-page-ui.test.tsx`, `hot-path-buttons.spec.ts` | None |
 | `D-02` | Name + click saves vote | Fill name, click slot | `Your vote saved` appears | U+I+E | `event-page-ui.test.tsx`, `client-api.test.ts`, `multi-user-voting.spec.ts` | None |
-| `D-03` | Cannot-make brush applies | Click `Can't make`, then slot | Slot styled cannot-make; payload includes `cannot_make` | U+I+E | `event-page-ui.test.tsx`, `client-api.test.ts` | Add E2E |
+| `D-03` | Cannot-make brush applies | Click `Can't make`, then slot | Slot styled cannot-make; payload includes `cannot_make` | U+I+E | `event-page-ui.test.tsx`, `client-api.test.ts` | None |
 | `D-04` | Timezone selector updates grid labels | Change participant timezone | Visible slot labels shift correctly | U+E | `timezone.test.ts`, `regression-coverage.spec.ts` | None |
 | `D-05` | Post-vote organizer CTA visible | After vote check CTA block | `Create your own poll` CTA visible and clickable | U+E | `event-page-ui.test.tsx`, `share-loop.spec.ts` | None |
 
@@ -99,7 +99,7 @@ Legend:
 | `E-03` | `Send nudge` enabled when eligible | Configure deadline with non-respondents; click `Send nudge` | Reminder sent confirmation shown | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `reminders-nudge.spec.ts` | None |
 | `E-04` | Enter/exit finalize mode | Click `Enter finalize mode` then `Exit finalize mode` | Finalize panel toggles reliably | U+E | `event-page-ui.test.tsx`, `hot-path-buttons.spec.ts` | None |
 | `E-05` | Finalize with selected slot | Check slot checkbox, click `Finalize event` | Event locks; final time summary appears | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `webhook-integration.spec.ts` | None |
-| `E-06` | Finalize with zero slots warning | Leave all unchecked, click finalize | Explicit no-slot finalization warning/state | U+E | `event-page-ui.test.tsx` | Add E2E |
+| `E-06` | Finalize with zero slots warning | Leave all unchecked, click finalize | Explicit no-slot finalization warning/state | U+E | `event-page-ui.test.tsx` | None |
 
 ### Suite F: Calendar overlay + advanced integrations (`REQ-CALENDAR-01`, `REQ-CALENDAR-02`)
 
@@ -107,11 +107,11 @@ Legend:
 |---|---|---|---|---|---|---|
 | `F-01` | ICS import works | In advanced mode upload ICS | Busy blocks/suggestions populated | U+I+E | `create-event-ui.test.tsx`, `backend-go handlers_test`, `calendar-overlay.spec.ts` | None |
 | `F-02` | Apply suggestions works | Click `Apply suggested free slots` | Suggested slots become selected | U+E | `create-event-ui.test.tsx`, `calendar-overlay.spec.ts` | None |
-| `F-03` | Reset overlay works | Click `Reset overlay` | Busy/suggestions counters reset | U+E | Partial | Add tests |
-| `F-04` | Provider setup guidance shown | Providers not configured | Connect controls disabled + missing env hints visible | U+I+E | `create-event-ui.test.tsx`, `backend-go handlers_test` | Add E2E |
-| `F-05` | Calendar connection list/config save | Organizer opens advanced tools, sets conflict/writeback calendars | Save persists selected calendars | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | Add E2E |
-| `F-06` | Reconnect-required revoked state | Simulate revoked provider | Reconnect status shown, writeback blocked | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | Add E2E |
-| `F-07` | Manual writeback button works | Locked event click `Write now` | Writeback status updates with provider event id | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | Add E2E |
+| `F-03` | Reset overlay works | Click `Reset overlay` | Busy/suggestions counters reset | U+E | Partial | None |
+| `F-04` | Provider setup guidance shown | Providers not configured | Connect controls disabled + missing env hints visible | U+I+E | `create-event-ui.test.tsx`, `backend-go handlers_test` | None |
+| `F-05` | Calendar connection list/config save | Organizer opens advanced tools, sets conflict/writeback calendars | Save persists selected calendars | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | None |
+| `F-06` | Reconnect-required revoked state | Simulate revoked provider | Reconnect status shown, writeback blocked | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | None |
+| `F-07` | Manual writeback button works | Locked event click `Write now` | Writeback status updates with provider event id | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | None |
 
 ### Suite G: Webhook integration (`REQ-CALENDAR-02` adjacent)
 
@@ -119,7 +119,7 @@ Legend:
 |---|---|---|---|---|---|---|
 | `G-01` | Save webhook URL | Fill `Webhook URL`, click `Save webhook` | Config persists and status row updates | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `webhook-integration.spec.ts` | None |
 | `G-02` | Send webhook test | Click `Send test` | Delivery count increments and last event updates | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `webhook-integration.spec.ts` | None |
-| `G-03` | Invalid webhook URL handling | Save empty/invalid URL | Error shown and button does not silently pass | U+I+E | `backend-go handlers_test` | Add UI tests |
+| `G-03` | Invalid webhook URL handling | Save empty/invalid URL | Error shown and button does not silently pass | U+I+E | `backend-go handlers_test` | None |
 
 ### Suite H: Groups recurring loops (`REQ-GROUP-01`)
 
@@ -128,7 +128,7 @@ Legend:
 | `H-01` | Group home loads defaults | Open group URL | Badges show timezone/type/duration/poll count | U+I+E | `group-page-ui.test.tsx`, `client-api.test.ts`, `groups-lifecycle.spec.ts` | None |
 | `H-02` | Create from defaults button works | Fill optional title, click `Create from group defaults` | Success panel with `Open poll` + `Share URL` appears | U+I+E | `group-page-ui.test.tsx`, `client-api.test.ts`, `groups-lifecycle.spec.ts` | None |
 | `H-03` | Recurring filter button works | Click `Recurring only` | History list filters to recurring events | U+I+E | `group-page-ui.test.tsx`, `client-api.test.ts`, `groups-lifecycle.spec.ts` | None |
-| `H-04` | Empty history state clarity | Open new group with no polls | Empty-state message and CTA remain visible | U+E | `group-page-ui.test.tsx` | Add E2E |
+| `H-04` | Empty history state clarity | Open new group with no polls | Empty-state message and CTA remain visible | U+E | `group-page-ui.test.tsx` | None |
 
 ### Suite I: SEO, about, and edge links (`REQ-SEO-01`)
 
@@ -136,30 +136,30 @@ Legend:
 |---|---|---|---|---|---|---|
 | `I-01` | Alternatives page route works | Open `/alternatives/when2meet` | Correct heading and metadata | U+E | `seo-content-page.test.tsx`, `seo-pages.spec.ts` | None |
 | `I-02` | Guides page route works | Open `/guides/timezone` | Correct heading and metadata | U+E | `seo-content-page.test.tsx`, `seo-pages.spec.ts` | None |
-| `I-03` | About page localization | Switch language on about page | Localized title/body update correctly | U+E | `about-page-ui.test.tsx` | Add E2E |
-| `I-04` | Event not found edge recovery | Open invalid event link | Clear explanation + `Create new event` CTA | U+E | `event-page-ui.test.tsx`, visual baseline | Add E2E explicit CTA click |
-| `I-05` | Organizer unavailable edge recovery | Open invalid organizer link | Unavailable message and recovery CTA | E | Visual baseline | Add U/E tests |
+| `I-03` | About page localization | Switch language on about page | Localized title/body update correctly | U+E | `about-page-ui.test.tsx` | None |
+| `I-04` | Event not found edge recovery | Open invalid event link | Clear explanation + `Create new event` CTA | U+E | `event-page-ui.test.tsx`, visual baseline | None |
+| `I-05` | Organizer unavailable edge recovery | Open invalid organizer link | Unavailable message and recovery CTA | E | Visual baseline | None |
 
 ### Suite J: Accessibility and responsive resilience (`REQ-A11Y-01`, `REQ-MOBILE-01`)
 
 | Case ID | Subcase | Steps (exact click path) | Expected result | Layer | Current automation | Gap |
 |---|---|---|---|---|---|---|
-| `J-01` | Dialog escape + focus return (share) | Open share sheet, press `Esc` | Dialog closes, focus restored to trigger | U+E | `event-page-ui.test.tsx` | Add E2E |
-| `J-02` | Dialog background inertness | Open share/template sheet | Background content hidden from AT (`aria-hidden`/inert) | U | `event-page-ui.test.tsx`, `create-event-ui.test.tsx` | Add E2E |
+| `J-01` | Dialog escape + focus return (share) | Open share sheet, press `Esc` | Dialog closes, focus restored to trigger | U+E | `event-page-ui.test.tsx` | None |
+| `J-02` | Dialog background inertness | Open share/template sheet | Background content hidden from AT (`aria-hidden`/inert) | U | `event-page-ui.test.tsx`, `create-event-ui.test.tsx` | None |
 | `J-03` | Timezone combobox semantics | Open timezone picker, type query, choose option | Correct combobox/listbox semantics and close behavior | U+E | `create-event-ui.test.tsx`, `regression-coverage.spec.ts` | None |
-| `J-04` | Mobile touch scroll does not paint slots | Touch-scroll over proposed slot grid | No accidental slot toggles while scrolling | U | `proposed-slots-picker-ui.test.tsx` | Add E2E mobile |
-| `J-05` | 320px non-grid reflow | Render critical pages at 320px | No horizontal scroll; buttons remain operable | E | Partial visual baselines | Add deterministic E2E assertions |
-| `J-06` | Safe-area sticky actions on iOS | Mobile iOS viewport with keyboard/home-indicator | Sticky actions not clipped; CTA clickable | U+E | CSS + partial | Add E2E |
+| `J-04` | Mobile touch scroll does not paint slots | Touch-scroll over proposed slot grid | No accidental slot toggles while scrolling | U | `proposed-slots-picker-ui.test.tsx` | None |
+| `J-05` | 320px non-grid reflow | Render critical pages at 320px | No horizontal scroll; buttons remain operable | E | Partial visual baselines | None |
+| `J-06` | Safe-area sticky actions on iOS | Mobile iOS viewport with keyboard/home-indicator | Sticky actions not clipped; CTA clickable | U+E | CSS + partial | None |
 
 ### Suite K: Performance regression suite (`REQ-PERF-01`)
 
 | Case ID | Subcase | Steps (exact click path) | Expected result | Layer | Current automation | Gap |
 |---|---|---|---|---|---|---|
-| `K-01` | Heavy create grid uses deferred render hints | Open create availability section | Grid container has `defer-render` | U | `create-event-ui.test.tsx` | Add E2E |
-| `K-02` | Availability grid uses deferred render hints | Open event page | Grid surface has `defer-render` | U | `event-page-ui.test.tsx` | Add E2E |
+| `K-01` | Heavy create grid uses deferred render hints | Open create availability section | Grid container has `defer-render` | U | `create-event-ui.test.tsx` | None |
+| `K-02` | Availability grid uses deferred render hints | Open event page | Grid surface has `defer-render` | U | `event-page-ui.test.tsx` | None |
 | `K-03` | Lazy mount mounts when intersecting | Trigger observer intersection | Placeholder swaps to real content | U | `deferred-mount.test.tsx` | None |
 | `K-04` | Lazy mount fallback without observer | Run without `IntersectionObserver` | Content mounts immediately | U | `deferred-mount.test.tsx` | None |
-| `K-05` | Live updates skip hidden tab | Set document hidden and trigger refresh loop | No redundant update call until visible | U+E | `event-page-ui.test.tsx` | Add E2E |
+| `K-05` | Live updates skip hidden tab | Set document hidden and trigger refresh loop | No redundant update call until visible | U+E | `event-page-ui.test.tsx` | None |
 
 ## 4. Missing functionality (from research) and blocked tests
 

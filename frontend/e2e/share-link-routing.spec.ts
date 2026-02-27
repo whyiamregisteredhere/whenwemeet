@@ -53,4 +53,38 @@ test.describe('Share links @feature-4', () => {
       await organizer.context.close().catch(() => undefined);
     }
   });
+
+  test('share route sets canonical and OG metadata for crawlers', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'UTC');
+    const guest = await createSession(browser, api, 'UTC');
+
+    try {
+      await organizer.page.goto('/');
+      await organizer.page.getByLabel('Title').fill('Feature-4 share metadata');
+      await organizer.page.locator('button[title^="Start slot"]').first().click();
+      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(organizer.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+
+      const shareText = await organizer.page.locator('p.break-all.rounded-lg.bg-soft').first().innerText();
+      const shareUrl = new URL(shareText.trim());
+      const slug = shareUrl.pathname.split('/').filter(Boolean).at(-1) || '';
+
+      await guest.page.goto(shareUrl.toString());
+      await expect(guest.page).toHaveURL(new RegExp(`/e/${slug}$`));
+
+      const canonical = await guest.page.locator('link[rel="canonical"]').getAttribute('href');
+      const ogTitle = await guest.page.locator('meta[property="og:title"]').getAttribute('content');
+      const ogUrl = await guest.page.locator('meta[property="og:url"]').getAttribute('content');
+      const ogImage = await guest.page.locator('meta[property="og:image"]').getAttribute('content');
+
+      expect(canonical).toBe(`https://whenwemeet.io/s/${slug}`);
+      expect(ogTitle).toBeTruthy();
+      expect(ogUrl).toBe(`https://whenwemeet.io/s/${slug}`);
+      expect(ogImage).toBe(`https://whenwemeet.io/og/events/${slug}.png`);
+    } finally {
+      await guest.context.close().catch(() => undefined);
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
 });
