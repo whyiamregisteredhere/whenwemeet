@@ -14,6 +14,7 @@ import {
   getGroup,
   getGroupHistory,
   getCalendarOverlayProviders,
+  getCalendarWritebackStatus,
   getTrafficGateStatus,
   getWebhookIntegrationStatus,
   getReminderStatus,
@@ -24,8 +25,10 @@ import {
   sendReminderNudge,
   startCalendarOverlayOAuth,
   updateCalendarConnectionConfig,
+  updateCalendarWritebackIntegration,
   updateWebhookIntegration,
-  updateReminderConfig
+  updateReminderConfig,
+  triggerCalendarWriteback
 } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
@@ -446,6 +449,100 @@ describe('api client calendar connections contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/calendar/connections/outlook');
     expect(String(fetchMock.mock.calls[0]?.[1]?.body || '')).toContain('"organizer_token":"org-token"');
+  });
+});
+
+describe('api client calendar writeback contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('updates writeback integration settings', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          slug: 'abc',
+          feature_enabled: true,
+          event_locked: false,
+          writeback_enabled: true,
+          auto_writeback_on_finalize: false,
+          preferred_provider: 'auto',
+          updated_at: '2026-01-15T12:00:00Z',
+          last_writeback: null
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await updateCalendarWritebackIntegration('abc', {
+      organizer_token: 'org-token',
+      writeback_enabled: true,
+      auto_writeback_on_finalize: false,
+      preferred_provider: 'auto'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/integrations/calendar');
+    expect(String(fetchMock.mock.calls[0]?.[1]?.body || '')).toContain('"organizer_token":"org-token"');
+    expect(response.writeback_enabled).toBe(true);
+  });
+
+  it('loads writeback status with organizer token header', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          slug: 'abc',
+          feature_enabled: true,
+          event_locked: true,
+          writeback_enabled: true,
+          auto_writeback_on_finalize: true,
+          preferred_provider: 'google',
+          updated_at: '2026-01-15T12:05:00Z',
+          last_writeback: null
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await getCalendarWritebackStatus('abc', 'org-token');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/calendar/writeback/status');
+    expect((fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token');
+    expect(response.preferred_provider).toBe('google');
+  });
+
+  it('triggers manual calendar writeback', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: 'success',
+          writeback: {
+            provider: 'google',
+            provider_calendar_id: 'primary',
+            provider_event_id: 'evt-1',
+            status: 'success',
+            error: '',
+            trigger: 'manual',
+            slot_start_utc: '2026-01-15T12:00:00Z',
+            slot_end_utc: '2026-01-15T12:30:00Z',
+            created_at: '2026-01-15T12:06:00Z',
+            updated_at: '2026-01-15T12:06:01Z'
+          }
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await triggerCalendarWriteback('abc', {
+      organizer_token: 'org-token',
+      provider: 'auto'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/calendar/writeback');
+    expect(String(fetchMock.mock.calls[0]?.[1]?.body || '')).toContain('"provider":"auto"');
+    expect(response.writeback.provider_event_id).toBe('evt-1');
   });
 });
 

@@ -263,6 +263,47 @@ export type UpdateCalendarConnectionConfigRequest = {
   writeback_calendar_id: string;
 };
 
+export type CalendarWritebackAttempt = {
+  provider: string;
+  provider_calendar_id: string;
+  provider_event_id: string;
+  status: 'pending' | 'success' | 'failed';
+  error: string;
+  trigger: string;
+  slot_start_utc: string;
+  slot_end_utc: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CalendarWritebackStatus = {
+  slug: string;
+  feature_enabled: boolean;
+  event_locked: boolean;
+  writeback_enabled: boolean;
+  auto_writeback_on_finalize: boolean;
+  preferred_provider: 'auto' | CalendarOverlayProvider;
+  updated_at: string;
+  last_writeback: CalendarWritebackAttempt | null;
+};
+
+export type UpdateCalendarWritebackIntegrationRequest = {
+  organizer_token: string;
+  writeback_enabled?: boolean;
+  auto_writeback_on_finalize?: boolean;
+  preferred_provider?: 'auto' | CalendarOverlayProvider;
+};
+
+export type TriggerCalendarWritebackRequest = {
+  organizer_token: string;
+  provider?: 'auto' | CalendarOverlayProvider;
+};
+
+export type TriggerCalendarWritebackResponse = {
+  status: 'success';
+  writeback: CalendarWritebackAttempt;
+};
+
 export type WebhookConfigRequest = {
   organizer_token: string;
   url: string;

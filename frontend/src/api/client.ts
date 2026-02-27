@@ -1,4 +1,8 @@
 import type {
+  CalendarWritebackStatus,
+  TriggerCalendarWritebackRequest,
+  TriggerCalendarWritebackResponse,
+  UpdateCalendarWritebackIntegrationRequest,
   CalendarConnectionCalendarsResponse,
   CalendarConnectionsResponse,
   CalendarOverlayRequest,
@@ -155,6 +159,34 @@ export function deleteCalendarConnection(slug: string, provider: CalendarOverlay
   return request(`/api/events/${slug}/integrations/calendar/connections/${provider}`, {
     method: 'DELETE',
     body: JSON.stringify({ organizer_token: organizerToken })
+  });
+}
+
+export function updateCalendarWritebackIntegration(
+  slug: string,
+  payload: UpdateCalendarWritebackIntegrationRequest
+): Promise<CalendarWritebackStatus> {
+  return request(`/api/events/${slug}/integrations/calendar`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getCalendarWritebackStatus(slug: string, organizerToken: string): Promise<CalendarWritebackStatus> {
+  return request(`/api/events/${slug}/calendar/writeback/status`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function triggerCalendarWriteback(
+  slug: string,
+  payload: TriggerCalendarWritebackRequest
+): Promise<TriggerCalendarWritebackResponse> {
+  return request(`/api/events/${slug}/calendar/writeback`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
   });
 }
 

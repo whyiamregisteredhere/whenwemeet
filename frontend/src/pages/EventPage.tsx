@@ -25,6 +25,7 @@ import {
   getCalendarConnectionCalendars,
   getCalendarConnections,
   getCalendarOverlayProviders,
+  getCalendarWritebackStatus,
   getEvent,
   getReminderStatus,
   getWebhookIntegrationStatus,
@@ -35,8 +36,10 @@ import {
   sendReminderNudge,
   sendWebhookIntegrationTest,
   startCalendarOverlayOAuth,
+  triggerCalendarWriteback,
   updateParticipant,
   updateCalendarConnectionConfig,
+  updateCalendarWritebackIntegration,
   updateReminderConfig,
   updateWebhookIntegration
 } from '../api/client';
@@ -52,6 +55,7 @@ import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } fr
 import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import type {
+  CalendarWritebackStatus,
   CalendarConnectionCalendar,
   CalendarConnectionSummary,
   CalendarOverlayProvider,
@@ -272,10 +276,16 @@ export function EventPage() {
     google: [],
     outlook: []
   });
+  const [calendarWritebackStatus, setCalendarWritebackStatus] = useState<CalendarWritebackStatus | null>(null);
+  const [calendarWritebackEnabled, setCalendarWritebackEnabled] = useState(false);
+  const [calendarAutoWritebackOnFinalize, setCalendarAutoWritebackOnFinalize] = useState(false);
+  const [calendarPreferredWritebackProvider, setCalendarPreferredWritebackProvider] = useState<'auto' | CalendarOverlayProvider>('auto');
   const [loadingCalendarConnections, setLoadingCalendarConnections] = useState(false);
   const [savingCalendarConfigProvider, setSavingCalendarConfigProvider] = useState<CalendarOverlayProvider | null>(null);
   const [disconnectingCalendarProvider, setDisconnectingCalendarProvider] = useState<CalendarOverlayProvider | null>(null);
   const [connectingCalendarProvider, setConnectingCalendarProvider] = useState<CalendarOverlayProvider | null>(null);
+  const [savingCalendarWritebackSettings, setSavingCalendarWritebackSettings] = useState(false);
+  const [triggeringCalendarWriteback, setTriggeringCalendarWriteback] = useState(false);
   const [webhookStatus, setWebhookStatus] = useState<WebhookStatus | null>(null);
   const [webhookUrlInput, setWebhookUrlInput] = useState('');
   const [savingWebhookConfig, setSavingWebhookConfig] = useState(false);
@@ -541,6 +551,10 @@ export function EventPage() {
       setCalendarProviders(defaultCalendarProviderMap());
       setCalendarConnections([]);
       setCalendarCalendars({ google: [], outlook: [] });
+      setCalendarWritebackStatus(null);
+      setCalendarWritebackEnabled(false);
+      setCalendarAutoWritebackOnFinalize(false);
+      setCalendarPreferredWritebackProvider('auto');
       return;
     }
     let active = true;
@@ -585,6 +599,32 @@ export function EventPage() {
       .finally(() => {
         if (active) {
           setLoadingCalendarConnections(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, organizerToken, view?.is_organizer_view]);
+
+  useEffect(() => {
+    if (!slug || !organizerToken || !view?.is_organizer_view) {
+      return;
+    }
+    let active = true;
+    getCalendarWritebackStatus(slug, organizerToken)
+      .then((status) => {
+        if (!active) {
+          return;
+        }
+        setCalendarWritebackStatus(status);
+        setCalendarWritebackEnabled(Boolean(status.writeback_enabled));
+        setCalendarAutoWritebackOnFinalize(Boolean(status.auto_writeback_on_finalize));
+        setCalendarPreferredWritebackProvider(status.preferred_provider || 'auto');
+      })
+      .catch((err) => {
+        trackApiError('/api/events/:slug/calendar/writeback/status', err);
+        if (active) {
+          setCalendarWritebackStatus(null);
         }
       });
     return () => {
@@ -927,6 +967,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     try {
       await lockEvent(slug, organizerToken, lockSlots);
       await refresh(credentials, { setBusy: true, syncMine: true });
+      await refreshCalendarWritebackStatusState();
       trackEvent('poll_completed', {
         poll_id: slug,
         mode: view?.event.event_type || 'unknown',
@@ -1287,6 +1328,22 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
+  async function refreshCalendarWritebackStatusState() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    try {
+      const status = await getCalendarWritebackStatus(slug, organizerToken);
+      setCalendarWritebackStatus(status);
+      setCalendarWritebackEnabled(Boolean(status.writeback_enabled));
+      setCalendarAutoWritebackOnFinalize(Boolean(status.auto_writeback_on_finalize));
+      setCalendarPreferredWritebackProvider(status.preferred_provider || 'auto');
+    } catch (err) {
+      trackApiError('/api/events/:slug/calendar/writeback/status', err);
+      setError(err instanceof Error ? err.message : 'Failed to load calendar writeback status.');
+    }
+  }
+
   async function onConnectCalendar(provider: CalendarOverlayProvider) {
     if (!slug || !organizerToken || !view) {
       return;
@@ -1324,6 +1381,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       popupWindow.location.href = start.authorization_url;
       await waitForCalendarOAuthPopup(provider, popupWindow);
       await refreshCalendarConnections();
+      await refreshCalendarWritebackStatusState();
       trackEvent('calendar_connected', {
         poll_id: slug,
         provider
@@ -1410,6 +1468,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         ...prev,
         [provider]: []
       }));
+      await refreshCalendarWritebackStatusState();
       trackEvent('calendar_disconnected', {
         poll_id: slug,
         provider
@@ -1419,6 +1478,61 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       setError(err instanceof Error ? err.message : 'Failed to disconnect calendar.');
     } finally {
       setDisconnectingCalendarProvider(null);
+    }
+  }
+
+  async function onSaveCalendarWritebackSettings() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    setSavingCalendarWritebackSettings(true);
+    setError(null);
+    try {
+      const next = await updateCalendarWritebackIntegration(slug, {
+        organizer_token: organizerToken,
+        writeback_enabled: calendarWritebackEnabled,
+        auto_writeback_on_finalize: calendarAutoWritebackOnFinalize,
+        preferred_provider: calendarPreferredWritebackProvider
+      });
+      setCalendarWritebackStatus(next);
+      setCalendarWritebackEnabled(Boolean(next.writeback_enabled));
+      setCalendarAutoWritebackOnFinalize(Boolean(next.auto_writeback_on_finalize));
+      setCalendarPreferredWritebackProvider(next.preferred_provider || 'auto');
+      trackEvent('calendar_writeback_settings_saved', {
+        poll_id: slug,
+        writeback_enabled: next.writeback_enabled,
+        auto_writeback_on_finalize: next.auto_writeback_on_finalize,
+        preferred_provider: next.preferred_provider
+      });
+    } catch (err) {
+      trackApiError('/api/events/:slug/integrations/calendar', err);
+      setError(err instanceof Error ? err.message : 'Failed to save calendar writeback settings.');
+    } finally {
+      setSavingCalendarWritebackSettings(false);
+    }
+  }
+
+  async function onTriggerCalendarWriteback() {
+    if (!slug || !organizerToken) {
+      return;
+    }
+    setTriggeringCalendarWriteback(true);
+    setError(null);
+    try {
+      await triggerCalendarWriteback(slug, {
+        organizer_token: organizerToken,
+        provider: calendarPreferredWritebackProvider
+      });
+      await refreshCalendarWritebackStatusState();
+      trackEvent('calendar_writeback_triggered', {
+        poll_id: slug,
+        provider: calendarPreferredWritebackProvider
+      });
+    } catch (err) {
+      trackApiError('/api/events/:slug/calendar/writeback', err);
+      setError(err instanceof Error ? err.message : 'Failed to write finalized event to calendar.');
+    } finally {
+      setTriggeringCalendarWriteback(false);
     }
   }
 
@@ -1507,6 +1621,33 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     google: calendarConnections.find((connection) => connection.provider === 'google') || null,
     outlook: calendarConnections.find((connection) => connection.provider === 'outlook') || null
   };
+  const calendarWritebackFeatureEnabled = Boolean(calendarWritebackStatus?.feature_enabled);
+  const calendarWritebackLastAttempt = calendarWritebackStatus?.last_writeback || null;
+  const calendarWritebackCanTriggerManual = Boolean(
+    view.event.is_locked && calendarWritebackFeatureEnabled && calendarWritebackEnabled && primaryLockedSlotStartUTC
+  );
+  const calendarWritebackStatusLabel = !calendarWritebackFeatureEnabled
+    ? 'Feature disabled'
+    : calendarWritebackLastAttempt?.status === 'success'
+      ? 'Last write success'
+      : calendarWritebackLastAttempt?.status === 'failed'
+        ? 'Last write failed'
+        : calendarWritebackLastAttempt?.status === 'pending'
+          ? 'Write pending'
+          : calendarWritebackEnabled
+            ? 'Ready'
+            : 'Off';
+  const calendarWritebackStatusClass = !calendarWritebackFeatureEnabled
+    ? 'border-slate-300 bg-slate-50 text-slate-700'
+    : calendarWritebackLastAttempt?.status === 'success'
+      ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+      : calendarWritebackLastAttempt?.status === 'failed'
+        ? 'border-rose-300 bg-rose-50 text-rose-700'
+        : calendarWritebackLastAttempt?.status === 'pending'
+          ? 'border-amber-300 bg-amber-50 text-amber-800'
+          : calendarWritebackEnabled
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+            : 'border-slate-300 bg-slate-50 text-slate-700';
   const slotChoices = view.event_slots.slice().sort((a, b) => {
     if (a.day_sort === b.day_sort) {
       return a.time_sort - b.time_sort;
@@ -1979,6 +2120,100 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       </div>
                     );
                   })}
+                </div>
+                <div className="mt-3 rounded-xl border border-emerald-100 bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Calendar write-back</p>
+                    <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${calendarWritebackStatusClass}`}>
+                      {calendarWritebackStatusLabel}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Write the finalized slot to one connected calendar. Manual write is available after finalization.
+                  </p>
+                  {!calendarWritebackFeatureEnabled && (
+                    <p className="mt-2 text-xs text-amber-800">
+                      Feature is disabled on this server. Set <code>GO_CALENDAR_WRITEBACK_ENABLED=true</code> to enable it.
+                    </p>
+                  )}
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <label className="flex items-center gap-2 text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={calendarWritebackEnabled}
+                        onChange={(event) => setCalendarWritebackEnabled(event.target.checked)}
+                      />
+                      Enable write-back
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={calendarAutoWritebackOnFinalize}
+                        onChange={(event) => setCalendarAutoWritebackOnFinalize(event.target.checked)}
+                        disabled={!calendarWritebackEnabled}
+                      />
+                      Auto write after finalize
+                    </label>
+                    <label className="grid gap-1 text-xs text-slate-600">
+                      <span>Preferred provider</span>
+                      <select
+                        value={calendarPreferredWritebackProvider}
+                        onChange={(event) =>
+                          setCalendarPreferredWritebackProvider(event.target.value as 'auto' | CalendarOverlayProvider)
+                        }
+                        className="h-9 rounded-lg border border-emerald-200 bg-white px-2 text-sm"
+                      >
+                        <option value="auto">Auto (preferred/available)</option>
+                        <option value="google">Google Calendar</option>
+                        <option value="outlook">Outlook Calendar</option>
+                      </select>
+                    </label>
+                    <div className="flex items-end">
+                      <button
+                        type="button"
+                        onClick={() => void onSaveCalendarWritebackSettings()}
+                        disabled={savingCalendarWritebackSettings}
+                        className="touch-target w-full rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                      >
+                        {savingCalendarWritebackSettings ? 'Saving...' : 'Save write-back settings'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-2">
+                    {view.event.is_locked ? (
+                      <button
+                        type="button"
+                        onClick={() => void onTriggerCalendarWriteback()}
+                        disabled={!calendarWritebackCanTriggerManual || triggeringCalendarWriteback}
+                        className="touch-target rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        {triggeringCalendarWriteback ? 'Writing...' : 'Write final decision'}
+                      </button>
+                    ) : (
+                      <p className="text-xs text-slate-500">Finalize the event to unlock manual write-back.</p>
+                    )}
+                  </div>
+                  {calendarWritebackLastAttempt ? (
+                    <div className="mt-2 rounded-lg border border-emerald-100 bg-canvas/40 p-2">
+                      <p className="text-xs font-medium text-slate-700">
+                        Last write-back: {calendarWritebackLastAttempt.status} via {calendarWritebackLastAttempt.provider || 'auto'}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        Trigger: {calendarWritebackLastAttempt.trigger || 'manual'} · Updated:{' '}
+                        {new Date(calendarWritebackLastAttempt.updated_at).toLocaleString(getIntlLocale(locale))}
+                      </p>
+                      {calendarWritebackLastAttempt.provider_event_id && (
+                        <p className="mt-1 break-all text-[11px] text-slate-600">
+                          Provider event ID: {calendarWritebackLastAttempt.provider_event_id}
+                        </p>
+                      )}
+                      {calendarWritebackLastAttempt.error && (
+                        <p className="mt-1 text-[11px] text-rose-700">{calendarWritebackLastAttempt.error}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-slate-500">No write-back attempts yet.</p>
+                  )}
                 </div>
               </section>
 

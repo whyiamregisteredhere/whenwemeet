@@ -669,6 +669,47 @@ func createParticipantForHandlersTest(t *testing.T, r *gin.Engine, slug string, 
 	return parsed.Participant.ID, parsed.EditToken
 }
 
+func firstSlotStartForHandlersTest(t *testing.T, r *gin.Engine, slug string, organizerToken string) string {
+	t.Helper()
+	resp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 event get, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	var parsed struct {
+		EventSlots []struct {
+			SlotStartUTC string `json:"slot_start_utc"`
+		} `json:"event_slots"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode event response: %v", err)
+	}
+	if len(parsed.EventSlots) == 0 || strings.TrimSpace(parsed.EventSlots[0].SlotStartUTC) == "" {
+		t.Fatalf("expected event slots in response, body=%s", resp.Body.String())
+	}
+	return parsed.EventSlots[0].SlotStartUTC
+}
+
+func lockFirstSlotForHandlersTest(t *testing.T, r *gin.Engine, slug string, organizerToken string) string {
+	t.Helper()
+	slotStart := firstSlotStartForHandlersTest(t, r, slug, organizerToken)
+	lockResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/lock", slug),
+		fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":[%q]}`, organizerToken, slotStart),
+	)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 lock response, got %d body=%s", lockResp.Code, lockResp.Body.String())
+	}
+	return slotStart
+}
+
 func seedCalendarConnectionForHandlersTest(t *testing.T, repo *handlersFakeRepo, slug string, provider string) repository.CalendarConnection {
 	t.Helper()
 	event, err := repo.GetEventBySlug(context.Background(), slug)
@@ -1730,6 +1771,155 @@ func TestCalendarConnections_ConfigRejectsUnknownCalendarID(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), "invalid conflict_calendar_ids") {
 		t.Fatalf("expected conflict calendar validation error, body=%s", resp.Body.String())
+	}
+}
+
+func TestCalendarWritebackStatus_UpdatesIntegrationSettings(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	patchResp := performRequest(
+		r,
+		http.MethodPatch,
+		fmt.Sprintf("/api/events/%s/integrations/calendar", slug),
+		fmt.Sprintf(`{
+			"organizer_token":%q,
+			"writeback_enabled":true,
+			"auto_writeback_on_finalize":true,
+			"preferred_provider":"google"
+		}`, organizerToken),
+	)
+	if patchResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 integration patch, got %d body=%s", patchResp.Code, patchResp.Body.String())
+	}
+	if !strings.Contains(patchResp.Body.String(), `"writeback_enabled":true`) {
+		t.Fatalf("expected writeback_enabled=true, body=%s", patchResp.Body.String())
+	}
+	if !strings.Contains(patchResp.Body.String(), `"preferred_provider":"google"`) {
+		t.Fatalf("expected preferred_provider=google, body=%s", patchResp.Body.String())
+	}
+
+	statusResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/calendar/writeback/status", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if statusResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 writeback status, got %d body=%s", statusResp.Code, statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"auto_writeback_on_finalize":true`) {
+		t.Fatalf("expected auto_writeback_on_finalize=true, body=%s", statusResp.Body.String())
+	}
+}
+
+func TestCalendarWriteback_RequiresFeatureFlag(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	lockFirstSlotForHandlersTest(t, r, slug, organizerToken)
+
+	resp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/calendar/writeback", slug),
+		fmt.Sprintf(`{"organizer_token":%q}`, organizerToken),
+	)
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 when feature flag disabled, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "GO_CALENDAR_WRITEBACK_ENABLED") {
+		t.Fatalf("expected feature flag hint in response, body=%s", resp.Body.String())
+	}
+}
+
+func TestCalendarWriteback_ManualGoogleSuccess(t *testing.T) {
+	t.Setenv("GO_CALENDAR_WRITEBACK_ENABLED", "true")
+	originalGoogleTemplate := googleCalendarWritebackURLTemplate
+	defer func() {
+		googleCalendarWritebackURLTemplate = originalGoogleTemplate
+	}()
+
+	var (
+		mu          sync.Mutex
+		requestHits int
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer access-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		mu.Lock()
+		requestHits++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"google-event-1"}`))
+	}))
+	defer server.Close()
+	googleCalendarWritebackURLTemplate = server.URL + "/google/%s/events"
+
+	r, repo, h := newHandlersTestRouterWithHandler()
+	h.calendarOAuth.http = server.Client()
+
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	seedCalendarConnectionForHandlersTest(t, repo, slug, oauthProviderGoogle)
+	lockFirstSlotForHandlersTest(t, r, slug, organizerToken)
+
+	patchResp := performRequest(
+		r,
+		http.MethodPatch,
+		fmt.Sprintf("/api/events/%s/integrations/calendar", slug),
+		fmt.Sprintf(`{
+			"organizer_token":%q,
+			"writeback_enabled":true,
+			"auto_writeback_on_finalize":false,
+			"preferred_provider":"google"
+		}`, organizerToken),
+	)
+	if patchResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 integration patch, got %d body=%s", patchResp.Code, patchResp.Body.String())
+	}
+
+	writebackResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/calendar/writeback", slug),
+		fmt.Sprintf(`{"organizer_token":%q}`, organizerToken),
+	)
+	if writebackResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 writeback trigger, got %d body=%s", writebackResp.Code, writebackResp.Body.String())
+	}
+	if !strings.Contains(writebackResp.Body.String(), `"status":"success"`) {
+		t.Fatalf("expected success status, body=%s", writebackResp.Body.String())
+	}
+	if !strings.Contains(writebackResp.Body.String(), `"provider_event_id":"google-event-1"`) {
+		t.Fatalf("expected provider_event_id in response, body=%s", writebackResp.Body.String())
+	}
+
+	statusResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/calendar/writeback/status", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if statusResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 writeback status, got %d body=%s", statusResp.Code, statusResp.Body.String())
+	}
+	if !strings.Contains(statusResp.Body.String(), `"last_writeback":`) ||
+		!strings.Contains(statusResp.Body.String(), `"provider":"google"`) ||
+		!strings.Contains(statusResp.Body.String(), `"provider_event_id":"google-event-1"`) {
+		t.Fatalf("expected writeback details in status response, body=%s", statusResp.Body.String())
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if requestHits != 1 {
+		t.Fatalf("expected exactly 1 provider request, got %d", requestHits)
 	}
 }
 

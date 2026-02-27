@@ -17,6 +17,7 @@ import {
   getCalendarConnectionCalendars,
   getCalendarConnections,
   getCalendarOverlayProviders,
+  getCalendarWritebackStatus,
   getEvent,
   getReminderStatus,
   getWebhookIntegrationStatus,
@@ -25,7 +26,9 @@ import {
   sendReminderNudge,
   sendWebhookIntegrationTest,
   startCalendarOverlayOAuth,
+  triggerCalendarWriteback,
   updateCalendarConnectionConfig,
+  updateCalendarWritebackIntegration,
   updateWebhookIntegration,
   updateReminderConfig
 } from '../api/client';
@@ -39,6 +42,7 @@ vi.mock('../api/client', () => ({
   getCalendarConnectionCalendars: vi.fn(),
   getCalendarConnections: vi.fn(),
   getCalendarOverlayProviders: vi.fn(),
+  getCalendarWritebackStatus: vi.fn(),
   getEvent: vi.fn(),
   getReminderStatus: vi.fn(),
   getWebhookIntegrationStatus: vi.fn(),
@@ -47,8 +51,10 @@ vi.mock('../api/client', () => ({
   sendReminderNudge: vi.fn(),
   sendWebhookIntegrationTest: vi.fn(),
   startCalendarOverlayOAuth: vi.fn(),
+  triggerCalendarWriteback: vi.fn(),
   replaceAvailability: vi.fn(),
   updateCalendarConnectionConfig: vi.fn(),
+  updateCalendarWritebackIntegration: vi.fn(),
   updateReminderConfig: vi.fn(),
   updateWebhookIntegration: vi.fn()
 }));
@@ -64,11 +70,14 @@ const mockedDuplicateEvent = vi.mocked(duplicateEvent);
 const mockedGetCalendarConnectionCalendars = vi.mocked(getCalendarConnectionCalendars);
 const mockedGetCalendarConnections = vi.mocked(getCalendarConnections);
 const mockedGetCalendarOverlayProviders = vi.mocked(getCalendarOverlayProviders);
+const mockedGetCalendarWritebackStatus = vi.mocked(getCalendarWritebackStatus);
 const mockedGetReminderStatus = vi.mocked(getReminderStatus);
 const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
 const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
 const mockedStartCalendarOverlayOAuth = vi.mocked(startCalendarOverlayOAuth);
 const mockedUpdateCalendarConnectionConfig = vi.mocked(updateCalendarConnectionConfig);
+const mockedUpdateCalendarWritebackIntegration = vi.mocked(updateCalendarWritebackIntegration);
+const mockedTriggerCalendarWriteback = vi.mocked(triggerCalendarWriteback);
 const mockedGetWebhookStatus = vi.mocked(getWebhookIntegrationStatus);
 const mockedUpdateWebhookIntegration = vi.mocked(updateWebhookIntegration);
 const mockedSendWebhookIntegrationTest = vi.mocked(sendWebhookIntegrationTest);
@@ -256,7 +265,10 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetCalendarOverlayProviders.mockReset();
     mockedGetCalendarConnections.mockReset();
     mockedGetCalendarConnectionCalendars.mockReset();
+    mockedGetCalendarWritebackStatus.mockReset();
     mockedUpdateCalendarConnectionConfig.mockReset();
+    mockedUpdateCalendarWritebackIntegration.mockReset();
+    mockedTriggerCalendarWriteback.mockReset();
     mockedDeleteCalendarConnection.mockReset();
     mockedStartCalendarOverlayOAuth.mockReset();
     localStorage.clear();
@@ -388,6 +400,41 @@ describe('EventPage multi-user + multitasking behavior', () => {
         selected_writeback_calendar_id: ''
       },
       calendars: []
+    });
+    mockedGetCalendarWritebackStatus.mockResolvedValue({
+      slug: 'abc',
+      feature_enabled: true,
+      event_locked: false,
+      writeback_enabled: false,
+      auto_writeback_on_finalize: false,
+      preferred_provider: 'auto',
+      updated_at: '2026-01-01T00:00:00Z',
+      last_writeback: null
+    });
+    mockedUpdateCalendarWritebackIntegration.mockResolvedValue({
+      slug: 'abc',
+      feature_enabled: true,
+      event_locked: false,
+      writeback_enabled: true,
+      auto_writeback_on_finalize: true,
+      preferred_provider: 'google',
+      updated_at: '2026-01-01T00:00:00Z',
+      last_writeback: null
+    });
+    mockedTriggerCalendarWriteback.mockResolvedValue({
+      status: 'success',
+      writeback: {
+        provider: 'google',
+        provider_calendar_id: 'primary',
+        provider_event_id: 'evt-1',
+        status: 'success',
+        error: '',
+        trigger: 'manual',
+        slot_start_utc: SLOT_START,
+        slot_end_utc: SLOT_END,
+        created_at: '2026-01-01T10:00:00Z',
+        updated_at: '2026-01-01T10:00:00Z'
+      }
     });
     mockedDeleteCalendarConnection.mockResolvedValue(undefined);
     mockedStartCalendarOverlayOAuth.mockResolvedValue({
@@ -1193,6 +1240,91 @@ describe('EventPage multi-user + multitasking behavior', () => {
       conflict_calendar_ids: ['team'],
       writeback_calendar_id: 'team'
     });
+  });
+
+  it('saves calendar write-back settings from organizer panel', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Calendar write-back')).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Enable write-back'));
+    await user.click(screen.getByLabelText('Auto write after finalize'));
+    await user.selectOptions(screen.getByLabelText('Preferred provider'), 'google');
+    await user.click(screen.getByRole('button', { name: 'Save write-back settings' }));
+
+    expect(mockedUpdateCalendarWritebackIntegration).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token',
+      writeback_enabled: true,
+      auto_writeback_on_finalize: true,
+      preferred_provider: 'google'
+    });
+  });
+
+  it('manually triggers calendar write-back from locked organizer view', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        participantCount: 1,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+    mockedGetCalendarWritebackStatus
+      .mockResolvedValueOnce({
+        slug: 'abc',
+        feature_enabled: true,
+        event_locked: true,
+        writeback_enabled: true,
+        auto_writeback_on_finalize: true,
+        preferred_provider: 'auto',
+        updated_at: '2026-01-01T00:00:00Z',
+        last_writeback: null
+      })
+      .mockResolvedValue({
+        slug: 'abc',
+        feature_enabled: true,
+        event_locked: true,
+        writeback_enabled: true,
+        auto_writeback_on_finalize: true,
+        preferred_provider: 'auto',
+        updated_at: '2026-01-01T00:00:00Z',
+        last_writeback: {
+          provider: 'google',
+          provider_calendar_id: 'primary',
+          provider_event_id: 'evt-1',
+          status: 'success',
+          error: '',
+          trigger: 'manual',
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          created_at: '2026-01-01T10:00:00Z',
+          updated_at: '2026-01-01T10:00:00Z'
+        }
+      });
+
+    renderEventPage('/e/abc');
+    const triggerButton = await screen.findByRole('button', { name: 'Write final decision' });
+    await user.click(triggerButton);
+
+    expect(mockedTriggerCalendarWriteback).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token',
+      provider: 'auto'
+    });
+    expect(await screen.findByText(/Last write-back: success via google/i)).toBeInTheDocument();
   });
 
   it('disconnects an organizer calendar provider', async () => {

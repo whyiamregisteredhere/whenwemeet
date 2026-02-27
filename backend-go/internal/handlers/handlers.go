@@ -17,6 +17,7 @@ type Handler struct {
 	streams       *eventStreamBroker
 	reminders     *reminderStore
 	webhooks      *webhookStore
+	calendarWB    *calendarWritebackStore
 	groups        *groupStore
 	traffic       *trafficGateStore
 	calendarOAuth *calendarOAuthService
@@ -29,6 +30,7 @@ func New(svc *service.Service) *Handler {
 		streams:       newEventStreamBroker(),
 		reminders:     newReminderStore(),
 		webhooks:      newWebhookStore(),
+		calendarWB:    newCalendarWritebackStore(),
 		groups:        newGroupStore(),
 		traffic:       newTrafficGateStore(),
 		calendarOAuth: newCalendarOAuthServiceFromEnv(),
@@ -55,6 +57,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/groups/:group_slug", h.getGroup)
 		api.POST("/groups/:group_slug/events", h.createGroupEvent)
 		api.GET("/groups/:group_slug/history", h.getGroupHistory)
+		api.PATCH("/events/:slug/integrations/calendar", h.updateCalendarWritebackIntegration)
 		api.PATCH("/events/:slug/integrations/webhook", h.updateWebhookIntegration)
 		api.GET("/events/:slug/integrations/webhook/status", h.getWebhookStatus)
 		api.POST("/events/:slug/integrations/webhook/test", h.sendWebhookTest)
@@ -62,6 +65,8 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/events/:slug/integrations/calendar/connections/:provider/calendars", h.getCalendarConnectionCalendars)
 		api.PATCH("/events/:slug/integrations/calendar/connections/:provider/config", h.updateCalendarConnectionConfig)
 		api.DELETE("/events/:slug/integrations/calendar/connections/:provider", h.deleteCalendarConnection)
+		api.GET("/events/:slug/calendar/writeback/status", h.getCalendarWritebackStatus)
+		api.POST("/events/:slug/calendar/writeback", h.triggerCalendarWriteback)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
 		api.POST("/events/:slug/duplicate", h.duplicateEvent)
@@ -249,6 +254,7 @@ func (h *Handler) lockEvent(c *gin.Context) {
 	h.emitWebhook(slug, "poll.completed", gin.H{
 		"locked_slots": len(out.Event.LockedSlotStartUTCList),
 	})
+	h.tryAutoCalendarWriteback(slug, req.OrganizerToken)
 	c.JSON(http.StatusOK, out)
 }
 
