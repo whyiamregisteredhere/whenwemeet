@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import { I18nProvider } from '../lib/i18n';
-import { saveParticipantCredentials, saveParticipantEvent, saveOrganizerToken } from '../lib/sessionStore';
+import { saveOrganizerEvent, saveParticipantCredentials, saveParticipantEvent, saveOrganizerToken } from '../lib/sessionStore';
 import { ThemeProvider } from '../lib/theme';
 import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
@@ -509,6 +509,23 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/missing');
 
     expect(await screen.findByText('Create new event')).toBeInTheDocument();
+  });
+
+  it('shows organizer-unavailable recovery card for missing organizer event links', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockRejectedValueOnce(new Error('Event not found'));
+    saveOrganizerToken('missing-org-event', 'org-token');
+    saveOrganizerEvent({
+      slug: 'missing-org-event',
+      title: 'Missing organizer event',
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/s/missing-org-event'
+    });
+
+    renderEventPage('/e/missing-org-event');
+
+    expect(await screen.findByRole('heading', { name: 'Event unavailable' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create new event' })).toBeInTheDocument();
   });
 
   it('shows current badge in My votes for the active event', async () => {
