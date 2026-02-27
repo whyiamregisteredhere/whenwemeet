@@ -52,7 +52,7 @@ type Credentials = {
   editToken: string;
 };
 
-type SlotVoteState = 'none' | 'available';
+type SlotVoteState = 'none' | 'available' | 'cannot_make';
 type LiveSyncTransport = 'sse' | 'polling';
 
 const LIVE_REFRESH_MS = 8000;
@@ -65,8 +65,13 @@ function isMissingEventError(error: string | null): boolean {
   return normalized.includes('not found') || normalized.includes('deleted') || normalized.includes('expired');
 }
 
-function toKey(slots: string[]): string {
-  return slots.slice().sort().join('|');
+function toSelectionKey(availableSlots: string[], cannotMakeSlots: string[]): string {
+  const available = availableSlots.slice().sort().join('|');
+  const cannotMake = cannotMakeSlots.slice().sort().join('|');
+  if (!available && !cannotMake) {
+    return '';
+  }
+  return `${available}::${cannotMake}`;
 }
 
 function formatSlotChoice(
@@ -189,6 +194,7 @@ export function EventPage() {
   );
 
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
+  const [cannotMakeSlots, setCannotMakeSlots] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -336,7 +342,9 @@ export function EventPage() {
 
       if (currentCreds && syncMine) {
         const mine = new Set(data.my_availability);
+        const cannotMine = new Set(data.my_cannot_make_availability || []);
         setSelectedSlots(mine);
+        setCannotMakeSlots(cannotMine);
         let syncedTimezone = participantTimezone;
 
         const me = data.participants.find((p) => p.id === currentCreds.participantId);
@@ -351,7 +359,7 @@ export function EventPage() {
           syncedTimezone = data.event.event_timezone;
         }
         lastSynced.current = {
-          slotsKey: toKey([...mine]),
+          slotsKey: toSelectionKey([...mine], [...cannotMine]),
           timezone: syncedTimezone
         };
       }
@@ -586,7 +594,7 @@ export function EventPage() {
     if (!slug || !credentials || !dirty || !view || view.event.is_locked) {
       return;
     }
-    const slotsKey = toKey([...selectedSlots]);
+    const slotsKey = toSelectionKey([...selectedSlots], [...cannotMakeSlots]);
     const slotsChanged = slotsKey !== lastSynced.current.slotsKey;
     const timezoneChanged = participantTimezone !== lastSynced.current.timezone;
 
@@ -603,7 +611,8 @@ export function EventPage() {
           timezone: participantTimezone,
           edit_token: credentials.editToken,
           slot_start_utc: [...selectedSlots].sort(),
-          if_needed_slot_start_utc: []
+          if_needed_slot_start_utc: [],
+          cannot_make_slot_start_utc: [...cannotMakeSlots].sort()
         };
         const response = await replaceAvailability(slug, credentials.participantId, payload);
         lastSynced.current = { slotsKey, timezone: participantTimezone };
@@ -614,11 +623,12 @@ export function EventPage() {
           syncMine: true,
           suppressErrors: true
         });
-        const isFirstVote = wasPreviouslyEmpty && selectedSlots.size > 0;
+        const totalVotes = selectedSlots.size + cannotMakeSlots.size;
+        const isFirstVote = wasPreviouslyEmpty && totalVotes > 0;
         trackEvent('availability_submitted', {
           poll_id: slug,
           participant_type: view?.is_organizer_view ? 'organizer' : 'guest',
-          slots_selected: selectedSlots.size,
+          slots_selected: totalVotes,
           is_first_vote: isFirstVote
         });
         if (isFirstVote) {
@@ -635,6 +645,7 @@ export function EventPage() {
           clearParticipantCredentials(slug);
           setCredentials(null);
           setSelectedSlots(new Set());
+          setCannotMakeSlots(new Set());
           setDirty(false);
           setError(joinNameRequiredMessage);
           refresh(null, { setBusy: false, syncMine: false, suppressErrors: true });
@@ -647,7 +658,7 @@ export function EventPage() {
     }, 450);
 
     return () => window.clearTimeout(handle);
-  }, [slug, credentials, dirty, selectedSlots, participantTimezone, view]);
+  }, [slug, credentials, dirty, selectedSlots, cannotMakeSlots, participantTimezone, view]);
 
   async function ensureParticipant(): Promise<Credentials | null> {
     if (credentials) {
@@ -739,15 +750,52 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         window.scrollTo({ top: scrollBeforeVote });
       }
     }
-    setSelectedSlots((prev) => {
-      const next = new Set(prev);
-      if (nextState === 'available') {
+    if (nextState === 'available') {
+      setSelectedSlots((prev) => {
+        const next = new Set(prev);
         next.add(slotStartUTC);
-      } else {
+        return next;
+      });
+      setCannotMakeSlots((prev) => {
+        if (!prev.has(slotStartUTC)) {
+          return prev;
+        }
+        const next = new Set(prev);
         next.delete(slotStartUTC);
-      }
-      return next;
-    });
+        return next;
+      });
+    } else if (nextState === 'cannot_make') {
+      setCannotMakeSlots((prev) => {
+        const next = new Set(prev);
+        next.add(slotStartUTC);
+        return next;
+      });
+      setSelectedSlots((prev) => {
+        if (!prev.has(slotStartUTC)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(slotStartUTC);
+        return next;
+      });
+    } else {
+      setSelectedSlots((prev) => {
+        if (!prev.has(slotStartUTC)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(slotStartUTC);
+        return next;
+      });
+      setCannotMakeSlots((prev) => {
+        if (!prev.has(slotStartUTC)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(slotStartUTC);
+        return next;
+      });
+    }
     setDirty(true);
   }
 
@@ -1685,6 +1733,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           eventSlots={view.event_slots}
           participantTimezone={participantTimezone}
           selectedSlots={selectedSlots}
+          cannotMakeSlots={cannotMakeSlots}
           heatmap={heatmap}
           participantCount={participantCount}
           isEventLocked={view.event.is_locked}

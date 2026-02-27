@@ -71,8 +71,10 @@ function clearCookies() {
 
 function makeEventView(params?: {
   heatmapCount?: number;
+  cannotMakeCount?: number;
   participantCount?: number;
   myAvailability?: string[];
+  myCannotMakeAvailability?: string[];
   participantTimezone?: string;
   participantID?: string;
   isOrganizerView?: boolean;
@@ -86,8 +88,10 @@ function makeEventView(params?: {
   primaryParticipantName?: string;
 }): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
+  const cannotMakeCount = params?.cannotMakeCount ?? 0;
   const participantCount = params?.participantCount ?? 3;
   const myAvailability = params?.myAvailability ?? [];
+  const myCannotMakeAvailability = params?.myCannotMakeAvailability ?? [];
   const participantTimezone = params?.participantTimezone ?? 'UTC';
   const participantID = params?.participantID ?? 'p1';
   const isOrganizerView = params?.isOrganizerView ?? false;
@@ -141,10 +145,12 @@ function makeEventView(params?: {
       slot_end_utc: slot.slot_end_utc,
       count: heatmapCount,
       available_count: heatmapCount,
-      if_needed_count: 0
+      if_needed_count: 0,
+      cannot_make_count: cannotMakeCount
     })),
     my_availability: myAvailability,
     my_if_needed_availability: [],
+    my_cannot_make_availability: myCannotMakeAvailability,
     is_organizer_view: isOrganizerView,
     slot_votes: slotVotes
   };
@@ -355,7 +361,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!slotButton) {
       throw new Error('Expected at least one availability slot button');
     }
-    expect(slotButton.getAttribute('title')).toBe('1 available, 3 participants');
+    expect(slotButton.getAttribute('title')).toBe("1 can make, 0 can't make, 3 participants");
     expect(mockedGetEvent).toHaveBeenCalledTimes(1);
 
     document.dispatchEvent(new Event('visibilitychange'));
@@ -365,7 +371,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!updatedSlotButton) {
       throw new Error('Expected availability slot button after refresh');
     }
-    expect(updatedSlotButton.getAttribute('title')).toBe('2 available, 3 participants');
+    expect(updatedSlotButton.getAttribute('title')).toBe("2 can make, 0 can't make, 3 participants");
     expect(mockedGetEvent).toHaveBeenCalledTimes(2);
   });
 
@@ -479,6 +485,55 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     MockEventSource.instances[0]?.emit('event_updated');
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(3));
+  });
+
+  it("applies can't-make vote brush and sends cannot_make payload", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+
+    mockedGetEvent
+      .mockResolvedValueOnce(makeEventView({ heatmapCount: 1, participantCount: 2, participantID: 'p1' }))
+      .mockResolvedValue(makeEventView({ heatmapCount: 0, cannotMakeCount: 1, participantCount: 2, participantID: 'p1', myCannotMakeAvailability: [SLOT_START] }));
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 1,
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 0,
+          available_count: 0,
+          if_needed_count: 0,
+          cannot_make_count: 1
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Paint vote type')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: "Can't make" }));
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    expect(mockedReplaceAvailability).toHaveBeenCalledWith(
+      'abc',
+      'p1',
+      expect.objectContaining({
+        edit_token: 'edit-1',
+        slot_start_utc: [],
+        cannot_make_slot_start_utc: [SLOT_START]
+      })
+    );
   });
 
   it('keeps finalize controls in a dedicated mode for organizers', async () => {

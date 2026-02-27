@@ -35,6 +35,7 @@ export type HeatmapSlot = {
   count: number;
   available_count?: number;
   if_needed_count?: number;
+  cannot_make_count?: number;
 };
 
 export type EventSlot = {
@@ -55,6 +56,7 @@ export type EventView = {
   heatmap: HeatmapSlot[];
   my_availability: string[];
   my_if_needed_availability?: string[];
+  my_cannot_make_availability?: string[];
   slot_votes?: Record<
     string,
     Array<{
@@ -118,6 +120,7 @@ export type ReplaceAvailabilityPayload = {
   edit_token: string;
   slot_start_utc: string[];
   if_needed_slot_start_utc?: string[];
+  cannot_make_slot_start_utc?: string[];
 };
 
 export type ReplaceAvailabilityResponse = {

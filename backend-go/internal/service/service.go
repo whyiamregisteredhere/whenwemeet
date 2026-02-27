@@ -25,6 +25,7 @@ const (
 	eventTypeRecurring      = "recurring"
 	voteTypeAvailable       = "available"
 	voteTypeIfNeeded        = "if_needed"
+	voteTypeCannotMake      = "cannot_make"
 	minCustomSlugLen        = 3
 	maxCustomSlugLen        = 64
 	maxBackgroundDataURLLen = 450000
@@ -86,14 +87,15 @@ type CreateEventOutput struct {
 }
 
 type EventView struct {
-	Event                  models.Event                     `json:"event"`
-	EventSlots             []models.EventSlot               `json:"event_slots"`
-	Participants           []models.Participant             `json:"participants"`
-	Heatmap                []models.HeatmapSlot             `json:"heatmap"`
-	MyAvailability         []string                         `json:"my_availability,omitempty"`
-	MyIfNeededAvailability []string                         `json:"my_if_needed_availability,omitempty"`
-	SlotVotes              map[string][]SlotVoteParticipant `json:"slot_votes,omitempty"`
-	IsOrganizerView        bool                             `json:"is_organizer_view"`
+	Event                    models.Event                     `json:"event"`
+	EventSlots               []models.EventSlot               `json:"event_slots"`
+	Participants             []models.Participant             `json:"participants"`
+	Heatmap                  []models.HeatmapSlot             `json:"heatmap"`
+	MyAvailability           []string                         `json:"my_availability,omitempty"`
+	MyIfNeededAvailability   []string                         `json:"my_if_needed_availability,omitempty"`
+	MyCannotMakeAvailability []string                         `json:"my_cannot_make_availability,omitempty"`
+	SlotVotes                map[string][]SlotVoteParticipant `json:"slot_votes,omitempty"`
+	IsOrganizerView          bool                             `json:"is_organizer_view"`
 }
 
 type CreateParticipantInput struct {
@@ -118,10 +120,11 @@ type CreateParticipantOutput struct {
 }
 
 type ReplaceAvailabilityInput struct {
-	Timezone              string   `json:"timezone"`
-	EditToken             string   `json:"edit_token"`
-	SlotStartsUTC         []string `json:"slot_start_utc"`
-	IfNeededSlotStartsUTC []string `json:"if_needed_slot_start_utc"`
+	Timezone                string   `json:"timezone"`
+	EditToken               string   `json:"edit_token"`
+	SlotStartsUTC           []string `json:"slot_start_utc"`
+	IfNeededSlotStartsUTC   []string `json:"if_needed_slot_start_utc"`
+	CannotMakeSlotStartsUTC []string `json:"cannot_make_slot_start_utc"`
 }
 
 type ReplaceAvailabilityOutput struct {
@@ -372,6 +375,11 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 				return EventView{}, err
 			}
 			out.MyIfNeededAvailability = ifNeededAvail
+			cannotMakeAvail, err := s.repo.GetParticipantCannotMakeAvailability(ctx, participantID)
+			if err != nil {
+				return EventView{}, err
+			}
+			out.MyCannotMakeAvailability = cannotMakeAvail
 		}
 	}
 
@@ -518,7 +526,7 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 		allowed[slot.SlotStartUTC] = slotEnd.UTC()
 	}
 
-	votesBySlot := make(map[string]string, len(in.SlotStartsUTC)+len(in.IfNeededSlotStartsUTC))
+	votesBySlot := make(map[string]string, len(in.SlotStartsUTC)+len(in.IfNeededSlotStartsUTC)+len(in.CannotMakeSlotStartsUTC))
 	parseAndValidate := func(raw string) (string, time.Time, error) {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
@@ -549,6 +557,16 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 			if _, exists := votesBySlot[rfc]; !exists {
 				votesBySlot[rfc] = voteTypeIfNeeded
 			}
+		}
+	}
+
+	for _, v := range in.CannotMakeSlotStartsUTC {
+		rfc, _, err := parseAndValidate(v)
+		if err != nil {
+			return ReplaceAvailabilityOutput{}, err
+		}
+		if _, exists := votesBySlot[rfc]; !exists {
+			votesBySlot[rfc] = voteTypeCannotMake
 		}
 	}
 

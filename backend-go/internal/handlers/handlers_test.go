@@ -21,8 +21,9 @@ import (
 )
 
 const (
-	testVoteAvailable = "available"
-	testVoteIfNeeded  = "if_needed"
+	testVoteAvailable  = "available"
+	testVoteIfNeeded   = "if_needed"
+	testVoteCannotMake = "cannot_make"
 )
 
 type handlersFakeRepo struct {
@@ -262,8 +263,9 @@ func (r *handlersFakeRepo) GetHeatmap(_ context.Context, eventID string) ([]mode
 	}
 
 	type voteCounts struct {
-		available int
-		ifNeeded  int
+		available  int
+		ifNeeded   int
+		cannotMake int
 	}
 	countBySlot := map[string]voteCounts{}
 
@@ -279,6 +281,8 @@ func (r *handlersFakeRepo) GetHeatmap(_ context.Context, eventID string) ([]mode
 			row := countBySlot[slotStart]
 			if voteType == testVoteIfNeeded {
 				row.ifNeeded++
+			} else if voteType == testVoteCannotMake {
+				row.cannotMake++
 			} else {
 				row.available++
 			}
@@ -290,11 +294,12 @@ func (r *handlersFakeRepo) GetHeatmap(_ context.Context, eventID string) ([]mode
 	for slotStart, counts := range countBySlot {
 		slotEnd := slotEndByStart[slotStart]
 		out = append(out, models.HeatmapSlot{
-			SlotStartUTC:   slotStart,
-			SlotEndUTC:     slotEnd,
-			Count:          counts.available + counts.ifNeeded,
-			AvailableCount: counts.available,
-			IfNeededCount:  counts.ifNeeded,
+			SlotStartUTC:    slotStart,
+			SlotEndUTC:      slotEnd,
+			Count:           counts.available + counts.ifNeeded,
+			AvailableCount:  counts.available,
+			IfNeededCount:   counts.ifNeeded,
+			CannotMakeCount: counts.cannotMake,
 		})
 	}
 	return out, nil
@@ -313,7 +318,10 @@ func (r *handlersFakeRepo) GetSlotVoters(_ context.Context, eventID string) ([]r
 		if r.hiddenByParticipant[participantID][eventID] {
 			continue
 		}
-		for slotStart := range votes {
+		for slotStart, voteType := range votes {
+			if voteType == testVoteCannotMake {
+				continue
+			}
 			out = append(out, repository.SlotVoter{
 				SlotStartUTC:    slotStart,
 				ParticipantID:   p.ID,
@@ -364,6 +372,20 @@ func (r *handlersFakeRepo) GetParticipantIfNeededAvailability(_ context.Context,
 	out := []string{}
 	for slotStart, voteType := range votes {
 		if voteType == testVoteIfNeeded {
+			out = append(out, slotStart)
+		}
+	}
+	return out, nil
+}
+
+func (r *handlersFakeRepo) GetParticipantCannotMakeAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	votes := r.availabilityByPartID[participantID]
+	out := []string{}
+	for slotStart, voteType := range votes {
+		if voteType == testVoteCannotMake {
 			out = append(out, slotStart)
 		}
 	}
@@ -680,6 +702,76 @@ func TestReplaceAvailability_OutOfEventRange_Returns400(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), "slot out of event range") {
 		t.Fatalf("expected slot out of range error, got %s", resp.Body.String())
+	}
+}
+
+func TestReplaceAvailability_WithCannotMakeVotes(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	resp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		fmt.Sprintf(`{
+			"timezone":"UTC",
+			"edit_token":%q,
+			"slot_start_utc":["2026-01-10T09:00:00Z"],
+			"cannot_make_slot_start_utc":["2026-01-10T09:30:00Z"]
+		}`, editToken),
+	)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+
+	viewResp := performRequest(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s?participant_id=%s&edit_token=%s", slug, participantID, editToken),
+		"",
+	)
+	if viewResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 from get event, got %d body=%s", viewResp.Code, viewResp.Body.String())
+	}
+
+	var out struct {
+		MyCannotMakeAvailability []string `json:"my_cannot_make_availability"`
+		Heatmap                  []struct {
+			SlotStartUTC    string `json:"slot_start_utc"`
+			Count           int    `json:"count"`
+			CannotMakeCount int    `json:"cannot_make_count"`
+		} `json:"heatmap"`
+	}
+	if err := json.Unmarshal(viewResp.Body.Bytes(), &out); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+
+	if len(out.MyCannotMakeAvailability) != 1 || out.MyCannotMakeAvailability[0] != "2026-01-10T09:30:00Z" {
+		t.Fatalf("expected cannot_make availability for 09:30, got %v", out.MyCannotMakeAvailability)
+	}
+
+	heatmapByStart := map[string]struct {
+		Count           int
+		CannotMakeCount int
+	}{}
+	for _, row := range out.Heatmap {
+		heatmapByStart[row.SlotStartUTC] = struct {
+			Count           int
+			CannotMakeCount int
+		}{
+			Count:           row.Count,
+			CannotMakeCount: row.CannotMakeCount,
+		}
+	}
+	if got := heatmapByStart["2026-01-10T09:00:00Z"].Count; got != 1 {
+		t.Fatalf("expected positive count=1 for 09:00, got %d", got)
+	}
+	if got := heatmapByStart["2026-01-10T09:30:00Z"].CannotMakeCount; got != 1 {
+		t.Fatalf("expected cannot_make_count=1 for 09:30, got %d", got)
+	}
+	if got := heatmapByStart["2026-01-10T09:30:00Z"].Count; got != 0 {
+		t.Fatalf("expected availability count=0 for cannot_make-only slot, got %d", got)
 	}
 }
 

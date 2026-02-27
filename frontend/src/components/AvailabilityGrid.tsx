@@ -1,17 +1,18 @@
 import { Fragment, useMemo, useState } from 'react';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { getDateFnsLocale, useI18n } from '../lib/i18n';
+import { useI18n } from '../lib/i18n';
 import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
-import { buildGridModelFromSlots, formatTimeInTimezone } from '../lib/timezone';
+import { buildGridModelFromSlots } from '../lib/timezone';
 
-type SlotVoteState = 'none' | 'available';
+type SlotVoteState = 'none' | 'available' | 'cannot_make';
 
 type Props = {
   event: EventRecord;
   eventSlots: EventSlot[];
   participantTimezone: string;
   selectedSlots: Set<string>;
+  cannotMakeSlots: Set<string>;
   heatmap: HeatmapSlot[];
   participantCount: number;
   isEventLocked: boolean;
@@ -24,6 +25,7 @@ type Props = {
 type SlotCounts = {
   total: number;
   score: number;
+  cannotMake: number;
 };
 
 function slotScore(total: number): number {
@@ -35,6 +37,7 @@ export function AvailabilityGrid({
   eventSlots,
   participantTimezone,
   selectedSlots,
+  cannotMakeSlots,
   heatmap,
   participantCount,
   isEventLocked,
@@ -43,7 +46,7 @@ export function AvailabilityGrid({
   onSetSlot,
   lockedSlotStartUTCList = []
 }: Props) {
-  const { locale, pick } = useI18n();
+  const { pick } = useI18n();
   const slotLengthMinutes = event.slot_duration_minutes || 30;
   const grid = useMemo(() => buildGridModelFromSlots(eventSlots, participantTimezone), [eventSlots, participantTimezone]);
   const heatmapBySlot = useMemo(() => new Map(heatmap.map((slot) => [slot.slot_start_utc, slot])), [heatmap]);
@@ -59,6 +62,7 @@ export function AvailabilityGrid({
 
   const [dragging, setDragging] = useState(false);
   const [dragTarget, setDragTarget] = useState<SlotVoteState>('available');
+  const [voteBrush, setVoteBrush] = useState<'available' | 'cannot_make'>('available');
 
   const legendCounts = useMemo(() => {
     if (maxCount <= 0) {
@@ -98,17 +102,22 @@ export function AvailabilityGrid({
   const getSlotCounts = (slotStartUTC: string): SlotCounts => {
     const row = heatmapBySlot.get(slotStartUTC);
     if (!row) {
-      return { total: 0, score: 0 };
+      return { total: 0, score: 0, cannotMake: 0 };
     }
+    const total = row.count ?? 0;
     return {
-      total: row.count,
-      score: slotScore(row.count)
+      total,
+      score: slotScore(total),
+      cannotMake: row.cannot_make_count ?? 0
     };
   };
 
   const getSelectedState = (slotStartUTC: string): SlotVoteState => {
     if (selectedSlots.has(slotStartUTC)) {
       return 'available';
+    }
+    if (cannotMakeSlots.has(slotStartUTC)) {
+      return 'cannot_make';
     }
     return 'none';
   };
@@ -160,6 +169,10 @@ export function AvailabilityGrid({
               <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-teal-500" />
               {pick('You selected', 'Ви обрали')}
             </span>
+            <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+              <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-rose-400" />
+              {pick("You can't make", 'Ви не можете')}
+            </span>
           </>
         )}
         <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
@@ -171,6 +184,31 @@ export function AvailabilityGrid({
           {pick('Darker means more people available', 'Темніше = більше людей можуть')}
         </span>
       </div>
+      {!isReadOnly && !isEventLocked && (
+        <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
+          <p className="text-[11px] font-semibold text-slate-700">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
+          <div className="mt-2 inline-flex w-full max-w-xs rounded-lg border border-emerald-200 bg-white p-1">
+            <button
+              type="button"
+              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
+                voteBrush === 'available' ? 'bg-emerald-700 text-white' : 'text-slate-700'
+              }`}
+              onClick={() => setVoteBrush('available')}
+            >
+              {pick('Can make', 'Можу')}
+            </button>
+            <button
+              type="button"
+              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
+                voteBrush === 'cannot_make' ? 'bg-rose-600 text-white' : 'text-slate-700'
+              }`}
+              onClick={() => setVoteBrush('cannot_make')}
+            >
+              {pick("Can't make", 'Не можу')}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/70 px-2 py-2">
         <p className="mb-1 text-[11px] font-semibold text-slate-600">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
         {focusMode === 'best' && maxScore > 0 && (
@@ -219,11 +257,13 @@ export function AvailabilityGrid({
                 const isBestFocused = counts.score >= bestThreshold;
                 const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
 
-                let className = 'relative flex flex-col justify-between items-end h-16 min-h-[64px] max-h-[64px] rounded-md border pb-0.5 pr-1 transition touch-none';
+                let className = 'relative flex h-16 min-h-[64px] max-h-[64px] flex-col items-end justify-between rounded-md border pb-0.5 pr-1 transition touch-none';
                 if (locked) {
                   className += ' border-amber-400 bg-amber-200';
                 } else if (selectedState === 'available') {
                   className += ' border-2 border-teal-700';
+                } else if (selectedState === 'cannot_make') {
+                  className += ' border-2 border-rose-600';
                 } else {
                   className += ' border border-emerald-200';
                 }
@@ -234,7 +274,10 @@ export function AvailabilityGrid({
                   ? 'text-amber-900'
                   : selectedState === 'available'
                     ? 'text-white drop-shadow-sm'
-                    : countTextClass(counts.score);
+                    : selectedState === 'cannot_make'
+                      ? 'text-rose-700'
+                      : countTextClass(counts.score);
+                const titleText = `${counts.total} ${pick('can make', 'можуть')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}, ${participantCount} ${pick('participants', 'учасників')}`;
 
                 return (
                   <button
@@ -243,13 +286,15 @@ export function AvailabilityGrid({
                     aria-label={`${day.label} ${localLabel}`}
                     className={className}
                     disabled={isEventLocked || isReadOnly}
-                    title={`${counts.total} ${pick('available', 'доступно')}, ${participantCount} ${pick('participants', 'учасників')}`}
+                    title={titleText}
                     style={
                       locked
                         ? undefined
-                        : {
-                            backgroundColor: slotBackground(counts.score)
-                          }
+                        : selectedState === 'cannot_make'
+                          ? { backgroundColor: '#fee2e2' }
+                          : {
+                              backgroundColor: slotBackground(counts.score)
+                            }
                     }
                     tabIndex={-1}
                     onPointerDown={(eventPointer) => {
@@ -258,7 +303,7 @@ export function AvailabilityGrid({
                       }
                       eventPointer.preventDefault();
                       const current = getSelectedState(slotStartUTC);
-                      const nextState: SlotVoteState = current === 'available' ? 'none' : 'available';
+                      const nextState: SlotVoteState = current === voteBrush ? 'none' : voteBrush;
                       setDragTarget(nextState);
                       setDragging(true);
                       applySlot(slotStartUTC, nextState);
@@ -271,19 +316,21 @@ export function AvailabilityGrid({
                     onPointerUp={() => {
                       setDragging(false);
                     }}
-                    onClick={event => event.currentTarget.blur()}
+                    onClick={(eventClick) => eventClick.currentTarget.blur()}
                   >
-                    {/* Always reserve space for checkmark */}
                     <span style={{ minHeight: 16, display: 'block', height: 16, lineHeight: '16px', width: '100%' }}>
                       {selectedState === 'available' && !locked ? (
                         <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-teal-900">✓</span>
+                      ) : selectedState === 'cannot_make' && !locked ? (
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-rose-700">×</span>
                       ) : null}
                     </span>
-                    {/* Always reserve space for count */}
-                    <span className={`pointer-events-none text-[10px] font-semibold ${countClass} block h-4`} style={{ minHeight: 16, lineHeight: '16px' }}>
+                    <span className={`pointer-events-none block h-4 text-[10px] font-semibold ${countClass}`} style={{ minHeight: 16, lineHeight: '16px' }}>
                       {isDimmed ? '·' : counts.total}
                     </span>
-                    <span className="sr-only">{counts.total} {pick('available', 'доступно')}</span>
+                    <span className="sr-only">
+                      {counts.total} {pick('can make', 'можуть')}, {counts.cannotMake} {pick("can't make", 'не можуть')}
+                    </span>
                   </button>
                 );
               })}
@@ -291,7 +338,6 @@ export function AvailabilityGrid({
           );
         })}
       </div>
-
     </div>
   );
 }

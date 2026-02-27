@@ -33,11 +33,12 @@ type Participant struct {
 }
 
 type HeatmapSlot struct {
-	SlotStartUTC   string `json:"slot_start_utc"`
-	SlotEndUTC     string `json:"slot_end_utc"`
-	Count          int    `json:"count"`
-	AvailableCount int    `json:"available_count"`
-	IfNeededCount  int    `json:"if_needed_count"`
+	SlotStartUTC    string `json:"slot_start_utc"`
+	SlotEndUTC      string `json:"slot_end_utc"`
+	Count           int    `json:"count"`
+	AvailableCount  int    `json:"available_count"`
+	IfNeededCount   int    `json:"if_needed_count"`
+	CannotMakeCount int    `json:"cannot_make_count"`
 }
 
 type EventSlot struct {

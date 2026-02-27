@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createGroup,
   createGroupEvent,
+  replaceAvailability,
   duplicateEvent,
   fetchResultsImage,
   getEvent,
@@ -78,6 +79,30 @@ describe('api client slug availability contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/slug-availability?slug=team-sync');
     expect(response.available).toBe(true);
+  });
+});
+
+describe('api client replace availability contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends cannot_make slots in replace availability payload', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ updated_slots: 1, heatmap: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+
+    await replaceAvailability('abc', 'p-1', {
+      timezone: 'UTC',
+      edit_token: 'edit-token-1',
+      slot_start_utc: [],
+      cannot_make_slot_start_utc: ['2026-01-12T09:00:00Z']
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/participants/p-1/availability');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body || '{}'));
+    expect(body.cannot_make_slot_start_utc).toEqual(['2026-01-12T09:00:00Z']);
   });
 });
 

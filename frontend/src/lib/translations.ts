@@ -1672,7 +1672,13 @@ const FALLBACK_TRANSLATION_KEYS = [
   'Added new starts from this block.',
   'Cleared starts for selected day.',
   'Hide advanced grid editor',
-  'Switch to advanced grid editor'
+  'Switch to advanced grid editor',
+  'Paint vote type',
+  'Can make',
+  "Can't make",
+  "You can't make",
+  'can make',
+  "can't make"
 ] as const;
 
 for (const dictionary of Object.values(TRANSLATIONS_BY_LOCALE)) {

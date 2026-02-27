@@ -94,6 +94,7 @@ type EventRepository interface {
 	GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error)
 	GetParticipantAvailability(ctx context.Context, participantID string) ([]string, error)
 	GetParticipantIfNeededAvailability(ctx context.Context, participantID string) ([]string, error)
+	GetParticipantCannotMakeAvailability(ctx context.Context, participantID string) ([]string, error)
 	HideParticipantEvent(ctx context.Context, participantID string, eventID string) error
 	IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error)
 	GetLockedSlots(ctx context.Context, eventID string) ([]LockedSlot, error)
@@ -365,7 +366,8 @@ func (r *PostgresRepo) GetHeatmap(ctx context.Context, eventID string) ([]models
 			a.slot_end_utc,
 			COUNT(*) FILTER (WHERE a.vote_type = 'available') AS available_count,
 			COUNT(*) FILTER (WHERE a.vote_type = 'if_needed') AS if_needed_count,
-			COUNT(*) AS c
+			COUNT(*) FILTER (WHERE a.vote_type = 'cannot_make') AS cannot_make_count,
+			COUNT(*) FILTER (WHERE a.vote_type IN ('available', 'if_needed')) AS c
 		FROM availability a
 		JOIN participants p ON p.id = a.participant_id
 		LEFT JOIN participant_event_hides h
@@ -384,16 +386,18 @@ func (r *PostgresRepo) GetHeatmap(ctx context.Context, eventID string) ([]models
 		var start, end time.Time
 		var availableCount int
 		var ifNeededCount int
+		var cannotMakeCount int
 		var count int
-		if err := rows.Scan(&start, &end, &availableCount, &ifNeededCount, &count); err != nil {
+		if err := rows.Scan(&start, &end, &availableCount, &ifNeededCount, &cannotMakeCount, &count); err != nil {
 			return nil, err
 		}
 		out = append(out, models.HeatmapSlot{
-			SlotStartUTC:   start.UTC().Format(time.RFC3339),
-			SlotEndUTC:     end.UTC().Format(time.RFC3339),
-			Count:          count,
-			AvailableCount: availableCount,
-			IfNeededCount:  ifNeededCount,
+			SlotStartUTC:    start.UTC().Format(time.RFC3339),
+			SlotEndUTC:      end.UTC().Format(time.RFC3339),
+			Count:           count,
+			AvailableCount:  availableCount,
+			IfNeededCount:   ifNeededCount,
+			CannotMakeCount: cannotMakeCount,
 		})
 	}
 	return out, rows.Err()
@@ -406,7 +410,7 @@ func (r *PostgresRepo) GetSlotVoters(ctx context.Context, eventID string) ([]Slo
 		JOIN participants p ON p.id = a.participant_id
 		LEFT JOIN participant_event_hides h
 			ON h.participant_id = p.id AND h.event_id = p.event_id
-		WHERE p.event_id = $1 AND h.participant_id IS NULL
+		WHERE p.event_id = $1 AND h.participant_id IS NULL AND a.vote_type IN ('available', 'if_needed')
 		ORDER BY a.slot_start_utc ASC, p.created_at ASC
 	`, eventID)
 	if err != nil {
@@ -480,6 +484,29 @@ func (r *PostgresRepo) GetParticipantIfNeededAvailability(ctx context.Context, p
 		SELECT slot_start_utc
 		FROM availability
 		WHERE participant_id = $1 AND vote_type = 'if_needed'
+		ORDER BY slot_start_utc ASC
+	`, participantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]string, 0)
+	for rows.Next() {
+		var start time.Time
+		if err := rows.Scan(&start); err != nil {
+			return nil, err
+		}
+		out = append(out, start.UTC().Format(time.RFC3339))
+	}
+	return out, rows.Err()
+}
+
+func (r *PostgresRepo) GetParticipantCannotMakeAvailability(ctx context.Context, participantID string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT slot_start_utc
+		FROM availability
+		WHERE participant_id = $1 AND vote_type = 'cannot_make'
 		ORDER BY slot_start_utc ASC
 	`, participantID)
 	if err != nil {

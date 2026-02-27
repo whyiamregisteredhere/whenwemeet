@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS availability (
 
 ALTER TABLE availability ADD COLUMN IF NOT EXISTS vote_type TEXT NOT NULL DEFAULT 'available';
 ALTER TABLE availability DROP CONSTRAINT IF EXISTS availability_vote_type_check;
-ALTER TABLE availability ADD CONSTRAINT availability_vote_type_check CHECK (vote_type IN ('available', 'if_needed'));
+ALTER TABLE availability ADD CONSTRAINT availability_vote_type_check CHECK (vote_type IN ('available', 'if_needed', 'cannot_make'));
 
 CREATE INDEX IF NOT EXISTS idx_availability_participant_id ON availability(participant_id);
 CREATE INDEX IF NOT EXISTS idx_availability_slot_start_utc ON availability(slot_start_utc);
