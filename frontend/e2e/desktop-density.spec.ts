@@ -39,7 +39,7 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test.describe('Desktop density layout', () => {
-  test('create page splits setup rail and main details into desktop columns @desktop', async ({ browser }) => {
+  test('create page keeps details and availability side-by-side on desktop @desktop', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, 'UTC');
 
@@ -48,7 +48,7 @@ test.describe('Desktop density layout', () => {
       await assertNoHorizontalOverflow(session.page);
 
       const main = session.page.getByTestId('create-details-main');
-      const rail = session.page.getByTestId('create-setup-rail');
+      const rail = session.page.getByTestId('create-availability-main');
       await expect(main).toBeVisible();
       await expect(rail).toBeVisible();
 

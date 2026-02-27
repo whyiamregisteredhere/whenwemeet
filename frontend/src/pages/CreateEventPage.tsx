@@ -1330,7 +1330,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
   return (
     <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-4 sm:px-4 sm:py-5' : 'px-4 py-6 sm:px-6'}`}>
-      <div className={`mx-auto ${isCompactTemplate ? 'max-w-5xl' : 'max-w-6xl'}`}>
+      <div className={`mx-auto ${isCompactTemplate ? 'max-w-5xl' : 'max-w-[1680px]'}`}>
         <header className={`mb-5 rounded-2xl border border-emerald-100 bg-white shadow-panel ${isCompactTemplate ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}`}>
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">whenwemeet.io</p>
@@ -1530,7 +1530,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {!created && (
           <section className="rounded-3xl border border-emerald-100 bg-white p-5 shadow-panel">
             <h2 className="font-display text-xl">{pick('Create event', 'Створити подію')}</h2>
-            <form id="create-event-form" data-testid="create-event-form" className="mt-4 grid gap-4" onSubmit={onSubmit}>
+            <form
+              id="create-event-form"
+              data-testid="create-event-form"
+              className={`mt-4 grid gap-4 ${!isMobileWizard ? 'xl:grid-cols-[minmax(420px,560px)_minmax(0,1fr)] xl:items-start xl:gap-5' : ''}`}
+              onSubmit={onSubmit}
+            >
             {isMobileWizard && (
               <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Create flow', 'Створення')}</p>
@@ -1561,11 +1566,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             )}
 
             {(!isMobileWizard || isDetailsStep) && (
-              <div className={isMobileWizard ? 'grid gap-3' : 'grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.95fr)] xl:items-start'}>
-                <div
-                  data-testid="create-setup-rail"
-                  className={isMobileWizard ? 'grid gap-3' : 'grid gap-3 xl:col-start-2 xl:row-start-1'}
-                >
+              <div
+                data-testid="create-details-main"
+                className={`grid gap-3 ${!isMobileWizard ? 'xl:col-start-1 xl:row-start-1' : ''}`}
+              >
                 <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                   <p className="text-sm font-medium">{pick('Planning mode', 'Режим планування')}</p>
                   <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1650,11 +1654,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     )}
                   </section>
                 )}
-                </div>
-                <div
-                  data-testid="create-details-main"
-                  className={isMobileWizard ? 'grid gap-3' : 'grid gap-3 xl:col-start-1 xl:row-start-1'}
-                >
+
                 <div className={`grid gap-3 ${isSimplePlanningMode && !isMobileWizard ? 'lg:grid-cols-2' : ''}`}>
                   <label className="grid gap-1 text-sm">
                     <span className="font-medium">{pick('Title', 'Назва')}</span>
@@ -1923,12 +1923,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </button>
                   </div>
                 )}
-                </div>
               </div>
             )}
 
             {(!isMobileWizard || isAvailabilityStep) && (
-              <>
+              <div
+                data-testid="create-availability-main"
+                className={`grid gap-3 ${!isMobileWizard ? 'xl:col-start-2 xl:row-start-1' : ''}`}
+              >
                 <div>
                   <p className="mb-2 text-sm font-medium">{pick('Paint proposed slots', 'Позначте запропоновані слоти')}</p>
                   {!showQuickAvailabilityBlocks && (
@@ -2204,7 +2206,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </button>
                   </div>
                 )}
-              </>
+              </div>
             )}
 
             {isMobileWizard && isShareStep && (
@@ -2244,7 +2246,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
 
             {(!isMobileWizard || isShareStep) && (
-              <div className="safe-sticky-actions sticky z-20 -mx-1 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur">
+              <div
+                className={`safe-sticky-actions sticky z-20 -mx-1 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur ${
+                  !isMobileWizard ? 'xl:col-start-2 xl:self-start' : ''
+                }`}
+              >
                 <p className="mb-2 text-xs text-slate-600">
                   {pick(
                     "We'll scroll to the ready section after create.",
