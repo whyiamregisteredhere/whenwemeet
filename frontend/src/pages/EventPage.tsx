@@ -2724,6 +2724,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               type="button"
               aria-label={pick('Close', 'Закрити')}
               onClick={closeShareSheet}
+              data-dialog-allow-interaction="true"
               className="fixed inset-0 z-40 bg-black/30"
             />
             <div
@@ -2796,6 +2797,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               type="button"
               aria-label={pick('Close QR code', 'Закрити QR-код')}
               onClick={closeQR}
+              data-dialog-allow-interaction="true"
               className="fixed inset-0 z-40 bg-black/30"
             />
             <div

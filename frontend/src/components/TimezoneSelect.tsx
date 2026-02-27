@@ -224,6 +224,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
             type="button"
             aria-label={pick('Close timezone picker', 'Закрити вибір часового поясу')}
             onClick={closePicker}
+            data-dialog-allow-interaction="true"
             className="fixed inset-0 z-40 bg-black/30"
           />
           <div

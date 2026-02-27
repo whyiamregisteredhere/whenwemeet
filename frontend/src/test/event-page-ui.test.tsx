@@ -994,6 +994,32 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(shareButton).toHaveFocus();
   });
 
+  it('hides background content from assistive tech while share sheet is open', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    const titleHeading = await screen.findByRole('heading', { name: 'Sprint Planning' });
+    const shareButton = screen.getByRole('button', { name: 'Share event' });
+
+    await user.click(shareButton);
+    expect(await screen.findByRole('dialog', { name: 'Share event' })).toBeInTheDocument();
+    expect(titleHeading.closest('header')).toHaveAttribute('aria-hidden', 'true');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Share event' })).not.toBeInTheDocument();
+    });
+    expect(titleHeading.closest('header')).not.toHaveAttribute('aria-hidden');
+  });
+
   it('organizer can open and close QR modal from share panel', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

@@ -465,6 +465,26 @@ describe('CreateEventPage UI behavior', () => {
     expect(browseButton).toHaveFocus();
   });
 
+  it('hides background content from assistive tech while template sheet is open', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const titleInput = screen.getByLabelText('Title');
+    const browseButton = screen.getByRole('button', { name: 'Browse templates' });
+
+    await user.click(browseButton);
+    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
+    expect(titleInput.closest('form')).toHaveAttribute('aria-hidden', 'true');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
+    });
+    expect(titleInput.closest('form')).not.toHaveAttribute('aria-hidden');
+  });
+
   it('shows one-time validation error when all dates are removed', async () => {
     const user = userEvent.setup();
     renderCreatePage();

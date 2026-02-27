@@ -2241,6 +2241,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   type="button"
                   aria-label={pick('Close template picker', 'Закрити вибір шаблону')}
                   onClick={closeTemplateSheet}
+                  data-dialog-allow-interaction="true"
                   className="fixed inset-0 z-40 bg-black/30"
                 />
                 <section
