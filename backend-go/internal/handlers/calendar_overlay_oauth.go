@@ -33,6 +33,14 @@ type calendarOAuthProviderConfig struct {
 	Scopes       []string
 }
 
+type calendarOAuthProviderStatus struct {
+	Enabled            bool     `json:"enabled"`
+	Status             string   `json:"status"`
+	DisplayName        string   `json:"display_name"`
+	SetupHint          string   `json:"setup_hint"`
+	MissingRequiredEnv []string `json:"missing_required_env,omitempty"`
+}
+
 type calendarOAuthPendingState struct {
 	Provider string
 	Request  calendarOverlayRequest
@@ -101,6 +109,36 @@ func normalizeCalendarProvider(raw string) string {
 	}
 }
 
+func calendarProviderDisplayName(provider string) string {
+	switch provider {
+	case oauthProviderGoogle:
+		return "Google Calendar"
+	case oauthProviderOutlook:
+		return "Outlook Calendar"
+	default:
+		return "Calendar"
+	}
+}
+
+func calendarProviderRequiredEnv(provider string) []string {
+	switch provider {
+	case oauthProviderGoogle:
+		return []string{
+			"GO_CALENDAR_GOOGLE_CLIENT_ID",
+			"GO_CALENDAR_GOOGLE_CLIENT_SECRET",
+			"GO_CALENDAR_GOOGLE_REDIRECT_URI",
+		}
+	case oauthProviderOutlook:
+		return []string{
+			"GO_CALENDAR_OUTLOOK_CLIENT_ID",
+			"GO_CALENDAR_OUTLOOK_CLIENT_SECRET",
+			"GO_CALENDAR_OUTLOOK_REDIRECT_URI",
+		}
+	default:
+		return nil
+	}
+}
+
 func (s *calendarOAuthService) provider(provider string) (calendarOAuthProviderConfig, bool) {
 	if s == nil {
 		return calendarOAuthProviderConfig{}, false
@@ -111,18 +149,47 @@ func (s *calendarOAuthService) provider(provider string) (calendarOAuthProviderC
 	return cfg, ok
 }
 
-func (s *calendarOAuthService) providerStatuses() map[string]bool {
-	out := map[string]bool{
-		oauthProviderGoogle:  false,
-		oauthProviderOutlook: false,
+func (s *calendarOAuthService) providerStatuses() map[string]calendarOAuthProviderStatus {
+	orderedProviders := []string{
+		oauthProviderGoogle,
+		oauthProviderOutlook,
 	}
-	if s == nil {
-		return out
+	out := make(map[string]calendarOAuthProviderStatus, len(orderedProviders))
+
+	configured := map[string]bool{}
+	if s != nil {
+		s.mu.Lock()
+		for provider := range s.providers {
+			configured[provider] = true
+		}
+		s.mu.Unlock()
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for provider := range s.providers {
-		out[provider] = true
+
+	for _, provider := range orderedProviders {
+		required := calendarProviderRequiredEnv(provider)
+		missing := make([]string, 0, len(required))
+		for _, envName := range required {
+			if strings.TrimSpace(os.Getenv(envName)) == "" {
+				missing = append(missing, envName)
+			}
+		}
+		enabled := configured[provider]
+		status := "not_configured"
+		setupHint := "Server OAuth setup is required."
+		if enabled {
+			status = "ready"
+			setupHint = "OAuth configured. Connect to import busy/free blocks."
+			missing = nil
+		} else if len(missing) > 0 {
+			setupHint = "Set required server environment variables before enabling OAuth."
+		}
+		out[provider] = calendarOAuthProviderStatus{
+			Enabled:            enabled,
+			Status:             status,
+			DisplayName:        calendarProviderDisplayName(provider),
+			SetupHint:          setupHint,
+			MissingRequiredEnv: missing,
+		}
 	}
 	return out
 }
@@ -193,8 +260,8 @@ func (h *Handler) calendarOverlayProviders(c *gin.Context) {
 	statuses := h.calendarOAuth.providerStatuses()
 	c.JSON(http.StatusOK, gin.H{
 		"providers": gin.H{
-			oauthProviderGoogle:  gin.H{"enabled": statuses[oauthProviderGoogle]},
-			oauthProviderOutlook: gin.H{"enabled": statuses[oauthProviderOutlook]},
+			oauthProviderGoogle:  statuses[oauthProviderGoogle],
+			oauthProviderOutlook: statuses[oauthProviderOutlook],
 		},
 	})
 }

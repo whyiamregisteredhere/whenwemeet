@@ -1296,11 +1296,50 @@ func TestCalendarOverlayProviders_DefaultDisabled(t *testing.T) {
 	if resp.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
 	}
-	if !strings.Contains(resp.Body.String(), `"google":{"enabled":false}`) {
+	var payload struct {
+		Providers map[string]struct {
+			Enabled            bool     `json:"enabled"`
+			Status             string   `json:"status"`
+			DisplayName        string   `json:"display_name"`
+			SetupHint          string   `json:"setup_hint"`
+			MissingRequiredEnv []string `json:"missing_required_env"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("expected valid JSON response, err=%v body=%s", err, resp.Body.String())
+	}
+	google, ok := payload.Providers["google"]
+	if !ok {
+		t.Fatalf("expected google provider in response, body=%s", resp.Body.String())
+	}
+	if google.Enabled {
 		t.Fatalf("expected google provider disabled, body=%s", resp.Body.String())
 	}
-	if !strings.Contains(resp.Body.String(), `"outlook":{"enabled":false}`) {
+	if google.Status != "not_configured" {
+		t.Fatalf("expected google status not_configured, got %q body=%s", google.Status, resp.Body.String())
+	}
+	if google.DisplayName != "Google Calendar" {
+		t.Fatalf("expected google display_name, got %q", google.DisplayName)
+	}
+	if len(google.MissingRequiredEnv) == 0 {
+		t.Fatalf("expected google missing env list, body=%s", resp.Body.String())
+	}
+
+	outlook, ok := payload.Providers["outlook"]
+	if !ok {
+		t.Fatalf("expected outlook provider in response, body=%s", resp.Body.String())
+	}
+	if outlook.Enabled {
 		t.Fatalf("expected outlook provider disabled, body=%s", resp.Body.String())
+	}
+	if outlook.Status != "not_configured" {
+		t.Fatalf("expected outlook status not_configured, got %q body=%s", outlook.Status, resp.Body.String())
+	}
+	if outlook.DisplayName != "Outlook Calendar" {
+		t.Fatalf("expected outlook display_name, got %q", outlook.DisplayName)
+	}
+	if len(outlook.MissingRequiredEnv) == 0 {
+		t.Fatalf("expected outlook missing env list, body=%s", resp.Body.String())
 	}
 }
 
@@ -1316,6 +1355,41 @@ func TestCalendarOverlayOAuthStart_RequiresConfiguredProvider(t *testing.T) {
 	}`)
 	if resp.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCalendarOverlayProviders_ConfiguredProviderIncludesReadyStatus(t *testing.T) {
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_ID", "google-client-id")
+	t.Setenv("GO_CALENDAR_GOOGLE_CLIENT_SECRET", "google-client-secret")
+	t.Setenv("GO_CALENDAR_GOOGLE_REDIRECT_URI", "http://localhost:8080/api/calendar/overlay/oauth/google/callback")
+
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodGet, "/api/calendar/overlay/providers", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	var payload struct {
+		Providers map[string]struct {
+			Enabled            bool     `json:"enabled"`
+			Status             string   `json:"status"`
+			MissingRequiredEnv []string `json:"missing_required_env"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("expected valid JSON response, err=%v body=%s", err, resp.Body.String())
+	}
+	google, ok := payload.Providers["google"]
+	if !ok {
+		t.Fatalf("expected google provider in response, body=%s", resp.Body.String())
+	}
+	if !google.Enabled {
+		t.Fatalf("expected google provider enabled, body=%s", resp.Body.String())
+	}
+	if google.Status != "ready" {
+		t.Fatalf("expected google status ready, got %q body=%s", google.Status, resp.Body.String())
+	}
+	if len(google.MissingRequiredEnv) != 0 {
+		t.Fatalf("expected no missing env for configured provider, body=%s", resp.Body.String())
 	}
 }
 

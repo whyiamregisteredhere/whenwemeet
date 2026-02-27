@@ -200,6 +200,10 @@ export type CalendarOverlayProvider = 'google' | 'outlook';
 
 export type CalendarOverlayProviderStatus = {
   enabled: boolean;
+  status?: 'ready' | 'not_configured' | 'error';
+  display_name?: string;
+  setup_hint?: string;
+  missing_required_env?: string[];
 };
 
 export type CalendarOverlayProvidersResponse = {

@@ -47,8 +47,8 @@ describe('CreateEventPage UI behavior', () => {
     as_of: string;
   };
   let overlayProvidersResponse: {
-    google: { enabled: boolean };
-    outlook: { enabled: boolean };
+    google: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
+    outlook: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
   };
   let slugAvailabilityResponse: {
     available: boolean;
@@ -76,8 +76,18 @@ describe('CreateEventPage UI behavior', () => {
       as_of: '2026-01-15T12:00:00Z'
     };
     overlayProvidersResponse = {
-      google: { enabled: true },
-      outlook: { enabled: true }
+      google: {
+        enabled: true,
+        status: 'ready',
+        display_name: 'Google Calendar',
+        setup_hint: 'OAuth configured. Connect to import busy/free blocks.'
+      },
+      outlook: {
+        enabled: true,
+        status: 'ready',
+        display_name: 'Outlook Calendar',
+        setup_hint: 'OAuth configured. Connect to import busy/free blocks.'
+      }
     };
     slugAvailabilityResponse = {
       available: true
@@ -568,8 +578,20 @@ describe('CreateEventPage UI behavior', () => {
 
   it('shows setup guidance when Google/Outlook OAuth is unavailable', async () => {
     overlayProvidersResponse = {
-      google: { enabled: false },
-      outlook: { enabled: false }
+      google: {
+        enabled: false,
+        status: 'not_configured',
+        display_name: 'Google Calendar',
+        setup_hint: 'Set required server environment variables before enabling OAuth.',
+        missing_required_env: ['GO_CALENDAR_GOOGLE_CLIENT_ID', 'GO_CALENDAR_GOOGLE_CLIENT_SECRET', 'GO_CALENDAR_GOOGLE_REDIRECT_URI']
+      },
+      outlook: {
+        enabled: false,
+        status: 'not_configured',
+        display_name: 'Outlook Calendar',
+        setup_hint: 'Set required server environment variables before enabling OAuth.',
+        missing_required_env: ['GO_CALENDAR_OUTLOOK_CLIENT_ID', 'GO_CALENDAR_OUTLOOK_CLIENT_SECRET', 'GO_CALENDAR_OUTLOOK_REDIRECT_URI']
+      }
     };
 
     const user = userEvent.setup();
@@ -579,11 +601,11 @@ describe('CreateEventPage UI behavior', () => {
     expect(await screen.findByText('Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.')).toBeInTheDocument();
     const googleButton = screen.getByRole('button', { name: 'Google setup required' });
     const outlookButton = screen.getByRole('button', { name: 'Outlook setup required' });
-    expect(googleButton).toBeEnabled();
-    expect(outlookButton).toBeEnabled();
-
-    await user.click(googleButton);
-    expect(await screen.findByText('Google Calendar OAuth is not configured on this server yet. Use ICS import for now.')).toBeInTheDocument();
+    expect(googleButton).toBeDisabled();
+    expect(outlookButton).toBeDisabled();
+    expect(screen.getAllByText('Set required server environment variables before enabling OAuth.').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/GO_CALENDAR_GOOGLE_CLIENT_ID/)).toBeInTheDocument();
+    expect(screen.getByText(/GO_CALENDAR_OUTLOOK_CLIENT_ID/)).toBeInTheDocument();
   });
 
   it('uses mobile wizard steps before enabling final create action', async () => {

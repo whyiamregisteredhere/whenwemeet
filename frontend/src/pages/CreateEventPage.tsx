@@ -38,6 +38,7 @@ import { useMediaQuery } from '../lib/useMediaQuery';
 import type {
   CalendarOverlayBlock,
   CalendarOverlayProvider,
+  CalendarOverlayProviderStatus,
   CalendarOverlayResponse,
   TemplateSummary,
   TrafficGateStatus
@@ -83,6 +84,33 @@ type CalendarOverlayOAuthMessage = {
   overlay?: CalendarOverlayResponse;
   error?: string;
 };
+
+function defaultOverlayProviderStatus(provider: CalendarOverlayProvider): CalendarOverlayProviderStatus {
+  return {
+    enabled: false,
+    status: 'not_configured',
+    display_name: provider === 'google' ? 'Google Calendar' : 'Outlook Calendar',
+    setup_hint: 'Server OAuth setup is required.',
+    missing_required_env:
+      provider === 'google'
+        ? ['GO_CALENDAR_GOOGLE_CLIENT_ID', 'GO_CALENDAR_GOOGLE_CLIENT_SECRET', 'GO_CALENDAR_GOOGLE_REDIRECT_URI']
+        : ['GO_CALENDAR_OUTLOOK_CLIENT_ID', 'GO_CALENDAR_OUTLOOK_CLIENT_SECRET', 'GO_CALENDAR_OUTLOOK_REDIRECT_URI']
+  };
+}
+
+function normalizeOverlayProviderStatus(
+  provider: CalendarOverlayProvider,
+  status?: CalendarOverlayProviderStatus | null
+): CalendarOverlayProviderStatus {
+  const fallback = defaultOverlayProviderStatus(provider);
+  return {
+    enabled: Boolean(status?.enabled),
+    status: status?.status || (status?.enabled ? 'ready' : fallback.status),
+    display_name: status?.display_name || fallback.display_name,
+    setup_hint: status?.setup_hint || (status?.enabled ? 'OAuth configured. Connect to import busy/free blocks.' : fallback.setup_hint),
+    missing_required_env: status?.enabled ? [] : status?.missing_required_env || fallback.missing_required_env
+  };
+}
 
 function isMissingEventError(error: string | null): boolean {
   if (!error) {
@@ -215,9 +243,9 @@ export function CreateEventPage() {
   const [overlayImportError, setOverlayImportError] = useState<string | null>(null);
   const [overlayFileName, setOverlayFileName] = useState<string | null>(null);
   const [overlayParsedEvents, setOverlayParsedEvents] = useState(0);
-  const [overlayProviders, setOverlayProviders] = useState<Record<CalendarOverlayProvider, boolean>>({
-    google: false,
-    outlook: false
+  const [overlayProviders, setOverlayProviders] = useState<Record<CalendarOverlayProvider, CalendarOverlayProviderStatus>>({
+    google: defaultOverlayProviderStatus('google'),
+    outlook: defaultOverlayProviderStatus('outlook')
   });
   const [overlayOAuthBusyProvider, setOverlayOAuthBusyProvider] = useState<CalendarOverlayProvider | null>(null);
   const [planningMode, setPlanningMode] = useState<CreatePlanningMode>('simple');
@@ -263,7 +291,7 @@ export function CreateEventPage() {
   const showQuickAvailabilityBlocks = isMobileWizard;
   const showAdvancedAvailabilityEditor = !isMobileWizard || (planningMode === 'advanced' && showAdvancedGridEditorMobile);
   const showOverlayTools = planningMode === 'advanced';
-  const noCalendarOAuthProvidersEnabled = !overlayProviders.google && !overlayProviders.outlook;
+  const noCalendarOAuthProvidersEnabled = !overlayProviders.google.enabled && !overlayProviders.outlook.enabled;
   const weekdayLabel = (weekday: number): string => {
     switch (weekday) {
       case 0:
@@ -321,8 +349,8 @@ export function CreateEventPage() {
           return;
         }
         setOverlayProviders({
-          google: Boolean(response.providers.google?.enabled),
-          outlook: Boolean(response.providers.outlook?.enabled)
+          google: normalizeOverlayProviderStatus('google', response.providers.google),
+          outlook: normalizeOverlayProviderStatus('outlook', response.providers.outlook)
         });
       })
       .catch((err) => {
@@ -331,8 +359,8 @@ export function CreateEventPage() {
           return;
         }
         setOverlayProviders({
-          google: false,
-          outlook: false
+          google: defaultOverlayProviderStatus('google'),
+          outlook: defaultOverlayProviderStatus('outlook')
         });
       });
     return () => {
@@ -767,17 +795,19 @@ export function CreateEventPage() {
       setOverlayImportError('Select at least one day before importing a calendar overlay.');
       return;
     }
-    if (!overlayProviders[provider]) {
+    const providerState = overlayProviders[provider];
+    if (!providerState.enabled) {
       setOverlayImportError(
-        provider === 'google'
-          ? pick(
-              'Google Calendar OAuth is not configured on this server yet. Use ICS import for now.',
-              'OAuth Google Calendar ще не налаштований на цьому сервері. Тимчасово використайте імпорт ICS.'
-            )
-          : pick(
-              'Outlook Calendar OAuth is not configured on this server yet. Use ICS import for now.',
-              'OAuth Outlook Calendar ще не налаштований на цьому сервері. Тимчасово використайте імпорт ICS.'
-            )
+        providerState.setup_hint ||
+          (provider === 'google'
+            ? pick(
+                'Google Calendar OAuth is not configured on this server yet. Use ICS import for now.',
+                'OAuth Google Calendar ще не налаштований на цьому сервері. Тимчасово використайте імпорт ICS.'
+              )
+            : pick(
+                'Outlook Calendar OAuth is not configured on this server yet. Use ICS import for now.',
+                'OAuth Outlook Calendar ще не налаштований на цьому сервері. Тимчасово використайте імпорт ICS.'
+              ))
       );
       return;
     }
@@ -1999,31 +2029,49 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                             <button
                               type="button"
                               onClick={() => void onConnectCalendarProvider('google')}
-                              disabled={overlayOAuthBusyProvider !== null}
+                              disabled={overlayOAuthBusyProvider !== null || !overlayProviders.google.enabled}
                               className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
-                                overlayProviders.google ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
+                                overlayProviders.google.enabled ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
                               }`}
                             >
                               {overlayOAuthBusyProvider === 'google'
                                 ? pick('Connecting...', 'Підключення...')
-                                : overlayProviders.google
+                                : overlayProviders.google.enabled
                                   ? pick('Connect Google Calendar', 'Підключити Google Calendar')
                                   : pick('Google setup required', 'Потрібне налаштування Google')}
                             </button>
                             <button
                               type="button"
                               onClick={() => void onConnectCalendarProvider('outlook')}
-                              disabled={overlayOAuthBusyProvider !== null}
+                              disabled={overlayOAuthBusyProvider !== null || !overlayProviders.outlook.enabled}
                               className={`touch-target rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${
-                                overlayProviders.outlook ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
+                                overlayProviders.outlook.enabled ? 'border-emerald-300 bg-white text-emerald-900' : 'border-slate-300 bg-slate-50 text-slate-600'
                               }`}
                             >
                               {overlayOAuthBusyProvider === 'outlook'
                                 ? pick('Connecting...', 'Підключення...')
-                                : overlayProviders.outlook
+                                : overlayProviders.outlook.enabled
                                   ? pick('Connect Outlook Calendar', 'Підключити Outlook Calendar')
                                   : pick('Outlook setup required', 'Потрібне налаштування Outlook')}
                             </button>
+                          </div>
+                          <div className="mt-2 grid gap-2 text-[11px] text-slate-600 sm:grid-cols-2">
+                            <div className="rounded-lg border border-emerald-100 bg-white px-2.5 py-2">
+                              <p className="font-semibold text-ink">{overlayProviders.google.display_name}</p>
+                              <p>{overlayProviders.google.setup_hint}</p>
+                              {!overlayProviders.google.enabled && overlayProviders.google.missing_required_env && overlayProviders.google.missing_required_env.length > 0 && (
+                                <p className="mt-1 text-slate-500">{overlayProviders.google.missing_required_env.join(', ')}</p>
+                              )}
+                            </div>
+                            <div className="rounded-lg border border-emerald-100 bg-white px-2.5 py-2">
+                              <p className="font-semibold text-ink">{overlayProviders.outlook.display_name}</p>
+                              <p>{overlayProviders.outlook.setup_hint}</p>
+                              {!overlayProviders.outlook.enabled &&
+                                overlayProviders.outlook.missing_required_env &&
+                                overlayProviders.outlook.missing_required_env.length > 0 && (
+                                  <p className="mt-1 text-slate-500">{overlayProviders.outlook.missing_required_env.join(', ')}</p>
+                                )}
+                            </div>
                           </div>
                           <p className="mt-2 text-xs text-slate-600">
                             Upload an ICS file to mark busy windows and suggest free starts while keeping private details hidden.
