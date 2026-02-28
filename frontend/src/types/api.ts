@@ -99,6 +99,8 @@ export type CreateParticipantPayload = {
   name: string;
   timezone: string;
   anonymous?: boolean;
+  notification_email?: string;
+  notify_on_finalize?: boolean;
 };
 
 export type CreateParticipantResponse = {

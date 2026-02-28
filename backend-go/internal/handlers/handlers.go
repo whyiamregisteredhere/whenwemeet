@@ -13,28 +13,30 @@ import (
 )
 
 type Handler struct {
-	svc           *service.Service
-	streams       *eventStreamBroker
-	reminders     *reminderStore
-	webhooks      *webhookStore
-	calendarWB    *calendarWritebackStore
-	groups        *groupStore
-	traffic       *trafficGateStore
-	calendarOAuth *calendarOAuthService
-	webhookHTTP   *http.Client
+	svc            *service.Service
+	streams        *eventStreamBroker
+	reminders      *reminderStore
+	webhooks       *webhookStore
+	calendarWB     *calendarWritebackStore
+	finalizeMailer finalizeEmailSender
+	groups         *groupStore
+	traffic        *trafficGateStore
+	calendarOAuth  *calendarOAuthService
+	webhookHTTP    *http.Client
 }
 
 func New(svc *service.Service) *Handler {
 	return &Handler{
-		svc:           svc,
-		streams:       newEventStreamBroker(),
-		reminders:     newReminderStore(),
-		webhooks:      newWebhookStore(),
-		calendarWB:    newCalendarWritebackStore(),
-		groups:        newGroupStore(),
-		traffic:       newTrafficGateStore(),
-		calendarOAuth: newCalendarOAuthServiceFromEnv(),
-		webhookHTTP:   &http.Client{},
+		svc:            svc,
+		streams:        newEventStreamBroker(),
+		reminders:      newReminderStore(),
+		webhooks:       newWebhookStore(),
+		calendarWB:     newCalendarWritebackStore(),
+		finalizeMailer: newFinalizeEmailSenderFromEnv(),
+		groups:         newGroupStore(),
+		traffic:        newTrafficGateStore(),
+		calendarOAuth:  newCalendarOAuthServiceFromEnv(),
+		webhookHTTP:    &http.Client{},
 	}
 }
 
@@ -255,6 +257,11 @@ func (h *Handler) lockEvent(c *gin.Context) {
 		"locked_slots": len(out.Event.LockedSlotStartUTCList),
 	})
 	h.tryAutoCalendarWriteback(slug, req.OrganizerToken)
+	origin := strings.TrimSpace(c.GetHeader("Origin"))
+	if origin == "" {
+		origin = baseURL(c)
+	}
+	go h.sendFinalizeNotificationEmails(slug, req.OrganizerToken, origin)
 	c.JSON(http.StatusOK, out)
 }
 

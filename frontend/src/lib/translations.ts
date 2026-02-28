@@ -241,6 +241,20 @@ export const TRANSLATIONS_BY_LOCALE: Record<TranslatedLocale, Record<string, str
     ,"Event unavailable": "Evento no disponible"
     ,"Name cannot be empty.": "El nombre no puede estar vacío."
     ,"Darker means more people available": "Más oscuro significa más personas disponibles"
+    ,"Availability board": "Tablero de disponibilidad"
+    ,"Email me when final time is selected": "Envíenme un correo cuando se seleccione la hora final"
+    ,"Enter an email to receive the final schedule notification.": "Introduce un correo para recibir la notificación del horario final."
+    ,"Entire day": "Todo el día"
+    ,"Entire day (use start/end range)": "Todo el día (usa rango inicio/fin)"
+    ,"Entire day mode uses one start per selected day and spans from earliest start to latest end.": "El modo de todo el día usa un inicio por cada día seleccionado y abarca desde la hora más temprana hasta la más tardía."
+    ,"Full controls: calendar overlay and exact slot painting.": "Controles completos: superposición de calendario y selección exacta de franjas."
+    ,"Length": "Duración"
+    ,"On": "Activado"
+    ,"Optional email (you@example.com)": "Correo opcional (tu@ejemplo.com)"
+    ,"Quick summary": "Resumen rápido"
+    ,"Setup left, calendar center, actions right.": "Configuración a la izquierda, calendario al centro y acciones a la derecha."
+    ,"Starts selected": "Inicios seleccionados"
+    ,"You will receive finalized time details with Google/Outlook/ICS links.": "Recibirás los detalles del horario final con enlaces de Google/Outlook/ICS."
   },
   "fr": {
     "Checking availability...": "Vérification de la disponibilité...",
@@ -1703,7 +1717,21 @@ const FALLBACK_TRANSLATION_KEYS = [
   'can make',
   "can't make",
   'Open availability poll | whenwemeet.io',
-  'Open this availability poll and vote in one tap.'
+  'Open this availability poll and vote in one tap.',
+  'Availability board',
+  'Setup left, calendar center, actions right.',
+  'Quick summary',
+  'Starts selected',
+  'On',
+  'Length',
+  'Entire day',
+  'Entire day (use start/end range)',
+  'Entire day mode uses one start per selected day and spans from earliest start to latest end.',
+  'Full controls: calendar overlay and exact slot painting.',
+  'Email me when final time is selected',
+  'Optional email (you@example.com)',
+  'Enter an email to receive the final schedule notification.',
+  'You will receive finalized time details with Google/Outlook/ICS links.'
 ] as const;
 
 for (const dictionary of Object.values(TRANSLATIONS_BY_LOCALE)) {

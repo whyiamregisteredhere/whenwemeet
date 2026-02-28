@@ -25,11 +25,13 @@ type Event struct {
 }
 
 type Participant struct {
-	ID        string    `json:"id"`
-	EventID   string    `json:"event_id"`
-	Name      string    `json:"name"`
-	Timezone  string    `json:"timezone"`
-	CreatedAt time.Time `json:"created_at"`
+	ID                string    `json:"id"`
+	EventID           string    `json:"event_id"`
+	Name              string    `json:"name"`
+	Timezone          string    `json:"timezone"`
+	NotificationEmail string    `json:"-"`
+	NotifyOnFinalize  bool      `json:"-"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type HeatmapSlot struct {

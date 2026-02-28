@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"sort"
 	"strconv"
@@ -99,9 +100,11 @@ type EventView struct {
 }
 
 type CreateParticipantInput struct {
-	Name      string `json:"name"`
-	Timezone  string `json:"timezone"`
-	Anonymous bool   `json:"anonymous"`
+	Name              string `json:"name"`
+	Timezone          string `json:"timezone"`
+	Anonymous         bool   `json:"anonymous"`
+	NotificationEmail string `json:"notification_email"`
+	NotifyOnFinalize  bool   `json:"notify_on_finalize"`
 }
 
 type DeleteEventInput struct {
@@ -432,6 +435,16 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	if !in.Anonymous && trimmedName == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("name is required")
 	}
+	notificationEmail := strings.ToLower(strings.TrimSpace(in.NotificationEmail))
+	notifyOnFinalize := in.NotifyOnFinalize || notificationEmail != ""
+	if notifyOnFinalize && notificationEmail == "" {
+		return CreateParticipantOutput{}, fmt.Errorf("notification_email is required when notify_on_finalize is enabled")
+	}
+	if notificationEmail != "" {
+		if _, err := mail.ParseAddress(notificationEmail); err != nil {
+			return CreateParticipantOutput{}, fmt.Errorf("invalid notification_email")
+		}
+	}
 	if _, err := utils.ParseTimezone(in.Timezone); err != nil {
 		return CreateParticipantOutput{}, err
 	}
@@ -455,10 +468,12 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	}
 
 	p, err := s.repo.CreateParticipant(ctx, repository.CreateParticipantInput{
-		EventID:       ev.ID,
-		Name:          storedName,
-		Timezone:      in.Timezone,
-		EditTokenHash: utils.HashToken(token),
+		EventID:           ev.ID,
+		Name:              storedName,
+		Timezone:          in.Timezone,
+		NotificationEmail: notificationEmail,
+		NotifyOnFinalize:  notifyOnFinalize,
+		EditTokenHash:     utils.HashToken(token),
 	})
 	if err != nil {
 		return CreateParticipantOutput{}, err

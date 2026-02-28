@@ -184,11 +184,13 @@ func (r *handlersFakeRepo) CreateParticipant(_ context.Context, in repository.Cr
 	r.nextParticipantID++
 	participantID := fmt.Sprintf("p-%d", r.nextParticipantID)
 	p := models.Participant{
-		ID:        participantID,
-		EventID:   in.EventID,
-		Name:      in.Name,
-		Timezone:  in.Timezone,
-		CreatedAt: time.Now().UTC(),
+		ID:                participantID,
+		EventID:           in.EventID,
+		Name:              in.Name,
+		Timezone:          in.Timezone,
+		NotificationEmail: in.NotificationEmail,
+		NotifyOnFinalize:  in.NotifyOnFinalize,
+		CreatedAt:         time.Now().UTC(),
 	}
 
 	r.participantsByID[participantID] = p
@@ -859,6 +861,37 @@ func TestCreateParticipant_RequiresNameWhenNotAnonymous(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), "name is required") {
 		t.Fatalf("expected name validation error, got %s", resp.Body.String())
+	}
+}
+
+func TestCreateParticipant_FinalizeNotificationRequiresValidEmail(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	missingEmail := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/participants", slug),
+		`{"name":"Alice","timezone":"UTC","notify_on_finalize":true}`,
+	)
+	if missingEmail.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing notification email, got %d, body=%s", missingEmail.Code, missingEmail.Body.String())
+	}
+	if !strings.Contains(missingEmail.Body.String(), "notification_email is required") {
+		t.Fatalf("expected notification_email required message, got %s", missingEmail.Body.String())
+	}
+
+	invalidEmail := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/participants", slug),
+		`{"name":"Alice","timezone":"UTC","notify_on_finalize":true,"notification_email":"not-an-email"}`,
+	)
+	if invalidEmail.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid notification email, got %d, body=%s", invalidEmail.Code, invalidEmail.Body.String())
+	}
+	if !strings.Contains(invalidEmail.Body.String(), "invalid notification_email") {
+		t.Fatalf("expected invalid notification_email message, got %s", invalidEmail.Body.String())
 	}
 }
 

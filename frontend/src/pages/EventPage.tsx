@@ -239,6 +239,9 @@ export function EventPage() {
 
   const [joinName, setJoinName] = useState('');
   const [joinNameError, setJoinNameError] = useState(false);
+  const [joinNotificationEmail, setJoinNotificationEmail] = useState('');
+  const [joinNotifyOnFinalize, setJoinNotifyOnFinalize] = useState(false);
+  const [joinNotificationError, setJoinNotificationError] = useState<string | null>(null);
   const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
@@ -308,6 +311,7 @@ export function EventPage() {
   const indexedOrganizerEventRef = useRef(false);
   const joinSectionRef = useRef<HTMLElement | null>(null);
   const joinNameRef = useRef<HTMLInputElement | null>(null);
+  const joinEmailRef = useRef<HTMLInputElement | null>(null);
   const refreshRef = useRef(refresh);
   const credentialsRef = useRef<Credentials | null>(credentials);
   const interactionRef = useRef({ dirty: false, saving: false, locking: false });
@@ -837,20 +841,38 @@ export function EventPage() {
     if (!resolvedName) {
       setError(null);
       setJoinNameError(true);
+      setJoinNotificationError(null);
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => joinNameRef.current?.focus(), 50);
+      return null;
+    }
+    const normalizedNotificationEmail = joinNotificationEmail.trim().toLowerCase();
+    if (joinNotifyOnFinalize && normalizedNotificationEmail === '') {
+      setError(null);
+      setJoinNameError(false);
+      setJoinNotificationError(
+        pick(
+          'Enter an email to receive the final schedule notification.',
+          'Вкажіть email, щоб отримати сповіщення про фінальний розклад.'
+        )
+      );
+      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.setTimeout(() => joinEmailRef.current?.focus(), 50);
       return null;
     }
     if (!trimmedName && view?.is_organizer_view) {
       setJoinName(organizerFallback);
     }
     setJoinNameError(false);
+    setJoinNotificationError(null);
     setError(null);
     try {
       const joined = await createParticipant(slug, {
         name: resolvedName,
         timezone: participantTimezone,
-        anonymous: false
+        anonymous: false,
+        notification_email: joinNotifyOnFinalize ? normalizedNotificationEmail || undefined : undefined,
+        notify_on_finalize: joinNotifyOnFinalize && normalizedNotificationEmail !== ''
       });
       const newCreds = {
         participantId: joined.participant.id,
@@ -2428,14 +2450,55 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </div>
             )}
           </div>
-          {(joinNameError || nameSaveError) && (
+          {!credentials && !isOrganizerView && (
+            <div className="mt-3 rounded-xl border border-emerald-100 bg-canvas/60 p-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={joinNotifyOnFinalize}
+                  onChange={(event) => {
+                    setJoinNotifyOnFinalize(event.target.checked);
+                    if (!event.target.checked) {
+                      setJoinNotificationError(null);
+                    }
+                  }}
+                />
+                {pick('Email me when final time is selected', 'Надіслати email, коли оберуть фінальний час')}
+              </label>
+              <input
+                ref={joinEmailRef}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                disabled={!joinNotifyOnFinalize}
+                value={joinNotificationEmail}
+                onChange={(event) => {
+                  setJoinNotificationEmail(event.target.value);
+                  if (joinNotificationError && event.target.value.trim()) {
+                    setJoinNotificationError(null);
+                  }
+                }}
+                placeholder={pick('Optional email (you@example.com)', 'Необовʼязковий email (you@example.com)')}
+                className={`mt-2 h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-accent ${
+                  joinNotifyOnFinalize ? 'border-emerald-200' : 'border-slate-200 bg-slate-100 text-slate-500'
+                }`}
+              />
+              <p className="mt-1 text-[11px] text-slate-600">
+                {pick(
+                  'You will receive finalized time details with Google/Outlook/ICS links.',
+                  'Ви отримаєте деталі фінального часу з посиланнями Google/Outlook/ICS.'
+                )}
+              </p>
+            </div>
+          )}
+          {(joinNameError || joinNotificationError || nameSaveError) && (
             <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
               {joinNameError
                 ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-                : nameSaveError}
+                : joinNotificationError || nameSaveError}
             </p>
           )}
-          {!credentials && !isOrganizerView && !joinNameError && !nameSaveError && (
+          {!credentials && !isOrganizerView && !joinNameError && !joinNotificationError && !nameSaveError && (
             <p id="join-name-help" className="mt-2 text-xs text-slate-600">
               {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
             </p>

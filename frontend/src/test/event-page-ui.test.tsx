@@ -943,6 +943,61 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('requires notification email when finalize-notification opt-in is enabled', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    await user.click(screen.getByLabelText('Email me when final time is selected'));
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    expect(await screen.findByText('Enter an email to receive the final schedule notification.')).toBeInTheDocument();
+    expect(mockedCreateParticipant).not.toHaveBeenCalled();
+  });
+
+  it('sends notification email fields when participant opts in before first vote', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    await user.click(screen.getByLabelText('Email me when final time is selected'));
+    await user.type(screen.getByPlaceholderText('Optional email (you@example.com)'), 'Alice+Poll@Example.COM');
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
+    expect(mockedCreateParticipant).toHaveBeenCalledWith(
+      'abc',
+      expect.objectContaining({
+        name: 'Alice',
+        anonymous: false,
+        notification_email: 'alice+poll@example.com',
+        notify_on_finalize: true
+      })
+    );
+  });
+
   it('organizer share panel copies event link via clipboard', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

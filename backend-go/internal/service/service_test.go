@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -63,7 +64,15 @@ func (r *fakeRepo) CreateParticipant(_ context.Context, in repository.CreatePart
 	defer r.mu.Unlock()
 	r.nextPartID++
 	id := fmt.Sprintf("p-%s-%d", in.EventID, r.nextPartID)
-	p := models.Participant{ID: id, EventID: in.EventID, Name: in.Name, Timezone: in.Timezone, CreatedAt: time.Now()}
+	p := models.Participant{
+		ID:                id,
+		EventID:           in.EventID,
+		Name:              in.Name,
+		Timezone:          in.Timezone,
+		NotificationEmail: in.NotificationEmail,
+		NotifyOnFinalize:  in.NotifyOnFinalize,
+		CreatedAt:         time.Now(),
+	}
 	r.participants[p.ID] = p
 	r.participantHash[p.ID] = in.EditTokenHash
 	r.availability[p.ID] = map[string]string{}
@@ -642,6 +651,77 @@ func TestCreateParticipant_AnonymousWithoutName(t *testing.T) {
 	}
 	if out.Participant.Name != "" {
 		t.Fatalf("expected stored anonymous name to be empty, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateParticipant_RequiresEmailWhenFinalizeNotificationEnabled(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Notify test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:             "Alice",
+		Timezone:         "UTC",
+		NotifyOnFinalize: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "notification_email is required") {
+		t.Fatalf("expected notification_email required error, got %v", err)
+	}
+}
+
+func TestCreateParticipant_StoresFinalizeNotificationPreferences(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Notify test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:              "Alice",
+		Timezone:          "UTC",
+		NotificationEmail: "Alice+poll@example.com",
+		NotifyOnFinalize:  true,
+	})
+	if err != nil {
+		t.Fatalf("create participant with finalize notification: %v", err)
+	}
+	if got := out.Participant.NotificationEmail; got != "alice+poll@example.com" {
+		t.Fatalf("expected normalized notification email, got %q", got)
+	}
+	if !out.Participant.NotifyOnFinalize {
+		t.Fatalf("expected notify_on_finalize=true")
+	}
+}
+
+func TestCreateParticipant_RejectsInvalidFinalizeNotificationEmail(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Notify test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:              "Alice",
+		Timezone:          "UTC",
+		NotificationEmail: "not-an-email",
+		NotifyOnFinalize:  true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid notification_email") {
+		t.Fatalf("expected invalid notification email error, got %v", err)
 	}
 }
 

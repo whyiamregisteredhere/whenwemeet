@@ -51,10 +51,12 @@ type CreateEventInput struct {
 }
 
 type CreateParticipantInput struct {
-	EventID       string
-	Name          string
-	Timezone      string
-	EditTokenHash string
+	EventID           string
+	Name              string
+	Timezone          string
+	NotificationEmail string
+	NotifyOnFinalize  bool
+	EditTokenHash     string
 }
 
 type SlotVoter struct {
@@ -304,13 +306,13 @@ func (r *PostgresRepo) GetEventSlots(ctx context.Context, eventID string) ([]mod
 func (r *PostgresRepo) CreateParticipant(ctx context.Context, in CreateParticipantInput) (models.Participant, error) {
 	id := uuid.NewString()
 	row := r.pool.QueryRow(ctx, `
-		INSERT INTO participants (id, event_id, name, timezone, edit_token_hash)
-		VALUES ($1,$2,$3,$4,$5)
-		RETURNING id, event_id, name, timezone, created_at
-	`, id, in.EventID, in.Name, in.Timezone, in.EditTokenHash)
+		INSERT INTO participants (id, event_id, name, timezone, notification_email, notify_on_finalize, edit_token_hash)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)
+		RETURNING id, event_id, name, timezone, notification_email, notify_on_finalize, created_at
+	`, id, in.EventID, in.Name, in.Timezone, in.NotificationEmail, in.NotifyOnFinalize, in.EditTokenHash)
 
 	var p models.Participant
-	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.CreatedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
 		return models.Participant{}, mapPgErr(err)
 	}
 	return p, nil
@@ -474,7 +476,8 @@ func (r *PostgresRepo) GetSlotVoters(ctx context.Context, eventID string) ([]Slo
 
 func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT participants.id, participants.event_id, participants.name, participants.timezone, participants.created_at
+		SELECT participants.id, participants.event_id, participants.name, participants.timezone,
+			participants.notification_email, participants.notify_on_finalize, participants.created_at
 		FROM participants
 		LEFT JOIN participant_event_hides h
 			ON h.participant_id = participants.id AND h.event_id = participants.event_id
@@ -489,7 +492,7 @@ func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]m
 	out := make([]models.Participant, 0)
 	for rows.Next() {
 		var p models.Participant
-		if err := rows.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
