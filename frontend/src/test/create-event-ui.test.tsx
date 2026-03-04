@@ -53,10 +53,12 @@ describe('CreateEventPage UI behavior', () => {
   let slugAvailabilityResponse: {
     available: boolean;
   };
+  let lastCreateEventPayload: Record<string, unknown> | null;
 
   beforeEach(() => {
     window.localStorage.clear();
     vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'false');
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'false');
     stubMatchMedia(false);
     vi.spyOn(timezoneLib, 'detectTimezone').mockReturnValue({
       timezone: 'America/Toronto',
@@ -92,7 +94,52 @@ describe('CreateEventPage UI behavior', () => {
     slugAvailabilityResponse = {
       available: true
     };
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    lastCreateEventPayload = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('/api/events') && !String(input).includes('/api/events/slug-availability')) {
+        if (init?.method === 'POST') {
+          try {
+            lastCreateEventPayload = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+          } catch {
+            lastCreateEventPayload = null;
+          }
+          return new Response(
+            JSON.stringify({
+              slug: 'new-event',
+              organizer_token: 'org-token',
+              share_url: 'http://localhost:5173/s/new-event',
+              event: {
+                id: 'evt-new',
+                slug: 'new-event',
+                title: typeof lastCreateEventPayload?.title === 'string' ? lastCreateEventPayload.title : 'New event',
+                event_type: typeof lastCreateEventPayload?.event_type === 'string' ? lastCreateEventPayload.event_type : 'recurring',
+                event_timezone:
+                  typeof lastCreateEventPayload?.event_timezone === 'string' ? lastCreateEventPayload.event_timezone : 'UTC',
+                slot_duration_minutes:
+                  typeof lastCreateEventPayload?.slot_duration_minutes === 'number'
+                    ? lastCreateEventPayload.slot_duration_minutes
+                    : 30,
+                allow_if_needed: true,
+                anonymous_mode: Boolean(lastCreateEventPayload?.anonymous_mode),
+                access_passcode_required: typeof lastCreateEventPayload?.access_passcode === 'string' && lastCreateEventPayload.access_passcode.length > 0,
+                start_date: '2026-01-05',
+                end_date: '2026-01-09',
+                daily_start_time: '08:00',
+                daily_end_time: '20:00',
+                is_locked: false,
+                locked_slot_start_utc: '',
+                locked_slot_end_utc: '',
+                locked_slot_start_utc_list: [],
+                created_at: '2026-01-05T12:00:00Z',
+                expires_at: '2026-02-05T12:00:00Z',
+                last_accessed_at: '2026-01-05T12:00:00Z',
+                background_image_data_url: ''
+              }
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      }
       if (String(input).includes('/api/events/slug-availability')) {
         const url = new URL(String(input), 'http://localhost');
         const slug = url.searchParams.get('slug') || '';
@@ -224,7 +271,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Browse templates' })).not.toBeInTheDocument();
-    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Title'), 'Advanced no templates');
     expect(screen.getByLabelText('Hours')).toHaveValue('0');
     expect(screen.getByLabelText('Minutes')).toHaveValue('30');
@@ -238,6 +285,20 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByRole('button', { name: 'Add day' })).toBeInTheDocument();
     expect(screen.queryByText('Select recurring weekdays')).not.toBeInTheDocument();
+  });
+
+  it('sends anonymous_mode=true when anonymous voting is enabled', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.type(screen.getByLabelText('Title'), 'Anonymous test event');
+    await user.click(screen.getByLabelText('Allow anonymous voting (name not required)'));
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.anonymous_mode).toBe(true);
   });
 
   it('switches non-uk locale and displays translated labels', async () => {
@@ -298,7 +359,7 @@ describe('CreateEventPage UI behavior', () => {
     });
   });
 
-  it('does not duplicate organizer-created events in Events you joined', () => {
+  it('does not duplicate organizer-created events in participant event list', () => {
     saveOrganizerEvent({
       slug: 'same-event',
       title: 'Team Sync',
@@ -314,8 +375,35 @@ describe('CreateEventPage UI behavior', () => {
 
     renderCreatePage();
 
-    expect(screen.getByText(/Events you created \(1\)/)).toBeInTheDocument();
-    expect(screen.queryByText(/Events you joined/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Team Sync').length).toBe(1);
+    expect(screen.queryByText(/Events you joined|My votes/)).not.toBeInTheDocument();
+  });
+
+  it('refreshes saved event titles from storage on window focus', async () => {
+    saveOrganizerEvent({
+      slug: 'same-event',
+      title: 'Team Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/same-event'
+    });
+
+    renderCreatePage();
+    expect(screen.getByText('Team Sync')).toBeInTheDocument();
+
+    saveOrganizerEvent({
+      slug: 'same-event',
+      title: 'Renamed Team Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/same-event'
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Renamed Team Sync')).toBeInTheDocument();
+    });
   });
 
   it('keeps list actions visible with very long event titles', () => {
@@ -344,8 +432,9 @@ describe('CreateEventPage UI behavior', () => {
   it('shows support contact email on create page', () => {
     renderCreatePage();
 
-    expect(screen.getByText('Questions, feedback, or partnership inquiries? Contact:')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '000yube@gmail.com' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
+    expect(screen.getByText(/whenwemeet\.io is free forever/i)).toBeInTheDocument();
+    expect(screen.getByText(/Questions, feedback, or partnership inquiries\?/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
   });
 
   it('keeps ad slot hidden while traffic gate is below threshold', async () => {
@@ -425,7 +514,7 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
-    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
   });
 
   it('keeps language and event-timezone selectors on the same control height', () => {
@@ -435,7 +524,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Event timezone' }).className).toContain('h-11');
   });
 
-  it('supports advanced custom URL checks and advanced background controls', async () => {
+  it('supports advanced custom URL checks and hides removed custom background controls', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
@@ -445,8 +534,27 @@ describe('CreateEventPage UI behavior', () => {
     await waitFor(() => {
       expect(screen.getByTestId('custom-slug-status')).toHaveTextContent('available');
     });
-    expect(screen.getByLabelText('Upload custom background image')).toBeInTheDocument();
-    expect(screen.getByText('No custom background uploaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Custom background')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Upload custom background image')).not.toBeInTheDocument();
+  });
+
+  it('lets advanced mode change grid granularity and keeps simple mode fixed at 30 minutes', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.queryByLabelText('Grid granularity')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const granularitySelect = screen.getByLabelText('Grid granularity');
+    expect(granularitySelect).toHaveValue('30');
+    await user.selectOptions(granularitySelect, '60');
+    expect(granularitySelect).toHaveValue('60');
+    expect(screen.getByText(/every 60 minutes/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Simple' }));
+    expect(screen.queryByLabelText('Grid granularity')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByLabelText('Grid granularity')).toHaveValue('30');
   });
 
   it('shows taken status for unavailable custom URL', async () => {
@@ -459,6 +567,33 @@ describe('CreateEventPage UI behavior', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('custom-slug-status')).toHaveTextContent('already taken');
+    });
+  });
+
+  it('shows optional event password controls in advanced mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const passcodeInput = screen.getByLabelText('Event password') as HTMLInputElement;
+    expect(passcodeInput).toBeInTheDocument();
+    expect(passcodeInput.type).toBe('password');
+    await user.type(passcodeInput, 'team-secret');
+    expect(passcodeInput.value).toBe('team-secret');
+    expect(screen.getByText(/Voters must enter this password before/i)).toBeInTheDocument();
+  });
+
+  it('does not submit create payload when short advanced event password is entered', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const passcodeInput = screen.getByLabelText('Event password') as HTMLInputElement;
+    await user.type(passcodeInput, '123');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => {
+      expect(lastCreateEventPayload).toBeNull();
     });
   });
 
@@ -532,20 +667,44 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText('Select at least one weekday for recurring events.')).toBeInTheDocument();
   });
 
-  it('shows visible-range validation when earliest and latest times collapse', async () => {
+  it('uses 24-hour range selectors without AM/PM labels', async () => {
     const user = userEvent.setup();
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
 
-    await user.type(screen.getByLabelText('Title'), 'Invalid range');
-    fireEvent.change(screen.getByLabelText('Earliest start time'), { target: { value: '09:00' } });
-    fireEvent.change(screen.getByLabelText('Latest end time'), { target: { value: '09:00' } });
+    const startSelect = screen.getByLabelText('Earliest start time');
+    const endSelect = screen.getByLabelText('Latest end time');
+    const startLabels = within(startSelect).getAllByRole('option').map((option) => option.textContent || '');
+    const endLabels = within(endSelect).getAllByRole('option').map((option) => option.textContent || '');
 
-    await user.click(screen.getByRole('button', { name: 'Create event' }));
-    expect(screen.getByText('Choose a visible time range of at least 15 minutes.')).toBeInTheDocument();
+    expect(startLabels.some((label) => /AM|PM/i.test(label))).toBe(false);
+    expect(endLabels.some((label) => /AM|PM/i.test(label))).toBe(false);
+    expect(startLabels).toContain('08:00');
+    expect(endLabels).toContain('20:00');
+  });
+
+  it('keeps earliest start at least one granularity step earlier than latest end', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+
+    await user.selectOptions(screen.getByLabelText('Earliest start time'), '19:30');
+    const endSelect = screen.getByLabelText('Latest end time');
+    const endLabels = within(endSelect).getAllByRole('option').map((option) => option.textContent || '');
+    expect(endLabels).not.toContain('19:30');
+    expect(endLabels).toContain('20:00');
+
+    await user.selectOptions(screen.getByLabelText('Earliest start time'), '08:00');
+    await user.selectOptions(endSelect, '08:30');
+    const startSelect = screen.getByLabelText('Earliest start time');
+    const startLabels = within(startSelect).getAllByRole('option').map((option) => option.textContent || '');
+    expect(startSelect).toHaveValue('08:00');
+    expect(startLabels).toContain('08:00');
+    expect(startLabels).not.toContain('08:30');
   });
 
   it('imports calendar overlay and applies suggested free slots', async () => {
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
     const user = userEvent.setup();
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
@@ -572,6 +731,7 @@ describe('CreateEventPage UI behavior', () => {
   });
 
   it('connects Google calendar in advanced mode and applies oauth overlay result', async () => {
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
     const user = userEvent.setup();
     const popupWindow = {
       closed: false,
@@ -627,6 +787,7 @@ describe('CreateEventPage UI behavior', () => {
   });
 
   it('shows setup guidance when Google/Outlook OAuth is unavailable', async () => {
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
     overlayProvidersResponse = {
       google: {
         enabled: false,
@@ -693,7 +854,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Switch to advanced mode' }));
-    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
   });
 
   it('keeps mobile wizard hot-path buttons active and selected starts increasing', async () => {

@@ -11,6 +11,9 @@ type Event struct {
 	EventTimezone          string    `json:"event_timezone"`
 	SlotDurationMins       int       `json:"slot_duration_minutes"`
 	AllowIfNeeded          bool      `json:"allow_if_needed"`
+	AnonymousMode          bool      `json:"anonymous_mode"`
+	AccessPasscodeHash     string    `json:"-"`
+	AccessPasscodeRequired bool      `json:"access_passcode_required"`
 	StartDate              string    `json:"start_date"`
 	EndDate                string    `json:"end_date"`
 	DailyStartTime         string    `json:"daily_start_time"`

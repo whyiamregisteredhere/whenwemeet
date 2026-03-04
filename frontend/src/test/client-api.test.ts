@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  createEvent,
   createGroup,
   createGroupEvent,
   deleteCalendarConnection,
@@ -10,6 +11,7 @@ import {
   getCalendarConnectionCalendars,
   getCalendarConnections,
   getEvent,
+  waitForEventUpdate,
   getEventSlugAvailability,
   getGroup,
   getGroupHistory,
@@ -24,6 +26,7 @@ import {
   sendWebhookIntegrationTest,
   sendReminderNudge,
   startCalendarOverlayOAuth,
+  updateEvent,
   updateCalendarConnectionConfig,
   updateCalendarWritebackIntegration,
   updateWebhookIntegration,
@@ -71,6 +74,32 @@ describe('api client getEvent auth transport', () => {
   });
 });
 
+describe('api client long-poll transport', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('requests event long-poll endpoint with timeout query', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          updated: false,
+          reason: 'timeout',
+          server_time: '2026-01-01T00:00:00Z'
+        }),
+        { status: 200 }
+      )
+    );
+
+    const response = await waitForEventUpdate('abc', { timeoutMs: 25000 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/long-poll?timeout_ms=25000');
+    expect(response.updated).toBe(false);
+    expect(response.reason).toBe('timeout');
+  });
+});
+
 describe('api client slug availability contract', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -86,6 +115,46 @@ describe('api client slug availability contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/slug-availability?slug=team-sync');
     expect(response.available).toBe(true);
+  });
+});
+
+describe('api client create event contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends access_passcode when provided in payload', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          slug: 'secure-event',
+          organizer_token: 'org-secure',
+          share_url: '/s/secure-event',
+          event: {}
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    await createEvent({
+      title: 'Secure planning',
+      event_type: 'recurring',
+      event_timezone: 'UTC',
+      slot_duration_minutes: 30,
+      start_date: '2026-01-05',
+      end_date: '2026-01-09',
+      daily_start_time: '08:00',
+      daily_end_time: '20:00',
+      allow_if_needed: true,
+      anonymous_mode: false,
+      proposed_slots: [{ weekday: 1, time: '09:00' }],
+      access_passcode: 'team-secret'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body || '{}'));
+    expect(body.access_passcode).toBe('team-secret');
   });
 });
 
@@ -110,6 +179,23 @@ describe('api client replace availability contract', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/participants/p-1/availability');
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body || '{}'));
     expect(body.cannot_make_slot_start_utc).toEqual(['2026-01-12T09:00:00Z']);
+  });
+
+  it('sends if_needed slots in replace availability payload', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ updated_slots: 1, heatmap: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+
+    await replaceAvailability('abc', 'p-1', {
+      timezone: 'UTC',
+      edit_token: 'edit-token-1',
+      slot_start_utc: [],
+      if_needed_slot_start_utc: ['2026-01-12T09:15:00Z']
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body || '{}'));
+    expect(body.if_needed_slot_start_utc).toEqual(['2026-01-12T09:15:00Z']);
   });
 });
 
@@ -197,6 +283,37 @@ describe('api client duplicate event contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/duplicate');
     expect(response.slug).toBe('copy-1');
+  });
+});
+
+describe('api client update event contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('patches title payload to event endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event: {
+            id: 'e1',
+            slug: 'abc',
+            title: 'Renamed event'
+          }
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const response = await updateEvent('abc', {
+      organizer_token: 'org-token',
+      title: 'Renamed event'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc');
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.method).toBe('PATCH');
+    expect(response.event.title).toBe('Renamed event');
   });
 });
 

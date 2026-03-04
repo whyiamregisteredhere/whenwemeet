@@ -7,6 +7,8 @@ export type EventRecord = {
   event_timezone: string;
   slot_duration_minutes: number;
   allow_if_needed: boolean;
+  anonymous_mode: boolean;
+  access_passcode_required?: boolean;
   start_date: string;
   end_date: string;
   daily_start_time: string;
@@ -68,14 +70,22 @@ export type EventView = {
   is_organizer_view?: boolean;
 };
 
+export type EventLongPollResponse = {
+  updated: boolean;
+  reason: 'event_updated' | 'timeout';
+  server_time: string;
+};
+
 export type CreateEventPayload = {
   title: string;
   custom_slug?: string;
+  access_passcode?: string;
   background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
   event_timezone: string;
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
+  anonymous_mode?: boolean;
   proposed_slots: Array<{
     date?: string;
     weekday?: number;
@@ -99,6 +109,7 @@ export type CreateParticipantPayload = {
   name: string;
   timezone: string;
   anonymous?: boolean;
+  access_passcode?: string;
   notification_email?: string;
   notify_on_finalize?: boolean;
 };
@@ -152,6 +163,15 @@ export type DuplicateEventRequest = {
 
 export type DuplicateEventResponse = CreateEventResponse & {
   source_slug: string;
+};
+
+export type UpdateEventRequest = {
+  organizer_token: string;
+  title: string;
+};
+
+export type UpdateEventResponse = {
+  event: EventRecord;
 };
 
 export type ReminderConfig = {

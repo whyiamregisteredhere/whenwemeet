@@ -80,6 +80,21 @@ func (r *handlersFakeRepo) DeleteEvent(_ context.Context, slug string, organizer
 	r.deletedOrganizerToken = organizerTokenHash
 	return r.deleteErr
 }
+
+func (r *handlersFakeRepo) UpdateEventTitle(_ context.Context, slug string, organizerTokenHash string, title string) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ev, ok := r.eventBySlug[slug]
+	if !ok {
+		return models.Event{}, repository.ErrNotFound
+	}
+	if r.organizerHashBySlug[slug] != organizerTokenHash {
+		return models.Event{}, repository.ErrUnauthorized
+	}
+	ev.Title = strings.TrimSpace(title)
+	r.eventBySlug[slug] = ev
+	return ev, nil
+}
 func (r *handlersFakeRepo) TouchEventAccess(context.Context, string) error { return nil }
 
 func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEventInput) (models.Event, error) {
@@ -101,6 +116,9 @@ func (r *handlersFakeRepo) CreateEvent(_ context.Context, in repository.CreateEv
 		EventTimezone:          in.EventTimezone,
 		SlotDurationMins:       in.SlotDurationMins,
 		AllowIfNeeded:          in.AllowIfNeeded,
+		AnonymousMode:          in.AnonymousMode,
+		AccessPasscodeHash:     strings.TrimSpace(in.AccessPasscodeHash),
+		AccessPasscodeRequired: strings.TrimSpace(in.AccessPasscodeHash) != "",
 		StartDate:              in.StartDate,
 		EndDate:                in.EndDate,
 		DailyStartTime:         in.DailyStartTime,
@@ -864,6 +882,74 @@ func TestCreateParticipant_RequiresNameWhenNotAnonymous(t *testing.T) {
 	}
 }
 
+func TestCreateParticipant_AllowsEmptyNameWhenEventAnonymousModeEnabled(t *testing.T) {
+	r := newHandlersTestRouter()
+	createResp := performRequest(r, http.MethodPost, "/api/events", `{
+		"title":"Anonymous event",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"anonymous_mode":true,
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+	}`)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected create 201, got %d, body=%s", createResp.Code, createResp.Body.String())
+	}
+	var created struct {
+		Slug string `json:"slug"`
+	}
+	if err := json.Unmarshal(createResp.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode create response: %v", err)
+	}
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", created.Slug), `{"name":"","timezone":"UTC","anonymous":false}`)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCreateParticipant_RequiresValidEventPasscodeWhenConfigured(t *testing.T) {
+	r := newHandlersTestRouter()
+	createResp := performRequest(r, http.MethodPost, "/api/events", `{
+		"title":"Protected event",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"access_passcode":"team-secret",
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+	}`)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected create 201, got %d, body=%s", createResp.Code, createResp.Body.String())
+	}
+	var created struct {
+		Slug string `json:"slug"`
+	}
+	if err := json.Unmarshal(createResp.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode create response: %v", err)
+	}
+
+	missingPasscode := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", created.Slug), `{"name":"Alice","timezone":"UTC"}`)
+	if missingPasscode.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing passcode, got %d, body=%s", missingPasscode.Code, missingPasscode.Body.String())
+	}
+	if !strings.Contains(missingPasscode.Body.String(), "invalid access_passcode") {
+		t.Fatalf("expected invalid access_passcode message, got %s", missingPasscode.Body.String())
+	}
+
+	wrongPasscode := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", created.Slug), `{"name":"Alice","timezone":"UTC","access_passcode":"wrong"}`)
+	if wrongPasscode.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for wrong passcode, got %d, body=%s", wrongPasscode.Code, wrongPasscode.Body.String())
+	}
+	if !strings.Contains(wrongPasscode.Body.String(), "invalid access_passcode") {
+		t.Fatalf("expected invalid access_passcode message, got %s", wrongPasscode.Body.String())
+	}
+
+	okResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", created.Slug), `{"name":"Alice","timezone":"UTC","access_passcode":"team-secret"}`)
+	if okResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 with correct passcode, got %d, body=%s", okResp.Code, okResp.Body.String())
+	}
+}
+
 func TestCreateParticipant_FinalizeNotificationRequiresValidEmail(t *testing.T) {
 	r := newHandlersTestRouter()
 	slug, _ := createEventForHandlersTest(t, r)
@@ -1141,6 +1227,51 @@ func TestGetEvent_ParticipantHeadersAuthorizeWithoutQueryTokens(t *testing.T) {
 	}
 }
 
+func TestGetEvent_ParticipantViewRedactsOtherParticipantNames(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+	_, _ = createParticipantForHandlersTest(t, r, slug, "Bob", "UTC")
+
+	resp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s", slug),
+		"",
+		map[string]string{
+			"X-Participant-Id": participantID,
+			"X-Edit-Token":     editToken,
+		},
+	)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Participants []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"participants"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode get event response: %v", err)
+	}
+	if len(parsed.Participants) != 2 {
+		t.Fatalf("expected two participants, got %d", len(parsed.Participants))
+	}
+	for _, participant := range parsed.Participants {
+		if participant.ID == participantID {
+			if participant.Name != "Alice" {
+				t.Fatalf("expected current participant name to remain available, got %q", participant.Name)
+			}
+			continue
+		}
+		if participant.Name != "" {
+			t.Fatalf("expected other participant names to be redacted, got %q", participant.Name)
+		}
+	}
+}
+
 func TestStreamEvent_UsesLightweightValidationPath(t *testing.T) {
 	r, repo := newHandlersTestRouterWithRepo()
 	slug, _ := createEventForHandlersTest(t, r)
@@ -1183,6 +1314,96 @@ func TestStreamEvent_UsesLightweightValidationPath(t *testing.T) {
 	}
 	if repo.getHeatmapCalls != 0 {
 		t.Fatalf("expected no heatmap load on stream setup, got %d calls", repo.getHeatmapCalls)
+	}
+}
+
+func TestLongPollEvent_UsesLightweightValidationPath(t *testing.T) {
+	r, repo := newHandlersTestRouterWithRepo()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	startedAt := time.Now()
+	resp := performRequest(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/long-poll?timeout_ms=20", slug),
+		"",
+	)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if time.Since(startedAt) < 20*time.Millisecond {
+		t.Fatalf("expected long-poll timeout wait, duration=%s", time.Since(startedAt))
+	}
+
+	var parsed struct {
+		Updated bool   `json:"updated"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode long-poll response: %v body=%s", err, resp.Body.String())
+	}
+	if parsed.Updated {
+		t.Fatalf("expected timeout long-poll result, body=%s", resp.Body.String())
+	}
+	if parsed.Reason != "timeout" {
+		t.Fatalf("expected timeout reason, got %q", parsed.Reason)
+	}
+	if repo.getEventBySlugCalls == 0 {
+		t.Fatal("expected long-poll validation to check event existence")
+	}
+	if repo.getEventSlotsCalls != 0 {
+		t.Fatalf("expected no event slot load on long-poll setup, got %d calls", repo.getEventSlotsCalls)
+	}
+	if repo.getParticipantsCall != 0 {
+		t.Fatalf("expected no participant load on long-poll setup, got %d calls", repo.getParticipantsCall)
+	}
+	if repo.getHeatmapCalls != 0 {
+		t.Fatalf("expected no heatmap load on long-poll setup, got %d calls", repo.getHeatmapCalls)
+	}
+}
+
+func TestLongPollEvent_ReturnsUpdatedWhenPublished(t *testing.T) {
+	r, repo, h := newHandlersTestRouterWithHandler()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/events/%s/long-poll?timeout_ms=3000", slug), nil).WithContext(ctx)
+	w := httptest.NewRecorder()
+	done := make(chan struct{})
+
+	go func() {
+		r.ServeHTTP(w, req)
+		close(done)
+	}()
+
+	time.Sleep(80 * time.Millisecond)
+	h.streams.Publish(slug)
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("long-poll handler did not return after publish")
+	}
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	var parsed struct {
+		Updated bool   `json:"updated"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode long-poll response: %v body=%s", err, w.Body.String())
+	}
+	if !parsed.Updated {
+		t.Fatalf("expected updated=true, body=%s", w.Body.String())
+	}
+	if parsed.Reason != "event_updated" {
+		t.Fatalf("expected event_updated reason, got %q", parsed.Reason)
+	}
+	if repo.getEventBySlugCalls == 0 {
+		t.Fatal("expected long-poll validation to check event existence")
 	}
 }
 
@@ -1386,6 +1607,43 @@ func TestDuplicateEvent_NotFound(t *testing.T) {
 	resp := performRequest(r, http.MethodPost, "/api/events/missing/duplicate", `{}`)
 	if resp.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestUpdateEventTitle_SucceedsForOrganizer(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodPatch, fmt.Sprintf("/api/events/%s", slug), fmt.Sprintf(`{
+		"organizer_token": %q,
+		"title": "Renamed planning sync"
+	}`, organizerToken))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), `"title":"Renamed planning sync"`) {
+		t.Fatalf("expected updated title in response, body=%s", resp.Body.String())
+	}
+
+	getResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s?organizer_token=%s", slug, organizerToken), "")
+	if getResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 on get after rename, got %d body=%s", getResp.Code, getResp.Body.String())
+	}
+	if !strings.Contains(getResp.Body.String(), `"title":"Renamed planning sync"`) {
+		t.Fatalf("expected persisted updated title, body=%s", getResp.Body.String())
+	}
+}
+
+func TestUpdateEventTitle_RejectsInvalidToken(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodPatch, fmt.Sprintf("/api/events/%s", slug), `{
+		"organizer_token": "wrong-token",
+		"title": "Renamed planning sync"
+	}`)
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d body=%s", resp.Code, resp.Body.String())
 	}
 }
 

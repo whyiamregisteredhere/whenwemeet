@@ -42,7 +42,17 @@ func newFakeRepo(event models.Event, eventSlots []models.EventSlot, organizerTok
 func (r *fakeRepo) CleanupExpired(context.Context) error              { return nil }
 func (r *fakeRepo) DeleteExpiredBySlug(context.Context, string) error { return nil }
 func (r *fakeRepo) DeleteEvent(context.Context, string, string) error { return nil }
-func (r *fakeRepo) TouchEventAccess(context.Context, string) error    { return nil }
+func (r *fakeRepo) UpdateEventTitle(_ context.Context, slug string, organizerTokenHash string, title string) (models.Event, error) {
+	if slug != r.event.Slug {
+		return models.Event{}, repository.ErrNotFound
+	}
+	if organizerTokenHash != r.organizerHash {
+		return models.Event{}, repository.ErrUnauthorized
+	}
+	r.event.Title = strings.TrimSpace(title)
+	return r.event, nil
+}
+func (r *fakeRepo) TouchEventAccess(context.Context, string) error { return nil }
 func (r *fakeRepo) CreateEvent(context.Context, repository.CreateEventInput) (models.Event, error) {
 	return r.event, nil
 }
@@ -651,6 +661,99 @@ func TestCreateParticipant_AnonymousWithoutName(t *testing.T) {
 	}
 	if out.Participant.Name != "" {
 		t.Fatalf("expected stored anonymous name to be empty, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateParticipant_EventAnonymousModeIgnoresProvidedName(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Anonymous Event",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+		AnonymousMode: true,
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:      "Alice",
+		Timezone:  "UTC",
+		Anonymous: false,
+	})
+	if err != nil {
+		t.Fatalf("create participant for anonymous event: %v", err)
+	}
+	if out.Participant.Name != "" {
+		t.Fatalf("expected name to be suppressed in anonymous event mode, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateParticipant_RequiresValidEventPasscodeWhenConfigured(t *testing.T) {
+	event := models.Event{
+		ID:                 "e1",
+		Slug:               "abc",
+		Title:              "Protected event",
+		EventType:          "one_time",
+		EventTimezone:      "UTC",
+		AccessPasscodeHash: utils.HashToken("team-secret"),
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:     "Alice",
+		Timezone: "UTC",
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid access_passcode") {
+		t.Fatalf("expected missing access_passcode to fail, got %v", err)
+	}
+
+	_, err = svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:           "Alice",
+		Timezone:       "UTC",
+		AccessPasscode: "wrong",
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid access_passcode") {
+		t.Fatalf("expected wrong access_passcode to fail, got %v", err)
+	}
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:           "Alice",
+		Timezone:       "UTC",
+		AccessPasscode: "team-secret",
+	})
+	if err != nil {
+		t.Fatalf("expected valid access_passcode, got %v", err)
+	}
+	if out.Participant.Name != "Alice" {
+		t.Fatalf("expected participant name to be stored, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateEvent_RejectsTooShortAccessPasscode(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Create test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
+		Title:               "Passcode too short",
+		AccessPasscode:      "123",
+		EventType:           "one_time",
+		EventTimezone:       "UTC",
+		SlotDurationMinutes: 30,
+		ProposedSlots: []ProposedSlotInput{
+			{Date: "2026-01-10", Time: "09:00"},
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "access_passcode must be") {
+		t.Fatalf("expected access_passcode validation error, got %v", err)
 	}
 }
 

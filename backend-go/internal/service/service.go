@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -29,6 +30,8 @@ const (
 	voteTypeCannotMake      = "cannot_make"
 	minCustomSlugLen        = 3
 	maxCustomSlugLen        = 64
+	minPasscodeLen          = 4
+	maxPasscodeLen          = 128
 	maxBackgroundDataURLLen = 450000
 	maxSlugCreateAttempts   = 5
 )
@@ -73,11 +76,13 @@ type ProposedSlotInput struct {
 type CreateEventInput struct {
 	Title               string              `json:"title"`
 	CustomSlug          string              `json:"custom_slug,omitempty"`
+	AccessPasscode      string              `json:"access_passcode,omitempty"`
 	BackgroundImageData string              `json:"background_image_data_url,omitempty"`
 	EventType           string              `json:"event_type"`
 	EventTimezone       string              `json:"event_timezone"`
 	SlotDurationMinutes int                 `json:"slot_duration_minutes"`
 	AllowIfNeeded       bool                `json:"allow_if_needed"`
+	AnonymousMode       bool                `json:"anonymous_mode"`
 	ProposedSlots       []ProposedSlotInput `json:"proposed_slots"`
 }
 
@@ -103,12 +108,22 @@ type CreateParticipantInput struct {
 	Name              string `json:"name"`
 	Timezone          string `json:"timezone"`
 	Anonymous         bool   `json:"anonymous"`
+	AccessPasscode    string `json:"access_passcode,omitempty"`
 	NotificationEmail string `json:"notification_email"`
 	NotifyOnFinalize  bool   `json:"notify_on_finalize"`
 }
 
 type DeleteEventInput struct {
 	OrganizerToken string `json:"organizer_token"`
+}
+
+type UpdateEventInput struct {
+	OrganizerToken string `json:"organizer_token"`
+	Title          string `json:"title"`
+}
+
+type UpdateEventOutput struct {
+	Event models.Event `json:"event"`
 }
 
 type SlotVoteParticipant struct {
@@ -197,6 +212,17 @@ func normalizeBackgroundImageDataURL(raw string) (string, error) {
 	return "", fmt.Errorf("background_image_data_url must be a base64 image data URL")
 }
 
+func normalizeAccessPasscode(raw string) (string, error) {
+	passcode := strings.TrimSpace(raw)
+	if passcode == "" {
+		return "", nil
+	}
+	if len(passcode) < minPasscodeLen || len(passcode) > maxPasscodeLen {
+		return "", fmt.Errorf("access_passcode must be %d-%d characters", minPasscodeLen, maxPasscodeLen)
+	}
+	return passcode, nil
+}
+
 func (s *Service) CheckSlugAvailability(ctx context.Context, rawSlug string) (string, bool, error) {
 	slug, err := normalizeCustomSlug(rawSlug)
 	if err != nil {
@@ -256,6 +282,14 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 	if err != nil {
 		return CreateEventOutput{}, err
 	}
+	accessPasscode, err := normalizeAccessPasscode(in.AccessPasscode)
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+	accessPasscodeHash := ""
+	if accessPasscode != "" {
+		accessPasscodeHash = utils.HashToken(accessPasscode)
+	}
 
 	orgToken, err := utils.NewToken()
 	if err != nil {
@@ -282,6 +316,8 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 			EventTimezone:      tz,
 			SlotDurationMins:   slotDurationMins,
 			AllowIfNeeded:      in.AllowIfNeeded,
+			AnonymousMode:      in.AnonymousMode,
+			AccessPasscodeHash: accessPasscodeHash,
 			StartDate:          startDate,
 			EndDate:            endDate,
 			DailyStartTime:     dailyStart,
@@ -292,6 +328,7 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 			ProposedSlots: slots,
 		})
 		if createErr == nil {
+			ev.AccessPasscodeRequired = accessPasscodeHash != ""
 			return CreateEventOutput{Event: ev, Slug: slug, OrganizerToken: orgToken}, nil
 		}
 		if errors.Is(createErr, repository.ErrConflict) {
@@ -311,6 +348,7 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 	if err != nil {
 		return EventView{}, err
 	}
+	ev.AccessPasscodeRequired = strings.TrimSpace(ev.AccessPasscodeHash) != ""
 	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
 		return EventView{}, err
 	}
@@ -432,9 +470,6 @@ func (s *Service) ValidateEventStream(ctx context.Context, slug string) error {
 
 func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateParticipantInput) (CreateParticipantOutput, error) {
 	trimmedName := strings.TrimSpace(in.Name)
-	if !in.Anonymous && trimmedName == "" {
-		return CreateParticipantOutput{}, fmt.Errorf("name is required")
-	}
 	notificationEmail := strings.ToLower(strings.TrimSpace(in.NotificationEmail))
 	notifyOnFinalize := in.NotifyOnFinalize || notificationEmail != ""
 	if notifyOnFinalize && notificationEmail == "" {
@@ -453,8 +488,23 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	if err != nil {
 		return CreateParticipantOutput{}, err
 	}
+	ev.AccessPasscodeRequired = strings.TrimSpace(ev.AccessPasscodeHash) != ""
+	if ev.AccessPasscodeHash != "" {
+		accessPasscode, err := normalizeAccessPasscode(in.AccessPasscode)
+		if err != nil {
+			return CreateParticipantOutput{}, err
+		}
+		candidateHash := utils.HashToken(accessPasscode)
+		if subtle.ConstantTimeCompare([]byte(candidateHash), []byte(ev.AccessPasscodeHash)) != 1 {
+			return CreateParticipantOutput{}, fmt.Errorf("invalid access_passcode")
+		}
+	}
 	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
 		return CreateParticipantOutput{}, err
+	}
+	effectiveAnonymous := in.Anonymous || ev.AnonymousMode
+	if !effectiveAnonymous && trimmedName == "" {
+		return CreateParticipantOutput{}, fmt.Errorf("name is required")
 	}
 
 	token, err := utils.NewToken()
@@ -463,7 +513,7 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	}
 
 	storedName := trimmedName
-	if in.Anonymous {
+	if effectiveAnonymous {
 		storedName = ""
 	}
 
@@ -487,6 +537,21 @@ func (s *Service) DeleteEvent(ctx context.Context, slug string, in DeleteEventIn
 		return fmt.Errorf("organizer_token is required")
 	}
 	return s.repo.DeleteEvent(ctx, slug, utils.HashToken(in.OrganizerToken))
+}
+
+func (s *Service) UpdateEvent(ctx context.Context, slug string, in UpdateEventInput) (UpdateEventOutput, error) {
+	if strings.TrimSpace(in.OrganizerToken) == "" {
+		return UpdateEventOutput{}, fmt.Errorf("organizer_token is required")
+	}
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return UpdateEventOutput{}, fmt.Errorf("title is required")
+	}
+	updated, err := s.repo.UpdateEventTitle(ctx, slug, utils.HashToken(in.OrganizerToken), title)
+	if err != nil {
+		return UpdateEventOutput{}, err
+	}
+	return UpdateEventOutput{Event: updated}, nil
 }
 
 func (s *Service) ReplaceAvailability(ctx context.Context, slug string, participantID string, in ReplaceAvailabilityInput) (ReplaceAvailabilityOutput, error) {

@@ -12,6 +12,8 @@ type EventRecord = {
   event_timezone: string;
   slot_duration_minutes: number;
   allow_if_needed: boolean;
+  anonymous_mode: boolean;
+  access_passcode_required: boolean;
   start_date: string;
   end_date: string;
   daily_start_time: string;
@@ -77,6 +79,8 @@ type CreateEventPayload = {
   event_timezone?: string;
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
+  anonymous_mode?: boolean;
+  access_passcode?: string;
   proposed_slots?: Array<{
     date?: string;
     weekday?: number;
@@ -88,6 +92,7 @@ type ParticipantInput = {
   name?: string;
   timezone?: string;
   anonymous?: boolean;
+  access_passcode?: string;
 };
 
 type AvailabilityInput = {
@@ -149,6 +154,7 @@ type CalendarWritebackState = {
 
 type EventState = {
   event: EventRecord;
+  accessPasscode: string;
   organizerToken: string;
   eventSlots: EventSlot[];
   participants: Map<string, { participant: Participant; editToken: string }>;
@@ -206,6 +212,7 @@ type SeedOneTimeEventInput = {
   timezone: string;
   slotDurationMinutes: number;
   slots: SeedSlot[];
+  accessPasscode?: string;
 };
 
 const DEFAULT_DURATION_MINUTES = 30;
@@ -474,7 +481,8 @@ export class MockApiServer {
       eventTimezone: input.timezone,
       slotDurationMinutes: input.slotDurationMinutes,
       slots: input.slots,
-      allowIfNeeded: false
+      allowIfNeeded: false,
+      accessPasscode: input.accessPasscode
     });
     this.events.set(slug, state);
     return slug;
@@ -613,6 +621,8 @@ export class MockApiServer {
     slotDurationMinutes: number;
     slots: SeedSlot[];
     allowIfNeeded: boolean;
+    anonymousMode?: boolean;
+    accessPasscode?: string;
   }): EventState {
     const createdAt = this.nowISO();
     const expiresAt = new Date(this.nowMs() + 365 * 24 * 60 * 60 * 1000).toISOString();
@@ -650,6 +660,7 @@ export class MockApiServer {
     const dailyStartTime = startMinutes.length > 0 ? formatMinutes(Math.min(...startMinutes)) : '09:00';
     const dailyEndTime = endMinutes.length > 0 ? formatMinutes(Math.max(...endMinutes)) : '10:00';
 
+    const normalizedAccessPasscode = (input.accessPasscode || '').trim();
     const eventRecord: EventRecord = {
       id: this.nextId('event'),
       slug: input.slug,
@@ -658,6 +669,8 @@ export class MockApiServer {
       event_timezone: input.eventTimezone,
       slot_duration_minutes: slotDurationMinutes,
       allow_if_needed: input.allowIfNeeded,
+      anonymous_mode: Boolean(input.anonymousMode),
+      access_passcode_required: normalizedAccessPasscode.length > 0,
       start_date: startDate,
       end_date: endDate,
       daily_start_time: dailyStartTime,
@@ -672,6 +685,7 @@ export class MockApiServer {
 
     return {
       event: eventRecord,
+      accessPasscode: normalizedAccessPasscode,
       organizerToken: this.nextId('org-token'),
       eventSlots,
       participants: new Map(),
@@ -901,7 +915,9 @@ export class MockApiServer {
       eventTimezone: (payload.event_timezone || '').trim() || 'UTC',
       slotDurationMinutes: payload.slot_duration_minutes ?? DEFAULT_DURATION_MINUTES,
       slots,
-      allowIfNeeded: Boolean(payload.allow_if_needed)
+      allowIfNeeded: Boolean(payload.allow_if_needed),
+      anonymousMode: Boolean(payload.anonymous_mode),
+      accessPasscode: payload.access_passcode
     });
 
     this.events.set(slug, state);
@@ -935,6 +951,7 @@ export class MockApiServer {
     const editToken = reqHeaders['x-edit-token'] || requestUrl.searchParams.get('edit_token');
     const organizerToken = reqHeaders['x-organizer-token'] || requestUrl.searchParams.get('organizer_token');
     const isOrganizerView = organizerToken === state.organizerToken;
+    let authorizedParticipantId: string | null = null;
 
     let myAvailability: string[] = [];
     let myCannotMakeAvailability: string[] = [];
@@ -952,21 +969,35 @@ export class MockApiServer {
         await this.error(route, 401, 'Invalid participant credentials');
         return;
       }
+      authorizedParticipantId = participantId;
       myAvailability = state.availabilityByParticipant.get(participantId) || [];
       myCannotMakeAvailability = state.cannotMakeByParticipant.get(participantId) || [];
     }
 
+    const participants = [...state.participants.entries()]
+      .filter(([participantId]) => !state.hiddenParticipants.has(participantId))
+      .map(([participantId, entry]) => {
+        if (isOrganizerView) {
+          return entry.participant;
+        }
+        if (authorizedParticipantId && participantId === authorizedParticipantId) {
+          return entry.participant;
+        }
+        return {
+          ...entry.participant,
+          name: ''
+        };
+      });
+
     const payload: EventView = {
       event: state.event,
       event_slots: state.eventSlots,
-      participants: [...state.participants.entries()]
-        .filter(([participantId]) => !state.hiddenParticipants.has(participantId))
-        .map(([, entry]) => entry.participant),
+      participants,
       heatmap: this.buildHeatmap(state),
       my_availability: myAvailability,
       my_if_needed_availability: [],
       my_cannot_make_availability: myCannotMakeAvailability,
-      slot_votes: this.buildSlotVotes(state),
+      slot_votes: isOrganizerView ? this.buildSlotVotes(state) : undefined,
       is_organizer_view: isOrganizerView
     };
 
@@ -1220,7 +1251,16 @@ export class MockApiServer {
     }
 
     const payload = this.parseJson<ParticipantInput>(route);
-    const anonymous = Boolean(payload.anonymous);
+    const requiredPasscode = (state.accessPasscode || '').trim();
+    if (requiredPasscode && (payload.access_passcode || '').trim() !== requiredPasscode) {
+      await this.error(route, 400, 'invalid access_passcode');
+      return;
+    }
+    const anonymous = Boolean(payload.anonymous || state.event.anonymous_mode);
+    if (!anonymous && (payload.name || '').trim() === '') {
+      await this.error(route, 400, 'name is required');
+      return;
+    }
     const participantId = this.nextId('p');
     const editToken = this.nextId('edit');
     const participant: Participant = {
@@ -1274,7 +1314,9 @@ export class MockApiServer {
       eventTimezone: state.event.event_timezone,
       slotDurationMinutes: state.event.slot_duration_minutes,
       slots: sourceSlots,
-      allowIfNeeded: state.event.allow_if_needed
+      allowIfNeeded: state.event.allow_if_needed,
+      anonymousMode: state.event.anonymous_mode,
+      accessPasscode: state.accessPasscode
     });
     this.events.set(nextSlug, duplicated);
 
