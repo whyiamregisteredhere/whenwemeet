@@ -22,15 +22,17 @@ services:
     restart: unless-stopped
     environment:
       SERVER_PORT: ${GO_SERVER_PORT:-8080}
+      STORAGE_BACKEND: ${GO_STORAGE_BACKEND:-postgres}
       DATABASE_URL: ${GO_DATABASE_URL:-postgres://commontime:commontime@postgres:5432/commontime?sslmode=disable}
+      FILE_REPO_PATH: ${GO_FILE_REPO_PATH:-/data/events-store.json}
+      FILE_REPO_MAX_EVENTS: ${GO_FILE_REPO_MAX_EVENTS:-1000}
       CORS_ORIGINS: ${GO_CORS_ORIGINS:-http://localhost:5173}
       TRUSTED_PROXIES: ${GO_TRUSTED_PROXIES:-}
       RATE_LIMIT_RPS: ${GO_RATE_LIMIT_RPS:-5}
       RATE_LIMIT_BURST: ${GO_RATE_LIMIT_BURST:-20}
       MAX_BODY_BYTES: ${GO_MAX_BODY_BYTES:-1048576}
-    depends_on:
-      postgres:
-        condition: service_healthy
+    volumes:
+      - backend_go_data:/data
     ports:
       - "8080:8080"
 
@@ -70,3 +72,4 @@ services:
 
 volumes:
   pgdata:
+  backend_go_data:

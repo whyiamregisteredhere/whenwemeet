@@ -20,15 +20,17 @@ services:
     restart: unless-stopped
     environment:
       SERVER_PORT: 8080
+      STORAGE_BACKEND: ${GO_STORAGE_BACKEND:-postgres}
       DATABASE_URL: ${GO_DATABASE_URL}
+      FILE_REPO_PATH: ${GO_FILE_REPO_PATH:-/data/events-store.json}
+      FILE_REPO_MAX_EVENTS: ${GO_FILE_REPO_MAX_EVENTS:-10000}
       CORS_ORIGINS: ${GO_CORS_ORIGINS}
       TRUSTED_PROXIES: ${GO_TRUSTED_PROXIES:-}
       RATE_LIMIT_RPS: ${GO_RATE_LIMIT_RPS:-5}
       RATE_LIMIT_BURST: ${GO_RATE_LIMIT_BURST:-20}
       MAX_BODY_BYTES: ${GO_MAX_BODY_BYTES:-131072}
-    depends_on:
-      postgres:
-        condition: service_healthy
+    volumes:
+      - backend_go_data:/data
     expose:
       - "8080"
 
@@ -84,5 +86,6 @@ services:
 
 volumes:
   pgdata:
+  backend_go_data:
   caddy_data:
   caddy_config:

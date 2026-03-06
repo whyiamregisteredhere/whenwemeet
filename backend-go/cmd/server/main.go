@@ -30,25 +30,30 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
-	if err != nil {
-		logger.Error("failed to connect db", "error", err)
-		os.Exit(1)
-	}
-	defer pool.Close()
-
-	migrationPaths, err := resolveMigrationPaths()
-	if err != nil {
-		logger.Error("failed to find migration files", "error", err)
-		os.Exit(1)
-	}
-
+	command := ""
 	if len(os.Args) > 1 {
-		switch strings.ToLower(os.Args[1]) {
-		case "migrate":
+		command = strings.ToLower(os.Args[1])
+	}
+
+	var repo repository.EventRepository
+	if cfg.StorageBackend == "postgres" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		pool, err := db.Connect(ctx, cfg.DatabaseURL)
+		if err != nil {
+			logger.Error("failed to connect db", "error", err)
+			os.Exit(1)
+		}
+		defer pool.Close()
+
+		migrationPaths, err := resolveMigrationPaths()
+		if err != nil {
+			logger.Error("failed to find migration files", "error", err)
+			os.Exit(1)
+		}
+
+		if command == "migrate" {
 			if len(os.Args) < 3 || strings.ToLower(os.Args[2]) != "up" {
 				logger.Error("usage", "command", "server migrate up")
 				os.Exit(1)
@@ -61,25 +66,37 @@ func main() {
 			}
 			logger.Info("migrations complete")
 			return
-		case "cleanup":
-			repo := repository.NewPostgresRepo(pool)
-			if err := repo.CleanupExpired(context.Background()); err != nil {
-				logger.Error("cleanup failed", "error", err)
+		}
+
+		for _, migrationPath := range migrationPaths {
+			if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
+				logger.Error("startup migration failed", "error", err, "path", migrationPath)
 				os.Exit(1)
 			}
-			logger.Info("cleanup complete")
+		}
+		repo = repository.NewPostgresRepo(pool)
+	} else {
+		fileRepo, err := repository.NewFileRepo(cfg.FileRepoPath, cfg.FileRepoMaxEvents)
+		if err != nil {
+			logger.Error("failed to initialize file repository", "error", err, "path", cfg.FileRepoPath)
+			os.Exit(1)
+		}
+		repo = fileRepo
+		if command == "migrate" {
+			logger.Info("migrations skipped", "reason", "STORAGE_BACKEND=file")
 			return
 		}
 	}
 
-	for _, migrationPath := range migrationPaths {
-		if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
-			logger.Error("startup migration failed", "error", err, "path", migrationPath)
+	if command == "cleanup" {
+		if err := repo.CleanupExpired(context.Background()); err != nil {
+			logger.Error("cleanup failed", "error", err)
 			os.Exit(1)
 		}
+		logger.Info("cleanup complete")
+		return
 	}
 
-	repo := repository.NewPostgresRepo(pool)
 	svc := service.New(repo)
 	h := handlers.New(svc)
 
@@ -105,7 +122,7 @@ func main() {
 	h.Register(r)
 
 	addr := fmt.Sprintf(":%s", cfg.ServerPort)
-	logger.Info("starting server", "addr", addr)
+	logger.Info("starting server", "addr", addr, "storage_backend", cfg.StorageBackend)
 	if err := r.Run(addr); err != nil {
 		logger.Error("server error", "error", err)
 		os.Exit(1)
@@ -116,6 +133,8 @@ func resolveMigrationPaths() ([]string, error) {
 	files := []string{
 		"0001_init.sql",
 		"0002_participant_event_hides.sql",
+		"0003_calendar_connections.sql",
+		"0004_participant_finalize_notifications.sql",
 	}
 	paths := make([]string, 0, len(files))
 	for _, file := range files {

@@ -89,7 +89,9 @@ cp deploy/.env.prod.example deploy/.env.prod
 
 Edit `deploy/.env.prod`:
 - `APP_DOMAIN=whenwemeet.io` (or your real domain)
-- `POSTGRES_PASSWORD` and `GO_DATABASE_URL`
+- Choose storage mode:
+  - Postgres (default): `GO_STORAGE_BACKEND=postgres` plus `POSTGRES_PASSWORD` and `GO_DATABASE_URL`
+  - File-only: `GO_STORAGE_BACKEND=file`, `GO_FILE_REPO_PATH=/data/events-store.json`, `GO_FILE_REPO_MAX_EVENTS=10000`
 - `GO_CORS_ORIGINS=https://<your-domain>`
 - `VITE_API_BASE_URL=https://<your-domain>`
 - `VITE_APP_BASE_URL=https://<your-domain>`
@@ -201,7 +203,9 @@ cp .env.example .env
 
 Edit `.env` (minimum production values):
 
-- `POSTGRES_PASSWORD=<strong-random-password>`
+- Choose storage mode:
+  - Postgres (default): `GO_STORAGE_BACKEND=postgres`, `POSTGRES_PASSWORD=<strong-random-password>`, and `GO_DATABASE_URL=...`
+  - File-only: `GO_STORAGE_BACKEND=file`, `GO_FILE_REPO_PATH=/data/events-store.json`, `GO_FILE_REPO_MAX_EVENTS=1000`
 - `VITE_APP_BASE_URL=https://your-domain.com`
 - `VITE_API_BASE_URL=https://your-domain.com`
 - `GO_CORS_ORIGINS=https://your-domain.com`
@@ -354,7 +358,14 @@ Recommended minimal edge protection:
 ## 9. Maintenance
 
 Events are long-lived (no forced 30-day expiry).
-Use `last_accessed_at` to review stale events:
+Cleanup expired events:
+
+```bash
+cd backend-go
+go run ./cmd/server cleanup
+```
+
+When using Postgres, you can review stale events with:
 
 ```bash
 docker compose exec postgres psql -U commontime -d commontime \
