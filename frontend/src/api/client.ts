@@ -22,11 +22,14 @@ import type {
   CreateParticipantResponse,
   DuplicateEventRequest,
   DuplicateEventResponse,
+  EventLongPollResponse,
   EventView,
   GroupHistoryEvent,
   GroupSummary,
   ReminderConfig,
   ReminderStatus,
+  UpdateEventRequest,
+  UpdateEventResponse,
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
   TemplateSummary,
@@ -96,6 +99,23 @@ export function getEvent(slug: string, options?: GetEventOptions): Promise<Event
   }
   return request(`/api/events/${slug}`, {
     headers
+  });
+}
+
+type WaitForEventUpdateOptions = {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+};
+
+export function waitForEventUpdate(slug: string, options: WaitForEventUpdateOptions = {}): Promise<EventLongPollResponse> {
+  const params = new URLSearchParams();
+  if (typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs)) {
+    params.set('timeout_ms', String(Math.round(options.timeoutMs)));
+  }
+  const query = params.toString();
+  const encodedSlug = encodeURIComponent(slug);
+  return request(`/api/events/${encodedSlug}/long-poll${query ? `?${query}` : ''}`, {
+    signal: options.signal
   });
 }
 
@@ -274,6 +294,13 @@ export function lockEvent(
 export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}): Promise<DuplicateEventResponse> {
   return request(`/api/events/${slug}/duplicate`, {
     method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateEvent(slug: string, payload: UpdateEventRequest): Promise<UpdateEventResponse> {
+  return request(`/api/events/${slug}`, {
+    method: 'PATCH',
     body: JSON.stringify(payload)
   });
 }

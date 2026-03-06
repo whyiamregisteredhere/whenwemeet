@@ -11,6 +11,7 @@ type Props = {
   days: DayColumn[];
   selectedSlots: Set<string>;
   slotDurationMinutes: number;
+  slotGranularityMinutes?: number;
   rangeStart: string;
   rangeEnd: string;
   onRangeStartChange: (value: string) => void;
@@ -23,6 +24,9 @@ type Props = {
 };
 
 const SLOT_KEY_SEP = '__';
+const MINUTES_IN_HOUR = 60;
+const MIN_RANGE_START_MINUTES = 0;
+const MAX_RANGE_END_MINUTES = 23 * MINUTES_IN_HOUR + 45;
 
 function toSlotKey(dayKey: string, time: string): string {
   return `${dayKey}${SLOT_KEY_SEP}${time}`;
@@ -31,6 +35,9 @@ function toSlotKey(dayKey: string, time: string): string {
 function parseTime(raw: string): number | null {
   const [h, m] = raw.split(':').map((v) => Number.parseInt(v, 10));
   if (Number.isNaN(h) || Number.isNaN(m)) {
+    return null;
+  }
+  if (h < 0 || h > 23 || m < 0 || m > 59) {
     return null;
   }
   return h * 60 + m;
@@ -55,23 +62,48 @@ function formatDurationLabel(totalMinutes: number): string {
   return `${minutes}m`;
 }
 
-function buildRows(start: string, end: string): string[] {
+function buildRows(start: string, end: string, stepMinutes: number): string[] {
   const from = parseTime(start);
   const to = parseTime(end);
-  if (from === null || to === null || to <= from) {
+  if (from === null || to === null || to <= from || stepMinutes < 1) {
     return [];
   }
   const rows: string[] = [];
-  for (let current = from; current < to; current += 15) {
+  for (let current = from; current < to; current += stepMinutes) {
     rows.push(formatTime(current));
   }
   return rows;
+}
+
+function roundUpToStep(minutes: number, stepMinutes: number): number {
+  return Math.ceil(minutes / stepMinutes) * stepMinutes;
+}
+
+function roundDownToStep(minutes: number, stepMinutes: number): number {
+  return Math.floor(minutes / stepMinutes) * stepMinutes;
+}
+
+function buildTimeOptions(minMinutes: number, maxMinutes: number, stepMinutes: number): string[] {
+  if (maxMinutes < minMinutes) {
+    return [];
+  }
+  const start = roundUpToStep(minMinutes, stepMinutes);
+  const end = roundDownToStep(maxMinutes, stepMinutes);
+  if (end < start) {
+    return [];
+  }
+  const out: string[] = [];
+  for (let current = start; current <= end; current += stepMinutes) {
+    out.push(formatTime(current));
+  }
+  return out;
 }
 
 export function ProposedSlotsPicker({
   days,
   selectedSlots,
   slotDurationMinutes,
+  slotGranularityMinutes = 30,
   rangeStart,
   rangeEnd,
   onRangeStartChange,
@@ -83,6 +115,7 @@ export function ProposedSlotsPicker({
   denseDesktop = false
 }: Props) {
   const { pick } = useI18n();
+  const stepMinutes = Number.isFinite(slotGranularityMinutes) && slotGranularityMinutes > 0 ? slotGranularityMinutes : 30;
   const [dragging, setDragging] = useState(false);
   const [dragMode, setDragMode] = useState<'add' | 'remove'>('add');
   const suppressClickRef = useRef(false);
@@ -91,19 +124,44 @@ export function ProposedSlotsPicker({
     moved: boolean;
   } | null>(null);
 
-  const rows = useMemo(() => buildRows(rangeStart, rangeEnd), [rangeStart, rangeEnd]);
+  const rows = useMemo(() => buildRows(rangeStart, rangeEnd, stepMinutes), [rangeStart, rangeEnd, stepMinutes]);
+  const rangeStartMinutes = useMemo(() => parseTime(rangeStart), [rangeStart]);
+  const rangeEndMinutes = useMemo(() => parseTime(rangeEnd), [rangeEnd]);
+  const startTimeOptions = useMemo(() => {
+    const maxStart = Math.min(MAX_RANGE_END_MINUTES - stepMinutes, (rangeEndMinutes ?? MAX_RANGE_END_MINUTES) - stepMinutes);
+    return buildTimeOptions(MIN_RANGE_START_MINUTES, maxStart, stepMinutes);
+  }, [rangeEndMinutes, stepMinutes]);
+  const endTimeOptions = useMemo(() => {
+    const minEnd = Math.max(stepMinutes, (rangeStartMinutes ?? MIN_RANGE_START_MINUTES) + stepMinutes);
+    return buildTimeOptions(minEnd, MAX_RANGE_END_MINUTES, stepMinutes);
+  }, [rangeStartMinutes, stepMinutes]);
+
+  useEffect(() => {
+    if (startTimeOptions.length === 0 || endTimeOptions.length === 0) {
+      return;
+    }
+    if (!startTimeOptions.includes(rangeStart)) {
+      onRangeStartChange(startTimeOptions[0]);
+      return;
+    }
+    if (!endTimeOptions.includes(rangeEnd)) {
+      onRangeEndChange(endTimeOptions[0]);
+      return;
+    }
+  }, [endTimeOptions, onRangeEndChange, onRangeStartChange, rangeEnd, rangeStart, startTimeOptions]);
+
   const selectableTimes = useMemo(() => {
     const from = parseTime(rangeStart);
     const to = parseTime(rangeEnd);
     const set = new Set<string>();
-    if (from === null || to === null || to <= from || slotDurationMinutes < 15 || slotDurationMinutes > 24 * 60) {
+    if (from === null || to === null || to - from < stepMinutes || slotDurationMinutes < 15 || slotDurationMinutes > 24 * 60) {
       return set;
     }
-    for (let current = from; current + slotDurationMinutes <= to; current += 15) {
+    for (let current = from; current + slotDurationMinutes <= to; current += stepMinutes) {
       set.add(formatTime(current));
     }
     return set;
-  }, [rangeStart, rangeEnd, slotDurationMinutes]);
+  }, [rangeStart, rangeEnd, slotDurationMinutes, stepMinutes]);
 
   const coverageByCell = useMemo(() => {
     const rowSet = new Set(rows);
@@ -127,7 +185,7 @@ export function ProposedSlotsPicker({
       const endMinutes = startMinutes + slotDurationMinutes;
       const end = formatTime(endMinutes);
 
-      for (let cursor = startMinutes; cursor < endMinutes; cursor += 15) {
+      for (let cursor = startMinutes; cursor < endMinutes; cursor += stepMinutes) {
         const rowTime = formatTime(cursor);
         if (!rowSet.has(rowTime)) {
           continue;
@@ -140,7 +198,7 @@ export function ProposedSlotsPicker({
     }
 
     return map;
-  }, [rows, selectedSlots, slotDurationMinutes]);
+  }, [rows, selectedSlots, slotDurationMinutes, stepMinutes]);
 
   useEffect(() => {
     const validDays = new Set(days.map((day) => day.key));
@@ -188,23 +246,31 @@ export function ProposedSlotsPicker({
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="grid gap-1 text-xs text-slate-600">
           <span>{pick('Earliest start time', 'Найраніший час початку')}</span>
-          <input
-            type="time"
-            step={900}
+          <select
             value={rangeStart}
             onChange={(e) => onRangeStartChange(e.target.value)}
             className="h-10 rounded-lg border border-emerald-200 bg-white px-2"
-          />
+          >
+            {startTimeOptions.map((option) => (
+              <option key={`start-${option}`} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="grid gap-1 text-xs text-slate-600">
           <span>{pick('Latest end time', 'Найпізніший час завершення')}</span>
-          <input
-            type="time"
-            step={900}
+          <select
             value={rangeEnd}
             onChange={(e) => onRangeEndChange(e.target.value)}
             className="h-10 rounded-lg border border-emerald-200 bg-white px-2"
-          />
+          >
+            {endTimeOptions.map((option) => (
+              <option key={`end-${option}`} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
       <p className="text-[11px] text-slate-500">
@@ -215,7 +281,7 @@ export function ProposedSlotsPicker({
       </p>
       <p className="text-[11px] text-slate-500">
         {pick('Selected time window', 'Обране вікно часу')}: {rangeStart} {pick('to', 'до')} {rangeEnd}.{' '}
-        {pick('Tap a start time every 15 minutes. Each selected start covers', 'Оберіть час початку кожні 15 хвилин. Кожен старт покриває')}{' '}
+        {pick('Tap a start time every', 'Оберіть час початку кожні')} {stepMinutes} {pick('minutes. Each selected start covers', 'хвилин. Кожен старт покриває')}{' '}
         {formatDurationLabel(slotDurationMinutes)}.
       </p>
 

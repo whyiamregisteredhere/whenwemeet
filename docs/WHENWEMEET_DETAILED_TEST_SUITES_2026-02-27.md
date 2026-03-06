@@ -161,6 +161,21 @@ Legend:
 | `K-04` | Lazy mount fallback without observer | Run without `IntersectionObserver` | Content mounts immediately | U | `deferred-mount.test.tsx` | None |
 | `K-05` | Live updates skip hidden tab | Set document hidden and trigger refresh loop | No redundant update call until visible | U+E | `event-page-ui.test.tsx` | None |
 
+### Suite L: Organizer + voter enabled-control matrix (`REQ-MOBILE-01`, `REQ-TZ-01`, `REQ-SHARE-01`)
+
+| Case ID | Subcase | Steps (exact click path) | Expected result | Layer | Current automation | Gap |
+|---|---|---|---|---|---|---|
+| `L-01` | Organizer desktop theme mode buttons | Open organizer event; click `Light` -> `Dark` -> `Auto` | Active theme button updates each click; no dead controls | E | `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-02` | Organizer desktop language mode coverage | On organizer event change language select across all supported locale values | Locale select accepts each value and stays interactive | E | `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-03` | Organizer rename button path | In `Event overview` edit `Event name`; click `Save name` | Success message appears; event title updates | U+E | `event-page-ui.test.tsx`, `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-04` | Organizer share action buttons matrix | Open `Share event` sheet and exercise `Copy link`, `Share`, `Email`, `QR code` | Share dialog opens; all action controls present; QR modal opens/closes | U+E | `event-page-ui.test.tsx`, `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-05` | Organizer close voting/cancel path | Click `Close voting`, verify finalize controls, then `Cancel close` | Finalize controls appear/disappear correctly | U+E | `event-page-ui.test.tsx`, `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-06` | Organizer best-time shortcut | With participant votes present click `Choose this time` in best-time card | Event locks/finalizes and locked-state message appears | U+E | `event-page-ui.test.tsx`, `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-07` | Organizer slot-voters collapsible | Open `Slot voters` panel from collapsed default | Panel expands and participant names render | U+E | `event-page-ui.test.tsx`, `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-08` | Voter join gate + timezone + email opt-in | On voter page click slot without name, switch timezone, enable email opt-in, fill email | Name-required gate shown, timezone updates, email field usable | U+E | `event-page-ui.test.tsx`, `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-09` | Voter vote-type buttons matrix | Click `Can make`, `If needed`, `Can't make` and vote slots in each mode | Brush mode changes and votes save without dead clicks | U+E | `event-page-ui.test.tsx`, `organizer-voter-controls-matrix.spec.ts` | None |
+| `L-10` | Mobile organizer/voter controls | iPhone viewport: organizer opens share sheet; voter switches brush and votes | Core controls are reachable/clickable; no horizontal overflow | E | `mobile-reliability.spec.ts`, `organizer-voter-controls-matrix.spec.ts` | None |
+
 ## 4. Missing functionality (from research) and blocked tests
 
 The following are recommended by deep research but are not yet productized, so full test suites are blocked until feature implementation:

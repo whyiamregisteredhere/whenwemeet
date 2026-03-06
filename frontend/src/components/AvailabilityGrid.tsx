@@ -5,13 +5,16 @@ import { useI18n } from '../lib/i18n';
 import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
 
-type SlotVoteState = 'none' | 'available' | 'cannot_make';
+type SlotVoteState = 'none' | 'available' | 'if_needed' | 'cannot_make';
 
 type Props = {
   event: EventRecord;
   eventSlots: EventSlot[];
   participantTimezone: string;
+  eventLengthLabel?: string;
+  showContextMeta?: boolean;
   selectedSlots: Set<string>;
+  ifNeededSlots: Set<string>;
   cannotMakeSlots: Set<string>;
   heatmap: HeatmapSlot[];
   participantCount: number;
@@ -25,18 +28,26 @@ type Props = {
 type SlotCounts = {
   total: number;
   score: number;
+  available: number;
+  ifNeeded: number;
   cannotMake: number;
 };
 
-function slotScore(total: number): number {
-  return total;
+function slotScore(available: number, ifNeeded: number, cannotMake: number, participantCount: number): number {
+  // Main objective: maximize hard "can make" overlap.
+  // Secondary: if-needed capacity. Last tie-break: fewer cannot-make votes.
+  const normalizedParticipants = Math.max(1, participantCount);
+  return available * 100 + ifNeeded * 10 - cannotMake * (1 / normalizedParticipants);
 }
 
 export function AvailabilityGrid({
   event,
   eventSlots,
   participantTimezone,
+  eventLengthLabel,
+  showContextMeta = true,
   selectedSlots,
+  ifNeededSlots,
   cannotMakeSlots,
   heatmap,
   participantCount,
@@ -47,22 +58,35 @@ export function AvailabilityGrid({
   lockedSlotStartUTCList = []
 }: Props) {
   const { pick } = useI18n();
+  const allowIfNeeded = event.allow_if_needed;
   const slotLengthMinutes = event.slot_duration_minutes || 30;
+  const eventLengthDisplay = eventLengthLabel || `${slotLengthMinutes} ${pick('min', 'хв')}`;
   const grid = useMemo(() => buildGridModelFromSlots(eventSlots, participantTimezone), [eventSlots, participantTimezone]);
   const heatmapBySlot = useMemo(() => new Map(heatmap.map((slot) => [slot.slot_start_utc, slot])), [heatmap]);
-  const maxScore = useMemo(
-    () =>
-      heatmap.reduce((max, slot) => {
-        const score = slotScore(slot.count);
-        return score > max ? score : max;
-      }, 0),
-    [heatmap]
-  );
+  const scoreBounds = useMemo(() => {
+    if (heatmap.length === 0) {
+      return { minScore: 0, maxScore: 0 };
+    }
+    return heatmap.reduce(
+      (acc, slot) => {
+        const available = slot.available_count ?? Math.max(0, (slot.count ?? 0) - (slot.if_needed_count ?? 0));
+        const ifNeeded = slot.if_needed_count ?? 0;
+        const cannotMake = slot.cannot_make_count ?? 0;
+        const score = slotScore(available, ifNeeded, cannotMake, participantCount);
+        return {
+          minScore: Math.min(acc.minScore, score),
+          maxScore: Math.max(acc.maxScore, score)
+        };
+      },
+      { minScore: Number.POSITIVE_INFINITY, maxScore: Number.NEGATIVE_INFINITY }
+    );
+  }, [heatmap, participantCount]);
+  const { minScore, maxScore } = scoreBounds;
   const maxCount = useMemo(() => heatmap.reduce((max, slot) => (slot.count > max ? slot.count : max), 0), [heatmap]);
 
   const [dragging, setDragging] = useState(false);
   const [dragTarget, setDragTarget] = useState<SlotVoteState>('available');
-  const [voteBrush, setVoteBrush] = useState<'available' | 'cannot_make'>('available');
+  const [voteBrush, setVoteBrush] = useState<'available' | 'if_needed' | 'cannot_make'>('available');
 
   const legendCounts = useMemo(() => {
     if (maxCount <= 0) {
@@ -78,11 +102,11 @@ export function AvailabilityGrid({
   }, [maxCount]);
 
   const bestThreshold = useMemo(() => {
-    if (maxScore <= 0) {
-      return 1;
+    if (maxScore <= minScore) {
+      return minScore;
     }
-    return Math.max(1, maxScore * 0.7);
-  }, [maxScore]);
+    return minScore + (maxScore - minScore) * 0.7;
+  }, [minScore, maxScore]);
 
   const rowCount = grid.rowTimes.length;
   const colCount = grid.days.length;
@@ -102,19 +126,27 @@ export function AvailabilityGrid({
   const getSlotCounts = (slotStartUTC: string): SlotCounts => {
     const row = heatmapBySlot.get(slotStartUTC);
     if (!row) {
-      return { total: 0, score: 0, cannotMake: 0 };
+      return { total: 0, score: 0, available: 0, ifNeeded: 0, cannotMake: 0 };
     }
     const total = row.count ?? 0;
+    const available = row.available_count ?? Math.max(0, total - (row.if_needed_count ?? 0));
+    const ifNeeded = row.if_needed_count ?? 0;
+    const cannotMake = row.cannot_make_count ?? 0;
     return {
       total,
-      score: slotScore(total),
-      cannotMake: row.cannot_make_count ?? 0
+      score: slotScore(available, ifNeeded, cannotMake, participantCount),
+      available,
+      ifNeeded,
+      cannotMake
     };
   };
 
   const getSelectedState = (slotStartUTC: string): SlotVoteState => {
     if (selectedSlots.has(slotStartUTC)) {
       return 'available';
+    }
+    if (ifNeededSlots.has(slotStartUTC)) {
+      return 'if_needed';
     }
     if (cannotMakeSlots.has(slotStartUTC)) {
       return 'cannot_make';
@@ -133,20 +165,20 @@ export function AvailabilityGrid({
   };
 
   const slotBackground = (score: number): string => {
-    if (score <= 0 || maxScore <= 0) {
+    if (maxScore <= minScore) {
       return '#f6f7f3';
     }
-    const normalized = score / maxScore;
+    const normalized = (score - minScore) / (maxScore - minScore);
     // Higher availability should appear visually darker.
     const lightness = 92 - normalized * 62;
     return `hsl(172 78% ${lightness.toFixed(1)}%)`;
   };
 
   const countTextClass = (score: number): string => {
-    if (score <= 0 || maxScore <= 0) {
+    if (maxScore <= minScore) {
       return 'text-slate-500';
     }
-    const normalized = score / maxScore;
+    const normalized = (score - minScore) / (maxScore - minScore);
     return normalized >= 0.45 ? 'text-white drop-shadow-sm' : 'text-teal-900';
   };
 
@@ -158,11 +190,13 @@ export function AvailabilityGrid({
       onPointerUp={() => setDragging(false)}
       onPointerCancel={() => setDragging(false)}
     >
-      <div className="mb-3 grid gap-1 text-xs text-slate-600 sm:grid-cols-3 sm:gap-3">
-        <p>{pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}</p>
-        <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
-        <p>{pick('Event length', 'Тривалість події')}: {slotLengthMinutes} {pick('min', 'хв')}</p>
-      </div>
+      {showContextMeta && (
+        <div className="mb-3 grid gap-1 text-xs text-slate-600 sm:grid-cols-3 sm:gap-3">
+          <p>{pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}</p>
+          <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
+          <p>{pick('Event length', 'Тривалість події')}: {eventLengthDisplay}</p>
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap gap-2 text-[11px]">
         {!isReadOnly && (
           <>
@@ -170,6 +204,12 @@ export function AvailabilityGrid({
               <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-teal-500" />
               {pick('You selected', 'Ви обрали')}
             </span>
+            {allowIfNeeded && (
+              <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+                <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-amber-400" />
+                {pick('If needed', 'Якщо потрібно')}
+              </span>
+            )}
             <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
               <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-rose-400" />
               {pick("You can't make", 'Ви не можете')}
@@ -198,6 +238,17 @@ export function AvailabilityGrid({
             >
               {pick('Can make', 'Можу')}
             </button>
+            {allowIfNeeded && (
+              <button
+                type="button"
+                className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
+                  voteBrush === 'if_needed' ? 'bg-amber-500 text-white' : 'text-slate-700'
+                }`}
+                onClick={() => setVoteBrush('if_needed')}
+              >
+                {pick('If needed', 'Якщо потрібно')}
+              </button>
+            )}
             <button
               type="button"
               className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
@@ -263,6 +314,8 @@ export function AvailabilityGrid({
                   className += ' border-amber-400 bg-amber-200';
                 } else if (selectedState === 'available') {
                   className += ' border-2 border-teal-700';
+                } else if (selectedState === 'if_needed') {
+                  className += ' border-2 border-amber-500';
                 } else if (selectedState === 'cannot_make') {
                   className += ' border-2 border-rose-600';
                 } else {
@@ -275,10 +328,14 @@ export function AvailabilityGrid({
                   ? 'text-amber-900'
                   : selectedState === 'available'
                     ? 'text-white drop-shadow-sm'
+                    : selectedState === 'if_needed'
+                      ? 'text-amber-900'
                     : selectedState === 'cannot_make'
                       ? 'text-rose-700'
                       : countTextClass(counts.score);
-                const titleText = `${counts.total} ${pick('can make', 'можуть')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}, ${participantCount} ${pick('participants', 'учасників')}`;
+                const titleText = allowIfNeeded
+                  ? `${counts.available} ${pick('can make', 'можуть')}, ${counts.ifNeeded} ${pick('if needed', 'якщо потрібно')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}, ${participantCount} ${pick('participants', 'учасників')}`
+                  : `${counts.available} ${pick('can make', 'можуть')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}, ${participantCount} ${pick('participants', 'учасників')}`;
 
                 return (
                   <button
@@ -292,10 +349,12 @@ export function AvailabilityGrid({
                       locked
                         ? undefined
                         : selectedState === 'cannot_make'
-                          ? { backgroundColor: '#fee2e2' }
-                          : {
-                              backgroundColor: slotBackground(counts.score)
-                            }
+                        ? { backgroundColor: '#fee2e2' }
+                        : selectedState === 'if_needed'
+                          ? { backgroundColor: '#fef3c7' }
+                        : {
+                            backgroundColor: slotBackground(counts.score)
+                          }
                     }
                     tabIndex={-1}
                     onPointerDown={(eventPointer) => {
@@ -322,6 +381,8 @@ export function AvailabilityGrid({
                     <span style={{ minHeight: 16, display: 'block', height: 16, lineHeight: '16px', width: '100%' }}>
                       {selectedState === 'available' && !locked ? (
                         <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-teal-900">✓</span>
+                      ) : selectedState === 'if_needed' && !locked ? (
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-amber-700">~</span>
                       ) : selectedState === 'cannot_make' && !locked ? (
                         <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-rose-700">×</span>
                       ) : null}
@@ -330,7 +391,9 @@ export function AvailabilityGrid({
                       {isDimmed ? '·' : counts.total}
                     </span>
                     <span className="sr-only">
-                      {counts.total} {pick('can make', 'можуть')}, {counts.cannotMake} {pick("can't make", 'не можуть')}
+                      {allowIfNeeded
+                        ? `${counts.available} ${pick('can make', 'можуть')}, ${counts.ifNeeded} ${pick('if needed', 'якщо потрібно')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}`
+                        : `${counts.available} ${pick('can make', 'можуть')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}`}
                     </span>
                   </button>
                 );

@@ -180,11 +180,18 @@ async function applyTheme(page, themeName) {
 async function applyTemplate(page, templateName) {
   const summary = page.locator('summary', { hasText: /Layout template/i }).first();
   const target = page.getByRole('button', { name: templateName, exact: true });
-  if (!(await target.first().isVisible().catch(() => false))) {
-    await summary.click();
+  if (await target.first().isVisible().catch(() => false)) {
+    await target.first().click();
+    await page.waitForTimeout(120);
+    return;
   }
+  const hasSummary = await summary.isVisible().catch(() => false);
+  if (!hasSummary) {
+    return;
+  }
+  await summary.click();
   if (!(await target.first().isVisible().catch(() => false))) {
-    await summary.click();
+    return;
   }
   await target.first().click();
   await page.waitForTimeout(120);
@@ -276,11 +283,25 @@ async function captureOrganizerAndParticipant(page, data) {
   await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
   await shot(page, '16-organizer-open-auto-classic-desktop.png');
 
-  await page.locator('summary', { hasText: /Advanced organizer tools/i }).click();
-  await shot(page, '17-organizer-simple-collapsed-tools-desktop.png');
-  await page.locator('summary', { hasText: /Advanced organizer tools/i }).click();
-  await page.getByRole('button', { name: 'Enter finalize mode' }).click();
-  await shot(page, '18-organizer-advanced-finalize-mode-desktop.png');
+  const organizerToolsSummary = page.locator('summary', { hasText: /Organizer panel|Advanced organizer tools/i }).first();
+  if (await organizerToolsSummary.isVisible().catch(() => false)) {
+    await organizerToolsSummary.click();
+    await shot(page, '17-organizer-simple-collapsed-tools-desktop.png');
+    await organizerToolsSummary.click();
+  } else {
+    await shot(page, '17-organizer-simple-collapsed-tools-desktop.png');
+  }
+  const closeVotingButton = page.getByRole('button', { name: 'Close voting' });
+  if (await closeVotingButton.isVisible().catch(() => false)) {
+    await closeVotingButton.click();
+    await shot(page, '18-organizer-advanced-finalize-mode-desktop.png');
+    const cancelCloseButton = page.getByRole('button', { name: 'Cancel close' });
+    if (await cancelCloseButton.isVisible().catch(() => false)) {
+      await cancelCloseButton.click();
+    }
+  } else {
+    await shot(page, '18-organizer-advanced-finalize-mode-desktop.png');
+  }
 
   await applyTheme(page, 'Light');
   await shot(page, '19-organizer-open-light-desktop.png');

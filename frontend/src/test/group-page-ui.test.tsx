@@ -91,6 +91,7 @@ describe('GroupPage behavior', () => {
         event_timezone: 'UTC',
         slot_duration_minutes: 30,
         allow_if_needed: false,
+        anonymous_mode: false,
         start_date: '2026-01-20',
         end_date: '2026-01-20',
         daily_start_time: '18:00',

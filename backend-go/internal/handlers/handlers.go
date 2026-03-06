@@ -71,12 +71,14 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.POST("/events/:slug/calendar/writeback", h.triggerCalendarWriteback)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug", h.getEvent)
+		api.PATCH("/events/:slug", h.updateEvent)
 		api.POST("/events/:slug/duplicate", h.duplicateEvent)
 		api.PATCH("/events/:slug/reminders", h.updateReminders)
 		api.POST("/events/:slug/reminders/send", h.sendReminders)
 		api.GET("/events/:slug/reminders/status", h.getReminderStatus)
 		api.GET("/events/:slug/results.png", h.resultsImage)
 		api.GET("/events/:slug/stream", h.streamEvent)
+		api.GET("/events/:slug/long-poll", h.longPollEvent)
 		api.DELETE("/events/:slug", h.deleteEvent)
 		api.POST("/events/:slug/participants", h.createParticipant)
 		api.PATCH("/events/:slug/participants/:participant_id", h.updateParticipant)
@@ -165,6 +167,25 @@ func (h *Handler) deleteEvent(c *gin.Context) {
 		"deleted": true,
 	})
 	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) updateEvent(c *gin.Context) {
+	slug := c.Param("slug")
+	var req service.UpdateEventInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	out, err := h.svc.UpdateEvent(c.Request.Context(), slug, req)
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	h.streams.Publish(slug)
+	h.emitWebhook(slug, "poll.updated", gin.H{
+		"title": out.Event.Title,
+	})
+	c.JSON(http.StatusOK, out)
 }
 
 func (h *Handler) createParticipant(c *gin.Context) {
