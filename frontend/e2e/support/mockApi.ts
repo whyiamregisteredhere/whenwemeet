@@ -2,6 +2,7 @@ import type { BrowserContext, Route } from '@playwright/test';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 type EventType = 'one_time' | 'recurring';
+type CalendarOverlayProvider = 'google' | 'outlook';
 
 type EventRecord = {
   id: string;
@@ -11,6 +12,8 @@ type EventRecord = {
   event_timezone: string;
   slot_duration_minutes: number;
   allow_if_needed: boolean;
+  anonymous_mode: boolean;
+  access_passcode_required: boolean;
   start_date: string;
   end_date: string;
   daily_start_time: string;
@@ -55,6 +58,7 @@ type HeatmapSlot = {
   count: number;
   available_count: number;
   if_needed_count: number;
+  cannot_make_count: number;
 };
 
 type EventView = {
@@ -64,6 +68,7 @@ type EventView = {
   heatmap: HeatmapSlot[];
   my_availability: string[];
   my_if_needed_availability: string[];
+  my_cannot_make_availability: string[];
   slot_votes: Record<string, SlotVote[]>;
   is_organizer_view: boolean;
 };
@@ -74,6 +79,8 @@ type CreateEventPayload = {
   event_timezone?: string;
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
+  anonymous_mode?: boolean;
+  access_passcode?: string;
   proposed_slots?: Array<{
     date?: string;
     weekday?: number;
@@ -85,6 +92,7 @@ type ParticipantInput = {
   name?: string;
   timezone?: string;
   anonymous?: boolean;
+  access_passcode?: string;
 };
 
 type AvailabilityInput = {
@@ -92,14 +100,66 @@ type AvailabilityInput = {
   edit_token?: string;
   slot_start_utc?: string[];
   if_needed_slot_start_utc?: string[];
+  cannot_make_slot_start_utc?: string[];
+};
+
+type CalendarProviderStatus = {
+  enabled: boolean;
+  status: 'ready' | 'not_configured' | 'error';
+  display_name: string;
+  setup_hint: string;
+  missing_required_env: string[];
+};
+
+type CalendarConnectionCalendar = {
+  id: string;
+  name: string;
+  is_primary: boolean;
+  selected_for_conflicts: boolean;
+  selected_for_writeback: boolean;
+};
+
+type CalendarConnectionState = {
+  provider: CalendarOverlayProvider;
+  status: 'active' | 'revoked' | 'error';
+  account_email: string;
+  connected_at: string;
+  updated_at: string;
+  token_expires_at: string | null;
+  scopes: string[];
+  calendars: CalendarConnectionCalendar[];
+};
+
+type CalendarWritebackAttempt = {
+  provider: string;
+  provider_calendar_id: string;
+  provider_event_id: string;
+  status: 'pending' | 'success' | 'failed';
+  error: string;
+  trigger: string;
+  slot_start_utc: string;
+  slot_end_utc: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type CalendarWritebackState = {
+  feature_enabled: boolean;
+  writeback_enabled: boolean;
+  auto_writeback_on_finalize: boolean;
+  preferred_provider: 'auto' | CalendarOverlayProvider;
+  updated_at: string;
+  last_writeback: CalendarWritebackAttempt | null;
 };
 
 type EventState = {
   event: EventRecord;
+  accessPasscode: string;
   organizerToken: string;
   eventSlots: EventSlot[];
   participants: Map<string, { participant: Participant; editToken: string }>;
   availabilityByParticipant: Map<string, string[]>;
+  cannotMakeByParticipant: Map<string, string[]>;
   hiddenParticipants: Set<string>;
   reminders: {
     deadline_utc: string;
@@ -118,6 +178,8 @@ type EventState = {
     last_error: string;
     last_delivered_at: string | null;
   } | null;
+  calendarConnections: Map<CalendarOverlayProvider, CalendarConnectionState>;
+  calendarWriteback: CalendarWritebackState;
 };
 
 type GroupRecord = {
@@ -150,6 +212,7 @@ type SeedOneTimeEventInput = {
   timezone: string;
   slotDurationMinutes: number;
   slots: SeedSlot[];
+  accessPasscode?: string;
 };
 
 const DEFAULT_DURATION_MINUTES = 30;
@@ -321,17 +384,35 @@ function extractGroupSlugFromPath(pathname: string): string | null {
   return decodeURIComponent(match[1]);
 }
 
+function extractCalendarProviderFromPath(pathname: string): CalendarOverlayProvider | null {
+  const match = pathname.match(/\/(google|outlook)(?:\/|$)/);
+  if (!match) {
+    return null;
+  }
+  return match[1] === 'outlook' ? 'outlook' : 'google';
+}
+
 export class MockApiServer {
   private readonly events = new Map<string, EventState>();
   private readonly groups = new Map<string, GroupRecord>();
   private readonly nowMs: () => number;
   private readonly trafficUniqueVisitors30d: number;
   private readonly adsMinUniqueVisitors30d: number;
+  private readonly overlayProviders: Record<CalendarOverlayProvider, CalendarProviderStatus>;
+  private readonly calendarWritebackFeatureEnabled: boolean;
   private eventCounter = 0;
   private groupCounter = 0;
   private participantCounter = 0;
 
-  constructor(options: { nowMs?: number; trafficUniqueVisitors30d?: number; adsMinUniqueVisitors30d?: number } = {}) {
+  constructor(
+    options: {
+      nowMs?: number;
+      trafficUniqueVisitors30d?: number;
+      adsMinUniqueVisitors30d?: number;
+      calendarWritebackFeatureEnabled?: boolean;
+      overlayProviders?: Partial<Record<CalendarOverlayProvider, Partial<CalendarProviderStatus>>>;
+    } = {}
+  ) {
     if (typeof options.nowMs === 'number') {
       const fixedNow = options.nowMs;
       this.nowMs = () => fixedNow;
@@ -340,6 +421,36 @@ export class MockApiServer {
     }
     this.trafficUniqueVisitors30d = typeof options.trafficUniqueVisitors30d === 'number' ? options.trafficUniqueVisitors30d : 5200;
     this.adsMinUniqueVisitors30d = typeof options.adsMinUniqueVisitors30d === 'number' ? options.adsMinUniqueVisitors30d : 100000;
+    this.calendarWritebackFeatureEnabled = options.calendarWritebackFeatureEnabled !== false;
+    this.overlayProviders = {
+      google: {
+        enabled: true,
+        status: 'ready',
+        display_name: 'Google Calendar',
+        setup_hint: 'OAuth configured. Connect to import busy/free blocks.',
+        missing_required_env: []
+      },
+      outlook: {
+        enabled: true,
+        status: 'ready',
+        display_name: 'Outlook Calendar',
+        setup_hint: 'OAuth configured. Connect to import busy/free blocks.',
+        missing_required_env: []
+      }
+    };
+    if (options.overlayProviders) {
+      for (const provider of ['google', 'outlook'] as CalendarOverlayProvider[]) {
+        const partial = options.overlayProviders[provider];
+        if (!partial) {
+          continue;
+        }
+        this.overlayProviders[provider] = {
+          ...this.overlayProviders[provider],
+          ...partial,
+          missing_required_env: partial.missing_required_env ? [...partial.missing_required_env] : [...this.overlayProviders[provider].missing_required_env]
+        };
+      }
+    }
   }
 
   private nowDate(): Date {
@@ -370,10 +481,123 @@ export class MockApiServer {
       eventTimezone: input.timezone,
       slotDurationMinutes: input.slotDurationMinutes,
       slots: input.slots,
-      allowIfNeeded: false
+      allowIfNeeded: false,
+      accessPasscode: input.accessPasscode
     });
     this.events.set(slug, state);
     return slug;
+  }
+
+  setOverlayProviderStatus(provider: CalendarOverlayProvider, status: Partial<CalendarProviderStatus>): void {
+    this.overlayProviders[provider] = {
+      ...this.overlayProviders[provider],
+      ...status,
+      missing_required_env: status.missing_required_env ? [...status.missing_required_env] : [...this.overlayProviders[provider].missing_required_env]
+    };
+  }
+
+  seedCalendarConnection(
+    slug: string,
+    input: {
+      provider: CalendarOverlayProvider;
+      status?: 'active' | 'revoked' | 'error';
+      accountEmail?: string;
+      calendars?: CalendarConnectionCalendar[];
+      scopes?: string[];
+    }
+  ): void {
+    const state = this.events.get(slug);
+    if (!state) {
+      return;
+    }
+    const now = this.nowISO();
+    const calendars = input.calendars && input.calendars.length > 0 ? input.calendars.map((calendar) => ({ ...calendar })) : this.defaultCalendars(input.provider);
+    state.calendarConnections.set(input.provider, {
+      provider: input.provider,
+      status: input.status || 'active',
+      account_email: input.accountEmail || `owner@${input.provider}.example`,
+      connected_at: now,
+      updated_at: now,
+      token_expires_at: null,
+      scopes: input.scopes ? [...input.scopes] : ['Calendars.Read'],
+      calendars
+    });
+  }
+
+  setCalendarWritebackState(
+    slug: string,
+    input: Partial<Pick<CalendarWritebackState, 'feature_enabled' | 'writeback_enabled' | 'auto_writeback_on_finalize' | 'preferred_provider'>> & {
+      last_writeback?: CalendarWritebackAttempt | null;
+    }
+  ): void {
+    const state = this.events.get(slug);
+    if (!state) {
+      return;
+    }
+    state.calendarWriteback = {
+      ...state.calendarWriteback,
+      ...input,
+      last_writeback: input.last_writeback === undefined ? state.calendarWriteback.last_writeback : input.last_writeback,
+      updated_at: this.nowISO()
+    };
+  }
+
+  private defaultCalendars(provider: CalendarOverlayProvider): CalendarConnectionCalendar[] {
+    if (provider === 'google') {
+      return [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        },
+        {
+          id: 'team',
+          name: 'Team',
+          is_primary: false,
+          selected_for_conflicts: true,
+          selected_for_writeback: false
+        }
+      ];
+    }
+    return [
+      {
+        id: 'default',
+        name: 'Default',
+        is_primary: true,
+        selected_for_conflicts: true,
+        selected_for_writeback: true
+      }
+    ];
+  }
+
+  private calendarConnectionSummary(connection: CalendarConnectionState) {
+    return {
+      provider: connection.provider,
+      status: connection.status,
+      account_email: connection.account_email,
+      connected_at: connection.connected_at,
+      updated_at: connection.updated_at,
+      token_expires_at: connection.token_expires_at,
+      scopes: [...connection.scopes],
+      calendar_count: connection.calendars.length,
+      selected_conflict_calendar_count: connection.calendars.filter((calendar) => calendar.selected_for_conflicts).length,
+      selected_writeback_calendar_id: connection.calendars.find((calendar) => calendar.selected_for_writeback)?.id || ''
+    };
+  }
+
+  private calendarWritebackPayload(slug: string, state: EventState) {
+    return {
+      slug,
+      feature_enabled: state.calendarWriteback.feature_enabled,
+      event_locked: state.event.is_locked,
+      writeback_enabled: state.calendarWriteback.writeback_enabled,
+      auto_writeback_on_finalize: state.calendarWriteback.auto_writeback_on_finalize,
+      preferred_provider: state.calendarWriteback.preferred_provider,
+      updated_at: state.calendarWriteback.updated_at,
+      last_writeback: state.calendarWriteback.last_writeback
+    };
   }
 
   private nextSlug(): string {
@@ -397,6 +621,8 @@ export class MockApiServer {
     slotDurationMinutes: number;
     slots: SeedSlot[];
     allowIfNeeded: boolean;
+    anonymousMode?: boolean;
+    accessPasscode?: string;
   }): EventState {
     const createdAt = this.nowISO();
     const expiresAt = new Date(this.nowMs() + 365 * 24 * 60 * 60 * 1000).toISOString();
@@ -434,6 +660,7 @@ export class MockApiServer {
     const dailyStartTime = startMinutes.length > 0 ? formatMinutes(Math.min(...startMinutes)) : '09:00';
     const dailyEndTime = endMinutes.length > 0 ? formatMinutes(Math.max(...endMinutes)) : '10:00';
 
+    const normalizedAccessPasscode = (input.accessPasscode || '').trim();
     const eventRecord: EventRecord = {
       id: this.nextId('event'),
       slug: input.slug,
@@ -442,6 +669,8 @@ export class MockApiServer {
       event_timezone: input.eventTimezone,
       slot_duration_minutes: slotDurationMinutes,
       allow_if_needed: input.allowIfNeeded,
+      anonymous_mode: Boolean(input.anonymousMode),
+      access_passcode_required: normalizedAccessPasscode.length > 0,
       start_date: startDate,
       end_date: endDate,
       daily_start_time: dailyStartTime,
@@ -456,13 +685,24 @@ export class MockApiServer {
 
     return {
       event: eventRecord,
+      accessPasscode: normalizedAccessPasscode,
       organizerToken: this.nextId('org-token'),
       eventSlots,
       participants: new Map(),
       availabilityByParticipant: new Map(),
+      cannotMakeByParticipant: new Map(),
       hiddenParticipants: new Set(),
       reminders: null,
-      webhook: null
+      webhook: null,
+      calendarConnections: new Map(),
+      calendarWriteback: {
+        feature_enabled: this.calendarWritebackFeatureEnabled,
+        writeback_enabled: false,
+        auto_writeback_on_finalize: false,
+        preferred_provider: 'auto',
+        updated_at: this.nowISO(),
+        last_writeback: null
+      }
     };
   }
 
@@ -507,6 +747,16 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'GET' && path === '/api/calendar/overlay/providers') {
+      await this.handleCalendarOverlayProviders(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/calendar\/overlay\/oauth\/(google|outlook)\/start$/.test(path)) {
+      await this.handleCalendarOverlayOAuthStart(route);
+      return;
+    }
+
     if (method === 'POST' && path === '/api/calendar/overlay/ics') {
       await this.handleCalendarOverlay(route);
       return;
@@ -539,6 +789,41 @@ export class MockApiServer {
 
     if (method === 'PATCH' && /^\/api\/events\/[^/]+\/integrations\/webhook$/.test(path)) {
       await this.handleUpdateWebhookIntegration(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/integrations\/calendar\/connections$/.test(path)) {
+      await this.handleGetCalendarConnections(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/integrations\/calendar\/connections\/(google|outlook)\/calendars$/.test(path)) {
+      await this.handleGetCalendarConnectionCalendars(route);
+      return;
+    }
+
+    if (method === 'PATCH' && /^\/api\/events\/[^/]+\/integrations\/calendar\/connections\/(google|outlook)\/config$/.test(path)) {
+      await this.handleUpdateCalendarConnectionConfig(route);
+      return;
+    }
+
+    if (method === 'DELETE' && /^\/api\/events\/[^/]+\/integrations\/calendar\/connections\/(google|outlook)$/.test(path)) {
+      await this.handleDeleteCalendarConnection(route);
+      return;
+    }
+
+    if (method === 'PATCH' && /^\/api\/events\/[^/]+\/integrations\/calendar$/.test(path)) {
+      await this.handleUpdateCalendarWritebackIntegration(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/calendar\/writeback\/status$/.test(path)) {
+      await this.handleCalendarWritebackStatus(route);
+      return;
+    }
+
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/calendar\/writeback$/.test(path)) {
+      await this.handleTriggerCalendarWriteback(route);
       return;
     }
 
@@ -630,7 +915,9 @@ export class MockApiServer {
       eventTimezone: (payload.event_timezone || '').trim() || 'UTC',
       slotDurationMinutes: payload.slot_duration_minutes ?? DEFAULT_DURATION_MINUTES,
       slots,
-      allowIfNeeded: Boolean(payload.allow_if_needed)
+      allowIfNeeded: Boolean(payload.allow_if_needed),
+      anonymousMode: Boolean(payload.anonymous_mode),
+      accessPasscode: payload.access_passcode
     });
 
     this.events.set(slug, state);
@@ -664,8 +951,10 @@ export class MockApiServer {
     const editToken = reqHeaders['x-edit-token'] || requestUrl.searchParams.get('edit_token');
     const organizerToken = reqHeaders['x-organizer-token'] || requestUrl.searchParams.get('organizer_token');
     const isOrganizerView = organizerToken === state.organizerToken;
+    let authorizedParticipantId: string | null = null;
 
     let myAvailability: string[] = [];
+    let myCannotMakeAvailability: string[] = [];
     if (participantId || editToken) {
       if (!participantId || !editToken) {
         await this.error(route, 401, 'participant_id and edit_token are required together');
@@ -680,19 +969,35 @@ export class MockApiServer {
         await this.error(route, 401, 'Invalid participant credentials');
         return;
       }
+      authorizedParticipantId = participantId;
       myAvailability = state.availabilityByParticipant.get(participantId) || [];
+      myCannotMakeAvailability = state.cannotMakeByParticipant.get(participantId) || [];
     }
+
+    const participants = [...state.participants.entries()]
+      .filter(([participantId]) => !state.hiddenParticipants.has(participantId))
+      .map(([participantId, entry]) => {
+        if (isOrganizerView) {
+          return entry.participant;
+        }
+        if (authorizedParticipantId && participantId === authorizedParticipantId) {
+          return entry.participant;
+        }
+        return {
+          ...entry.participant,
+          name: ''
+        };
+      });
 
     const payload: EventView = {
       event: state.event,
       event_slots: state.eventSlots,
-      participants: [...state.participants.entries()]
-        .filter(([participantId]) => !state.hiddenParticipants.has(participantId))
-        .map(([, entry]) => entry.participant),
+      participants,
       heatmap: this.buildHeatmap(state),
       my_availability: myAvailability,
       my_if_needed_availability: [],
-      slot_votes: this.buildSlotVotes(state),
+      my_cannot_make_availability: myCannotMakeAvailability,
+      slot_votes: isOrganizerView ? this.buildSlotVotes(state) : undefined,
       is_organizer_view: isOrganizerView
     };
 
@@ -946,7 +1251,16 @@ export class MockApiServer {
     }
 
     const payload = this.parseJson<ParticipantInput>(route);
-    const anonymous = Boolean(payload.anonymous);
+    const requiredPasscode = (state.accessPasscode || '').trim();
+    if (requiredPasscode && (payload.access_passcode || '').trim() !== requiredPasscode) {
+      await this.error(route, 400, 'invalid access_passcode');
+      return;
+    }
+    const anonymous = Boolean(payload.anonymous || state.event.anonymous_mode);
+    if (!anonymous && (payload.name || '').trim() === '') {
+      await this.error(route, 400, 'name is required');
+      return;
+    }
     const participantId = this.nextId('p');
     const editToken = this.nextId('edit');
     const participant: Participant = {
@@ -963,6 +1277,7 @@ export class MockApiServer {
       editToken
     });
     state.availabilityByParticipant.set(participantId, []);
+    state.cannotMakeByParticipant.set(participantId, []);
     this.recordWebhookDelivery(state, 'participant.created');
 
     await this.json(route, 201, {
@@ -999,7 +1314,9 @@ export class MockApiServer {
       eventTimezone: state.event.event_timezone,
       slotDurationMinutes: state.event.slot_duration_minutes,
       slots: sourceSlots,
-      allowIfNeeded: state.event.allow_if_needed
+      allowIfNeeded: state.event.allow_if_needed,
+      anonymousMode: state.event.anonymous_mode,
+      accessPasscode: state.accessPasscode
     });
     this.events.set(nextSlug, duplicated);
 
@@ -1086,6 +1403,290 @@ export class MockApiServer {
       parsed_events: busyIntervals.length,
       busy_blocks: busyBlocks,
       suggested_slots: suggestedSlots
+    });
+  }
+
+  private async handleCalendarOverlayProviders(route: Route): Promise<void> {
+    await this.json(route, 200, {
+      providers: {
+        google: { ...this.overlayProviders.google, missing_required_env: [...this.overlayProviders.google.missing_required_env] },
+        outlook: { ...this.overlayProviders.outlook, missing_required_env: [...this.overlayProviders.outlook.missing_required_env] }
+      }
+    });
+  }
+
+  private async handleCalendarOverlayOAuthStart(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const provider = extractCalendarProviderFromPath(requestUrl.pathname);
+    if (!provider) {
+      await this.error(route, 400, 'provider is required');
+      return;
+    }
+    const status = this.overlayProviders[provider];
+    if (!status.enabled) {
+      await this.error(route, 400, status.setup_hint || 'Calendar provider is not configured on this server.');
+      return;
+    }
+    await this.json(route, 200, {
+      provider,
+      authorization_url: `https://example.test/oauth/${provider}?state=${this.nextId('oauth')}`
+    });
+  }
+
+  private async handleGetCalendarConnections(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const organizerToken = route.request().headers()['x-organizer-token'] || requestUrl.searchParams.get('organizer_token') || '';
+    if (!organizerToken || organizerToken !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    await this.json(route, 200, {
+      connections: [...state.calendarConnections.values()].map((connection) => this.calendarConnectionSummary(connection))
+    });
+  }
+
+  private async handleGetCalendarConnectionCalendars(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    const provider = extractCalendarProviderFromPath(requestUrl.pathname);
+    if (!slug || !provider) {
+      await this.error(route, 400, 'Invalid calendar connection path');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const organizerToken = route.request().headers()['x-organizer-token'] || requestUrl.searchParams.get('organizer_token') || '';
+    if (!organizerToken || organizerToken !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    const connection = state.calendarConnections.get(provider);
+    if (!connection) {
+      await this.error(route, 404, 'Calendar connection not found');
+      return;
+    }
+    await this.json(route, 200, {
+      provider,
+      connection: this.calendarConnectionSummary(connection),
+      calendars: connection.calendars.map((calendar) => ({ ...calendar }))
+    });
+  }
+
+  private async handleUpdateCalendarConnectionConfig(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    const provider = extractCalendarProviderFromPath(requestUrl.pathname);
+    if (!slug || !provider) {
+      await this.error(route, 400, 'Invalid calendar connection path');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{
+      organizer_token?: string;
+      conflict_calendar_ids?: string[];
+      writeback_calendar_id?: string;
+    }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    const connection = state.calendarConnections.get(provider);
+    if (!connection) {
+      await this.error(route, 404, 'Calendar connection not found');
+      return;
+    }
+    const conflictIDs = new Set(Array.isArray(payload.conflict_calendar_ids) ? payload.conflict_calendar_ids.filter((id) => typeof id === 'string') : []);
+    const writebackID = typeof payload.writeback_calendar_id === 'string' ? payload.writeback_calendar_id : '';
+    let writebackFound = false;
+    connection.calendars = connection.calendars.map((calendar) => {
+      const selectedForWriteback = writebackID.length > 0 && calendar.id === writebackID;
+      if (selectedForWriteback) {
+        writebackFound = true;
+      }
+      return {
+        ...calendar,
+        selected_for_conflicts: conflictIDs.has(calendar.id),
+        selected_for_writeback: selectedForWriteback
+      };
+    });
+    if (!writebackFound && writebackID.length > 0) {
+      await this.error(route, 400, 'writeback calendar not found');
+      return;
+    }
+    connection.updated_at = this.nowISO();
+    state.calendarConnections.set(provider, connection);
+    await this.json(route, 200, {
+      provider,
+      connection: this.calendarConnectionSummary(connection),
+      calendars: connection.calendars.map((calendar) => ({ ...calendar }))
+    });
+  }
+
+  private async handleDeleteCalendarConnection(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    const provider = extractCalendarProviderFromPath(requestUrl.pathname);
+    if (!slug || !provider) {
+      await this.error(route, 400, 'Invalid calendar connection path');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ organizer_token?: string }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    state.calendarConnections.delete(provider);
+    await this.json(route, 200, {});
+  }
+
+  private async handleUpdateCalendarWritebackIntegration(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{
+      organizer_token?: string;
+      writeback_enabled?: boolean;
+      auto_writeback_on_finalize?: boolean;
+      preferred_provider?: 'auto' | CalendarOverlayProvider;
+    }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    state.calendarWriteback = {
+      ...state.calendarWriteback,
+      writeback_enabled: payload.writeback_enabled ?? state.calendarWriteback.writeback_enabled,
+      auto_writeback_on_finalize: payload.auto_writeback_on_finalize ?? state.calendarWriteback.auto_writeback_on_finalize,
+      preferred_provider: payload.preferred_provider || state.calendarWriteback.preferred_provider,
+      updated_at: this.nowISO()
+    };
+    await this.json(route, 200, this.calendarWritebackPayload(slug, state));
+  }
+
+  private async handleCalendarWritebackStatus(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const organizerToken = route.request().headers()['x-organizer-token'] || requestUrl.searchParams.get('organizer_token') || '';
+    if (!organizerToken || organizerToken !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    await this.json(route, 200, this.calendarWritebackPayload(slug, state));
+  }
+
+  private async handleTriggerCalendarWriteback(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{
+      organizer_token?: string;
+      provider?: 'auto' | CalendarOverlayProvider;
+    }>(route);
+    if (!payload.organizer_token || payload.organizer_token !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    if (!state.event.is_locked || !state.event.locked_slot_start_utc || !state.event.locked_slot_end_utc) {
+      await this.error(route, 400, 'event must be locked before writeback');
+      return;
+    }
+    if (!state.calendarWriteback.feature_enabled || !state.calendarWriteback.writeback_enabled) {
+      await this.error(route, 400, 'calendar writeback is disabled');
+      return;
+    }
+
+    const activeConnections = [...state.calendarConnections.values()].filter((connection) => connection.status === 'active');
+    if (activeConnections.length === 0) {
+      await this.error(route, 400, 'no active calendar connections');
+      return;
+    }
+
+    const requestedProvider = payload.provider || state.calendarWriteback.preferred_provider;
+    const resolvedProvider =
+      requestedProvider && requestedProvider !== 'auto'
+        ? requestedProvider
+        : state.calendarWriteback.preferred_provider !== 'auto'
+          ? state.calendarWriteback.preferred_provider
+          : activeConnections[0].provider;
+    const connection = state.calendarConnections.get(resolvedProvider);
+    if (!connection || connection.status !== 'active') {
+      await this.error(route, 400, 'selected provider is not active');
+      return;
+    }
+    const writebackCalendar = connection.calendars.find((calendar) => calendar.selected_for_writeback) || connection.calendars[0];
+    if (!writebackCalendar) {
+      await this.error(route, 400, 'no writeback calendar configured');
+      return;
+    }
+
+    const now = this.nowISO();
+    const writeback: CalendarWritebackAttempt = {
+      provider: resolvedProvider,
+      provider_calendar_id: writebackCalendar.id,
+      provider_event_id: `evt-${this.nextId('wb')}`,
+      status: 'success',
+      error: '',
+      trigger: 'manual',
+      slot_start_utc: state.event.locked_slot_start_utc,
+      slot_end_utc: state.event.locked_slot_end_utc,
+      created_at: now,
+      updated_at: now
+    };
+    state.calendarWriteback = {
+      ...state.calendarWriteback,
+      last_writeback: writeback,
+      updated_at: now
+    };
+    await this.json(route, 200, {
+      status: 'success',
+      writeback
     });
   }
 
@@ -1318,6 +1919,19 @@ export class MockApiServer {
       await this.error(route, 400, 'url is required when webhook is enabled');
       return;
     }
+    if (enabled) {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        await this.error(route, 400, 'invalid webhook url');
+        return;
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        await this.error(route, 400, 'invalid webhook url');
+        return;
+      }
+    }
     if (!state.webhook) {
       state.webhook = {
         url: '',
@@ -1443,7 +2057,8 @@ export class MockApiServer {
         continue;
       }
       const selectedSlots = state.availabilityByParticipant.get(participantId) || [];
-      if (selectedSlots.length === 0) {
+      const cannotMakeSlots = state.cannotMakeByParticipant.get(participantId) || [];
+      if (selectedSlots.length === 0 && cannotMakeSlots.length === 0) {
         count += 1;
       }
     }
@@ -1518,7 +2133,12 @@ export class MockApiServer {
     const nextSlots = [...new Set(nextSlotsRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
       a.localeCompare(b)
     );
+    const nextCannotMakeRaw = Array.isArray(payload.cannot_make_slot_start_utc) ? payload.cannot_make_slot_start_utc : [];
+    const nextCannotMake = [...new Set(nextCannotMakeRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
+      a.localeCompare(b)
+    );
     state.availabilityByParticipant.set(participantId, nextSlots);
+    state.cannotMakeByParticipant.set(participantId, nextCannotMake);
     this.recordWebhookDelivery(state, 'availability.updated');
 
     await this.json(route, 200, {
@@ -1663,8 +2283,10 @@ export class MockApiServer {
 
   private buildHeatmap(state: EventState): HeatmapSlot[] {
     const countBySlot = new Map<string, number>();
+    const cannotMakeBySlot = new Map<string, number>();
     for (const slot of state.eventSlots) {
       countBySlot.set(slot.slot_start_utc, 0);
+      cannotMakeBySlot.set(slot.slot_start_utc, 0);
     }
 
     for (const [participantId, selectedSlots] of state.availabilityByParticipant.entries()) {
@@ -1679,14 +2301,28 @@ export class MockApiServer {
       }
     }
 
+    for (const [participantId, selectedSlots] of state.cannotMakeByParticipant.entries()) {
+      if (state.hiddenParticipants.has(participantId)) {
+        continue;
+      }
+      for (const slot of selectedSlots) {
+        if (!cannotMakeBySlot.has(slot)) {
+          continue;
+        }
+        cannotMakeBySlot.set(slot, (cannotMakeBySlot.get(slot) || 0) + 1);
+      }
+    }
+
     return state.eventSlots.map((slot) => {
       const count = countBySlot.get(slot.slot_start_utc) || 0;
+      const cannotMakeCount = cannotMakeBySlot.get(slot.slot_start_utc) || 0;
       return {
         slot_start_utc: slot.slot_start_utc,
         slot_end_utc: slot.slot_end_utc,
         count,
         available_count: count,
-        if_needed_count: 0
+        if_needed_count: 0,
+        cannot_make_count: cannotMakeCount
       };
     });
   }

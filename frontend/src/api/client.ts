@@ -1,4 +1,10 @@
 import type {
+  CalendarWritebackStatus,
+  TriggerCalendarWritebackRequest,
+  TriggerCalendarWritebackResponse,
+  UpdateCalendarWritebackIntegrationRequest,
+  CalendarConnectionCalendarsResponse,
+  CalendarConnectionsResponse,
   CalendarOverlayRequest,
   CalendarOverlayResponse,
   CalendarOverlayOAuthStartRequest,
@@ -16,11 +22,14 @@ import type {
   CreateParticipantResponse,
   DuplicateEventRequest,
   DuplicateEventResponse,
+  EventLongPollResponse,
   EventView,
   GroupHistoryEvent,
   GroupSummary,
   ReminderConfig,
   ReminderStatus,
+  UpdateEventRequest,
+  UpdateEventResponse,
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
   TemplateSummary,
@@ -28,7 +37,8 @@ import type {
   WebhookConfigRequest,
   WebhookStatus,
   UpdateParticipantPayload,
-  UpdateParticipantResponse
+  UpdateParticipantResponse,
+  UpdateCalendarConnectionConfigRequest
 } from '../types/api';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -92,6 +102,23 @@ export function getEvent(slug: string, options?: GetEventOptions): Promise<Event
   });
 }
 
+type WaitForEventUpdateOptions = {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+};
+
+export function waitForEventUpdate(slug: string, options: WaitForEventUpdateOptions = {}): Promise<EventLongPollResponse> {
+  const params = new URLSearchParams();
+  if (typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs)) {
+    params.set('timeout_ms', String(Math.round(options.timeoutMs)));
+  }
+  const query = params.toString();
+  const encodedSlug = encodeURIComponent(slug);
+  return request(`/api/events/${encodedSlug}/long-poll${query ? `?${query}` : ''}`, {
+    signal: options.signal
+  });
+}
+
 export function getTemplates(): Promise<{ templates: TemplateSummary[] }> {
   return request('/api/templates');
 }
@@ -112,6 +139,72 @@ export function startCalendarOverlayOAuth(
   payload: CalendarOverlayOAuthStartRequest
 ): Promise<CalendarOverlayOAuthStartResponse> {
   return request(`/api/calendar/overlay/oauth/${provider}/start`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getCalendarConnections(slug: string, organizerToken: string): Promise<CalendarConnectionsResponse> {
+  return request(`/api/events/${slug}/integrations/calendar/connections`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function getCalendarConnectionCalendars(
+  slug: string,
+  provider: CalendarOverlayProvider,
+  organizerToken: string
+): Promise<CalendarConnectionCalendarsResponse> {
+  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}/calendars`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function updateCalendarConnectionConfig(
+  slug: string,
+  provider: CalendarOverlayProvider,
+  payload: UpdateCalendarConnectionConfigRequest
+): Promise<CalendarConnectionCalendarsResponse> {
+  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}/config`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function deleteCalendarConnection(slug: string, provider: CalendarOverlayProvider, organizerToken: string): Promise<void> {
+  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ organizer_token: organizerToken })
+  });
+}
+
+export function updateCalendarWritebackIntegration(
+  slug: string,
+  payload: UpdateCalendarWritebackIntegrationRequest
+): Promise<CalendarWritebackStatus> {
+  return request(`/api/events/${slug}/integrations/calendar`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getCalendarWritebackStatus(slug: string, organizerToken: string): Promise<CalendarWritebackStatus> {
+  return request(`/api/events/${slug}/calendar/writeback/status`, {
+    headers: {
+      'X-Organizer-Token': organizerToken
+    }
+  });
+}
+
+export function triggerCalendarWriteback(
+  slug: string,
+  payload: TriggerCalendarWritebackRequest
+): Promise<TriggerCalendarWritebackResponse> {
+  return request(`/api/events/${slug}/calendar/writeback`, {
     method: 'POST',
     body: JSON.stringify(payload)
   });
@@ -201,6 +294,13 @@ export function lockEvent(
 export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}): Promise<DuplicateEventResponse> {
   return request(`/api/events/${slug}/duplicate`, {
     method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateEvent(slug: string, payload: UpdateEventRequest): Promise<UpdateEventResponse> {
+  return request(`/api/events/${slug}`, {
+    method: 'PATCH',
     body: JSON.stringify(payload)
   });
 }

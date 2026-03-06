@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"sort"
 	"strconv"
@@ -25,8 +27,11 @@ const (
 	eventTypeRecurring      = "recurring"
 	voteTypeAvailable       = "available"
 	voteTypeIfNeeded        = "if_needed"
+	voteTypeCannotMake      = "cannot_make"
 	minCustomSlugLen        = 3
 	maxCustomSlugLen        = 64
+	minPasscodeLen          = 4
+	maxPasscodeLen          = 128
 	maxBackgroundDataURLLen = 450000
 	maxSlugCreateAttempts   = 5
 )
@@ -71,11 +76,13 @@ type ProposedSlotInput struct {
 type CreateEventInput struct {
 	Title               string              `json:"title"`
 	CustomSlug          string              `json:"custom_slug,omitempty"`
+	AccessPasscode      string              `json:"access_passcode,omitempty"`
 	BackgroundImageData string              `json:"background_image_data_url,omitempty"`
 	EventType           string              `json:"event_type"`
 	EventTimezone       string              `json:"event_timezone"`
 	SlotDurationMinutes int                 `json:"slot_duration_minutes"`
 	AllowIfNeeded       bool                `json:"allow_if_needed"`
+	AnonymousMode       bool                `json:"anonymous_mode"`
 	ProposedSlots       []ProposedSlotInput `json:"proposed_slots"`
 }
 
@@ -86,24 +93,37 @@ type CreateEventOutput struct {
 }
 
 type EventView struct {
-	Event                  models.Event                     `json:"event"`
-	EventSlots             []models.EventSlot               `json:"event_slots"`
-	Participants           []models.Participant             `json:"participants"`
-	Heatmap                []models.HeatmapSlot             `json:"heatmap"`
-	MyAvailability         []string                         `json:"my_availability,omitempty"`
-	MyIfNeededAvailability []string                         `json:"my_if_needed_availability,omitempty"`
-	SlotVotes              map[string][]SlotVoteParticipant `json:"slot_votes,omitempty"`
-	IsOrganizerView        bool                             `json:"is_organizer_view"`
+	Event                    models.Event                     `json:"event"`
+	EventSlots               []models.EventSlot               `json:"event_slots"`
+	Participants             []models.Participant             `json:"participants"`
+	Heatmap                  []models.HeatmapSlot             `json:"heatmap"`
+	MyAvailability           []string                         `json:"my_availability,omitempty"`
+	MyIfNeededAvailability   []string                         `json:"my_if_needed_availability,omitempty"`
+	MyCannotMakeAvailability []string                         `json:"my_cannot_make_availability,omitempty"`
+	SlotVotes                map[string][]SlotVoteParticipant `json:"slot_votes,omitempty"`
+	IsOrganizerView          bool                             `json:"is_organizer_view"`
 }
 
 type CreateParticipantInput struct {
-	Name      string `json:"name"`
-	Timezone  string `json:"timezone"`
-	Anonymous bool   `json:"anonymous"`
+	Name              string `json:"name"`
+	Timezone          string `json:"timezone"`
+	Anonymous         bool   `json:"anonymous"`
+	AccessPasscode    string `json:"access_passcode,omitempty"`
+	NotificationEmail string `json:"notification_email"`
+	NotifyOnFinalize  bool   `json:"notify_on_finalize"`
 }
 
 type DeleteEventInput struct {
 	OrganizerToken string `json:"organizer_token"`
+}
+
+type UpdateEventInput struct {
+	OrganizerToken string `json:"organizer_token"`
+	Title          string `json:"title"`
+}
+
+type UpdateEventOutput struct {
+	Event models.Event `json:"event"`
 }
 
 type SlotVoteParticipant struct {
@@ -118,10 +138,11 @@ type CreateParticipantOutput struct {
 }
 
 type ReplaceAvailabilityInput struct {
-	Timezone              string   `json:"timezone"`
-	EditToken             string   `json:"edit_token"`
-	SlotStartsUTC         []string `json:"slot_start_utc"`
-	IfNeededSlotStartsUTC []string `json:"if_needed_slot_start_utc"`
+	Timezone                string   `json:"timezone"`
+	EditToken               string   `json:"edit_token"`
+	SlotStartsUTC           []string `json:"slot_start_utc"`
+	IfNeededSlotStartsUTC   []string `json:"if_needed_slot_start_utc"`
+	CannotMakeSlotStartsUTC []string `json:"cannot_make_slot_start_utc"`
 }
 
 type ReplaceAvailabilityOutput struct {
@@ -191,6 +212,17 @@ func normalizeBackgroundImageDataURL(raw string) (string, error) {
 	return "", fmt.Errorf("background_image_data_url must be a base64 image data URL")
 }
 
+func normalizeAccessPasscode(raw string) (string, error) {
+	passcode := strings.TrimSpace(raw)
+	if passcode == "" {
+		return "", nil
+	}
+	if len(passcode) < minPasscodeLen || len(passcode) > maxPasscodeLen {
+		return "", fmt.Errorf("access_passcode must be %d-%d characters", minPasscodeLen, maxPasscodeLen)
+	}
+	return passcode, nil
+}
+
 func (s *Service) CheckSlugAvailability(ctx context.Context, rawSlug string) (string, bool, error) {
 	slug, err := normalizeCustomSlug(rawSlug)
 	if err != nil {
@@ -250,6 +282,14 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 	if err != nil {
 		return CreateEventOutput{}, err
 	}
+	accessPasscode, err := normalizeAccessPasscode(in.AccessPasscode)
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
+	accessPasscodeHash := ""
+	if accessPasscode != "" {
+		accessPasscodeHash = utils.HashToken(accessPasscode)
+	}
 
 	orgToken, err := utils.NewToken()
 	if err != nil {
@@ -276,6 +316,8 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 			EventTimezone:      tz,
 			SlotDurationMins:   slotDurationMins,
 			AllowIfNeeded:      in.AllowIfNeeded,
+			AnonymousMode:      in.AnonymousMode,
+			AccessPasscodeHash: accessPasscodeHash,
 			StartDate:          startDate,
 			EndDate:            endDate,
 			DailyStartTime:     dailyStart,
@@ -286,6 +328,7 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 			ProposedSlots: slots,
 		})
 		if createErr == nil {
+			ev.AccessPasscodeRequired = accessPasscodeHash != ""
 			return CreateEventOutput{Event: ev, Slug: slug, OrganizerToken: orgToken}, nil
 		}
 		if errors.Is(createErr, repository.ErrConflict) {
@@ -305,6 +348,7 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 	if err != nil {
 		return EventView{}, err
 	}
+	ev.AccessPasscodeRequired = strings.TrimSpace(ev.AccessPasscodeHash) != ""
 	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
 		return EventView{}, err
 	}
@@ -372,6 +416,11 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 				return EventView{}, err
 			}
 			out.MyIfNeededAvailability = ifNeededAvail
+			cannotMakeAvail, err := s.repo.GetParticipantCannotMakeAvailability(ctx, participantID)
+			if err != nil {
+				return EventView{}, err
+			}
+			out.MyCannotMakeAvailability = cannotMakeAvail
 		}
 	}
 
@@ -421,8 +470,15 @@ func (s *Service) ValidateEventStream(ctx context.Context, slug string) error {
 
 func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateParticipantInput) (CreateParticipantOutput, error) {
 	trimmedName := strings.TrimSpace(in.Name)
-	if !in.Anonymous && trimmedName == "" {
-		return CreateParticipantOutput{}, fmt.Errorf("name is required")
+	notificationEmail := strings.ToLower(strings.TrimSpace(in.NotificationEmail))
+	notifyOnFinalize := in.NotifyOnFinalize || notificationEmail != ""
+	if notifyOnFinalize && notificationEmail == "" {
+		return CreateParticipantOutput{}, fmt.Errorf("notification_email is required when notify_on_finalize is enabled")
+	}
+	if notificationEmail != "" {
+		if _, err := mail.ParseAddress(notificationEmail); err != nil {
+			return CreateParticipantOutput{}, fmt.Errorf("invalid notification_email")
+		}
 	}
 	if _, err := utils.ParseTimezone(in.Timezone); err != nil {
 		return CreateParticipantOutput{}, err
@@ -432,8 +488,23 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	if err != nil {
 		return CreateParticipantOutput{}, err
 	}
+	ev.AccessPasscodeRequired = strings.TrimSpace(ev.AccessPasscodeHash) != ""
+	if ev.AccessPasscodeHash != "" {
+		accessPasscode, err := normalizeAccessPasscode(in.AccessPasscode)
+		if err != nil {
+			return CreateParticipantOutput{}, err
+		}
+		candidateHash := utils.HashToken(accessPasscode)
+		if subtle.ConstantTimeCompare([]byte(candidateHash), []byte(ev.AccessPasscodeHash)) != 1 {
+			return CreateParticipantOutput{}, fmt.Errorf("invalid access_passcode")
+		}
+	}
 	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
 		return CreateParticipantOutput{}, err
+	}
+	effectiveAnonymous := in.Anonymous || ev.AnonymousMode
+	if !effectiveAnonymous && trimmedName == "" {
+		return CreateParticipantOutput{}, fmt.Errorf("name is required")
 	}
 
 	token, err := utils.NewToken()
@@ -442,15 +513,17 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	}
 
 	storedName := trimmedName
-	if in.Anonymous {
+	if effectiveAnonymous {
 		storedName = ""
 	}
 
 	p, err := s.repo.CreateParticipant(ctx, repository.CreateParticipantInput{
-		EventID:       ev.ID,
-		Name:          storedName,
-		Timezone:      in.Timezone,
-		EditTokenHash: utils.HashToken(token),
+		EventID:           ev.ID,
+		Name:              storedName,
+		Timezone:          in.Timezone,
+		NotificationEmail: notificationEmail,
+		NotifyOnFinalize:  notifyOnFinalize,
+		EditTokenHash:     utils.HashToken(token),
 	})
 	if err != nil {
 		return CreateParticipantOutput{}, err
@@ -464,6 +537,21 @@ func (s *Service) DeleteEvent(ctx context.Context, slug string, in DeleteEventIn
 		return fmt.Errorf("organizer_token is required")
 	}
 	return s.repo.DeleteEvent(ctx, slug, utils.HashToken(in.OrganizerToken))
+}
+
+func (s *Service) UpdateEvent(ctx context.Context, slug string, in UpdateEventInput) (UpdateEventOutput, error) {
+	if strings.TrimSpace(in.OrganizerToken) == "" {
+		return UpdateEventOutput{}, fmt.Errorf("organizer_token is required")
+	}
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return UpdateEventOutput{}, fmt.Errorf("title is required")
+	}
+	updated, err := s.repo.UpdateEventTitle(ctx, slug, utils.HashToken(in.OrganizerToken), title)
+	if err != nil {
+		return UpdateEventOutput{}, err
+	}
+	return UpdateEventOutput{Event: updated}, nil
 }
 
 func (s *Service) ReplaceAvailability(ctx context.Context, slug string, participantID string, in ReplaceAvailabilityInput) (ReplaceAvailabilityOutput, error) {
@@ -518,7 +606,7 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 		allowed[slot.SlotStartUTC] = slotEnd.UTC()
 	}
 
-	votesBySlot := make(map[string]string, len(in.SlotStartsUTC)+len(in.IfNeededSlotStartsUTC))
+	votesBySlot := make(map[string]string, len(in.SlotStartsUTC)+len(in.IfNeededSlotStartsUTC)+len(in.CannotMakeSlotStartsUTC))
 	parseAndValidate := func(raw string) (string, time.Time, error) {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
@@ -549,6 +637,16 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 			if _, exists := votesBySlot[rfc]; !exists {
 				votesBySlot[rfc] = voteTypeIfNeeded
 			}
+		}
+	}
+
+	for _, v := range in.CannotMakeSlotStartsUTC {
+		rfc, _, err := parseAndValidate(v)
+		if err != nil {
+			return ReplaceAvailabilityOutput{}, err
+		}
+		if _, exists := votesBySlot[rfc]; !exists {
+			votesBySlot[rfc] = voteTypeCannotMake
 		}
 	}
 
@@ -911,6 +1009,34 @@ func normalizeProposedSlots(inputs []ProposedSlotInput, mode string, loc *time.L
 	dailyEnd := formatMinutes(timeMax + slotDurationMins)
 
 	return out, startDate, endDate, dailyStart, dailyEnd, nil
+}
+
+func (s *Service) UpsertCalendarConnection(ctx context.Context, in repository.UpsertCalendarConnectionInput) (repository.CalendarConnection, error) {
+	return s.repo.UpsertCalendarConnection(ctx, in)
+}
+
+func (s *Service) ListCalendarConnections(ctx context.Context, eventID string) ([]repository.CalendarConnection, error) {
+	return s.repo.ListCalendarConnections(ctx, eventID)
+}
+
+func (s *Service) GetCalendarConnection(ctx context.Context, eventID string, provider string) (repository.CalendarConnection, error) {
+	return s.repo.GetCalendarConnection(ctx, eventID, provider)
+}
+
+func (s *Service) DeleteCalendarConnection(ctx context.Context, eventID string, provider string) error {
+	return s.repo.DeleteCalendarConnection(ctx, eventID, provider)
+}
+
+func (s *Service) ReplaceCalendarConnectionCalendars(ctx context.Context, connectionID string, calendars []repository.CalendarConnectionCalendar) error {
+	return s.repo.ReplaceCalendarConnectionCalendars(ctx, connectionID, calendars)
+}
+
+func (s *Service) ListCalendarConnectionCalendars(ctx context.Context, connectionID string) ([]repository.CalendarConnectionCalendar, error) {
+	return s.repo.ListCalendarConnectionCalendars(ctx, connectionID)
+}
+
+func (s *Service) UpdateCalendarConnectionSelections(ctx context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	return s.repo.UpdateCalendarConnectionSelections(ctx, connectionID, conflictCalendarIDs, writebackCalendarID)
 }
 
 func parseSlotTime(raw string) (int, int, error) {

@@ -11,6 +11,9 @@ type Event struct {
 	EventTimezone          string    `json:"event_timezone"`
 	SlotDurationMins       int       `json:"slot_duration_minutes"`
 	AllowIfNeeded          bool      `json:"allow_if_needed"`
+	AnonymousMode          bool      `json:"anonymous_mode"`
+	AccessPasscodeHash     string    `json:"-"`
+	AccessPasscodeRequired bool      `json:"access_passcode_required"`
 	StartDate              string    `json:"start_date"`
 	EndDate                string    `json:"end_date"`
 	DailyStartTime         string    `json:"daily_start_time"`
@@ -25,19 +28,22 @@ type Event struct {
 }
 
 type Participant struct {
-	ID        string    `json:"id"`
-	EventID   string    `json:"event_id"`
-	Name      string    `json:"name"`
-	Timezone  string    `json:"timezone"`
-	CreatedAt time.Time `json:"created_at"`
+	ID                string    `json:"id"`
+	EventID           string    `json:"event_id"`
+	Name              string    `json:"name"`
+	Timezone          string    `json:"timezone"`
+	NotificationEmail string    `json:"-"`
+	NotifyOnFinalize  bool      `json:"-"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type HeatmapSlot struct {
-	SlotStartUTC   string `json:"slot_start_utc"`
-	SlotEndUTC     string `json:"slot_end_utc"`
-	Count          int    `json:"count"`
-	AvailableCount int    `json:"available_count"`
-	IfNeededCount  int    `json:"if_needed_count"`
+	SlotStartUTC    string `json:"slot_start_utc"`
+	SlotEndUTC      string `json:"slot_end_utc"`
+	Count           int    `json:"count"`
+	AvailableCount  int    `json:"available_count"`
+	IfNeededCount   int    `json:"if_needed_count"`
+	CannotMakeCount int    `json:"cannot_make_count"`
 }
 
 type EventSlot struct {

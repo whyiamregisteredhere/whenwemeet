@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"commontime-go/internal/models"
@@ -40,6 +41,8 @@ type CreateEventInput struct {
 	EventTimezone      string
 	SlotDurationMins   int
 	AllowIfNeeded      bool
+	AnonymousMode      bool
+	AccessPasscodeHash string
 	StartDate          string
 	EndDate            string
 	DailyStartTime     string
@@ -50,10 +53,12 @@ type CreateEventInput struct {
 }
 
 type CreateParticipantInput struct {
-	EventID       string
-	Name          string
-	Timezone      string
-	EditTokenHash string
+	EventID           string
+	Name              string
+	Timezone          string
+	NotificationEmail string
+	NotifyOnFinalize  bool
+	EditTokenHash     string
 }
 
 type SlotVoter struct {
@@ -73,10 +78,44 @@ type AvailabilityVote struct {
 	VoteType     string
 }
 
+type UpsertCalendarConnectionInput struct {
+	EventID      string
+	Provider     string
+	AccountEmail string
+	AccessToken  string
+	RefreshToken string
+	TokenExpires *time.Time
+	Scopes       []string
+	Status       string
+}
+
+type CalendarConnection struct {
+	ID           string
+	EventID      string
+	Provider     string
+	AccountEmail string
+	AccessToken  string
+	RefreshToken string
+	TokenExpires *time.Time
+	Scopes       []string
+	Status       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type CalendarConnectionCalendar struct {
+	ProviderCalendarID   string
+	Name                 string
+	IsPrimary            bool
+	SelectedForConflicts bool
+	SelectedForWriteback bool
+}
+
 type EventRepository interface {
 	CleanupExpired(ctx context.Context) error
 	DeleteExpiredBySlug(ctx context.Context, slug string) error
 	DeleteEvent(ctx context.Context, slug string, organizerTokenHash string) error
+	UpdateEventTitle(ctx context.Context, slug string, organizerTokenHash string, title string) (models.Event, error)
 	TouchEventAccess(ctx context.Context, eventID string) error
 	CreateEvent(ctx context.Context, in CreateEventInput) (models.Event, error)
 	EventSlugExists(ctx context.Context, slug string) (bool, error)
@@ -94,10 +133,18 @@ type EventRepository interface {
 	GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error)
 	GetParticipantAvailability(ctx context.Context, participantID string) ([]string, error)
 	GetParticipantIfNeededAvailability(ctx context.Context, participantID string) ([]string, error)
+	GetParticipantCannotMakeAvailability(ctx context.Context, participantID string) ([]string, error)
 	HideParticipantEvent(ctx context.Context, participantID string, eventID string) error
 	IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error)
 	GetLockedSlots(ctx context.Context, eventID string) ([]LockedSlot, error)
 	LockEvent(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error)
+	UpsertCalendarConnection(ctx context.Context, in UpsertCalendarConnectionInput) (CalendarConnection, error)
+	ListCalendarConnections(ctx context.Context, eventID string) ([]CalendarConnection, error)
+	GetCalendarConnection(ctx context.Context, eventID string, provider string) (CalendarConnection, error)
+	DeleteCalendarConnection(ctx context.Context, eventID string, provider string) error
+	ReplaceCalendarConnectionCalendars(ctx context.Context, connectionID string, calendars []CalendarConnectionCalendar) error
+	ListCalendarConnectionCalendars(ctx context.Context, connectionID string) ([]CalendarConnectionCalendar, error)
+	UpdateCalendarConnectionSelections(ctx context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error
 }
 
 type PostgresRepo struct {
@@ -136,6 +183,32 @@ func (r *PostgresRepo) DeleteEvent(ctx context.Context, slug string, organizerTo
 	return ErrNotFound
 }
 
+func (r *PostgresRepo) UpdateEventTitle(ctx context.Context, slug string, organizerTokenHash string, title string) (models.Event, error) {
+	row := r.pool.QueryRow(ctx, `
+		UPDATE events
+		SET title = $3
+		WHERE slug = $1 AND organizer_token_hash = $2
+		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
+			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
+			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
+	`, slug, organizerTokenHash, title)
+	updated, err := scanEvent(row)
+	if err == nil {
+		return updated, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return models.Event{}, err
+	}
+	var exists bool
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE slug = $1)`, slug).Scan(&exists); err != nil {
+		return models.Event{}, mapPgErr(err)
+	}
+	if exists {
+		return models.Event{}, ErrUnauthorized
+	}
+	return models.Event{}, ErrNotFound
+}
+
 func (r *PostgresRepo) TouchEventAccess(ctx context.Context, eventID string) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE events
@@ -157,12 +230,12 @@ func (r *PostgresRepo) CreateEvent(ctx context.Context, in CreateEventInput) (mo
 	row := tx.QueryRow(ctx, `
 		INSERT INTO events (
 			id, slug, title, background_image_data_url, event_type, event_timezone, slot_duration_minutes, start_date, end_date, daily_start_time, daily_end_time,
-			allow_if_needed, organizer_token_hash, expires_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
+			allow_if_needed, anonymous_mode, access_passcode_hash, organizer_token_hash, expires_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
 			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
-			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at
-	`, id, in.Slug, in.Title, in.BackgroundImage, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.OrganizerTokenHash, in.ExpiresAt)
+			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
+	`, id, in.Slug, in.Title, in.BackgroundImage, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.AnonymousMode, in.AccessPasscodeHash, in.OrganizerTokenHash, in.ExpiresAt)
 
 	ev, err := scanEvent(row)
 	if err != nil {
@@ -207,9 +280,9 @@ func (r *PostgresRepo) EventSlugExists(ctx context.Context, slug string) (bool, 
 
 func (r *PostgresRepo) GetEventBySlug(ctx context.Context, slug string) (models.Event, error) {
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
+		SELECT id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
 			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
-			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at
+			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
 		FROM events
 		WHERE slug = $1
 	`, slug)
@@ -262,13 +335,13 @@ func (r *PostgresRepo) GetEventSlots(ctx context.Context, eventID string) ([]mod
 func (r *PostgresRepo) CreateParticipant(ctx context.Context, in CreateParticipantInput) (models.Participant, error) {
 	id := uuid.NewString()
 	row := r.pool.QueryRow(ctx, `
-		INSERT INTO participants (id, event_id, name, timezone, edit_token_hash)
-		VALUES ($1,$2,$3,$4,$5)
-		RETURNING id, event_id, name, timezone, created_at
-	`, id, in.EventID, in.Name, in.Timezone, in.EditTokenHash)
+		INSERT INTO participants (id, event_id, name, timezone, notification_email, notify_on_finalize, edit_token_hash)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)
+		RETURNING id, event_id, name, timezone, notification_email, notify_on_finalize, created_at
+	`, id, in.EventID, in.Name, in.Timezone, in.NotificationEmail, in.NotifyOnFinalize, in.EditTokenHash)
 
 	var p models.Participant
-	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.CreatedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
 		return models.Participant{}, mapPgErr(err)
 	}
 	return p, nil
@@ -365,7 +438,8 @@ func (r *PostgresRepo) GetHeatmap(ctx context.Context, eventID string) ([]models
 			a.slot_end_utc,
 			COUNT(*) FILTER (WHERE a.vote_type = 'available') AS available_count,
 			COUNT(*) FILTER (WHERE a.vote_type = 'if_needed') AS if_needed_count,
-			COUNT(*) AS c
+			COUNT(*) FILTER (WHERE a.vote_type = 'cannot_make') AS cannot_make_count,
+			COUNT(*) FILTER (WHERE a.vote_type IN ('available', 'if_needed')) AS c
 		FROM availability a
 		JOIN participants p ON p.id = a.participant_id
 		LEFT JOIN participant_event_hides h
@@ -384,16 +458,18 @@ func (r *PostgresRepo) GetHeatmap(ctx context.Context, eventID string) ([]models
 		var start, end time.Time
 		var availableCount int
 		var ifNeededCount int
+		var cannotMakeCount int
 		var count int
-		if err := rows.Scan(&start, &end, &availableCount, &ifNeededCount, &count); err != nil {
+		if err := rows.Scan(&start, &end, &availableCount, &ifNeededCount, &cannotMakeCount, &count); err != nil {
 			return nil, err
 		}
 		out = append(out, models.HeatmapSlot{
-			SlotStartUTC:   start.UTC().Format(time.RFC3339),
-			SlotEndUTC:     end.UTC().Format(time.RFC3339),
-			Count:          count,
-			AvailableCount: availableCount,
-			IfNeededCount:  ifNeededCount,
+			SlotStartUTC:    start.UTC().Format(time.RFC3339),
+			SlotEndUTC:      end.UTC().Format(time.RFC3339),
+			Count:           count,
+			AvailableCount:  availableCount,
+			IfNeededCount:   ifNeededCount,
+			CannotMakeCount: cannotMakeCount,
 		})
 	}
 	return out, rows.Err()
@@ -406,7 +482,7 @@ func (r *PostgresRepo) GetSlotVoters(ctx context.Context, eventID string) ([]Slo
 		JOIN participants p ON p.id = a.participant_id
 		LEFT JOIN participant_event_hides h
 			ON h.participant_id = p.id AND h.event_id = p.event_id
-		WHERE p.event_id = $1 AND h.participant_id IS NULL
+		WHERE p.event_id = $1 AND h.participant_id IS NULL AND a.vote_type IN ('available', 'if_needed')
 		ORDER BY a.slot_start_utc ASC, p.created_at ASC
 	`, eventID)
 	if err != nil {
@@ -429,7 +505,8 @@ func (r *PostgresRepo) GetSlotVoters(ctx context.Context, eventID string) ([]Slo
 
 func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT participants.id, participants.event_id, participants.name, participants.timezone, participants.created_at
+		SELECT participants.id, participants.event_id, participants.name, participants.timezone,
+			participants.notification_email, participants.notify_on_finalize, participants.created_at
 		FROM participants
 		LEFT JOIN participant_event_hides h
 			ON h.participant_id = participants.id AND h.event_id = participants.event_id
@@ -444,7 +521,7 @@ func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]m
 	out := make([]models.Participant, 0)
 	for rows.Next() {
 		var p models.Participant
-		if err := rows.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -480,6 +557,29 @@ func (r *PostgresRepo) GetParticipantIfNeededAvailability(ctx context.Context, p
 		SELECT slot_start_utc
 		FROM availability
 		WHERE participant_id = $1 AND vote_type = 'if_needed'
+		ORDER BY slot_start_utc ASC
+	`, participantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]string, 0)
+	for rows.Next() {
+		var start time.Time
+		if err := rows.Scan(&start); err != nil {
+			return nil, err
+		}
+		out = append(out, start.UTC().Format(time.RFC3339))
+	}
+	return out, rows.Err()
+}
+
+func (r *PostgresRepo) GetParticipantCannotMakeAvailability(ctx context.Context, participantID string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT slot_start_utc
+		FROM availability
+		WHERE participant_id = $1 AND vote_type = 'cannot_make'
 		ORDER BY slot_start_utc ASC
 	`, participantID)
 	if err != nil {
@@ -559,6 +659,7 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	var eventType string
 	var tz string
 	var allowIfNeeded bool
+	var anonymousMode bool
 	var title string
 	var backgroundImageDataURL string
 	var startDate string
@@ -566,16 +667,17 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	var dailyStart string
 	var dailyEnd string
 	var slotDurationMins int
+	var accessPasscodeHash string
 	var createdAt time.Time
 	var expiresAt time.Time
 	var lastAccessedAt time.Time
 
 	err = tx.QueryRow(ctx, `
-		SELECT id, is_locked, locked_slot_start_utc, locked_slot_end_utc,
-			title, background_image_data_url, event_type, event_timezone, allow_if_needed, start_date::text, end_date::text,
-			daily_start_time::text, daily_end_time::text, slot_duration_minutes, created_at, expires_at, last_accessed_at
-		FROM events
-		WHERE slug = $1 AND organizer_token_hash = $2
+			SELECT id, is_locked, locked_slot_start_utc, locked_slot_end_utc,
+				title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
+				daily_start_time::text, daily_end_time::text, slot_duration_minutes, created_at, expires_at, last_accessed_at, access_passcode_hash
+			FROM events
+			WHERE slug = $1 AND organizer_token_hash = $2
 		FOR UPDATE
 	`, slug, organizerTokenHash).Scan(
 		&eventID,
@@ -587,6 +689,7 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		&eventType,
 		&tz,
 		&allowIfNeeded,
+		&anonymousMode,
 		&startDate,
 		&endDate,
 		&dailyStart,
@@ -595,6 +698,7 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		&createdAt,
 		&expiresAt,
 		&lastAccessedAt,
+		&accessPasscodeHash,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -672,6 +776,8 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		EventTimezone:          tz,
 		SlotDurationMins:       slotDurationMins,
 		AllowIfNeeded:          allowIfNeeded,
+		AnonymousMode:          anonymousMode,
+		AccessPasscodeRequired: strings.TrimSpace(accessPasscodeHash) != "",
 		StartDate:              startDate,
 		EndDate:                endDate,
 		DailyStartTime:         dailyStart,
@@ -685,6 +791,290 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	}, nil
 }
 
+func encodeScopes(scopes []string) string {
+	if len(scopes) == 0 {
+		return ""
+	}
+	normalized := make([]string, 0, len(scopes))
+	for _, scope := range scopes {
+		value := strings.TrimSpace(scope)
+		if value == "" {
+			continue
+		}
+		normalized = append(normalized, value)
+	}
+	return strings.Join(normalized, " ")
+}
+
+func decodeScopes(raw string) []string {
+	parts := strings.Fields(strings.TrimSpace(raw))
+	if len(parts) == 0 {
+		return []string{}
+	}
+	return parts
+}
+
+func scanCalendarConnection(row rowScanner) (CalendarConnection, error) {
+	var (
+		conn       CalendarConnection
+		expiresAt  *time.Time
+		scopeValue string
+	)
+	if err := row.Scan(
+		&conn.ID,
+		&conn.EventID,
+		&conn.Provider,
+		&conn.AccountEmail,
+		&conn.AccessToken,
+		&conn.RefreshToken,
+		&expiresAt,
+		&scopeValue,
+		&conn.Status,
+		&conn.CreatedAt,
+		&conn.UpdatedAt,
+	); err != nil {
+		return CalendarConnection{}, mapPgErr(err)
+	}
+	conn.TokenExpires = expiresAt
+	conn.Scopes = decodeScopes(scopeValue)
+	return conn, nil
+}
+
+func (r *PostgresRepo) UpsertCalendarConnection(ctx context.Context, in UpsertCalendarConnectionInput) (CalendarConnection, error) {
+	if strings.TrimSpace(in.EventID) == "" || strings.TrimSpace(in.Provider) == "" {
+		return CalendarConnection{}, fmt.Errorf("event_id and provider are required")
+	}
+	status := strings.TrimSpace(in.Status)
+	if status == "" {
+		status = "active"
+	}
+	row := r.pool.QueryRow(ctx, `
+		INSERT INTO calendar_connections (
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		ON CONFLICT (event_id, provider) DO UPDATE
+		SET
+			account_email = EXCLUDED.account_email,
+			access_token = EXCLUDED.access_token,
+			refresh_token = EXCLUDED.refresh_token,
+			token_expires_at = EXCLUDED.token_expires_at,
+			scopes = EXCLUDED.scopes,
+			status = EXCLUDED.status,
+			updated_at = NOW()
+		RETURNING
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status,
+			created_at,
+			updated_at
+	`, uuid.NewString(), in.EventID, in.Provider, strings.TrimSpace(in.AccountEmail), in.AccessToken, in.RefreshToken, in.TokenExpires, encodeScopes(in.Scopes), status)
+	return scanCalendarConnection(row)
+}
+
+func (r *PostgresRepo) ListCalendarConnections(ctx context.Context, eventID string) ([]CalendarConnection, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status,
+			created_at,
+			updated_at
+		FROM calendar_connections
+		WHERE event_id = $1
+		ORDER BY provider ASC
+	`, eventID)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer rows.Close()
+
+	out := make([]CalendarConnection, 0, 4)
+	for rows.Next() {
+		conn, err := scanCalendarConnection(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, conn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapPgErr(err)
+	}
+	return out, nil
+}
+
+func (r *PostgresRepo) GetCalendarConnection(ctx context.Context, eventID string, provider string) (CalendarConnection, error) {
+	row := r.pool.QueryRow(ctx, `
+		SELECT
+			id,
+			event_id,
+			provider,
+			account_email,
+			access_token,
+			refresh_token,
+			token_expires_at,
+			scopes,
+			status,
+			created_at,
+			updated_at
+		FROM calendar_connections
+		WHERE event_id = $1 AND provider = $2
+	`, eventID, provider)
+	return scanCalendarConnection(row)
+}
+
+func (r *PostgresRepo) DeleteCalendarConnection(ctx context.Context, eventID string, provider string) error {
+	cmd, err := r.pool.Exec(ctx, `DELETE FROM calendar_connections WHERE event_id = $1 AND provider = $2`, eventID, provider)
+	if err != nil {
+		return mapPgErr(err)
+	}
+	if cmd.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *PostgresRepo) ReplaceCalendarConnectionCalendars(ctx context.Context, connectionID string, calendars []CalendarConnectionCalendar) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return mapPgErr(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `DELETE FROM calendar_connection_calendars WHERE connection_id = $1`, connectionID); err != nil {
+		return mapPgErr(err)
+	}
+
+	if len(calendars) > 0 {
+		batch := &pgx.Batch{}
+		for _, calendar := range calendars {
+			batch.Queue(`
+				INSERT INTO calendar_connection_calendars (
+					id,
+					connection_id,
+					provider_calendar_id,
+					name,
+					selected_for_conflicts,
+					selected_for_writeback,
+					is_primary
+				) VALUES ($1,$2,$3,$4,$5,$6,$7)
+			`, uuid.NewString(), connectionID, calendar.ProviderCalendarID, calendar.Name, calendar.SelectedForConflicts, calendar.SelectedForWriteback, calendar.IsPrimary)
+		}
+		results := tx.SendBatch(ctx, batch)
+		for i := 0; i < len(calendars); i++ {
+			if _, err := results.Exec(); err != nil {
+				results.Close()
+				return mapPgErr(err)
+			}
+		}
+		if err := results.Close(); err != nil {
+			return mapPgErr(err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return mapPgErr(err)
+	}
+	return nil
+}
+
+func (r *PostgresRepo) ListCalendarConnectionCalendars(ctx context.Context, connectionID string) ([]CalendarConnectionCalendar, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT provider_calendar_id, name, is_primary, selected_for_conflicts, selected_for_writeback
+		FROM calendar_connection_calendars
+		WHERE connection_id = $1
+		ORDER BY is_primary DESC, name ASC, provider_calendar_id ASC
+	`, connectionID)
+	if err != nil {
+		return nil, mapPgErr(err)
+	}
+	defer rows.Close()
+
+	out := make([]CalendarConnectionCalendar, 0, 8)
+	for rows.Next() {
+		var calendar CalendarConnectionCalendar
+		if err := rows.Scan(
+			&calendar.ProviderCalendarID,
+			&calendar.Name,
+			&calendar.IsPrimary,
+			&calendar.SelectedForConflicts,
+			&calendar.SelectedForWriteback,
+		); err != nil {
+			return nil, mapPgErr(err)
+		}
+		out = append(out, calendar)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapPgErr(err)
+	}
+	return out, nil
+}
+
+func (r *PostgresRepo) UpdateCalendarConnectionSelections(ctx context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return mapPgErr(err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE calendar_connection_calendars
+		SET selected_for_conflicts = FALSE, selected_for_writeback = FALSE
+		WHERE connection_id = $1
+	`, connectionID); err != nil {
+		return mapPgErr(err)
+	}
+
+	if len(conflictCalendarIDs) > 0 {
+		if _, err := tx.Exec(ctx, `
+			UPDATE calendar_connection_calendars
+			SET selected_for_conflicts = TRUE
+			WHERE connection_id = $1 AND provider_calendar_id = ANY($2)
+		`, connectionID, conflictCalendarIDs); err != nil {
+			return mapPgErr(err)
+		}
+	}
+
+	writebackID := strings.TrimSpace(writebackCalendarID)
+	if writebackID != "" {
+		cmd, err := tx.Exec(ctx, `
+			UPDATE calendar_connection_calendars
+			SET selected_for_writeback = TRUE
+			WHERE connection_id = $1 AND provider_calendar_id = $2
+		`, connectionID, writebackID)
+		if err != nil {
+			return mapPgErr(err)
+		}
+		if cmd.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return mapPgErr(err)
+	}
+	return nil
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }
@@ -693,6 +1083,7 @@ func scanEvent(row rowScanner) (models.Event, error) {
 	var ev models.Event
 	var lockedStart *time.Time
 	var lockedEnd *time.Time
+	var accessPasscodeHash string
 	if err := row.Scan(
 		&ev.ID,
 		&ev.Slug,
@@ -701,6 +1092,7 @@ func scanEvent(row rowScanner) (models.Event, error) {
 		&ev.EventType,
 		&ev.EventTimezone,
 		&ev.AllowIfNeeded,
+		&ev.AnonymousMode,
 		&ev.StartDate,
 		&ev.EndDate,
 		&ev.DailyStartTime,
@@ -712,9 +1104,12 @@ func scanEvent(row rowScanner) (models.Event, error) {
 		&ev.CreatedAt,
 		&ev.ExpiresAt,
 		&ev.LastAccessedAt,
+		&accessPasscodeHash,
 	); err != nil {
 		return models.Event{}, mapPgErr(err)
 	}
+	ev.AccessPasscodeHash = strings.TrimSpace(accessPasscodeHash)
+	ev.AccessPasscodeRequired = ev.AccessPasscodeHash != ""
 	if lockedStart != nil {
 		v := lockedStart.UTC().Format(time.RFC3339)
 		ev.LockedSlotStartUTC = &v

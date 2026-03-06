@@ -1,0 +1,6 @@
+ALTER TABLE participants
+  ADD COLUMN IF NOT EXISTS notification_email TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE participants
+  ADD COLUMN IF NOT EXISTS notify_on_finalize BOOLEAN NOT NULL DEFAULT FALSE;
+

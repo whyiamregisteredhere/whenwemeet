@@ -64,6 +64,52 @@ html[data-ui-template='booking'] .shadow-panel {
   box-shadow: 0 20px 36px rgba(30, 64, 175, 0.15) !important;
 }
 
+html[data-ui-template='workspace'] body {
+  background:
+    radial-gradient(circle at 7% 16%, rgba(180, 223, 208, 0.24), transparent 40%),
+    radial-gradient(circle at 93% 8%, rgba(212, 232, 249, 0.24), transparent 42%),
+    #f5f7f4;
+}
+
+html[data-ui-template='workspace'] .shadow-panel {
+  box-shadow:
+    0 12px 28px rgba(15, 23, 42, 0.08),
+    0 1px 0 rgba(15, 23, 42, 0.04) !important;
+}
+
+html[data-ui-template='workspace'] .rounded-3xl {
+  border-radius: 0.95rem !important;
+}
+
+html[data-ui-template='workspace'] .rounded-2xl {
+  border-radius: 0.85rem !important;
+}
+
+html[data-ui-template='workspace'] .bg-white,
+html[data-ui-template='workspace'] .bg-white\/95 {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+}
+
+html[data-ui-template='workspace'] .border-emerald-100,
+html[data-ui-template='workspace'] .border-emerald-200,
+html[data-ui-template='workspace'] .border-emerald-300 {
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+html[data-ui-template='workspace'] .bg-soft,
+html[data-ui-template='workspace'] .bg-soft\/60,
+html[data-ui-template='workspace'] .bg-soft\/70 {
+  background-color: rgba(226, 232, 240, 0.44) !important;
+}
+
+@media (min-width: 1280px) {
+  html[data-ui-template='workspace'] .safe-sticky-actions {
+    bottom: auto;
+    top: 1rem;
+    padding-bottom: 0.75rem;
+  }
+}
+
 /* Shared hero header surfaces used on create and event pages. */
 .hero-banner {
   border-color: rgba(167, 243, 208, 0.78);
@@ -122,6 +168,23 @@ html[lang='uk'] body {
 .touch-target {
   min-height: 48px;
   min-width: 48px;
+}
+
+/* Keep sticky actions clear of mobile safe-area insets (home indicator). */
+.safe-sticky-actions {
+  bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+/* Add extra sheet padding so last actions remain tappable above safe area. */
+.safe-bottom-sheet {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+
+/* Reduce work for heavy sections until they approach the viewport. */
+.defer-render {
+  content-visibility: auto;
+  contain-intrinsic-size: 900px;
 }
 
 html.dark {

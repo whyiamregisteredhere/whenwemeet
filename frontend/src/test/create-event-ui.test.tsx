@@ -47,16 +47,18 @@ describe('CreateEventPage UI behavior', () => {
     as_of: string;
   };
   let overlayProvidersResponse: {
-    google: { enabled: boolean };
-    outlook: { enabled: boolean };
+    google: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
+    outlook: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
   };
   let slugAvailabilityResponse: {
     available: boolean;
   };
+  let lastCreateEventPayload: Record<string, unknown> | null;
 
   beforeEach(() => {
     window.localStorage.clear();
     vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'false');
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'false');
     stubMatchMedia(false);
     vi.spyOn(timezoneLib, 'detectTimezone').mockReturnValue({
       timezone: 'America/Toronto',
@@ -76,13 +78,68 @@ describe('CreateEventPage UI behavior', () => {
       as_of: '2026-01-15T12:00:00Z'
     };
     overlayProvidersResponse = {
-      google: { enabled: true },
-      outlook: { enabled: true }
+      google: {
+        enabled: true,
+        status: 'ready',
+        display_name: 'Google Calendar',
+        setup_hint: 'OAuth configured. Connect to import busy/free blocks.'
+      },
+      outlook: {
+        enabled: true,
+        status: 'ready',
+        display_name: 'Outlook Calendar',
+        setup_hint: 'OAuth configured. Connect to import busy/free blocks.'
+      }
     };
     slugAvailabilityResponse = {
       available: true
     };
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    lastCreateEventPayload = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('/api/events') && !String(input).includes('/api/events/slug-availability')) {
+        if (init?.method === 'POST') {
+          try {
+            lastCreateEventPayload = JSON.parse(String(init.body || '{}')) as Record<string, unknown>;
+          } catch {
+            lastCreateEventPayload = null;
+          }
+          return new Response(
+            JSON.stringify({
+              slug: 'new-event',
+              organizer_token: 'org-token',
+              share_url: 'http://localhost:5173/s/new-event',
+              event: {
+                id: 'evt-new',
+                slug: 'new-event',
+                title: typeof lastCreateEventPayload?.title === 'string' ? lastCreateEventPayload.title : 'New event',
+                event_type: typeof lastCreateEventPayload?.event_type === 'string' ? lastCreateEventPayload.event_type : 'recurring',
+                event_timezone:
+                  typeof lastCreateEventPayload?.event_timezone === 'string' ? lastCreateEventPayload.event_timezone : 'UTC',
+                slot_duration_minutes:
+                  typeof lastCreateEventPayload?.slot_duration_minutes === 'number'
+                    ? lastCreateEventPayload.slot_duration_minutes
+                    : 30,
+                allow_if_needed: true,
+                anonymous_mode: Boolean(lastCreateEventPayload?.anonymous_mode),
+                access_passcode_required: typeof lastCreateEventPayload?.access_passcode === 'string' && lastCreateEventPayload.access_passcode.length > 0,
+                start_date: '2026-01-05',
+                end_date: '2026-01-09',
+                daily_start_time: '08:00',
+                daily_end_time: '20:00',
+                is_locked: false,
+                locked_slot_start_utc: '',
+                locked_slot_end_utc: '',
+                locked_slot_start_utc_list: [],
+                created_at: '2026-01-05T12:00:00Z',
+                expires_at: '2026-02-05T12:00:00Z',
+                last_accessed_at: '2026-01-05T12:00:00Z',
+                background_image_data_url: ''
+              }
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+      }
       if (String(input).includes('/api/events/slug-availability')) {
         const url = new URL(String(input), 'http://localhost');
         const slug = url.searchParams.get('slug') || '';
@@ -202,17 +259,22 @@ describe('CreateEventPage UI behavior', () => {
     expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
   });
 
-  it('applies template values in create form', async () => {
+  it('marks the heavy create-grid panel with deferred rendering hints', async () => {
+    renderCreatePage();
+    expect(await screen.findByTestId('proposed-slots-grid-panel')).toHaveClass('defer-render');
+  });
+
+  it('keeps advanced mode functional without showing template library UI', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    expect(await screen.findByText('Template library')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Study group/i }));
-
-    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
-    expect(screen.getByRole('button', { name: 'Recurring' })).toHaveClass('border-accent');
-    expect(screen.getByLabelText('Hours')).toHaveValue('1');
+    expect(screen.queryByText('Template library')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Browse templates' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Title'), 'Advanced no templates');
+    expect(screen.getByLabelText('Hours')).toHaveValue('0');
+    expect(screen.getByLabelText('Minutes')).toHaveValue('30');
   });
 
   it('switches to one-time mode and shows date picker controls', async () => {
@@ -223,6 +285,20 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByRole('button', { name: 'Add day' })).toBeInTheDocument();
     expect(screen.queryByText('Select recurring weekdays')).not.toBeInTheDocument();
+  });
+
+  it('sends anonymous_mode=true when anonymous voting is enabled', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.type(screen.getByLabelText('Title'), 'Anonymous test event');
+    await user.click(screen.getByLabelText('Allow anonymous voting (name not required)'));
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.anonymous_mode).toBe(true);
   });
 
   it('switches non-uk locale and displays translated labels', async () => {
@@ -260,7 +336,30 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByLabelText('Minutes')).toBeInTheDocument();
   });
 
-  it('does not duplicate organizer-created events in Events you joined', () => {
+  it('supports entire-day length while keeping start/end controls visible', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const eventLengthSelect = screen.getByLabelText('Event length');
+    await user.selectOptions(eventLengthSelect, 'all_day');
+    expect(eventLengthSelect).toHaveValue('all_day');
+    expect(screen.getByText('Selected length: Entire day (08:00 to 20:00).')).toBeInTheDocument();
+    expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
+    expect(screen.getByLabelText('Latest end time')).toBeInTheDocument();
+
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: new RegExp(`${day} 08:00`) }).className).toContain('bg-teal-600');
+      });
+    }
+
+    fireEvent.change(screen.getByLabelText('Latest end time'), { target: { value: '18:00' } });
+    await waitFor(() => {
+      expect(screen.getByText('Selected length: Entire day (08:00 to 18:00).')).toBeInTheDocument();
+    });
+  });
+
+  it('does not duplicate organizer-created events in participant event list', () => {
     saveOrganizerEvent({
       slug: 'same-event',
       title: 'Team Sync',
@@ -276,8 +375,35 @@ describe('CreateEventPage UI behavior', () => {
 
     renderCreatePage();
 
-    expect(screen.getByText(/Events you created \(1\)/)).toBeInTheDocument();
-    expect(screen.queryByText(/Events you joined/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Team Sync').length).toBe(1);
+    expect(screen.queryByText(/Events you joined|My votes/)).not.toBeInTheDocument();
+  });
+
+  it('refreshes saved event titles from storage on window focus', async () => {
+    saveOrganizerEvent({
+      slug: 'same-event',
+      title: 'Team Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/same-event'
+    });
+
+    renderCreatePage();
+    expect(screen.getByText('Team Sync')).toBeInTheDocument();
+
+    saveOrganizerEvent({
+      slug: 'same-event',
+      title: 'Renamed Team Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/same-event'
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Renamed Team Sync')).toBeInTheDocument();
+    });
   });
 
   it('keeps list actions visible with very long event titles', () => {
@@ -306,8 +432,9 @@ describe('CreateEventPage UI behavior', () => {
   it('shows support contact email on create page', () => {
     renderCreatePage();
 
-    expect(screen.getByText('Questions, feedback, or partnership inquiries? Contact:')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '000yube@gmail.com' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
+    expect(screen.getByText(/whenwemeet\.io is free forever/i)).toBeInTheDocument();
+    expect(screen.getByText(/Questions, feedback, or partnership inquiries\?/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
   });
 
   it('keeps ad slot hidden while traffic gate is below threshold', async () => {
@@ -363,7 +490,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
   });
 
-  it('keeps auto-detected timezone when applying templates', async () => {
+  it('keeps auto-detected timezone when switching planning modes', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
@@ -371,7 +498,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(timezoneTrigger).toHaveTextContent(/Toronto/i);
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    await user.click(await screen.findByRole('button', { name: /Study group/i }));
+    await user.click(screen.getByRole('button', { name: 'Simple' }));
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Toronto/i);
   });
 
@@ -386,11 +513,18 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    expect(await screen.findByText('Template library')).toBeInTheDocument();
-    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+    expect(screen.queryByText('Template library')).not.toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
   });
 
-  it('supports advanced custom URL checks and advanced background controls', async () => {
+  it('keeps language and event-timezone selectors on the same control height', () => {
+    renderCreatePage();
+
+    expect(screen.getByLabelText('Language').className).toContain('h-11');
+    expect(screen.getByRole('button', { name: 'Event timezone' }).className).toContain('h-11');
+  });
+
+  it('supports advanced custom URL checks and hides removed custom background controls', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
@@ -400,8 +534,27 @@ describe('CreateEventPage UI behavior', () => {
     await waitFor(() => {
       expect(screen.getByTestId('custom-slug-status')).toHaveTextContent('available');
     });
-    expect(screen.getByLabelText('Upload custom background image')).toBeInTheDocument();
-    expect(screen.getByText('No custom background uploaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Custom background')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Upload custom background image')).not.toBeInTheDocument();
+  });
+
+  it('lets advanced mode change grid granularity and keeps simple mode fixed at 30 minutes', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.queryByLabelText('Grid granularity')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const granularitySelect = screen.getByLabelText('Grid granularity');
+    expect(granularitySelect).toHaveValue('30');
+    await user.selectOptions(granularitySelect, '60');
+    expect(granularitySelect).toHaveValue('60');
+    expect(screen.getByText(/every 60 minutes/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Simple' }));
+    expect(screen.queryByLabelText('Grid granularity')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByLabelText('Grid granularity')).toHaveValue('30');
   });
 
   it('shows taken status for unavailable custom URL', async () => {
@@ -417,21 +570,63 @@ describe('CreateEventPage UI behavior', () => {
     });
   });
 
-  it('uses a mobile template sheet in advanced mode', async () => {
+  it('shows optional event password controls in advanced mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const passcodeInput = screen.getByLabelText('Event password') as HTMLInputElement;
+    expect(passcodeInput).toBeInTheDocument();
+    expect(passcodeInput.type).toBe('password');
+    await user.type(passcodeInput, 'team-secret');
+    expect(passcodeInput.value).toBe('team-secret');
+    expect(screen.getByText(/Voters must enter this password before/i)).toBeInTheDocument();
+  });
+
+  it('does not submit create payload when short advanced event password is entered', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const passcodeInput = screen.getByLabelText('Event password') as HTMLInputElement;
+    await user.type(passcodeInput, '123');
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => {
+      expect(lastCreateEventPayload).toBeNull();
+    });
+  });
+
+  it('does not render mobile template library controls in advanced mode', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    expect(screen.getByRole('button', { name: 'Browse templates' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Study group/i })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Browse templates' }));
-    expect(await screen.findByRole('dialog', { name: 'Template library' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Study group/i }));
-
-    expect(screen.getByLabelText('Title')).toHaveValue('Study Group Session');
+    expect(screen.queryByRole('button', { name: 'Browse templates' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
+  });
+
+  it('does not open template sheet with keyboard in mobile advanced mode', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument();
+  });
+
+  it('keeps create form visible in mobile advanced mode without template dialog overlays', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const titleInput = screen.getByLabelText('Title');
+    expect(titleInput.closest('form')).not.toHaveAttribute('aria-hidden');
+    await user.type(titleInput, 'Mobile advanced');
+    expect(titleInput).toHaveValue('Mobile advanced');
   });
 
   it('shows one-time validation error when all dates are removed', async () => {
@@ -472,20 +667,44 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText('Select at least one weekday for recurring events.')).toBeInTheDocument();
   });
 
-  it('shows visible-range validation when earliest and latest times collapse', async () => {
+  it('uses 24-hour range selectors without AM/PM labels', async () => {
     const user = userEvent.setup();
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
 
-    await user.type(screen.getByLabelText('Title'), 'Invalid range');
-    fireEvent.change(screen.getByLabelText('Earliest start time'), { target: { value: '09:00' } });
-    fireEvent.change(screen.getByLabelText('Latest end time'), { target: { value: '09:00' } });
+    const startSelect = screen.getByLabelText('Earliest start time');
+    const endSelect = screen.getByLabelText('Latest end time');
+    const startLabels = within(startSelect).getAllByRole('option').map((option) => option.textContent || '');
+    const endLabels = within(endSelect).getAllByRole('option').map((option) => option.textContent || '');
 
-    await user.click(screen.getByRole('button', { name: 'Create event' }));
-    expect(screen.getByText('Choose a visible time range of at least 15 minutes.')).toBeInTheDocument();
+    expect(startLabels.some((label) => /AM|PM/i.test(label))).toBe(false);
+    expect(endLabels.some((label) => /AM|PM/i.test(label))).toBe(false);
+    expect(startLabels).toContain('08:00');
+    expect(endLabels).toContain('20:00');
+  });
+
+  it('keeps earliest start at least one granularity step earlier than latest end', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+
+    await user.selectOptions(screen.getByLabelText('Earliest start time'), '19:30');
+    const endSelect = screen.getByLabelText('Latest end time');
+    const endLabels = within(endSelect).getAllByRole('option').map((option) => option.textContent || '');
+    expect(endLabels).not.toContain('19:30');
+    expect(endLabels).toContain('20:00');
+
+    await user.selectOptions(screen.getByLabelText('Earliest start time'), '08:00');
+    await user.selectOptions(endSelect, '08:30');
+    const startSelect = screen.getByLabelText('Earliest start time');
+    const startLabels = within(startSelect).getAllByRole('option').map((option) => option.textContent || '');
+    expect(startSelect).toHaveValue('08:00');
+    expect(startLabels).toContain('08:00');
+    expect(startLabels).not.toContain('08:30');
   });
 
   it('imports calendar overlay and applies suggested free slots', async () => {
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
     const user = userEvent.setup();
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
@@ -512,6 +731,7 @@ describe('CreateEventPage UI behavior', () => {
   });
 
   it('connects Google calendar in advanced mode and applies oauth overlay result', async () => {
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
     const user = userEvent.setup();
     const popupWindow = {
       closed: false,
@@ -567,9 +787,22 @@ describe('CreateEventPage UI behavior', () => {
   });
 
   it('shows setup guidance when Google/Outlook OAuth is unavailable', async () => {
+    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
     overlayProvidersResponse = {
-      google: { enabled: false },
-      outlook: { enabled: false }
+      google: {
+        enabled: false,
+        status: 'not_configured',
+        display_name: 'Google Calendar',
+        setup_hint: 'Set required server environment variables before enabling OAuth.',
+        missing_required_env: ['GO_CALENDAR_GOOGLE_CLIENT_ID', 'GO_CALENDAR_GOOGLE_CLIENT_SECRET', 'GO_CALENDAR_GOOGLE_REDIRECT_URI']
+      },
+      outlook: {
+        enabled: false,
+        status: 'not_configured',
+        display_name: 'Outlook Calendar',
+        setup_hint: 'Set required server environment variables before enabling OAuth.',
+        missing_required_env: ['GO_CALENDAR_OUTLOOK_CLIENT_ID', 'GO_CALENDAR_OUTLOOK_CLIENT_SECRET', 'GO_CALENDAR_OUTLOOK_REDIRECT_URI']
+      }
     };
 
     const user = userEvent.setup();
@@ -579,11 +812,11 @@ describe('CreateEventPage UI behavior', () => {
     expect(await screen.findByText('Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.')).toBeInTheDocument();
     const googleButton = screen.getByRole('button', { name: 'Google setup required' });
     const outlookButton = screen.getByRole('button', { name: 'Outlook setup required' });
-    expect(googleButton).toBeEnabled();
-    expect(outlookButton).toBeEnabled();
-
-    await user.click(googleButton);
-    expect(await screen.findByText('Google Calendar OAuth is not configured on this server yet. Use ICS import for now.')).toBeInTheDocument();
+    expect(googleButton).toBeDisabled();
+    expect(outlookButton).toBeDisabled();
+    expect(screen.getAllByText('Set required server environment variables before enabling OAuth.').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/GO_CALENDAR_GOOGLE_CLIENT_ID/)).toBeInTheDocument();
+    expect(screen.getByText(/GO_CALENDAR_OUTLOOK_CLIENT_ID/)).toBeInTheDocument();
   });
 
   it('uses mobile wizard steps before enabling final create action', async () => {
@@ -621,7 +854,40 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Switch to advanced mode' }));
-    expect(screen.getByText('Calendar overlay (beta)')).toBeInTheDocument();
+    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
+  });
+
+  it('keeps mobile wizard hot-path buttons active and selected starts increasing', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const continueToAvailability = screen.getByRole('button', { name: 'Continue to availability' });
+    expect(continueToAvailability).toBeEnabled();
+
+    await user.type(screen.getByLabelText('Title'), 'Hot path mobile');
+    await user.click(continueToAvailability);
+
+    const selectedStartsLabel = screen.getByText(/Selected starts:\s*\d+/);
+    const parseSelectedStarts = (text: string | null): number => {
+      const match = text?.match(/(\d+)/);
+      return match ? Number.parseInt(match[1], 10) : 0;
+    };
+    const before = parseSelectedStarts(selectedStartsLabel.textContent);
+
+    const addBlockButton = screen.getByRole('button', { name: 'Add block' });
+    expect(addBlockButton).toBeEnabled();
+    await user.click(addBlockButton);
+
+    const after = parseSelectedStarts(selectedStartsLabel.textContent);
+    expect(after).toBeGreaterThan(before);
+
+    const continueToShare = screen.getByRole('button', { name: 'Continue to share' });
+    expect(continueToShare).toBeEnabled();
+    await user.click(continueToShare);
+
+    expect(screen.getByText('Share prep before create')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create event' })).toBeEnabled();
   });
 
   it('does not show no-valid-starts error when starts are already selected', async () => {

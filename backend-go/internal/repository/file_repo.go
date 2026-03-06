@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,7 +17,9 @@ import (
 	"github.com/google/uuid"
 )
 
-const defaultFileRepoMaxEvents = 1000
+const (
+	defaultFileRepoMaxEvents = 1000
+)
 
 type fileAvailabilityVote struct {
 	SlotEndUTC string `json:"slot_end_utc"`
@@ -26,6 +29,7 @@ type fileAvailabilityVote struct {
 type fileEventRecord struct {
 	Event              models.Event `json:"event"`
 	OrganizerTokenHash string       `json:"organizer_token_hash"`
+	AccessPasscodeHash string       `json:"access_passcode_hash"`
 }
 
 type fileRepoState struct {
@@ -36,6 +40,8 @@ type fileRepoState struct {
 	Availability         map[string]map[string]fileAvailabilityVote `json:"availability"`
 	HiddenEvents         map[string]map[string]bool                 `json:"hidden_events"`
 	LockedSlots          map[string][]LockedSlot                    `json:"locked_slots"`
+	CalendarConnections  map[string]CalendarConnection              `json:"calendar_connections"`
+	CalendarCalendars    map[string][]CalendarConnectionCalendar    `json:"calendar_calendars"`
 }
 
 type FileRepo struct {
@@ -59,6 +65,7 @@ func NewFileRepo(statePath string, maxEvents int) (*FileRepo, error) {
 		maxEvents: maxEvents,
 		state:     newEmptyFileRepoState(),
 	}
+
 	if err := repo.load(); err != nil {
 		return nil, err
 	}
@@ -78,33 +85,9 @@ func newEmptyFileRepoState() fileRepoState {
 		Availability:         map[string]map[string]fileAvailabilityVote{},
 		HiddenEvents:         map[string]map[string]bool{},
 		LockedSlots:          map[string][]LockedSlot{},
+		CalendarConnections:  map[string]CalendarConnection{},
+		CalendarCalendars:    map[string][]CalendarConnectionCalendar{},
 	}
-}
-
-func normalizeFileRepoState(in fileRepoState) fileRepoState {
-	out := in
-	if out.Events == nil {
-		out.Events = map[string]fileEventRecord{}
-	}
-	if out.EventSlots == nil {
-		out.EventSlots = map[string][]models.EventSlot{}
-	}
-	if out.Participants == nil {
-		out.Participants = map[string]models.Participant{}
-	}
-	if out.ParticipantTokenHash == nil {
-		out.ParticipantTokenHash = map[string]string{}
-	}
-	if out.Availability == nil {
-		out.Availability = map[string]map[string]fileAvailabilityVote{}
-	}
-	if out.HiddenEvents == nil {
-		out.HiddenEvents = map[string]map[string]bool{}
-	}
-	if out.LockedSlots == nil {
-		out.LockedSlots = map[string][]LockedSlot{}
-	}
-	return out
 }
 
 func (r *FileRepo) load() error {
@@ -134,6 +117,44 @@ func (r *FileRepo) load() error {
 	return nil
 }
 
+func normalizeFileRepoState(in fileRepoState) fileRepoState {
+	out := in
+	if out.Events == nil {
+		out.Events = map[string]fileEventRecord{}
+	}
+	if out.EventSlots == nil {
+		out.EventSlots = map[string][]models.EventSlot{}
+	}
+	if out.Participants == nil {
+		out.Participants = map[string]models.Participant{}
+	}
+	if out.ParticipantTokenHash == nil {
+		out.ParticipantTokenHash = map[string]string{}
+	}
+	if out.Availability == nil {
+		out.Availability = map[string]map[string]fileAvailabilityVote{}
+	}
+	if out.HiddenEvents == nil {
+		out.HiddenEvents = map[string]map[string]bool{}
+	}
+	if out.LockedSlots == nil {
+		out.LockedSlots = map[string][]LockedSlot{}
+	}
+	if out.CalendarConnections == nil {
+		out.CalendarConnections = map[string]CalendarConnection{}
+	}
+	if out.CalendarCalendars == nil {
+		out.CalendarCalendars = map[string][]CalendarConnectionCalendar{}
+	}
+	for slug, rec := range out.Events {
+		rec.AccessPasscodeHash = strings.TrimSpace(rec.AccessPasscodeHash)
+		rec.Event.AccessPasscodeHash = rec.AccessPasscodeHash
+		rec.Event.AccessPasscodeRequired = rec.AccessPasscodeHash != ""
+		out.Events[slug] = rec
+	}
+	return out
+}
+
 func (r *FileRepo) persistLocked() error {
 	if err := os.MkdirAll(filepath.Dir(r.statePath), 0o755); err != nil {
 		return fmt.Errorf("create state directory: %w", err)
@@ -152,6 +173,10 @@ func (r *FileRepo) persistLocked() error {
 	return nil
 }
 
+func fileConnectionKey(eventID string, provider string) string {
+	return eventID + "|" + strings.ToLower(strings.TrimSpace(provider))
+}
+
 func (r *FileRepo) findSlugByEventIDLocked(eventID string) (string, bool) {
 	for slug, rec := range r.state.Events {
 		if rec.Event.ID == eventID {
@@ -162,7 +187,6 @@ func (r *FileRepo) findSlugByEventIDLocked(eventID string) (string, bool) {
 }
 
 func (r *FileRepo) removeEventDataLocked(eventID string, slug string) {
-	delete(r.state.Events, slug)
 	delete(r.state.EventSlots, eventID)
 	delete(r.state.LockedSlots, eventID)
 
@@ -175,6 +199,16 @@ func (r *FileRepo) removeEventDataLocked(eventID string, slug string) {
 		delete(r.state.Availability, participantID)
 		delete(r.state.HiddenEvents, participantID)
 	}
+
+	for connKey, conn := range r.state.CalendarConnections {
+		if conn.EventID != eventID {
+			continue
+		}
+		delete(r.state.CalendarConnections, connKey)
+		delete(r.state.CalendarCalendars, conn.ID)
+	}
+
+	delete(r.state.Events, slug)
 }
 
 func (r *FileRepo) pruneToMaxEventsLocked() {
@@ -188,77 +222,46 @@ func (r *FileRepo) pruneToMaxEventsLocked() {
 		lastAccessed time.Time
 		createdAt    time.Time
 	}
-
-	metas := make([]eventMeta, 0, len(r.state.Events))
+	meta := make([]eventMeta, 0, len(r.state.Events))
 	for slug, rec := range r.state.Events {
-		metas = append(metas, eventMeta{
+		meta = append(meta, eventMeta{
 			slug:         slug,
 			eventID:      rec.Event.ID,
 			lastAccessed: rec.Event.LastAccessedAt,
 			createdAt:    rec.Event.CreatedAt,
 		})
 	}
-
-	sort.Slice(metas, func(i, j int) bool {
-		if metas[i].lastAccessed.Equal(metas[j].lastAccessed) {
-			return metas[i].createdAt.Before(metas[j].createdAt)
+	sort.Slice(meta, func(i, j int) bool {
+		if !meta[i].lastAccessed.Equal(meta[j].lastAccessed) {
+			return meta[i].lastAccessed.After(meta[j].lastAccessed)
 		}
-		return metas[i].lastAccessed.Before(metas[j].lastAccessed)
+		return meta[i].createdAt.After(meta[j].createdAt)
 	})
 
-	excess := len(metas) - r.maxEvents
-	for i := 0; i < excess; i++ {
-		r.removeEventDataLocked(metas[i].eventID, metas[i].slug)
+	for i := r.maxEvents; i < len(meta); i++ {
+		r.removeEventDataLocked(meta[i].eventID, meta[i].slug)
 	}
 }
 
-func cloneEventSlots(in []models.EventSlot) []models.EventSlot {
-	out := make([]models.EventSlot, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneLockedSlots(in []LockedSlot) []LockedSlot {
-	out := make([]LockedSlot, len(in))
-	copy(out, in)
-	return out
-}
-
-func sortEventSlots(slots []models.EventSlot) {
-	sort.Slice(slots, func(i, j int) bool {
-		if slots[i].DaySort != slots[j].DaySort {
-			return slots[i].DaySort < slots[j].DaySort
-		}
-		if slots[i].TimeSort != slots[j].TimeSort {
-			return slots[i].TimeSort < slots[j].TimeSort
-		}
-		return slots[i].SlotStartUTC < slots[j].SlotStartUTC
-	})
-}
-
-func sortParticipantsByCreated(in []models.Participant) {
-	sort.Slice(in, func(i, j int) bool {
-		if in[i].CreatedAt.Equal(in[j].CreatedAt) {
-			return in[i].ID < in[j].ID
-		}
-		return in[i].CreatedAt.Before(in[j].CreatedAt)
-	})
-}
-
-func (r *FileRepo) CleanupExpired(ctx context.Context) error {
+func (r *FileRepo) CleanupExpired(_ context.Context) error {
 	now := time.Now().UTC()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	changed := false
 	for slug, rec := range r.state.Events {
 		if rec.Event.ExpiresAt.Before(now) {
 			r.removeEventDataLocked(rec.Event.ID, slug)
+			changed = true
 		}
+	}
+	if !changed {
+		return nil
 	}
 	return r.persistLocked()
 }
 
-func (r *FileRepo) DeleteExpiredBySlug(ctx context.Context, slug string) error {
+func (r *FileRepo) DeleteExpiredBySlug(_ context.Context, slug string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -266,14 +269,14 @@ func (r *FileRepo) DeleteExpiredBySlug(ctx context.Context, slug string) error {
 	if !ok {
 		return nil
 	}
-	if rec.Event.ExpiresAt.After(time.Now().UTC()) {
+	if !rec.Event.ExpiresAt.Before(time.Now().UTC()) {
 		return nil
 	}
 	r.removeEventDataLocked(rec.Event.ID, slug)
 	return r.persistLocked()
 }
 
-func (r *FileRepo) DeleteEvent(ctx context.Context, slug string, organizerTokenHash string) error {
+func (r *FileRepo) DeleteEvent(_ context.Context, slug string, organizerTokenHash string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -288,7 +291,28 @@ func (r *FileRepo) DeleteEvent(ctx context.Context, slug string, organizerTokenH
 	return r.persistLocked()
 }
 
-func (r *FileRepo) TouchEventAccess(ctx context.Context, eventID string) error {
+func (r *FileRepo) UpdateEventTitle(_ context.Context, slug string, organizerTokenHash string, title string) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rec, ok := r.state.Events[slug]
+	if !ok {
+		return models.Event{}, ErrNotFound
+	}
+	if rec.OrganizerTokenHash != organizerTokenHash {
+		return models.Event{}, ErrUnauthorized
+	}
+	rec.Event.Title = strings.TrimSpace(title)
+	r.state.Events[slug] = rec
+	if err := r.persistLocked(); err != nil {
+		return models.Event{}, err
+	}
+	rec.Event.AccessPasscodeHash = strings.TrimSpace(rec.AccessPasscodeHash)
+	rec.Event.AccessPasscodeRequired = rec.Event.AccessPasscodeHash != ""
+	return rec.Event, nil
+}
+
+func (r *FileRepo) TouchEventAccess(_ context.Context, eventID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -306,7 +330,7 @@ func (r *FileRepo) TouchEventAccess(ctx context.Context, eventID string) error {
 	return r.persistLocked()
 }
 
-func (r *FileRepo) CreateEvent(ctx context.Context, in CreateEventInput) (models.Event, error) {
+func (r *FileRepo) CreateEvent(_ context.Context, in CreateEventInput) (models.Event, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -315,7 +339,7 @@ func (r *FileRepo) CreateEvent(ctx context.Context, in CreateEventInput) (models
 	}
 
 	now := time.Now().UTC()
-	event := models.Event{
+	ev := models.Event{
 		ID:                     uuid.NewString(),
 		Slug:                   in.Slug,
 		Title:                  in.Title,
@@ -324,64 +348,78 @@ func (r *FileRepo) CreateEvent(ctx context.Context, in CreateEventInput) (models
 		EventTimezone:          in.EventTimezone,
 		SlotDurationMins:       in.SlotDurationMins,
 		AllowIfNeeded:          in.AllowIfNeeded,
+		AnonymousMode:          in.AnonymousMode,
+		AccessPasscodeRequired: strings.TrimSpace(in.AccessPasscodeHash) != "",
 		StartDate:              in.StartDate,
 		EndDate:                in.EndDate,
 		DailyStartTime:         in.DailyStartTime,
 		DailyEndTime:           in.DailyEndTime,
 		IsLocked:               false,
-		LockedSlotStartUTC:     nil,
-		LockedSlotEndUTC:       nil,
 		CreatedAt:              now,
 		ExpiresAt:              in.ExpiresAt.UTC(),
 		LastAccessedAt:         now,
 	}
 
-	r.state.Events[in.Slug] = fileEventRecord{
-		Event:              event,
+	rec := fileEventRecord{
+		Event:              ev,
 		OrganizerTokenHash: in.OrganizerTokenHash,
+		AccessPasscodeHash: strings.TrimSpace(in.AccessPasscodeHash),
 	}
+	rec.Event.AccessPasscodeHash = rec.AccessPasscodeHash
+	r.state.Events[in.Slug] = rec
 
-	slots := make([]models.EventSlot, 0, len(in.ProposedSlots))
-	for _, proposed := range in.ProposedSlots {
-		slots = append(slots, models.EventSlot{
-			SlotStartUTC: proposed.SlotStartUTC.UTC().Format(time.RFC3339),
-			SlotEndUTC:   proposed.SlotEndUTC.UTC().Format(time.RFC3339),
-			DayKey:       proposed.DayKey,
-			DayLabel:     proposed.DayLabel,
-			DaySort:      proposed.DaySort,
-			TimeKey:      proposed.TimeKey,
-			TimeLabel:    proposed.TimeLabel,
-			TimeSort:     proposed.TimeSort,
+	eventSlots := make([]models.EventSlot, 0, len(in.ProposedSlots))
+	for _, slot := range in.ProposedSlots {
+		eventSlots = append(eventSlots, models.EventSlot{
+			SlotStartUTC: slot.SlotStartUTC.UTC().Format(time.RFC3339),
+			SlotEndUTC:   slot.SlotEndUTC.UTC().Format(time.RFC3339),
+			DayKey:       slot.DayKey,
+			DayLabel:     slot.DayLabel,
+			DaySort:      slot.DaySort,
+			TimeKey:      slot.TimeKey,
+			TimeLabel:    slot.TimeLabel,
+			TimeSort:     slot.TimeSort,
 		})
 	}
-	sortEventSlots(slots)
-	r.state.EventSlots[event.ID] = slots
+	sort.Slice(eventSlots, func(i, j int) bool {
+		if eventSlots[i].DaySort != eventSlots[j].DaySort {
+			return eventSlots[i].DaySort < eventSlots[j].DaySort
+		}
+		if eventSlots[i].TimeSort != eventSlots[j].TimeSort {
+			return eventSlots[i].TimeSort < eventSlots[j].TimeSort
+		}
+		return eventSlots[i].SlotStartUTC < eventSlots[j].SlotStartUTC
+	})
+	r.state.EventSlots[ev.ID] = eventSlots
 
 	r.pruneToMaxEventsLocked()
 	if err := r.persistLocked(); err != nil {
 		return models.Event{}, err
 	}
-	return event, nil
+	return ev, nil
 }
 
-func (r *FileRepo) EventSlugExists(ctx context.Context, slug string) (bool, error) {
+func (r *FileRepo) EventSlugExists(_ context.Context, slug string) (bool, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	_, exists := r.state.Events[slug]
-	return exists, nil
+	_, ok := r.state.Events[slug]
+	return ok, nil
 }
 
-func (r *FileRepo) GetEventBySlug(ctx context.Context, slug string) (models.Event, error) {
+func (r *FileRepo) GetEventBySlug(_ context.Context, slug string) (models.Event, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	rec, ok := r.state.Events[slug]
 	if !ok {
 		return models.Event{}, ErrNotFound
 	}
-	return rec.Event, nil
+	ev := rec.Event
+	ev.AccessPasscodeHash = strings.TrimSpace(rec.AccessPasscodeHash)
+	ev.AccessPasscodeRequired = ev.AccessPasscodeHash != ""
+	return ev, nil
 }
 
-func (r *FileRepo) VerifyOrganizerToken(ctx context.Context, slug string, tokenHash string) error {
+func (r *FileRepo) VerifyOrganizerToken(_ context.Context, slug string, tokenHash string) error {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	rec, ok := r.state.Events[slug]
@@ -391,100 +429,95 @@ func (r *FileRepo) VerifyOrganizerToken(ctx context.Context, slug string, tokenH
 	return nil
 }
 
-func (r *FileRepo) GetEventSlots(ctx context.Context, eventID string) ([]models.EventSlot, error) {
+func (r *FileRepo) GetEventSlots(_ context.Context, eventID string) ([]models.EventSlot, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	slots, ok := r.state.EventSlots[eventID]
 	if !ok {
-		return []models.EventSlot{}, nil
+		return nil, ErrNotFound
 	}
-	out := cloneEventSlots(slots)
-	sortEventSlots(out)
+	out := make([]models.EventSlot, len(slots))
+	copy(out, slots)
 	return out, nil
 }
 
-func (r *FileRepo) CreateParticipant(ctx context.Context, in CreateParticipantInput) (models.Participant, error) {
+func (r *FileRepo) CreateParticipant(_ context.Context, in CreateParticipantInput) (models.Participant, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	if _, ok := r.findSlugByEventIDLocked(in.EventID); !ok {
 		return models.Participant{}, ErrNotFound
 	}
-
-	participant := models.Participant{
-		ID:        uuid.NewString(),
-		EventID:   in.EventID,
-		Name:      in.Name,
-		Timezone:  in.Timezone,
-		CreatedAt: time.Now().UTC(),
+	p := models.Participant{
+		ID:                uuid.NewString(),
+		EventID:           in.EventID,
+		Name:              in.Name,
+		Timezone:          in.Timezone,
+		NotificationEmail: in.NotificationEmail,
+		NotifyOnFinalize:  in.NotifyOnFinalize,
+		CreatedAt:         time.Now().UTC(),
 	}
-	r.state.Participants[participant.ID] = participant
-	r.state.ParticipantTokenHash[participant.ID] = in.EditTokenHash
-	if _, exists := r.state.Availability[participant.ID]; !exists {
-		r.state.Availability[participant.ID] = map[string]fileAvailabilityVote{}
+	r.state.Participants[p.ID] = p
+	r.state.ParticipantTokenHash[p.ID] = in.EditTokenHash
+	if _, ok := r.state.Availability[p.ID]; !ok {
+		r.state.Availability[p.ID] = map[string]fileAvailabilityVote{}
 	}
 	if err := r.persistLocked(); err != nil {
 		return models.Participant{}, err
 	}
-	return participant, nil
+	return p, nil
 }
 
-func (r *FileRepo) ParticipantBelongsToEvent(ctx context.Context, participantID string, eventID string) (bool, error) {
+func (r *FileRepo) ParticipantBelongsToEvent(_ context.Context, participantID string, eventID string) (bool, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	p, ok := r.state.Participants[participantID]
-	if !ok {
-		return false, nil
-	}
-	return p.EventID == eventID, nil
+	return ok && p.EventID == eventID, nil
 }
 
-func (r *FileRepo) VerifyParticipantToken(ctx context.Context, participantID string, tokenHash string) error {
+func (r *FileRepo) VerifyParticipantToken(_ context.Context, participantID string, tokenHash string) error {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	hash, ok := r.state.ParticipantTokenHash[participantID]
-	if !ok || hash != tokenHash {
+	if r.state.ParticipantTokenHash[participantID] != tokenHash {
 		return ErrUnauthorized
 	}
 	return nil
 }
 
-func (r *FileRepo) UpdateParticipantName(ctx context.Context, participantID string, name string) error {
+func (r *FileRepo) UpdateParticipantName(_ context.Context, participantID string, name string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	participant, ok := r.state.Participants[participantID]
+	p, ok := r.state.Participants[participantID]
 	if !ok {
 		return ErrNotFound
 	}
-	participant.Name = name
-	r.state.Participants[participantID] = participant
+	p.Name = name
+	r.state.Participants[participantID] = p
 	return r.persistLocked()
 }
 
-func (r *FileRepo) UpdateParticipantTimezone(ctx context.Context, participantID string, timezone string) error {
+func (r *FileRepo) UpdateParticipantTimezone(_ context.Context, participantID string, timezone string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	participant, ok := r.state.Participants[participantID]
+	p, ok := r.state.Participants[participantID]
 	if !ok {
 		return ErrNotFound
 	}
-	participant.Timezone = timezone
-	r.state.Participants[participantID] = participant
+	p.Timezone = timezone
+	r.state.Participants[participantID] = p
 	return r.persistLocked()
 }
 
-func (r *FileRepo) ReplaceAvailability(ctx context.Context, participantID string, votes []AvailabilityVote) error {
+func (r *FileRepo) ReplaceAvailability(_ context.Context, participantID string, votes []AvailabilityVote) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-
 	if _, ok := r.state.Participants[participantID]; !ok {
 		return ErrNotFound
 	}
-
 	next := make(map[string]fileAvailabilityVote, len(votes))
 	for _, vote := range votes {
-		slotStartUTC := vote.SlotStartUTC.UTC().Format(time.RFC3339)
-		next[slotStartUTC] = fileAvailabilityVote{
+		slotStart := vote.SlotStartUTC.UTC().Format(time.RFC3339)
+		next[slotStart] = fileAvailabilityVote{
 			SlotEndUTC: vote.SlotEndUTC.UTC().Format(time.RFC3339),
 			VoteType:   vote.VoteType,
 		}
@@ -493,184 +526,183 @@ func (r *FileRepo) ReplaceAvailability(ctx context.Context, participantID string
 	return r.persistLocked()
 }
 
-func (r *FileRepo) GetHeatmap(ctx context.Context, eventID string) ([]models.HeatmapSlot, error) {
+func (r *FileRepo) GetHeatmap(_ context.Context, eventID string) ([]models.HeatmapSlot, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	type agg struct {
-		slotEndUTC     string
-		count          int
-		availableCount int
-		ifNeededCount  int
+	type voteCounts struct {
+		available  int
+		ifNeeded   int
+		cannotMake int
+		slotEndUTC string
 	}
-	bySlot := map[string]*agg{}
-
-	for participantID, participant := range r.state.Participants {
-		if participant.EventID != eventID {
+	countsBySlot := map[string]voteCounts{}
+	for participantID, votes := range r.state.Availability {
+		p, ok := r.state.Participants[participantID]
+		if !ok || p.EventID != eventID {
 			continue
 		}
-		if hiddenMap, ok := r.state.HiddenEvents[participantID]; ok && hiddenMap[eventID] {
+		if r.state.HiddenEvents[participantID][eventID] {
 			continue
 		}
-		for slotStartUTC, vote := range r.state.Availability[participantID] {
-			entry, exists := bySlot[slotStartUTC]
-			if !exists {
-				entry = &agg{slotEndUTC: vote.SlotEndUTC}
-				bySlot[slotStartUTC] = entry
-			}
-			entry.count++
+		for slotStart, vote := range votes {
+			row := countsBySlot[slotStart]
+			row.slotEndUTC = vote.SlotEndUTC
 			switch vote.VoteType {
 			case "if_needed":
-				entry.ifNeededCount++
+				row.ifNeeded++
+			case "cannot_make":
+				row.cannotMake++
 			default:
-				entry.availableCount++
+				row.available++
 			}
+			countsBySlot[slotStart] = row
 		}
 	}
 
-	slotStarts := make([]string, 0, len(bySlot))
-	for slotStartUTC := range bySlot {
-		slotStarts = append(slotStarts, slotStartUTC)
-	}
-	sort.Strings(slotStarts)
-
-	out := make([]models.HeatmapSlot, 0, len(slotStarts))
-	for _, slotStartUTC := range slotStarts {
-		entry := bySlot[slotStartUTC]
+	out := make([]models.HeatmapSlot, 0, len(countsBySlot))
+	for slotStart, counts := range countsBySlot {
 		out = append(out, models.HeatmapSlot{
-			SlotStartUTC:   slotStartUTC,
-			SlotEndUTC:     entry.slotEndUTC,
-			Count:          entry.count,
-			AvailableCount: entry.availableCount,
-			IfNeededCount:  entry.ifNeededCount,
+			SlotStartUTC:    slotStart,
+			SlotEndUTC:      counts.slotEndUTC,
+			Count:           counts.available + counts.ifNeeded,
+			AvailableCount:  counts.available,
+			IfNeededCount:   counts.ifNeeded,
+			CannotMakeCount: counts.cannotMake,
 		})
 	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].SlotStartUTC < out[j].SlotStartUTC
+	})
 	return out, nil
 }
 
-func (r *FileRepo) GetSlotVoters(ctx context.Context, eventID string) ([]SlotVoter, error) {
+func (r *FileRepo) GetSlotVoters(_ context.Context, eventID string) ([]SlotVoter, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	participants := make([]models.Participant, 0)
-	for participantID, participant := range r.state.Participants {
-		if participant.EventID != eventID {
-			continue
-		}
-		if hiddenMap, ok := r.state.HiddenEvents[participantID]; ok && hiddenMap[eventID] {
-			continue
-		}
-		participants = append(participants, participant)
-	}
-	sortParticipantsByCreated(participants)
-
 	out := make([]SlotVoter, 0)
-	for _, participant := range participants {
-		availability := r.state.Availability[participant.ID]
-		slotStarts := make([]string, 0, len(availability))
-		for slotStartUTC := range availability {
-			slotStarts = append(slotStarts, slotStartUTC)
+	for participantID, votes := range r.state.Availability {
+		p, ok := r.state.Participants[participantID]
+		if !ok || p.EventID != eventID {
+			continue
 		}
-		sort.Strings(slotStarts)
-		for _, slotStartUTC := range slotStarts {
+		if r.state.HiddenEvents[participantID][eventID] {
+			continue
+		}
+		for slotStart, vote := range votes {
+			if vote.VoteType == "cannot_make" {
+				continue
+			}
 			out = append(out, SlotVoter{
-				SlotStartUTC:    slotStartUTC,
-				ParticipantID:   participant.ID,
-				ParticipantName: participant.Name,
+				SlotStartUTC:    slotStart,
+				ParticipantID:   p.ID,
+				ParticipantName: p.Name,
 			})
 		}
 	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].SlotStartUTC != out[j].SlotStartUTC {
+			return out[i].SlotStartUTC < out[j].SlotStartUTC
+		}
+		p1 := r.state.Participants[out[i].ParticipantID]
+		p2 := r.state.Participants[out[j].ParticipantID]
+		if !p1.CreatedAt.Equal(p2.CreatedAt) {
+			return p1.CreatedAt.Before(p2.CreatedAt)
+		}
+		return out[i].ParticipantID < out[j].ParticipantID
+	})
 	return out, nil
 }
 
-func (r *FileRepo) GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error) {
+func (r *FileRepo) GetParticipants(_ context.Context, eventID string) ([]models.Participant, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-
 	out := make([]models.Participant, 0)
-	for participantID, participant := range r.state.Participants {
-		if participant.EventID != eventID {
+	for _, p := range r.state.Participants {
+		if p.EventID != eventID {
 			continue
 		}
-		if hiddenMap, ok := r.state.HiddenEvents[participantID]; ok && hiddenMap[eventID] {
+		if r.state.HiddenEvents[p.ID][eventID] {
 			continue
 		}
-		out = append(out, participant)
+		out = append(out, p)
 	}
-	sortParticipantsByCreated(out)
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].CreatedAt.Before(out[j].CreatedAt)
+		}
+		return out[i].ID < out[j].ID
+	})
 	return out, nil
 }
 
-func (r *FileRepo) GetParticipantAvailability(ctx context.Context, participantID string) ([]string, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	votes, ok := r.state.Availability[participantID]
-	if !ok {
-		return []string{}, nil
+func (r *FileRepo) getParticipantAvailabilityByTypeLocked(participantID string, voteType string) []string {
+	votes := r.state.Availability[participantID]
+	if len(votes) == 0 {
+		return []string{}
 	}
-	out := make([]string, 0)
-	for slotStartUTC, vote := range votes {
-		if vote.VoteType == "available" {
-			out = append(out, slotStartUTC)
+	out := make([]string, 0, len(votes))
+	for slotStart, vote := range votes {
+		if vote.VoteType == voteType {
+			out = append(out, slotStart)
 		}
 	}
 	sort.Strings(out)
-	return out, nil
+	return out
 }
 
-func (r *FileRepo) GetParticipantIfNeededAvailability(ctx context.Context, participantID string) ([]string, error) {
+func (r *FileRepo) GetParticipantAvailability(_ context.Context, participantID string) ([]string, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	votes, ok := r.state.Availability[participantID]
-	if !ok {
-		return []string{}, nil
-	}
-	out := make([]string, 0)
-	for slotStartUTC, vote := range votes {
-		if vote.VoteType == "if_needed" {
-			out = append(out, slotStartUTC)
-		}
-	}
-	sort.Strings(out)
-	return out, nil
+	return r.getParticipantAvailabilityByTypeLocked(participantID, "available"), nil
 }
 
-func (r *FileRepo) HideParticipantEvent(ctx context.Context, participantID string, eventID string) error {
+func (r *FileRepo) GetParticipantIfNeededAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.getParticipantAvailabilityByTypeLocked(participantID, "if_needed"), nil
+}
+
+func (r *FileRepo) GetParticipantCannotMakeAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.getParticipantAvailabilityByTypeLocked(participantID, "cannot_make"), nil
+}
+
+func (r *FileRepo) HideParticipantEvent(_ context.Context, participantID string, eventID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, ok := r.state.Participants[participantID]; !ok {
-		return ErrNotFound
+	if _, ok := r.state.HiddenEvents[participantID]; !ok {
+		r.state.HiddenEvents[participantID] = map[string]bool{}
 	}
-	hidden, ok := r.state.HiddenEvents[participantID]
-	if !ok {
-		hidden = map[string]bool{}
-		r.state.HiddenEvents[participantID] = hidden
-	}
-	hidden[eventID] = true
+	r.state.HiddenEvents[participantID][eventID] = true
 	return r.persistLocked()
 }
 
-func (r *FileRepo) IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error) {
+func (r *FileRepo) IsParticipantEventHidden(_ context.Context, participantID string, eventID string) (bool, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	hidden, ok := r.state.HiddenEvents[participantID]
+	return r.state.HiddenEvents[participantID][eventID], nil
+}
+
+func (r *FileRepo) GetLockedSlots(_ context.Context, eventID string) ([]LockedSlot, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	slots, ok := r.state.LockedSlots[eventID]
 	if !ok {
-		return false, nil
+		return []LockedSlot{}, nil
 	}
-	return hidden[eventID], nil
-}
-
-func (r *FileRepo) GetLockedSlots(ctx context.Context, eventID string) ([]LockedSlot, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	locked := cloneLockedSlots(r.state.LockedSlots[eventID])
-	sort.Slice(locked, func(i, j int) bool {
-		return locked[i].SlotStartUTC < locked[j].SlotStartUTC
+	out := make([]LockedSlot, len(slots))
+	copy(out, slots)
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].SlotStartUTC < out[j].SlotStartUTC
 	})
-	return locked, nil
+	return out, nil
 }
 
-func (r *FileRepo) LockEvent(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error) {
+func (r *FileRepo) LockEvent(_ context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -682,28 +714,197 @@ func (r *FileRepo) LockEvent(ctx context.Context, slug string, organizerTokenHas
 		return models.Event{}, ErrAlreadyLocked
 	}
 
-	rec.Event.IsLocked = true
-	lockedStarts := make([]string, 0, len(slots))
-	if len(slots) > 0 {
-		start := slots[0].SlotStartUTC
-		end := slots[0].SlotEndUTC
-		rec.Event.LockedSlotStartUTC = &start
-		rec.Event.LockedSlotEndUTC = &end
-		for _, slot := range slots {
-			lockedStarts = append(lockedStarts, slot.SlotStartUTC)
+	normalized := make([]LockedSlot, 0, len(slots))
+	for _, slot := range slots {
+		start, err := time.Parse(time.RFC3339, slot.SlotStartUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot start")
 		}
+		end, err := time.Parse(time.RFC3339, slot.SlotEndUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot end")
+		}
+		normalized = append(normalized, LockedSlot{
+			SlotStartUTC: start.UTC().Format(time.RFC3339),
+			SlotEndUTC:   end.UTC().Format(time.RFC3339),
+		})
+	}
+	sort.Slice(normalized, func(i, j int) bool {
+		return normalized[i].SlotStartUTC < normalized[j].SlotStartUTC
+	})
+	r.state.LockedSlots[rec.Event.ID] = normalized
+
+	rec.Event.IsLocked = true
+	rec.Event.LockedSlotStartUTCList = make([]string, 0, len(normalized))
+	for _, slot := range normalized {
+		rec.Event.LockedSlotStartUTCList = append(rec.Event.LockedSlotStartUTCList, slot.SlotStartUTC)
+	}
+	if len(normalized) > 0 {
+		firstStart := normalized[0].SlotStartUTC
+		firstEnd := normalized[0].SlotEndUTC
+		rec.Event.LockedSlotStartUTC = &firstStart
+		rec.Event.LockedSlotEndUTC = &firstEnd
 	} else {
 		rec.Event.LockedSlotStartUTC = nil
 		rec.Event.LockedSlotEndUTC = nil
 	}
-	rec.Event.LockedSlotStartUTCList = lockedStarts
 	r.state.Events[slug] = rec
-	r.state.LockedSlots[rec.Event.ID] = cloneLockedSlots(slots)
-
 	if err := r.persistLocked(); err != nil {
 		return models.Event{}, err
 	}
+	rec.Event.AccessPasscodeHash = strings.TrimSpace(rec.AccessPasscodeHash)
+	rec.Event.AccessPasscodeRequired = rec.Event.AccessPasscodeHash != ""
 	return rec.Event, nil
 }
 
-var _ EventRepository = (*FileRepo)(nil)
+func (r *FileRepo) UpsertCalendarConnection(_ context.Context, in UpsertCalendarConnectionInput) (CalendarConnection, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if strings.TrimSpace(in.EventID) == "" || strings.TrimSpace(in.Provider) == "" {
+		return CalendarConnection{}, fmt.Errorf("event_id and provider are required")
+	}
+	status := strings.TrimSpace(in.Status)
+	if status == "" {
+		status = "active"
+	}
+
+	key := fileConnectionKey(in.EventID, in.Provider)
+	now := time.Now().UTC()
+	conn, exists := r.state.CalendarConnections[key]
+	if !exists {
+		conn.ID = uuid.NewString()
+		conn.CreatedAt = now
+	}
+	conn.EventID = in.EventID
+	conn.Provider = strings.ToLower(strings.TrimSpace(in.Provider))
+	conn.AccountEmail = strings.TrimSpace(in.AccountEmail)
+	conn.AccessToken = in.AccessToken
+	conn.RefreshToken = in.RefreshToken
+	conn.TokenExpires = in.TokenExpires
+	conn.Scopes = slices.Clone(in.Scopes)
+	conn.Status = status
+	conn.UpdatedAt = now
+	r.state.CalendarConnections[key] = conn
+
+	if err := r.persistLocked(); err != nil {
+		return CalendarConnection{}, err
+	}
+	return conn, nil
+}
+
+func (r *FileRepo) ListCalendarConnections(_ context.Context, eventID string) ([]CalendarConnection, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]CalendarConnection, 0, 4)
+	for _, conn := range r.state.CalendarConnections {
+		if conn.EventID != eventID {
+			continue
+		}
+		connCopy := conn
+		connCopy.Scopes = slices.Clone(conn.Scopes)
+		out = append(out, connCopy)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Provider < out[j].Provider
+	})
+	return out, nil
+}
+
+func (r *FileRepo) GetCalendarConnection(_ context.Context, eventID string, provider string) (CalendarConnection, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	conn, ok := r.state.CalendarConnections[fileConnectionKey(eventID, provider)]
+	if !ok {
+		return CalendarConnection{}, ErrNotFound
+	}
+	conn.Scopes = slices.Clone(conn.Scopes)
+	return conn, nil
+}
+
+func (r *FileRepo) DeleteCalendarConnection(_ context.Context, eventID string, provider string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := fileConnectionKey(eventID, provider)
+	conn, ok := r.state.CalendarConnections[key]
+	if !ok {
+		return ErrNotFound
+	}
+	delete(r.state.CalendarConnections, key)
+	delete(r.state.CalendarCalendars, conn.ID)
+	return r.persistLocked()
+}
+
+func (r *FileRepo) ReplaceCalendarConnectionCalendars(_ context.Context, connectionID string, calendars []CalendarConnectionCalendar) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	next := make([]CalendarConnectionCalendar, 0, len(calendars))
+	for _, calendar := range calendars {
+		next = append(next, calendar)
+	}
+	sort.Slice(next, func(i, j int) bool {
+		if next[i].IsPrimary != next[j].IsPrimary {
+			return next[i].IsPrimary && !next[j].IsPrimary
+		}
+		if next[i].Name != next[j].Name {
+			return next[i].Name < next[j].Name
+		}
+		return next[i].ProviderCalendarID < next[j].ProviderCalendarID
+	})
+	r.state.CalendarCalendars[connectionID] = next
+	return r.persistLocked()
+}
+
+func (r *FileRepo) ListCalendarConnectionCalendars(_ context.Context, connectionID string) ([]CalendarConnectionCalendar, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	calendars := r.state.CalendarCalendars[connectionID]
+	out := make([]CalendarConnectionCalendar, len(calendars))
+	copy(out, calendars)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].IsPrimary != out[j].IsPrimary {
+			return out[i].IsPrimary && !out[j].IsPrimary
+		}
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].ProviderCalendarID < out[j].ProviderCalendarID
+	})
+	return out, nil
+}
+
+func (r *FileRepo) UpdateCalendarConnectionSelections(_ context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	calendars := r.state.CalendarCalendars[connectionID]
+	if len(calendars) == 0 {
+		return ErrNotFound
+	}
+
+	conflictSet := map[string]struct{}{}
+	for _, id := range conflictCalendarIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		conflictSet[id] = struct{}{}
+	}
+	writebackID := strings.TrimSpace(writebackCalendarID)
+	foundWriteback := writebackID == ""
+
+	for i := range calendars {
+		_, selectedConflict := conflictSet[calendars[i].ProviderCalendarID]
+		calendars[i].SelectedForConflicts = selectedConflict
+		calendars[i].SelectedForWriteback = false
+		if writebackID != "" && calendars[i].ProviderCalendarID == writebackID {
+			calendars[i].SelectedForWriteback = true
+			foundWriteback = true
+		}
+	}
+	if !foundWriteback {
+		return ErrNotFound
+	}
+
+	r.state.CalendarCalendars[connectionID] = calendars
+	return r.persistLocked()
+}

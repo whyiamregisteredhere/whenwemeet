@@ -7,6 +7,8 @@ export type EventRecord = {
   event_timezone: string;
   slot_duration_minutes: number;
   allow_if_needed: boolean;
+  anonymous_mode: boolean;
+  access_passcode_required?: boolean;
   start_date: string;
   end_date: string;
   daily_start_time: string;
@@ -35,6 +37,7 @@ export type HeatmapSlot = {
   count: number;
   available_count?: number;
   if_needed_count?: number;
+  cannot_make_count?: number;
 };
 
 export type EventSlot = {
@@ -55,6 +58,7 @@ export type EventView = {
   heatmap: HeatmapSlot[];
   my_availability: string[];
   my_if_needed_availability?: string[];
+  my_cannot_make_availability?: string[];
   slot_votes?: Record<
     string,
     Array<{
@@ -66,14 +70,22 @@ export type EventView = {
   is_organizer_view?: boolean;
 };
 
+export type EventLongPollResponse = {
+  updated: boolean;
+  reason: 'event_updated' | 'timeout';
+  server_time: string;
+};
+
 export type CreateEventPayload = {
   title: string;
   custom_slug?: string;
+  access_passcode?: string;
   background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
   event_timezone: string;
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
+  anonymous_mode?: boolean;
   proposed_slots: Array<{
     date?: string;
     weekday?: number;
@@ -97,6 +109,9 @@ export type CreateParticipantPayload = {
   name: string;
   timezone: string;
   anonymous?: boolean;
+  access_passcode?: string;
+  notification_email?: string;
+  notify_on_finalize?: boolean;
 };
 
 export type CreateParticipantResponse = {
@@ -118,6 +133,7 @@ export type ReplaceAvailabilityPayload = {
   edit_token: string;
   slot_start_utc: string[];
   if_needed_slot_start_utc?: string[];
+  cannot_make_slot_start_utc?: string[];
 };
 
 export type ReplaceAvailabilityResponse = {
@@ -147,6 +163,15 @@ export type DuplicateEventRequest = {
 
 export type DuplicateEventResponse = CreateEventResponse & {
   source_slug: string;
+};
+
+export type UpdateEventRequest = {
+  organizer_token: string;
+  title: string;
+};
+
+export type UpdateEventResponse = {
+  event: EventRecord;
 };
 
 export type ReminderConfig = {
@@ -197,6 +222,10 @@ export type CalendarOverlayProvider = 'google' | 'outlook';
 
 export type CalendarOverlayProviderStatus = {
   enabled: boolean;
+  status?: 'ready' | 'not_configured' | 'error';
+  display_name?: string;
+  setup_hint?: string;
+  missing_required_env?: string[];
 };
 
 export type CalendarOverlayProvidersResponse = {
@@ -210,11 +239,91 @@ export type CalendarOverlayOAuthStartRequest = {
   slot_duration_minutes: number;
   range_start: string;
   range_end: string;
+  event_slug?: string;
+  organizer_token?: string;
 };
 
 export type CalendarOverlayOAuthStartResponse = {
   authorization_url: string;
   provider: CalendarOverlayProvider;
+};
+
+export type CalendarConnectionSummary = {
+  provider: CalendarOverlayProvider;
+  status: 'active' | 'revoked' | 'error';
+  account_email: string;
+  connected_at: string;
+  updated_at: string;
+  token_expires_at: string | null;
+  scopes: string[];
+  calendar_count: number;
+  selected_conflict_calendar_count: number;
+  selected_writeback_calendar_id: string;
+};
+
+export type CalendarConnectionCalendar = {
+  id: string;
+  name: string;
+  is_primary: boolean;
+  selected_for_conflicts: boolean;
+  selected_for_writeback: boolean;
+};
+
+export type CalendarConnectionsResponse = {
+  connections: CalendarConnectionSummary[];
+};
+
+export type CalendarConnectionCalendarsResponse = {
+  provider: CalendarOverlayProvider;
+  connection: CalendarConnectionSummary;
+  calendars: CalendarConnectionCalendar[];
+};
+
+export type UpdateCalendarConnectionConfigRequest = {
+  organizer_token: string;
+  conflict_calendar_ids: string[];
+  writeback_calendar_id: string;
+};
+
+export type CalendarWritebackAttempt = {
+  provider: string;
+  provider_calendar_id: string;
+  provider_event_id: string;
+  status: 'pending' | 'success' | 'failed';
+  error: string;
+  trigger: string;
+  slot_start_utc: string;
+  slot_end_utc: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CalendarWritebackStatus = {
+  slug: string;
+  feature_enabled: boolean;
+  event_locked: boolean;
+  writeback_enabled: boolean;
+  auto_writeback_on_finalize: boolean;
+  preferred_provider: 'auto' | CalendarOverlayProvider;
+  updated_at: string;
+  last_writeback: CalendarWritebackAttempt | null;
+};
+
+export type UpdateCalendarWritebackIntegrationRequest = {
+  organizer_token: string;
+  writeback_enabled?: boolean;
+  auto_writeback_on_finalize?: boolean;
+  preferred_provider?: 'auto' | CalendarOverlayProvider;
+};
+
+export type TriggerCalendarWritebackRequest = {
+  organizer_token: string;
+  provider?: 'auto' | CalendarOverlayProvider;
+};
+
+export type TriggerCalendarWritebackResponse = {
+  status: 'success';
+  writeback: CalendarWritebackAttempt;
 };
 
 export type WebhookConfigRequest = {

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -41,7 +42,17 @@ func newFakeRepo(event models.Event, eventSlots []models.EventSlot, organizerTok
 func (r *fakeRepo) CleanupExpired(context.Context) error              { return nil }
 func (r *fakeRepo) DeleteExpiredBySlug(context.Context, string) error { return nil }
 func (r *fakeRepo) DeleteEvent(context.Context, string, string) error { return nil }
-func (r *fakeRepo) TouchEventAccess(context.Context, string) error    { return nil }
+func (r *fakeRepo) UpdateEventTitle(_ context.Context, slug string, organizerTokenHash string, title string) (models.Event, error) {
+	if slug != r.event.Slug {
+		return models.Event{}, repository.ErrNotFound
+	}
+	if organizerTokenHash != r.organizerHash {
+		return models.Event{}, repository.ErrUnauthorized
+	}
+	r.event.Title = strings.TrimSpace(title)
+	return r.event, nil
+}
+func (r *fakeRepo) TouchEventAccess(context.Context, string) error { return nil }
 func (r *fakeRepo) CreateEvent(context.Context, repository.CreateEventInput) (models.Event, error) {
 	return r.event, nil
 }
@@ -63,7 +74,15 @@ func (r *fakeRepo) CreateParticipant(_ context.Context, in repository.CreatePart
 	defer r.mu.Unlock()
 	r.nextPartID++
 	id := fmt.Sprintf("p-%s-%d", in.EventID, r.nextPartID)
-	p := models.Participant{ID: id, EventID: in.EventID, Name: in.Name, Timezone: in.Timezone, CreatedAt: time.Now()}
+	p := models.Participant{
+		ID:                id,
+		EventID:           in.EventID,
+		Name:              in.Name,
+		Timezone:          in.Timezone,
+		NotificationEmail: in.NotificationEmail,
+		NotifyOnFinalize:  in.NotifyOnFinalize,
+		CreatedAt:         time.Now(),
+	}
 	r.participants[p.ID] = p
 	r.participantHash[p.ID] = in.EditTokenHash
 	r.availability[p.ID] = map[string]string{}
@@ -121,8 +140,9 @@ func (r *fakeRepo) GetHeatmap(_ context.Context, eventID string) ([]models.Heatm
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	type counts struct {
-		available int
-		ifNeeded  int
+		available  int
+		ifNeeded   int
+		cannotMake int
 	}
 	slotEndByStart := map[string]string{}
 	for _, slot := range r.eventSlots {
@@ -138,6 +158,8 @@ func (r *fakeRepo) GetHeatmap(_ context.Context, eventID string) ([]models.Heatm
 				row := counter[start]
 				if voteType == voteTypeIfNeeded {
 					row.ifNeeded++
+				} else if voteType == voteTypeCannotMake {
+					row.cannotMake++
 				} else {
 					row.available++
 				}
@@ -155,11 +177,12 @@ func (r *fakeRepo) GetHeatmap(_ context.Context, eventID string) ([]models.Heatm
 			end = t.Add(time.Duration(r.event.SlotDurationMins) * time.Minute).Format(time.RFC3339)
 		}
 		out = append(out, models.HeatmapSlot{
-			SlotStartUTC:   start,
-			SlotEndUTC:     end,
-			Count:          row.available + row.ifNeeded,
-			AvailableCount: row.available,
-			IfNeededCount:  row.ifNeeded,
+			SlotStartUTC:    start,
+			SlotEndUTC:      end,
+			Count:           row.available + row.ifNeeded,
+			AvailableCount:  row.available,
+			IfNeededCount:   row.ifNeeded,
+			CannotMakeCount: row.cannotMake,
 		})
 	}
 	return out, nil
@@ -177,7 +200,10 @@ func (r *fakeRepo) GetSlotVoters(_ context.Context, eventID string) ([]repositor
 		if r.hiddenEvents[pid][eventID] {
 			continue
 		}
-		for start := range votes {
+		for start, voteType := range votes {
+			if voteType == voteTypeCannotMake {
+				continue
+			}
 			out = append(out, repository.SlotVoter{
 				SlotStartUTC:    start,
 				ParticipantID:   p.ID,
@@ -219,6 +245,18 @@ func (r *fakeRepo) GetParticipantIfNeededAvailability(_ context.Context, partici
 	out := []string{}
 	for start, voteType := range r.availability[participantID] {
 		if voteType == voteTypeIfNeeded {
+			out = append(out, start)
+		}
+	}
+	return out, nil
+}
+
+func (r *fakeRepo) GetParticipantCannotMakeAvailability(_ context.Context, participantID string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []string{}
+	for start, voteType := range r.availability[participantID] {
+		if voteType == voteTypeCannotMake {
 			out = append(out, start)
 		}
 	}
@@ -281,6 +319,44 @@ func (r *fakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash 
 		r.event.LockedSlotEndUTC = nil
 	}
 	return r.event, nil
+}
+
+func (r *fakeRepo) UpsertCalendarConnection(_ context.Context, in repository.UpsertCalendarConnectionInput) (repository.CalendarConnection, error) {
+	return repository.CalendarConnection{
+		ID:           "conn-test",
+		EventID:      in.EventID,
+		Provider:     in.Provider,
+		AccountEmail: in.AccountEmail,
+		AccessToken:  in.AccessToken,
+		RefreshToken: in.RefreshToken,
+		TokenExpires: in.TokenExpires,
+		Scopes:       in.Scopes,
+		Status:       in.Status,
+	}, nil
+}
+
+func (r *fakeRepo) ListCalendarConnections(_ context.Context, eventID string) ([]repository.CalendarConnection, error) {
+	return []repository.CalendarConnection{}, nil
+}
+
+func (r *fakeRepo) GetCalendarConnection(_ context.Context, eventID string, provider string) (repository.CalendarConnection, error) {
+	return repository.CalendarConnection{}, repository.ErrNotFound
+}
+
+func (r *fakeRepo) DeleteCalendarConnection(_ context.Context, eventID string, provider string) error {
+	return nil
+}
+
+func (r *fakeRepo) ReplaceCalendarConnectionCalendars(_ context.Context, connectionID string, calendars []repository.CalendarConnectionCalendar) error {
+	return nil
+}
+
+func (r *fakeRepo) ListCalendarConnectionCalendars(_ context.Context, connectionID string) ([]repository.CalendarConnectionCalendar, error) {
+	return []repository.CalendarConnectionCalendar{}, nil
+}
+
+func (r *fakeRepo) UpdateCalendarConnectionSelections(_ context.Context, connectionID string, conflictCalendarIDs []string, writebackCalendarID string) error {
+	return nil
 }
 
 func TestReplaceAvailability_UpdatesHeatmap(t *testing.T) {
@@ -479,6 +555,62 @@ func TestReplaceAvailability_WithIfNeededVotes(t *testing.T) {
 	}
 }
 
+func TestReplaceAvailability_WithCannotMakeVotes(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Cannot make test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	slots := []models.EventSlot{
+		{SlotStartUTC: "2026-01-10T09:00:00Z", SlotEndUTC: "2026-01-10T09:30:00Z"},
+		{SlotStartUTC: "2026-01-10T09:30:00Z", SlotEndUTC: "2026-01-10T10:00:00Z"},
+	}
+	repo := newFakeRepo(event, slots, "org")
+	svc := New(repo)
+
+	pOut, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{Name: "Alice", Timezone: "UTC"})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+
+	_, err = svc.ReplaceAvailability(context.Background(), "abc", pOut.Participant.ID, ReplaceAvailabilityInput{
+		Timezone:                "UTC",
+		EditToken:               pOut.EditToken,
+		SlotStartsUTC:           []string{"2026-01-10T09:00:00Z"},
+		CannotMakeSlotStartsUTC: []string{"2026-01-10T09:30:00Z"},
+	})
+	if err != nil {
+		t.Fatalf("replace availability with cannot_make: %v", err)
+	}
+
+	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	if len(result.MyAvailability) != 1 {
+		t.Fatalf("expected 1 available vote, got %d", len(result.MyAvailability))
+	}
+	if len(result.MyCannotMakeAvailability) != 1 {
+		t.Fatalf("expected 1 cannot-make vote, got %d", len(result.MyCannotMakeAvailability))
+	}
+
+	heatmapByStart := map[string]models.HeatmapSlot{}
+	for _, slot := range result.Heatmap {
+		heatmapByStart[slot.SlotStartUTC] = slot
+	}
+	if got := heatmapByStart["2026-01-10T09:00:00Z"].Count; got != 1 {
+		t.Fatalf("expected positive count for available slot, got %d", got)
+	}
+	if got := heatmapByStart["2026-01-10T09:30:00Z"].CannotMakeCount; got != 1 {
+		t.Fatalf("expected cannot_make_count=1, got %d", got)
+	}
+	if got := heatmapByStart["2026-01-10T09:30:00Z"].Count; got != 0 {
+		t.Fatalf("expected availability count to stay 0 for cannot_make-only slot, got %d", got)
+	}
+}
+
 func TestLockEvent_AtomicBehavior(t *testing.T) {
 	event := models.Event{
 		ID:            "e1",
@@ -529,6 +661,170 @@ func TestCreateParticipant_AnonymousWithoutName(t *testing.T) {
 	}
 	if out.Participant.Name != "" {
 		t.Fatalf("expected stored anonymous name to be empty, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateParticipant_EventAnonymousModeIgnoresProvidedName(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Anonymous Event",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+		AnonymousMode: true,
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:      "Alice",
+		Timezone:  "UTC",
+		Anonymous: false,
+	})
+	if err != nil {
+		t.Fatalf("create participant for anonymous event: %v", err)
+	}
+	if out.Participant.Name != "" {
+		t.Fatalf("expected name to be suppressed in anonymous event mode, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateParticipant_RequiresValidEventPasscodeWhenConfigured(t *testing.T) {
+	event := models.Event{
+		ID:                 "e1",
+		Slug:               "abc",
+		Title:              "Protected event",
+		EventType:          "one_time",
+		EventTimezone:      "UTC",
+		AccessPasscodeHash: utils.HashToken("team-secret"),
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:     "Alice",
+		Timezone: "UTC",
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid access_passcode") {
+		t.Fatalf("expected missing access_passcode to fail, got %v", err)
+	}
+
+	_, err = svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:           "Alice",
+		Timezone:       "UTC",
+		AccessPasscode: "wrong",
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid access_passcode") {
+		t.Fatalf("expected wrong access_passcode to fail, got %v", err)
+	}
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:           "Alice",
+		Timezone:       "UTC",
+		AccessPasscode: "team-secret",
+	})
+	if err != nil {
+		t.Fatalf("expected valid access_passcode, got %v", err)
+	}
+	if out.Participant.Name != "Alice" {
+		t.Fatalf("expected participant name to be stored, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateEvent_RejectsTooShortAccessPasscode(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Create test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
+		Title:               "Passcode too short",
+		AccessPasscode:      "123",
+		EventType:           "one_time",
+		EventTimezone:       "UTC",
+		SlotDurationMinutes: 30,
+		ProposedSlots: []ProposedSlotInput{
+			{Date: "2026-01-10", Time: "09:00"},
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "access_passcode must be") {
+		t.Fatalf("expected access_passcode validation error, got %v", err)
+	}
+}
+
+func TestCreateParticipant_RequiresEmailWhenFinalizeNotificationEnabled(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Notify test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:             "Alice",
+		Timezone:         "UTC",
+		NotifyOnFinalize: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "notification_email is required") {
+		t.Fatalf("expected notification_email required error, got %v", err)
+	}
+}
+
+func TestCreateParticipant_StoresFinalizeNotificationPreferences(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Notify test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:              "Alice",
+		Timezone:          "UTC",
+		NotificationEmail: "Alice+poll@example.com",
+		NotifyOnFinalize:  true,
+	})
+	if err != nil {
+		t.Fatalf("create participant with finalize notification: %v", err)
+	}
+	if got := out.Participant.NotificationEmail; got != "alice+poll@example.com" {
+		t.Fatalf("expected normalized notification email, got %q", got)
+	}
+	if !out.Participant.NotifyOnFinalize {
+		t.Fatalf("expected notify_on_finalize=true")
+	}
+}
+
+func TestCreateParticipant_RejectsInvalidFinalizeNotificationEmail(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Notify test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:              "Alice",
+		Timezone:          "UTC",
+		NotificationEmail: "not-an-email",
+		NotifyOnFinalize:  true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid notification_email") {
+		t.Fatalf("expected invalid notification email error, got %v", err)
 	}
 }
 

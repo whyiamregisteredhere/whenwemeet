@@ -6,7 +6,6 @@ import type { CreateGroupEventResponse, GroupHistoryEvent, GroupSummary } from '
 import { saveOrganizerEvent, saveOrganizerToken } from '../lib/sessionStore';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { UITemplateSwitcher } from '../components/UITemplateSwitcher';
 import { useUiTemplate } from '../lib/uiTemplate';
 
 type HistoryFilter = 'all' | 'recurring';
@@ -192,12 +191,6 @@ export function GroupPage() {
               </div>
               <ThemeSwitcher />
             </div>
-            <details className="w-full rounded-xl border border-emerald-100 bg-canvas/40 p-2 sm:w-auto">
-              <summary className="cursor-pointer text-xs font-semibold text-slate-700">Layout template</summary>
-              <div className="mt-2">
-                <UITemplateSwitcher />
-              </div>
-            </details>
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-slate-700">
             <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1">Timezone: {group.event_timezone}</span>

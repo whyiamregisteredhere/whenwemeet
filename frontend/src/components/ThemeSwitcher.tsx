@@ -1,12 +1,16 @@
 import { useI18n } from '../lib/i18n';
 import { useTheme } from '../lib/theme';
 
-export function ThemeSwitcher() {
+type ThemeSwitcherProps = {
+  className?: string;
+};
+
+export function ThemeSwitcher({ className = '' }: ThemeSwitcherProps) {
   const { preference, setTheme, setThemePreference } = useTheme();
   const { pick } = useI18n();
 
   return (
-    <div className="inline-flex min-h-11 flex-wrap rounded-xl border border-emerald-300 bg-white p-1">
+    <div className={`inline-flex w-fit max-w-full min-h-11 flex-wrap rounded-xl border border-emerald-300 bg-white p-1 ${className}`.trim()}>
       <button
         type="button"
         onClick={() => setThemePreference('system')}

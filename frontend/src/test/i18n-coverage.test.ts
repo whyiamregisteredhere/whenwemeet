@@ -8,8 +8,12 @@ import { TRANSLATIONS_BY_LOCALE } from '../lib/translations';
 function collectPickEnglishKeys(rootDir: string): string[] {
   const keys = new Set<string>();
   const pattern = /pick\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*,/g;
+  const testsDir = path.join(rootDir, 'test');
 
   function walk(dir: string) {
+    if (dir === testsDir) {
+      return;
+    }
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
@@ -34,14 +38,33 @@ function collectPickEnglishKeys(rootDir: string): string[] {
   return [...keys].sort();
 }
 
-describe('i18n translation coverage', () => {
-  it('covers all pick() English keys for every non-uk locale', () => {
-    const srcDir = path.resolve(process.cwd(), 'src');
-    const keys = collectPickEnglishKeys(srcDir);
+const MAX_UNTRANSLATED_FALLBACKS: Record<string, number> = {
+  es: 163,
+  fr: 180,
+  de: 179,
+  'pt-BR': 178,
+  'zh-Hans': 175,
+  hi: 175,
+  pl: 177
+};
 
-    for (const [locale, dictionary] of Object.entries(TRANSLATIONS_BY_LOCALE)) {
-      const missing = keys.filter((key) => !(key in dictionary));
-      expect(missing, `Missing ${locale} keys`).toEqual([]);
-    }
+describe('i18n translation coverage', () => {
+  const srcDir = path.resolve(process.cwd(), 'src');
+  const keys = collectPickEnglishKeys(srcDir);
+
+  it.each(Object.entries(TRANSLATIONS_BY_LOCALE))('covers all pick() English keys for locale %s', (locale, dictionary) => {
+    const missing = keys.filter((key) => !(key in dictionary));
+    expect(missing, `Missing ${locale} keys`).toEqual([]);
   });
+
+  it.each(Object.entries(TRANSLATIONS_BY_LOCALE))(
+    'does not increase untranslated fallback keys for locale %s',
+    (locale, dictionary) => {
+      const untranslated = keys.filter((key) => dictionary[key] === key);
+      expect(
+        untranslated.length,
+        `${locale} untranslated fallback count grew. First keys: ${untranslated.slice(0, 20).join(' | ')}`
+      ).toBeLessThanOrEqual(MAX_UNTRANSLATED_FALLBACKS[locale] ?? 0);
+    }
+  );
 });

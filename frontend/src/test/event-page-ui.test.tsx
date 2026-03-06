@@ -4,31 +4,55 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import { I18nProvider } from '../lib/i18n';
-import { saveParticipantCredentials, saveParticipantEvent, saveOrganizerToken } from '../lib/sessionStore';
+import {
+  loadOrganizerEvents,
+  loadParticipantEvents,
+  saveOrganizerEvent,
+  saveParticipantCredentials,
+  saveParticipantEvent,
+  saveOrganizerToken
+} from '../lib/sessionStore';
 import { ThemeProvider } from '../lib/theme';
 import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
 import {
   createParticipant,
+  deleteCalendarConnection,
   duplicateEvent,
   eventUpdatesUrl,
   fetchResultsImage,
+  getCalendarConnectionCalendars,
+  getCalendarConnections,
+  getCalendarOverlayProviders,
+  getCalendarWritebackStatus,
   getEvent,
+  waitForEventUpdate,
   getReminderStatus,
   getWebhookIntegrationStatus,
   lockEvent,
   replaceAvailability,
   sendReminderNudge,
   sendWebhookIntegrationTest,
+  startCalendarOverlayOAuth,
+  triggerCalendarWriteback,
+  updateEvent,
+  updateCalendarConnectionConfig,
+  updateCalendarWritebackIntegration,
   updateWebhookIntegration,
   updateReminderConfig
 } from '../api/client';
 
 vi.mock('../api/client', () => ({
   createParticipant: vi.fn(),
+  deleteCalendarConnection: vi.fn(),
   duplicateEvent: vi.fn(),
   eventUpdatesUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/stream`),
+  waitForEventUpdate: vi.fn(),
   fetchResultsImage: vi.fn(),
+  getCalendarConnectionCalendars: vi.fn(),
+  getCalendarConnections: vi.fn(),
+  getCalendarOverlayProviders: vi.fn(),
+  getCalendarWritebackStatus: vi.fn(),
   getEvent: vi.fn(),
   getReminderStatus: vi.fn(),
   getWebhookIntegrationStatus: vi.fn(),
@@ -36,21 +60,37 @@ vi.mock('../api/client', () => ({
   lockEvent: vi.fn(),
   sendReminderNudge: vi.fn(),
   sendWebhookIntegrationTest: vi.fn(),
+  startCalendarOverlayOAuth: vi.fn(),
+  triggerCalendarWriteback: vi.fn(),
+  updateEvent: vi.fn(),
   replaceAvailability: vi.fn(),
+  updateCalendarConnectionConfig: vi.fn(),
+  updateCalendarWritebackIntegration: vi.fn(),
   updateReminderConfig: vi.fn(),
   updateWebhookIntegration: vi.fn()
 }));
 
 const mockedGetEvent = vi.mocked(getEvent);
+const mockedWaitForEventUpdate = vi.mocked(waitForEventUpdate);
 const mockedReplaceAvailability = vi.mocked(replaceAvailability);
 const mockedCreateParticipant = vi.mocked(createParticipant);
+const mockedDeleteCalendarConnection = vi.mocked(deleteCalendarConnection);
 const mockedLockEvent = vi.mocked(lockEvent);
 const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
 const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
 const mockedDuplicateEvent = vi.mocked(duplicateEvent);
+const mockedGetCalendarConnectionCalendars = vi.mocked(getCalendarConnectionCalendars);
+const mockedGetCalendarConnections = vi.mocked(getCalendarConnections);
+const mockedGetCalendarOverlayProviders = vi.mocked(getCalendarOverlayProviders);
+const mockedGetCalendarWritebackStatus = vi.mocked(getCalendarWritebackStatus);
 const mockedGetReminderStatus = vi.mocked(getReminderStatus);
 const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
 const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
+const mockedStartCalendarOverlayOAuth = vi.mocked(startCalendarOverlayOAuth);
+const mockedUpdateCalendarConnectionConfig = vi.mocked(updateCalendarConnectionConfig);
+const mockedUpdateCalendarWritebackIntegration = vi.mocked(updateCalendarWritebackIntegration);
+const mockedTriggerCalendarWriteback = vi.mocked(triggerCalendarWriteback);
+const mockedUpdateEvent = vi.mocked(updateEvent);
 const mockedGetWebhookStatus = vi.mocked(getWebhookIntegrationStatus);
 const mockedUpdateWebhookIntegration = vi.mocked(updateWebhookIntegration);
 const mockedSendWebhookIntegrationTest = vi.mocked(sendWebhookIntegrationTest);
@@ -71,23 +111,39 @@ function clearCookies() {
 
 function makeEventView(params?: {
   heatmapCount?: number;
+  ifNeededCount?: number;
+  cannotMakeCount?: number;
   participantCount?: number;
   myAvailability?: string[];
+  myIfNeededAvailability?: string[];
+  myCannotMakeAvailability?: string[];
   participantTimezone?: string;
   participantID?: string;
   isOrganizerView?: boolean;
+  allowIfNeeded?: boolean;
   slotVotes?: EventView['slot_votes'];
   eventSlots?: EventView['event_slots'];
+  heatmap?: EventView['heatmap'];
   isLocked?: boolean;
   lockedSlotStartUTC?: string | null;
   lockedSlotEndUTC?: string | null;
   lockedSlotStartUTCList?: string[];
-  eventTitle?: string;
-  primaryParticipantName?: string;
-}): EventView {
+	  eventTitle?: string;
+	  primaryParticipantName?: string;
+	  eventTimezone?: string;
+	  slotDurationMinutes?: number;
+	  dailyStartTime?: string;
+	  dailyEndTime?: string;
+	  anonymousMode?: boolean;
+    accessPasscodeRequired?: boolean;
+	}): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
+  const ifNeededCount = params?.ifNeededCount ?? 0;
+  const cannotMakeCount = params?.cannotMakeCount ?? 0;
   const participantCount = params?.participantCount ?? 3;
   const myAvailability = params?.myAvailability ?? [];
+  const myIfNeededAvailability = params?.myIfNeededAvailability ?? [];
+  const myCannotMakeAvailability = params?.myCannotMakeAvailability ?? [];
   const participantTimezone = params?.participantTimezone ?? 'UTC';
   const participantID = params?.participantID ?? 'p1';
   const isOrganizerView = params?.isOrganizerView ?? false;
@@ -113,13 +169,15 @@ function makeEventView(params?: {
       slug: 'abc',
       title: params?.eventTitle ?? 'Sprint Planning',
       event_type: 'one_time',
-      event_timezone: 'UTC',
-      slot_duration_minutes: 30,
-      allow_if_needed: false,
-      start_date: '2026-01-12',
+      event_timezone: params?.eventTimezone ?? 'UTC',
+	      slot_duration_minutes: params?.slotDurationMinutes ?? 30,
+	      allow_if_needed: params?.allowIfNeeded ?? false,
+	      anonymous_mode: params?.anonymousMode ?? false,
+      access_passcode_required: params?.accessPasscodeRequired ?? false,
+	      start_date: '2026-01-12',
       end_date: '2026-01-12',
-      daily_start_time: '09:00',
-      daily_end_time: '10:00',
+      daily_start_time: params?.dailyStartTime ?? '09:00',
+      daily_end_time: params?.dailyEndTime ?? '10:00',
       is_locked: params?.isLocked ?? false,
       locked_slot_start_utc: params?.lockedSlotStartUTC ?? null,
       locked_slot_end_utc: params?.lockedSlotEndUTC ?? null,
@@ -136,15 +194,19 @@ function makeEventView(params?: {
       anonymous: index > 0,
       created_at: '2026-01-01T00:00:00Z'
     })),
-    heatmap: eventSlots.map((slot) => ({
-      slot_start_utc: slot.slot_start_utc,
-      slot_end_utc: slot.slot_end_utc,
-      count: heatmapCount,
-      available_count: heatmapCount,
-      if_needed_count: 0
-    })),
+    heatmap:
+      params?.heatmap ??
+      eventSlots.map((slot) => ({
+        slot_start_utc: slot.slot_start_utc,
+        slot_end_utc: slot.slot_end_utc,
+        count: heatmapCount,
+        available_count: heatmapCount,
+        if_needed_count: ifNeededCount,
+        cannot_make_count: cannotMakeCount
+      })),
     my_availability: myAvailability,
-    my_if_needed_availability: [],
+    my_if_needed_availability: myIfNeededAvailability,
+    my_cannot_make_availability: myCannotMakeAvailability,
     is_organizer_view: isOrganizerView,
     slot_votes: slotVotes
   };
@@ -227,8 +289,22 @@ class MockEventSource {
 describe('EventPage multi-user + multitasking behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('VITE_ENABLE_SHARE_RESULTS', 'true');
+    vi.stubEnv('VITE_ENABLE_WEBHOOK_INTEGRATIONS', 'false');
+    vi.stubEnv('VITE_ENABLE_ORGANIZER_TOOLS', 'true');
     stubMatchMedia(false);
     mockedGetEvent.mockReset();
+    mockedWaitForEventUpdate.mockReset();
+    mockedGetCalendarOverlayProviders.mockReset();
+    mockedGetCalendarConnections.mockReset();
+    mockedGetCalendarConnectionCalendars.mockReset();
+    mockedGetCalendarWritebackStatus.mockReset();
+    mockedUpdateCalendarConnectionConfig.mockReset();
+    mockedUpdateCalendarWritebackIntegration.mockReset();
+    mockedTriggerCalendarWriteback.mockReset();
+    mockedUpdateEvent.mockReset();
+    mockedDeleteCalendarConnection.mockReset();
+    mockedStartCalendarOverlayOAuth.mockReset();
     localStorage.clear();
     clearCookies();
     HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -265,6 +341,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
         ...makeEventView().event,
         slug: 'copy-1',
         title: 'Sprint Planning (copy)'
+      }
+    });
+    mockedUpdateEvent.mockResolvedValue({
+      event: {
+        ...makeEventView().event,
+        title: 'Renamed event'
       }
     });
     mockedGetReminderStatus.mockResolvedValue({
@@ -308,6 +390,97 @@ describe('EventPage multi-user + multitasking behavior', () => {
       last_error: '',
       last_delivered_at: null
     });
+    mockedGetCalendarOverlayProviders.mockResolvedValue({
+      providers: {
+        google: {
+          enabled: true,
+          status: 'ready',
+          display_name: 'Google Calendar',
+          setup_hint: 'OAuth configured.'
+        },
+        outlook: {
+          enabled: true,
+          status: 'ready',
+          display_name: 'Outlook Calendar',
+          setup_hint: 'OAuth configured.'
+        }
+      }
+    });
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: []
+    });
+    mockedUpdateCalendarConnectionConfig.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: [],
+        calendar_count: 0,
+        selected_conflict_calendar_count: 0,
+        selected_writeback_calendar_id: ''
+      },
+      calendars: []
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: [],
+        calendar_count: 0,
+        selected_conflict_calendar_count: 0,
+        selected_writeback_calendar_id: ''
+      },
+      calendars: []
+    });
+    mockedGetCalendarWritebackStatus.mockResolvedValue({
+      slug: 'abc',
+      feature_enabled: true,
+      event_locked: false,
+      writeback_enabled: false,
+      auto_writeback_on_finalize: false,
+      preferred_provider: 'auto',
+      updated_at: '2026-01-01T00:00:00Z',
+      last_writeback: null
+    });
+    mockedUpdateCalendarWritebackIntegration.mockResolvedValue({
+      slug: 'abc',
+      feature_enabled: true,
+      event_locked: false,
+      writeback_enabled: true,
+      auto_writeback_on_finalize: true,
+      preferred_provider: 'google',
+      updated_at: '2026-01-01T00:00:00Z',
+      last_writeback: null
+    });
+    mockedTriggerCalendarWriteback.mockResolvedValue({
+      status: 'success',
+      writeback: {
+        provider: 'google',
+        provider_calendar_id: 'primary',
+        provider_event_id: 'evt-1',
+        status: 'success',
+        error: '',
+        trigger: 'manual',
+        slot_start_utc: SLOT_START,
+        slot_end_utc: SLOT_END,
+        created_at: '2026-01-01T10:00:00Z',
+        updated_at: '2026-01-01T10:00:00Z'
+      }
+    });
+    mockedDeleteCalendarConnection.mockResolvedValue(undefined);
+    mockedStartCalendarOverlayOAuth.mockResolvedValue({
+      provider: 'google',
+      authorization_url: 'https://example.test/oauth'
+    });
     mockedUpdateWebhookIntegration.mockResolvedValue({
       slug: 'abc',
       configured: true,
@@ -335,6 +508,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     clearCookies();
   });
@@ -355,7 +529,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!slotButton) {
       throw new Error('Expected at least one availability slot button');
     }
-    expect(slotButton.getAttribute('title')).toBe('1 available, 3 participants');
+    expect(slotButton.getAttribute('title')).toBe("1 can make, 0 can't make, 3 participants");
     expect(mockedGetEvent).toHaveBeenCalledTimes(1);
 
     document.dispatchEvent(new Event('visibilitychange'));
@@ -365,8 +539,134 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!updatedSlotButton) {
       throw new Error('Expected availability slot button after refresh');
     }
-    expect(updatedSlotButton.getAttribute('title')).toBe('2 available, 3 participants');
+    expect(updatedSlotButton.getAttribute('title')).toBe("2 can make, 0 can't make, 3 participants");
     expect(mockedGetEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes event data when long-poll reports an update', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent
+      .mockResolvedValueOnce(makeEventView({ heatmapCount: 1, participantCount: 3 }))
+      .mockResolvedValueOnce(makeEventView({ heatmapCount: 2, participantCount: 3 }))
+      .mockResolvedValue(makeEventView({ heatmapCount: 2, participantCount: 3 }));
+    mockedWaitForEventUpdate
+      .mockResolvedValueOnce({
+        updated: true,
+        reason: 'event_updated',
+        server_time: '2026-01-01T00:00:10Z'
+      })
+      .mockResolvedValue({
+        updated: false,
+        reason: 'timeout',
+        server_time: '2026-01-01T00:00:11Z'
+      });
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedWaitForEventUpdate.mock.calls.length).toBeGreaterThan(0));
+    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+  });
+
+  it('syncs renamed organizer event title into saved organizer events after live refresh', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    saveOrganizerEvent({
+      slug: 'abc',
+      title: 'Sprint Planning',
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/s/abc'
+    });
+    mockedGetEvent
+      .mockResolvedValueOnce(
+        makeEventView({
+          isOrganizerView: true,
+          eventTitle: 'Sprint Planning'
+        })
+      )
+      .mockResolvedValueOnce(
+        makeEventView({
+          isOrganizerView: true,
+          eventTitle: 'Renamed planning sync'
+        })
+      )
+      .mockResolvedValue(
+        makeEventView({
+          isOrganizerView: true,
+          eventTitle: 'Renamed planning sync'
+        })
+      );
+    mockedWaitForEventUpdate
+      .mockResolvedValueOnce({
+        updated: true,
+        reason: 'event_updated',
+        server_time: '2026-01-01T00:00:10Z'
+      })
+      .mockResolvedValue({
+        updated: false,
+        reason: 'timeout',
+        server_time: '2026-01-01T00:00:11Z'
+      });
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Renamed planning sync' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    expect(loadOrganizerEvents().find((item) => item.slug === 'abc')?.title).toBe('Renamed planning sync');
+  });
+
+  it('syncs renamed event title into saved participant events after live refresh', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+    saveParticipantEvent({
+      slug: 'abc',
+      title: 'Sprint Planning',
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/s/abc',
+      force: true
+    });
+    mockedGetEvent
+      .mockResolvedValueOnce(
+        makeEventView({
+          isOrganizerView: false,
+          participantID: 'p1',
+          eventTitle: 'Sprint Planning'
+        })
+      )
+      .mockResolvedValueOnce(
+        makeEventView({
+          isOrganizerView: false,
+          participantID: 'p1',
+          eventTitle: 'Renamed by organizer'
+        })
+      )
+      .mockResolvedValue(
+        makeEventView({
+          isOrganizerView: false,
+          participantID: 'p1',
+          eventTitle: 'Renamed by organizer'
+        })
+      );
+    mockedWaitForEventUpdate
+      .mockResolvedValueOnce({
+        updated: true,
+        reason: 'event_updated',
+        server_time: '2026-01-01T00:00:10Z'
+      })
+      .mockResolvedValue({
+        updated: false,
+        reason: 'timeout',
+        server_time: '2026-01-01T00:00:11Z'
+      });
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Renamed by organizer' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    expect(loadParticipantEvents().find((item) => item.slug === 'abc')?.title).toBe('Renamed by organizer');
   });
 
   it('redirects to the create page when the event is missing', async () => {
@@ -376,6 +676,23 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/missing');
 
     expect(await screen.findByText('Create new event')).toBeInTheDocument();
+  });
+
+  it('shows organizer-unavailable recovery card for missing organizer event links', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockRejectedValueOnce(new Error('Event not found'));
+    saveOrganizerToken('missing-org-event', 'org-token');
+    saveOrganizerEvent({
+      slug: 'missing-org-event',
+      title: 'Missing organizer event',
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/s/missing-org-event'
+    });
+
+    renderEventPage('/e/missing-org-event');
+
+    expect(await screen.findByRole('heading', { name: 'Event unavailable' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create new event' })).toBeInTheDocument();
   });
 
   it('shows current badge in My votes for the active event', async () => {
@@ -400,6 +717,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
   });
 
   it('shows slot voter names for organizers', async () => {
+    const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
       makeEventView({
@@ -417,10 +735,237 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    expect(await screen.findByText('Slot voters')).toBeInTheDocument();
+    const slotVotersSummary = await screen.findByText('Slot voters');
+    await user.click(slotVotersSummary);
     expect(screen.getByText('Voters: 2')).toBeInTheDocument();
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
+  });
+
+  it('prioritizes organizer overlap as all-can, then all-willing, then partial', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    const slotBStart = '2026-01-12T09:30:00Z';
+    const slotBEnd = '2026-01-12T10:00:00Z';
+    const slotCStart = '2026-01-12T10:00:00Z';
+    const slotCEnd = '2026-01-12T10:30:00Z';
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 4,
+        allowIfNeeded: true,
+        eventSlots: [
+          {
+            slot_start_utc: SLOT_START,
+            slot_end_utc: SLOT_END,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '09:00',
+            time_label: '09:00',
+            time_sort: 540
+          },
+          {
+            slot_start_utc: slotBStart,
+            slot_end_utc: slotBEnd,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '09:30',
+            time_label: '09:30',
+            time_sort: 570
+          },
+          {
+            slot_start_utc: slotCStart,
+            slot_end_utc: slotCEnd,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '10:00',
+            time_label: '10:00',
+            time_sort: 600
+          }
+        ],
+        heatmap: [
+          {
+            slot_start_utc: SLOT_START,
+            slot_end_utc: SLOT_END,
+            count: 4,
+            available_count: 4,
+            if_needed_count: 0,
+            cannot_make_count: 0
+          },
+          {
+            slot_start_utc: slotBStart,
+            slot_end_utc: slotBEnd,
+            count: 4,
+            available_count: 3,
+            if_needed_count: 1,
+            cannot_make_count: 0
+          },
+          {
+            slot_start_utc: slotCStart,
+            slot_end_utc: slotCEnd,
+            count: 3,
+            available_count: 3,
+            if_needed_count: 0,
+            cannot_make_count: 1
+          }
+        ]
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const card = await screen.findByTestId('organizer-consensus-card');
+    expect(within(card).getByText('Best time spots')).toBeInTheDocument();
+    const topSlot = within(card).getByTestId('organizer-consensus-slot-0');
+    const secondSlot = within(card).getByTestId('organizer-consensus-slot-1');
+    const thirdSlot = within(card).getByTestId('organizer-consensus-slot-2');
+    expect(topSlot).toHaveTextContent('All can');
+    expect(topSlot).toHaveTextContent('Fit: 100%');
+    expect(topSlot).toHaveTextContent('Can: 4');
+    expect(topSlot).toHaveTextContent('If needed: 0');
+    expect(topSlot).toHaveTextContent('Cannot: 0');
+    expect(secondSlot).toHaveTextContent('All can/if needed');
+    expect(secondSlot).toHaveTextContent('Fit: 88%');
+    expect(secondSlot).toHaveTextContent('Can: 3');
+    expect(secondSlot).toHaveTextContent('If needed: 1');
+    expect(secondSlot).toHaveTextContent('Cannot: 0');
+    expect(thirdSlot).toHaveTextContent('Partial overlap');
+    expect(thirdSlot).toHaveTextContent('Fit: 75%');
+    expect(thirdSlot).toHaveTextContent('Can: 3');
+    expect(thirdSlot).toHaveTextContent('If needed: 0');
+    expect(thirdSlot).toHaveTextContent('Cannot: 1');
+  });
+
+  it('prioritizes hard can-make overlap before if-needed overlap', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    const slotBStart = '2026-01-12T09:30:00Z';
+    const slotBEnd = '2026-01-12T10:00:00Z';
+    const slotCStart = '2026-01-12T10:00:00Z';
+    const slotCEnd = '2026-01-12T10:30:00Z';
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 4,
+        allowIfNeeded: true,
+        eventSlots: [
+          {
+            slot_start_utc: SLOT_START,
+            slot_end_utc: SLOT_END,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '09:00',
+            time_label: '09:00',
+            time_sort: 540
+          },
+          {
+            slot_start_utc: slotBStart,
+            slot_end_utc: slotBEnd,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '09:30',
+            time_label: '09:30',
+            time_sort: 570
+          },
+          {
+            slot_start_utc: slotCStart,
+            slot_end_utc: slotCEnd,
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '10:00',
+            time_label: '10:00',
+            time_sort: 600
+          }
+        ],
+        heatmap: [
+          {
+            slot_start_utc: SLOT_START,
+            slot_end_utc: SLOT_END,
+            count: 4,
+            available_count: 3,
+            if_needed_count: 1,
+            cannot_make_count: 0
+          },
+          {
+            slot_start_utc: slotBStart,
+            slot_end_utc: slotBEnd,
+            count: 4,
+            available_count: 2,
+            if_needed_count: 2,
+            cannot_make_count: 0
+          },
+          {
+            slot_start_utc: slotCStart,
+            slot_end_utc: slotCEnd,
+            count: 4,
+            available_count: 3,
+            if_needed_count: 0,
+            cannot_make_count: 1
+          }
+        ]
+      })
+    );
+
+    renderEventPage('/e/abc');
+    const card = await screen.findByTestId('organizer-consensus-card');
+    const first = within(card).getByTestId('organizer-consensus-slot-0');
+    const second = within(card).getByTestId('organizer-consensus-slot-1');
+    const third = within(card).getByTestId('organizer-consensus-slot-2');
+
+    expect(first).toHaveTextContent('Can: 3');
+    expect(first).toHaveTextContent('If needed: 1');
+    expect(first).toHaveTextContent('Cannot: 0');
+    expect(second).toHaveTextContent('Can: 3');
+    expect(second).toHaveTextContent('If needed: 0');
+    expect(second).toHaveTextContent('Cannot: 1');
+    expect(third).toHaveTextContent('Can: 2');
+    expect(third).toHaveTextContent('If needed: 2');
+  });
+
+  it('locks a selected best-time slot from the consensus shortcut button', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 2
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const card = await screen.findByTestId('organizer-consensus-card');
+    const chooseButtons = within(card).getAllByRole('button', { name: 'Choose this time' });
+    expect(chooseButtons.length).toBeGreaterThan(0);
+
+    await user.click(chooseButtons[0]);
+    expect(mockedLockEvent).toHaveBeenCalledWith('abc', 'org-token', [SLOT_START]);
+  });
+
+  it('marks the heavy availability grid with deferred rendering hints', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView());
+    mockedWaitForEventUpdate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          window.setTimeout(() => {
+            resolve({
+              updated: false,
+              reason: 'timeout',
+              server_time: '2026-01-01T00:00:00Z'
+            });
+          }, 5);
+        })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByTestId('availability-grid-surface')).toHaveClass('defer-render');
   });
 
   it('skips live refresh while edits are dirty, then refreshes after save', async () => {
@@ -481,6 +1026,113 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(3));
   });
 
+  it("applies can't-make vote brush and sends cannot_make payload", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+
+    mockedGetEvent
+      .mockResolvedValueOnce(makeEventView({ heatmapCount: 1, participantCount: 2, participantID: 'p1' }))
+      .mockResolvedValue(makeEventView({ heatmapCount: 0, cannotMakeCount: 1, participantCount: 2, participantID: 'p1', myCannotMakeAvailability: [SLOT_START] }));
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 1,
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 0,
+          available_count: 0,
+          if_needed_count: 0,
+          cannot_make_count: 1
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Paint vote type')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: "Can't make" }));
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    expect(mockedReplaceAvailability).toHaveBeenCalledWith(
+      'abc',
+      'p1',
+      expect.objectContaining({
+        edit_token: 'edit-1',
+        slot_start_utc: [],
+        cannot_make_slot_start_utc: [SLOT_START]
+      })
+    );
+  });
+
+  it("applies 'if needed' vote brush and sends if_needed payload", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+
+    mockedGetEvent
+      .mockResolvedValueOnce(makeEventView({ heatmapCount: 1, participantCount: 2, participantID: 'p1', allowIfNeeded: true }))
+      .mockResolvedValue(
+        makeEventView({
+          heatmapCount: 1,
+          ifNeededCount: 1,
+          participantCount: 2,
+          participantID: 'p1',
+          allowIfNeeded: true,
+          myIfNeededAvailability: [SLOT_START]
+        })
+      );
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 1,
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 1,
+          available_count: 0,
+          if_needed_count: 1,
+          cannot_make_count: 0
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Paint vote type')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'If needed' }));
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    expect(mockedReplaceAvailability).toHaveBeenCalledWith(
+      'abc',
+      'p1',
+      expect.objectContaining({
+        edit_token: 'edit-1',
+        slot_start_utc: [],
+        if_needed_slot_start_utc: [SLOT_START],
+        cannot_make_slot_start_utc: []
+      })
+    );
+  });
+
   it('keeps finalize controls in a dedicated mode for organizers', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
@@ -493,12 +1145,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     saveOrganizerToken('abc', 'org-token');
 
     renderEventPage('/e/abc');
-    expect(await screen.findByRole('button', { name: 'Enter finalize mode' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Close voting' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Enter finalize mode' }));
+    await user.click(screen.getByRole('button', { name: 'Close voting' }));
     expect(screen.getByRole('button', { name: 'Finalize event' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Exit finalize mode' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel close' })).toBeInTheDocument();
   });
 
   it('renders multiple locked final slots in organizer summary', async () => {
@@ -689,12 +1341,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
-    const joinSection = screen.getByText('Your name:').closest('section');
-    if (!joinSection) {
-      throw new Error('Expected join section');
+    const timezoneTrigger =
+      (document.getElementById('participant-timezone-header') as HTMLButtonElement | null) ||
+      (document.getElementById('participant-timezone-join') as HTMLButtonElement | null);
+    if (!timezoneTrigger) {
+      throw new Error('Expected participant timezone trigger');
     }
-
-    const timezoneTrigger = within(joinSection).getAllByRole('button')[0];
     await user.click(timezoneTrigger);
 
     const searchInput = screen.getByPlaceholderText('Search city, country, or timezone');
@@ -706,8 +1358,39 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(tokyoOptionButton);
 
-    expect(within(joinSection).getAllByRole('button')[0]).toHaveTextContent(/Tokyo/i);
+    const updatedTrigger =
+      (document.getElementById('participant-timezone-header') as HTMLButtonElement | null) ||
+      (document.getElementById('participant-timezone-join') as HTMLButtonElement | null);
+    expect(updatedTrigger).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
+  });
+
+  it('shows entire-day range text instead of raw minutes when event spans one day window', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        participantTimezone: 'America/Toronto',
+        slotDurationMinutes: 720,
+        dailyStartTime: '08:00',
+        dailyEndTime: '20:00',
+        eventSlots: [
+          {
+            slot_start_utc: '2026-01-12T13:00:00Z',
+            slot_end_utc: '2026-01-13T01:00:00Z',
+            day_key: '2026-01-12',
+            day_label: 'Mon 2026-01-12',
+            day_sort: 0,
+            time_key: '08:00',
+            time_label: '08:00',
+            time_sort: 480
+          }
+        ]
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.getAllByText(/Event length: Entire day 08:00-20:00 \(America\/Toronto\)/i).length).toBeGreaterThan(0);
   });
 
   it('announces name-required error through aria attributes on participant input', async () => {
@@ -733,6 +1416,152 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByText('Name is required before selecting a time.')).toBeInTheDocument();
     expect(nameInput).toHaveAttribute('aria-describedby', 'join-name-error');
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('auto-joins without name when event anonymous mode is enabled', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2, anonymousMode: true }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Your name')).not.toBeInTheDocument();
+    expect(screen.getByText('Anonymous voting')).toBeInTheDocument();
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
+    expect(mockedCreateParticipant).toHaveBeenCalledWith(
+      'abc',
+      expect.objectContaining({
+        name: '',
+        anonymous: true
+      })
+    );
+  });
+
+  it('requires event password before first vote when poll is protected', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmapCount: 1,
+        participantCount: 2,
+        accessPasscodeRequired: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    const passcodeErrors = await screen.findAllByText('Enter event password before voting.');
+    expect(passcodeErrors.length).toBeGreaterThan(0);
+    expect(mockedCreateParticipant).not.toHaveBeenCalled();
+  });
+
+  it('sends event password on participant join for protected poll', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmapCount: 1,
+        participantCount: 2,
+        accessPasscodeRequired: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    await user.type(screen.getByPlaceholderText('Enter event password'), 'team-secret');
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
+    expect(mockedCreateParticipant).toHaveBeenCalledWith(
+      'abc',
+      expect.objectContaining({
+        name: 'Alice',
+        access_passcode: 'team-secret'
+      })
+    );
+  });
+
+  it('requires notification email when finalize-notification opt-in is enabled', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    await user.click(screen.getByLabelText('Email me when final time is selected'));
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    expect(await screen.findByText('Enter an email to receive the final schedule notification.')).toBeInTheDocument();
+    expect(mockedCreateParticipant).not.toHaveBeenCalled();
+  });
+
+  it('sends notification email fields when participant opts in before first vote', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    await user.click(screen.getByLabelText('Email me when final time is selected'));
+    await user.type(screen.getByPlaceholderText('Optional email (you@example.com)'), 'Alice+Poll@Example.COM');
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
+    expect(mockedCreateParticipant).toHaveBeenCalledWith(
+      'abc',
+      expect.objectContaining({
+        name: 'Alice',
+        anonymous: false,
+        notification_email: 'alice+poll@example.com',
+        notify_on_finalize: true
+      })
+    );
   });
 
   it('organizer share panel copies event link via clipboard', async () => {
@@ -784,6 +1613,60 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByRole('button', { name: 'QR code' })).toBeInTheDocument();
   });
 
+  it('restores focus to share trigger when share sheet closes with Escape', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    const shareButton = await screen.findByRole('button', { name: 'Share event' });
+    shareButton.focus();
+    expect(shareButton).toHaveFocus();
+
+    await user.click(shareButton);
+    const dialog = await screen.findByRole('dialog', { name: 'Share event' });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Share event' })).not.toBeInTheDocument();
+    });
+    expect(shareButton).toHaveFocus();
+  });
+
+  it('hides background content from assistive tech while share sheet is open', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    const titleHeading = await screen.findByRole('heading', { name: 'Sprint Planning' });
+    const shareButton = screen.getByRole('button', { name: 'Share event' });
+
+    await user.click(shareButton);
+    expect(await screen.findByRole('dialog', { name: 'Share event' })).toBeInTheDocument();
+    expect(titleHeading.closest('header')).toHaveAttribute('aria-hidden', 'true');
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Share event' })).not.toBeInTheDocument();
+    });
+    expect(titleHeading.closest('header')).not.toHaveAttribute('aria-hidden');
+  });
+
   it('organizer can open and close QR modal from share panel', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
@@ -806,7 +1689,24 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await waitFor(() => expect(screen.queryByText('Scan to join')).not.toBeInTheDocument());
   });
 
-  it('duplicates poll from organizer share panel', async () => {
+  it('hides duplicate actions when duplicate feature flag is disabled', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    expect(screen.queryByRole('button', { name: 'Duplicate this poll' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create your own like this' })).not.toBeInTheDocument();
+  });
+
+  it('organizer can rename event from organizer panel', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
@@ -820,36 +1720,16 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Duplicate this poll' }));
+    const nameInput = await screen.findByLabelText('Event name');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Renamed event');
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
 
-    expect(mockedDuplicateEvent).toHaveBeenCalledWith('abc', {
-      organizer_token: 'org-token'
+    expect(mockedUpdateEvent).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token',
+      title: 'Renamed event'
     });
-  });
-
-  it('shows participant duplicate CTA and calls duplicate API', async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal('EventSource', undefined);
-    saveParticipantCredentials('abc', {
-      participantId: 'p1',
-      editToken: 'edit-1'
-    });
-    mockedGetEvent.mockResolvedValue(
-      makeEventView({
-        participantCount: 2,
-        participantID: 'p1',
-        isOrganizerView: false
-      })
-    );
-
-    renderEventPage('/e/abc');
-    expect(await screen.findByText('Plan your own')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Create your own like this' }));
-
-    expect(mockedDuplicateEvent).toHaveBeenCalledWith('abc', {
-      organizer_token: undefined
-    });
+    expect(await screen.findByRole('heading', { name: 'Renamed event' })).toBeInTheDocument();
   });
 
   it('configures reminders and sends nudge from organizer panel', async () => {
@@ -906,9 +1786,77 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
   });
 
+  it('keeps Send nudge disabled until reminders are configured and non-respondents exist', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetReminderStatus.mockResolvedValue({
+      slug: 'abc',
+      configured: true,
+      enabled: true,
+      status: 'due_soon',
+      non_respondent_count: 0,
+      sent_count: 0,
+      last_sent_at: null,
+      deadline_utc: '2026-01-01T12:00:00Z',
+      cadence: 'daily',
+      in_app_reminder_supported: true
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Reminders')).toBeInTheDocument();
+
+    const sendNudgeButton = screen.getByRole('button', { name: 'Send nudge' });
+    expect(sendNudgeButton).toBeDisabled();
+    await user.click(sendNudgeButton);
+    expect(mockedSendReminderNudge).not.toHaveBeenCalled();
+  });
+
+  it('hides webhook integrations when feature flag is disabled', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+
+    renderEventPage('/e/abc');
+    await screen.findByRole('heading', { name: 'Sprint Planning' });
+    expect(screen.queryByText('Integrations')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Webhook URL')).not.toBeInTheDocument();
+  });
+
+  it('keeps organizer event overview and share visible while hiding tools/integrations when organizer tools flag is disabled', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    vi.stubEnv('VITE_ENABLE_ORGANIZER_TOOLS', 'false');
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+
+    renderEventPage('/e/abc');
+    await screen.findByRole('heading', { name: 'Sprint Planning' });
+
+    expect(await screen.findByLabelText('Event name')).toBeInTheDocument();
+    expect(screen.getByTestId('organizer-share-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('organizer-advanced-panel')).not.toBeInTheDocument();
+  });
+
   it('configures webhook integration and sends test delivery', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
+    vi.stubEnv('VITE_ENABLE_WEBHOOK_INTEGRATIONS', 'true');
     saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValue(
       makeEventView({
@@ -933,6 +1881,399 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Send test' }));
     expect(mockedSendWebhookIntegrationTest).toHaveBeenCalledWith('abc', 'org-token');
     expect(await screen.findByText('Delivered')).toBeInTheDocument();
+  });
+
+  it('renders connected calendar settings and saves selected calendars', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'active',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 2,
+          selected_conflict_calendar_count: 2,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockImplementation(async (_slug, provider) => {
+      if (provider === 'google') {
+        return {
+          provider: 'google',
+          connection: {
+            provider: 'google',
+            status: 'active',
+            account_email: 'owner@example.com',
+            connected_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            token_expires_at: null,
+            scopes: ['Calendars.Read'],
+            calendar_count: 2,
+            selected_conflict_calendar_count: 2,
+            selected_writeback_calendar_id: 'primary'
+          },
+          calendars: [
+            {
+              id: 'primary',
+              name: 'Primary',
+              is_primary: true,
+              selected_for_conflicts: true,
+              selected_for_writeback: true
+            },
+            {
+              id: 'team',
+              name: 'Team',
+              is_primary: false,
+              selected_for_conflicts: true,
+              selected_for_writeback: false
+            }
+          ]
+        };
+      }
+      return {
+        provider,
+        connection: {
+          provider,
+          status: 'active',
+          account_email: '',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: [],
+          calendar_count: 0,
+          selected_conflict_calendar_count: 0,
+          selected_writeback_calendar_id: ''
+        },
+        calendars: []
+      };
+    });
+    mockedUpdateCalendarConnectionConfig.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 2,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'team'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: false,
+          selected_for_writeback: false
+        },
+        {
+          id: 'team',
+          name: 'Team',
+          is_primary: false,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Calendar sync (beta)')).toBeInTheDocument();
+    expect(await screen.findByText(/Connected account/i)).toBeInTheDocument();
+
+    const primaryCheckbox = screen.getByLabelText(/Primary/i);
+    await user.click(primaryCheckbox);
+    await user.selectOptions(screen.getByLabelText('Write-back calendar'), 'team');
+    await user.click(screen.getByRole('button', { name: 'Save calendar settings' }));
+
+    expect(mockedUpdateCalendarConnectionConfig).toHaveBeenCalledWith('abc', 'google', {
+      organizer_token: 'org-token',
+      conflict_calendar_ids: ['team'],
+      writeback_calendar_id: 'team'
+    });
+  });
+
+  it('saves calendar write-back settings from organizer panel', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Calendar write-back')).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Enable write-back'));
+    await user.click(screen.getByLabelText('Auto write after finalize'));
+    await user.selectOptions(screen.getByLabelText('Preferred provider'), 'google');
+    await user.click(screen.getByRole('button', { name: 'Save write-back settings' }));
+
+    expect(mockedUpdateCalendarWritebackIntegration).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token',
+      writeback_enabled: true,
+      auto_writeback_on_finalize: true,
+      preferred_provider: 'google'
+    });
+  });
+
+  it('hides calendar sync section when write-back feature flag is disabled', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetCalendarWritebackStatus.mockResolvedValue({
+      slug: 'abc',
+      feature_enabled: false,
+      event_locked: false,
+      writeback_enabled: false,
+      auto_writeback_on_finalize: false,
+      preferred_provider: 'auto',
+      updated_at: '2026-01-01T00:00:00Z',
+      last_writeback: null
+    });
+
+    renderEventPage('/e/abc');
+    await screen.findByText('Reminders');
+
+    expect(screen.queryByText('Calendar sync (beta)')).not.toBeInTheDocument();
+    expect(screen.queryByText('Calendar write-back')).not.toBeInTheDocument();
+  });
+
+  it('manually triggers calendar write-back from locked organizer view', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        participantCount: 1,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'active',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 1,
+          selected_conflict_calendar_count: 1,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 1,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'primary'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
+    mockedGetCalendarWritebackStatus
+      .mockResolvedValueOnce({
+        slug: 'abc',
+        feature_enabled: true,
+        event_locked: true,
+        writeback_enabled: true,
+        auto_writeback_on_finalize: true,
+        preferred_provider: 'auto',
+        updated_at: '2026-01-01T00:00:00Z',
+        last_writeback: null
+      })
+      .mockResolvedValue({
+        slug: 'abc',
+        feature_enabled: true,
+        event_locked: true,
+        writeback_enabled: true,
+        auto_writeback_on_finalize: true,
+        preferred_provider: 'auto',
+        updated_at: '2026-01-01T00:00:00Z',
+        last_writeback: {
+          provider: 'google',
+          provider_calendar_id: 'primary',
+          provider_event_id: 'evt-1',
+          status: 'success',
+          error: '',
+          trigger: 'manual',
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          created_at: '2026-01-01T10:00:00Z',
+          updated_at: '2026-01-01T10:00:00Z'
+        }
+      });
+
+    renderEventPage('/e/abc');
+    const triggerButton = await screen.findByRole('button', { name: 'Write final decision' });
+    await user.click(triggerButton);
+
+    expect(mockedTriggerCalendarWriteback).toHaveBeenCalledWith('abc', {
+      organizer_token: 'org-token',
+      provider: 'auto'
+    });
+    expect(await screen.findByText(/Last write-back: success via google/i)).toBeInTheDocument();
+  });
+
+  it('disconnects an organizer calendar provider', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'active',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 1,
+          selected_conflict_calendar_count: 1,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'active',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 1,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'primary'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
+    mockedDeleteCalendarConnection.mockResolvedValue(undefined);
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Calendar sync (beta)')).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    expect(mockedDeleteCalendarConnection).toHaveBeenCalledWith('abc', 'google', 'org-token');
+  });
+
+  it('shows reconnect-required state for revoked calendar connections', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    mockedGetCalendarConnections.mockResolvedValue({
+      connections: [
+        {
+          provider: 'google',
+          status: 'revoked',
+          account_email: 'owner@example.com',
+          connected_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          token_expires_at: null,
+          scopes: ['Calendars.Read'],
+          calendar_count: 1,
+          selected_conflict_calendar_count: 1,
+          selected_writeback_calendar_id: 'primary'
+        }
+      ]
+    });
+    mockedGetCalendarConnectionCalendars.mockResolvedValue({
+      provider: 'google',
+      connection: {
+        provider: 'google',
+        status: 'revoked',
+        account_email: 'owner@example.com',
+        connected_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        token_expires_at: null,
+        scopes: ['Calendars.Read'],
+        calendar_count: 1,
+        selected_conflict_calendar_count: 1,
+        selected_writeback_calendar_id: 'primary'
+      },
+      calendars: [
+        {
+          id: 'primary',
+          name: 'Primary',
+          is_primary: true,
+          selected_for_conflicts: true,
+          selected_for_writeback: true
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Reconnect required')).toBeInTheDocument();
+    expect(await screen.findByText(/Connection is stale or revoked/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Primary/i)).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save calendar settings' })).toBeDisabled();
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {

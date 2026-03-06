@@ -4,7 +4,8 @@ import { useUiTemplate, type UiTemplate } from '../lib/uiTemplate';
 const TEMPLATE_OPTIONS: Array<{ id: UiTemplate; label: string; labelUk: string }> = [
   { id: 'classic', label: 'Classic', labelUk: 'Класичний' },
   { id: 'compact', label: 'Compact', labelUk: 'Компактний' },
-  { id: 'booking', label: 'Booking', labelUk: 'Букінг' }
+  { id: 'booking', label: 'Booking', labelUk: 'Букінг' },
+  { id: 'workspace', label: 'Board', labelUk: 'Дошка' }
 ];
 
 export function UITemplateSwitcher() {
