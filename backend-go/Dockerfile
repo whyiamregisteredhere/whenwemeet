@@ -6,7 +6,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -o /out/server ./cmd/server
 
 FROM alpine:3.20
-RUN apk add --no-cache tzdata && adduser -D app
+RUN apk add --no-cache tzdata && adduser -D app && mkdir -p /data && chown -R app:app /data
 WORKDIR /app
 COPY --from=builder /out/server /app/server
 COPY --from=builder /src/migrations /app/migrations

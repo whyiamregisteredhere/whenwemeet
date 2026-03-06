@@ -10,6 +10,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"commontime-go/internal/backup"
 	"commontime-go/internal/config"
 	"commontime-go/internal/db"
 	"commontime-go/internal/handlers"
@@ -36,6 +37,7 @@ func main() {
 	}
 
 	var repo repository.EventRepository
+	var fileRepo *repository.FileRepo
 	if cfg.StorageBackend == "postgres" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -76,7 +78,10 @@ func main() {
 		}
 		repo = repository.NewPostgresRepo(pool)
 	} else {
-		fileRepo, err := repository.NewFileRepo(cfg.FileRepoPath, cfg.FileRepoMaxEvents)
+		fileRepo, err = repository.NewFileRepo(cfg.FileRepoPath, cfg.FileRepoMaxEvents, repository.FileRepoOptions{
+			WALPath:     cfg.FileRepoWALPath,
+			WALMaxBytes: cfg.FileRepoWALMaxBytes,
+		})
 		if err != nil {
 			logger.Error("failed to initialize file repository", "error", err, "path", cfg.FileRepoPath)
 			os.Exit(1)
@@ -95,6 +100,15 @@ func main() {
 		}
 		logger.Info("cleanup complete")
 		return
+	}
+
+	if fileRepo != nil {
+		backup.StartFileRepoSync(context.Background(), logger, backup.FileRepoSyncConfig{
+			Enabled:       cfg.FileRepoSyncEnabled,
+			Target:        cfg.FileRepoSyncTarget,
+			SnapshotEvery: cfg.FileRepoSnapshotSyncEvery,
+			WALEvery:      cfg.FileRepoWALSyncEvery,
+		}, fileRepo.StatePath(), fileRepo.WALPath())
 	}
 
 	svc := service.New(repo)

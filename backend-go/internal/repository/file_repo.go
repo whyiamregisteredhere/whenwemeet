@@ -1,7 +1,11 @@
 package repository
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -19,7 +23,13 @@ import (
 
 const (
 	defaultFileRepoMaxEvents = 1000
+	defaultFileRepoWALMax    = 8 * 1024 * 1024
 )
+
+type FileRepoOptions struct {
+	WALPath     string
+	WALMaxBytes int64
+}
 
 type fileAvailabilityVote struct {
 	SlotEndUTC string `json:"slot_end_utc"`
@@ -47,21 +57,34 @@ type fileRepoState struct {
 type FileRepo struct {
 	mu        sync.RWMutex
 	statePath string
+	walPath   string
+	walMax    int64
+	revision  uint64
 	maxEvents int
 	state     fileRepoState
 }
 
-func NewFileRepo(statePath string, maxEvents int) (*FileRepo, error) {
+func NewFileRepo(statePath string, maxEvents int, opts FileRepoOptions) (*FileRepo, error) {
 	cleanPath := strings.TrimSpace(statePath)
 	if cleanPath == "" {
 		cleanPath = filepath.Join("data", "events-store.json")
 	}
+	cleanWALPath := strings.TrimSpace(opts.WALPath)
+	if cleanWALPath == "" {
+		cleanWALPath = cleanPath + ".wal"
+	}
 	if maxEvents <= 0 {
 		maxEvents = defaultFileRepoMaxEvents
+	}
+	walMax := opts.WALMaxBytes
+	if walMax <= 0 {
+		walMax = defaultFileRepoWALMax
 	}
 
 	repo := &FileRepo{
 		statePath: cleanPath,
+		walPath:   cleanWALPath,
+		walMax:    walMax,
 		maxEvents: maxEvents,
 		state:     newEmptyFileRepoState(),
 	}
@@ -170,7 +193,92 @@ func (r *FileRepo) persistLocked() error {
 	if err := os.Rename(tmpPath, r.statePath); err != nil {
 		return fmt.Errorf("rename state file: %w", err)
 	}
+	if err := r.appendWALRecordLocked(payload); err != nil {
+		return err
+	}
 	return nil
+}
+
+type fileRepoWALEntry struct {
+	Revision      uint64 `json:"revision"`
+	PersistedAt   string `json:"persisted_at"`
+	SHA256        string `json:"sha256"`
+	StateGzipBase string `json:"state_gzip_base64"`
+}
+
+func (r *FileRepo) appendWALRecordLocked(payload []byte) error {
+	if strings.TrimSpace(r.walPath) == "" || r.walMax <= 0 {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(r.walPath), 0o755); err != nil {
+		return fmt.Errorf("create WAL directory: %w", err)
+	}
+	gzipPayload, err := gzipBytes(payload)
+	if err != nil {
+		return fmt.Errorf("compress WAL payload: %w", err)
+	}
+	checksum := sha256.Sum256(payload)
+	r.revision++
+	entry := fileRepoWALEntry{
+		Revision:      r.revision,
+		PersistedAt:   time.Now().UTC().Format(time.RFC3339Nano),
+		SHA256:        fmt.Sprintf("%x", checksum),
+		StateGzipBase: base64.StdEncoding.EncodeToString(gzipPayload),
+	}
+	line, err := json.Marshal(entry)
+	if err != nil {
+		return fmt.Errorf("encode WAL entry: %w", err)
+	}
+	line = append(line, '\n')
+
+	f, err := os.OpenFile(r.walPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return fmt.Errorf("open WAL file: %w", err)
+	}
+	if _, err := f.Write(line); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("append WAL entry: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("close WAL file: %w", err)
+	}
+
+	info, err := os.Stat(r.walPath)
+	if err != nil {
+		return fmt.Errorf("stat WAL file: %w", err)
+	}
+	if info.Size() <= r.walMax {
+		return nil
+	}
+	tmpPath := r.walPath + ".tmp"
+	if err := os.WriteFile(tmpPath, line, 0o644); err != nil {
+		return fmt.Errorf("rotate WAL file: %w", err)
+	}
+	if err := os.Rename(tmpPath, r.walPath); err != nil {
+		return fmt.Errorf("rename WAL file: %w", err)
+	}
+	return nil
+}
+
+func gzipBytes(src []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(src); err != nil {
+		_ = zw.Close()
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (r *FileRepo) StatePath() string {
+	return r.statePath
+}
+
+func (r *FileRepo) WALPath() string {
+	return r.walPath
 }
 
 func fileConnectionKey(eventID string, provider string) string {

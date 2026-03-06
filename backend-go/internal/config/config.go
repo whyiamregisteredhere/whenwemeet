@@ -5,33 +5,46 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
-	ServerPort        string
-	StorageBackend    string
-	DatabaseURL       string
-	FileRepoPath      string
-	FileRepoMaxEvents int
-	CORSOrigins       []string
-	TrustedProxies    []string
-	RateLimitRPS      float64
-	RateLimitBurst    int
-	MaxBodyBytes      int64
+	ServerPort                string
+	StorageBackend            string
+	DatabaseURL               string
+	FileRepoPath              string
+	FileRepoMaxEvents         int
+	FileRepoWALPath           string
+	FileRepoWALMaxBytes       int64
+	FileRepoSyncEnabled       bool
+	FileRepoSyncTarget        string
+	FileRepoSnapshotSyncEvery time.Duration
+	FileRepoWALSyncEvery      time.Duration
+	CORSOrigins               []string
+	TrustedProxies            []string
+	RateLimitRPS              float64
+	RateLimitBurst            int
+	MaxBodyBytes              int64
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		ServerPort:        getEnv("SERVER_PORT", "8080"),
-		StorageBackend:    strings.ToLower(strings.TrimSpace(getEnv("STORAGE_BACKEND", "postgres"))),
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		FileRepoPath:      strings.TrimSpace(getEnv("FILE_REPO_PATH", "data/events-store.json")),
-		FileRepoMaxEvents: getEnvInt("FILE_REPO_MAX_EVENTS", 1000),
-		CORSOrigins:       splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173")),
-		TrustedProxies:    splitCSV(getEnv("TRUSTED_PROXIES", "")),
-		RateLimitRPS:      getEnvFloat("RATE_LIMIT_RPS", 5),
-		RateLimitBurst:    getEnvInt("RATE_LIMIT_BURST", 20),
-		MaxBodyBytes:      int64(getEnvInt("MAX_BODY_BYTES", 1048576)),
+		ServerPort:                getEnv("SERVER_PORT", "8080"),
+		StorageBackend:            strings.ToLower(strings.TrimSpace(getEnv("STORAGE_BACKEND", "postgres"))),
+		DatabaseURL:               os.Getenv("DATABASE_URL"),
+		FileRepoPath:              strings.TrimSpace(getEnv("FILE_REPO_PATH", "data/events-store.json")),
+		FileRepoMaxEvents:         getEnvInt("FILE_REPO_MAX_EVENTS", 1000),
+		FileRepoWALPath:           strings.TrimSpace(getEnv("FILE_REPO_WAL_PATH", "")),
+		FileRepoWALMaxBytes:       int64(getEnvInt("FILE_REPO_WAL_MAX_BYTES", 8*1024*1024)),
+		FileRepoSyncEnabled:       getEnvBool("FILE_REPO_SYNC_ENABLED", false),
+		FileRepoSyncTarget:        strings.TrimSpace(getEnv("FILE_REPO_SYNC_TARGET", "")),
+		FileRepoSnapshotSyncEvery: getEnvDuration("FILE_REPO_SNAPSHOT_SYNC_EVERY", 10*time.Minute),
+		FileRepoWALSyncEvery:      getEnvDuration("FILE_REPO_WAL_SYNC_EVERY", 1*time.Minute),
+		CORSOrigins:               splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173")),
+		TrustedProxies:            splitCSV(getEnv("TRUSTED_PROXIES", "")),
+		RateLimitRPS:              getEnvFloat("RATE_LIMIT_RPS", 5),
+		RateLimitBurst:            getEnvInt("RATE_LIMIT_BURST", 20),
+		MaxBodyBytes:              int64(getEnvInt("MAX_BODY_BYTES", 1048576)),
 	}
 
 	switch cfg.StorageBackend {
@@ -52,6 +65,23 @@ func Load() (Config, error) {
 	}
 	if cfg.FileRepoMaxEvents <= 0 {
 		return Config{}, fmt.Errorf("FILE_REPO_MAX_EVENTS must be > 0")
+	}
+	if cfg.FileRepoWALMaxBytes <= 0 {
+		return Config{}, fmt.Errorf("FILE_REPO_WAL_MAX_BYTES must be > 0")
+	}
+	if cfg.FileRepoSnapshotSyncEvery <= 0 {
+		return Config{}, fmt.Errorf("FILE_REPO_SNAPSHOT_SYNC_EVERY must be > 0")
+	}
+	if cfg.FileRepoWALSyncEvery <= 0 {
+		return Config{}, fmt.Errorf("FILE_REPO_WAL_SYNC_EVERY must be > 0")
+	}
+	if cfg.FileRepoSyncEnabled {
+		if cfg.StorageBackend != "file" {
+			return Config{}, fmt.Errorf("FILE_REPO_SYNC_ENABLED requires STORAGE_BACKEND=file")
+		}
+		if cfg.FileRepoSyncTarget == "" {
+			return Config{}, fmt.Errorf("FILE_REPO_SYNC_TARGET is required when FILE_REPO_SYNC_ENABLED=true")
+		}
 	}
 	if cfg.MaxBodyBytes <= 0 {
 		return Config{}, fmt.Errorf("MAX_BODY_BYTES must be > 0")
@@ -85,6 +115,33 @@ func getEnvFloat(key string, fallback float64) float64 {
 		}
 	}
 	return fallback
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv(key)))
+	if v == "" {
+		return fallback
+	}
+	switch v {
+	case "1", "true", "yes", "y", "on":
+		return true
+	case "0", "false", "no", "n", "off":
+		return false
+	default:
+		return fallback
+	}
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return fallback
+	}
+	return d
 }
 
 func splitCSV(v string) []string {

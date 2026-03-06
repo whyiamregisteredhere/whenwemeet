@@ -92,6 +92,7 @@ Edit `deploy/.env.prod`:
 - Choose storage mode:
   - Postgres (default): `GO_STORAGE_BACKEND=postgres` plus `POSTGRES_PASSWORD` and `GO_DATABASE_URL`
   - File-only: `GO_STORAGE_BACKEND=file`, `GO_FILE_REPO_PATH=/data/events-store.json`, `GO_FILE_REPO_MAX_EVENTS=10000`
+    - optional low-cost durability sync: `GO_FILE_REPO_SYNC_ENABLED=true`, `GO_FILE_REPO_SYNC_TARGET=file:///data/backups` (or `s3://...` / `gs://...` with `aws`/`gsutil` available), `GO_FILE_REPO_SNAPSHOT_SYNC_EVERY=10m`, `GO_FILE_REPO_WAL_SYNC_EVERY=1m`
 - `GO_CORS_ORIGINS=https://<your-domain>`
 - `VITE_API_BASE_URL=https://<your-domain>`
 - `VITE_APP_BASE_URL=https://<your-domain>`
@@ -206,6 +207,7 @@ Edit `.env` (minimum production values):
 - Choose storage mode:
   - Postgres (default): `GO_STORAGE_BACKEND=postgres`, `POSTGRES_PASSWORD=<strong-random-password>`, and `GO_DATABASE_URL=...`
   - File-only: `GO_STORAGE_BACKEND=file`, `GO_FILE_REPO_PATH=/data/events-store.json`, `GO_FILE_REPO_MAX_EVENTS=1000`
+    - optional low-cost durability sync: `GO_FILE_REPO_SYNC_ENABLED=true`, `GO_FILE_REPO_SYNC_TARGET=file:///data/backups` (or `s3://...` / `gs://...` with `aws`/`gsutil` available), `GO_FILE_REPO_SNAPSHOT_SYNC_EVERY=10m`, `GO_FILE_REPO_WAL_SYNC_EVERY=1m`
 - `VITE_APP_BASE_URL=https://your-domain.com`
 - `VITE_API_BASE_URL=https://your-domain.com`
 - `GO_CORS_ORIGINS=https://your-domain.com`
