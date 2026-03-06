@@ -21,6 +21,35 @@ export type ParticipantEventSummary = {
   updatedAt: string;
 };
 
+type ParticipantRecoveryParticipantEventV1 = {
+  slug: string;
+  title: string;
+  eventType: 'one_time' | 'recurring';
+  shareUrl: string;
+  joinedAt: string;
+  updatedAt: string;
+  participantId: string;
+  editToken: string;
+};
+
+type ParticipantRecoveryOrganizerEventV1 = {
+  slug: string;
+  title: string;
+  eventType: 'one_time' | 'recurring';
+  shareUrl: string;
+  createdAt: string;
+  updatedAt: string;
+  organizerToken: string;
+};
+
+type ParticipantRecoveryPayloadV1 = {
+  version: 1;
+  generatedAt: string;
+  events?: ParticipantRecoveryParticipantEventV1[]; // legacy v1 field
+  participantEvents?: ParticipantRecoveryParticipantEventV1[];
+  organizerEvents?: ParticipantRecoveryOrganizerEventV1[];
+};
+
 const ORGANIZER_EVENTS_LIMIT = 20;
 const PARTICIPANT_EVENTS_LIMIT = 30;
 const ORGANIZER_COOKIE_DAYS = 3650;
@@ -100,6 +129,24 @@ function readLocalStorage(key: string): string | null {
   } catch {
     return null;
   }
+}
+
+function encodeBase64Url(value: string): string {
+  if (typeof btoa !== 'function') {
+    throw new Error('base64 not supported');
+  }
+  const base64 = btoa(unescape(encodeURIComponent(value)));
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeBase64Url(value: string): string {
+  if (typeof atob !== 'function') {
+    throw new Error('base64 not supported');
+  }
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '==='.slice((normalized.length + 3) % 4);
+  const decoded = atob(padded);
+  return decodeURIComponent(escape(decoded));
 }
 
 export function saveOrganizerToken(slug: string, token: string): void {
@@ -443,4 +490,166 @@ export function removeParticipantEvent(slug: string): void {
   const hidden = new Set(loadParticipantHiddenEvents());
   hidden.add(normalizedSlug);
   writeParticipantHiddenEvents([...hidden]);
+}
+
+export function purgeStoredEvent(slug: string): void {
+  const normalizedSlug = slug.trim();
+  if (!normalizedSlug) {
+    return;
+  }
+
+  const organizerRemaining = loadOrganizerEvents().filter((item) => item.slug !== normalizedSlug);
+  writeOrganizerEvents(organizerRemaining);
+
+  const participantRemaining = loadParticipantEvents().filter((item) => item.slug !== normalizedSlug);
+  writeParticipantEvents(participantRemaining);
+
+  const hidden = new Set(loadParticipantHiddenEvents());
+  if (hidden.delete(normalizedSlug)) {
+    writeParticipantHiddenEvents([...hidden]);
+  }
+
+  clearOrganizerToken(normalizedSlug);
+  clearParticipantCredentials(normalizedSlug);
+}
+
+export function exportParticipantRecoveryCode(): string | null {
+  const participantEvents = loadParticipantEvents();
+  const organizerEvents = loadOrganizerEvents();
+  const recoveryParticipantEvents: ParticipantRecoveryParticipantEventV1[] = [];
+  for (const eventItem of participantEvents) {
+    const credentials = loadParticipantCredentials(eventItem.slug);
+    if (!credentials) {
+      continue;
+    }
+    recoveryParticipantEvents.push({
+      slug: eventItem.slug,
+      title: eventItem.title,
+      eventType: eventItem.eventType,
+      shareUrl: eventItem.shareUrl,
+      joinedAt: eventItem.joinedAt,
+      updatedAt: eventItem.updatedAt,
+      participantId: credentials.participantId,
+      editToken: credentials.editToken
+    });
+  }
+  const recoveryOrganizerEvents: ParticipantRecoveryOrganizerEventV1[] = [];
+  for (const eventItem of organizerEvents) {
+    const organizerToken = loadOrganizerToken(eventItem.slug);
+    if (!organizerToken) {
+      continue;
+    }
+    recoveryOrganizerEvents.push({
+      slug: eventItem.slug,
+      title: eventItem.title,
+      eventType: eventItem.eventType,
+      shareUrl: eventItem.shareUrl,
+      createdAt: eventItem.createdAt,
+      updatedAt: eventItem.updatedAt,
+      organizerToken
+    });
+  }
+  if (recoveryParticipantEvents.length === 0 && recoveryOrganizerEvents.length === 0) {
+    return null;
+  }
+  const payload: ParticipantRecoveryPayloadV1 = {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    participantEvents: recoveryParticipantEvents,
+    organizerEvents: recoveryOrganizerEvents
+  };
+  return `wwm1_${encodeBase64Url(JSON.stringify(payload))}`;
+}
+
+export function importParticipantRecoveryCode(code: string): { restored: number; skipped: number } {
+  const trimmed = code.trim();
+  const encoded = trimmed.startsWith('wwm1_') ? trimmed.slice(5) : trimmed;
+  if (!encoded) {
+    throw new Error('invalid recovery code');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeBase64Url(encoded));
+  } catch {
+    throw new Error('invalid recovery code');
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('invalid recovery code');
+  }
+  const payload = parsed as Partial<ParticipantRecoveryPayloadV1>;
+  if (payload.version !== 1) {
+    throw new Error('invalid recovery code');
+  }
+  const participantEvents = Array.isArray(payload.participantEvents)
+    ? payload.participantEvents
+    : Array.isArray(payload.events)
+      ? payload.events
+      : [];
+  const organizerEvents = Array.isArray(payload.organizerEvents) ? payload.organizerEvents : [];
+  if (participantEvents.length === 0 && organizerEvents.length === 0) {
+    throw new Error('invalid recovery code');
+  }
+  let restored = 0;
+  let skipped = 0;
+  for (const rawEvent of participantEvents) {
+    if (!rawEvent || typeof rawEvent !== 'object') {
+      skipped += 1;
+      continue;
+    }
+    const eventItem = rawEvent as ParticipantRecoveryParticipantEventV1;
+    if (
+      typeof eventItem.slug !== 'string' ||
+      typeof eventItem.title !== 'string' ||
+      (eventItem.eventType !== 'one_time' && eventItem.eventType !== 'recurring') ||
+      typeof eventItem.shareUrl !== 'string' ||
+      typeof eventItem.participantId !== 'string' ||
+      typeof eventItem.editToken !== 'string'
+    ) {
+      skipped += 1;
+      continue;
+    }
+    saveParticipantCredentials(eventItem.slug, {
+      participantId: eventItem.participantId,
+      editToken: eventItem.editToken
+    });
+    saveParticipantEvent({
+      slug: eventItem.slug,
+      title: eventItem.title,
+      eventType: eventItem.eventType,
+      shareUrl: eventItem.shareUrl,
+      joinedAt: typeof eventItem.joinedAt === 'string' ? eventItem.joinedAt : undefined,
+      force: true
+    });
+    restored += 1;
+  }
+  for (const rawEvent of organizerEvents) {
+    if (!rawEvent || typeof rawEvent !== 'object') {
+      skipped += 1;
+      continue;
+    }
+    const eventItem = rawEvent as ParticipantRecoveryOrganizerEventV1;
+    if (
+      typeof eventItem.slug !== 'string' ||
+      typeof eventItem.title !== 'string' ||
+      (eventItem.eventType !== 'one_time' && eventItem.eventType !== 'recurring') ||
+      typeof eventItem.shareUrl !== 'string' ||
+      typeof eventItem.organizerToken !== 'string'
+    ) {
+      skipped += 1;
+      continue;
+    }
+    saveOrganizerToken(eventItem.slug, eventItem.organizerToken);
+    saveOrganizerEvent({
+      slug: eventItem.slug,
+      title: eventItem.title,
+      eventType: eventItem.eventType,
+      shareUrl: eventItem.shareUrl,
+      createdAt: typeof eventItem.createdAt === 'string' ? eventItem.createdAt : undefined
+    });
+    restored += 1;
+  }
+  if (restored === 0) {
+    throw new Error('invalid recovery code');
+  }
+  return { restored, skipped };
 }

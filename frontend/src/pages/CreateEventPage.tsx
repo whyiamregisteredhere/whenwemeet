@@ -27,6 +27,9 @@ import {
   loadOrganizerToken,
   loadParticipantCredentials,
   loadParticipantEvents,
+  exportParticipantRecoveryCode,
+  importParticipantRecoveryCode,
+  purgeStoredEvent,
   removeOrganizerEvent,
   removeParticipantEvent,
   saveOrganizerEvent,
@@ -58,6 +61,8 @@ const SLOT_GRANULARITY_OPTIONS = [15, 30, 60] as const;
 const SIMPLE_DURATION_PRESETS_MINUTES = [
   15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600, 720, 960, 1200, 1440
 ];
+const DEFAULT_EXPIRATION_DAYS = 14;
+const EXPIRATION_DAY_OPTIONS = [1, 7, 14, 30] as const;
 const MIN_SLOT_DURATION_MINUTES = 15;
 const MAX_SLOT_DURATION_MINUTES = 1440;
 const MAX_RANGE_END_MINUTES = 23 * 60 + 45;
@@ -204,6 +209,7 @@ export function CreateEventPage() {
   const [allDayDuration, setAllDayDuration] = useState(false);
   const [slotRangeStart, setSlotRangeStart] = useState(DEFAULT_VISIBLE_START);
   const [slotRangeEnd, setSlotRangeEnd] = useState(DEFAULT_VISIBLE_END);
+  const [expirationDays, setExpirationDays] = useState<number>(DEFAULT_EXPIRATION_DAYS);
   const [eventTimezone, setEventTimezone] = useState(initialTimezoneDetection.timezone);
   const isMobileWizard = useMediaQuery('(max-width: 768px)');
   const [wizardStep, setWizardStep] = useState<CreateWizardStep>('details');
@@ -252,6 +258,8 @@ export function CreateEventPage() {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [showCreatedQR, setShowCreatedQR] = useState(false);
   const [createdQrDataUrl, setCreatedQrDataUrl] = useState<string | null>(null);
+  const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
+  const [recoveryStatus, setRecoveryStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [trafficGateStatus, setTrafficGateStatus] = useState<TrafficGateStatus | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
@@ -329,6 +337,43 @@ export function CreateEventPage() {
       window.removeEventListener('focus', syncEventLists);
       window.removeEventListener('storage', syncEventLists);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const cleanupStoredEvents = async () => {
+      const savedSlugs = Array.from(new Set([...loadOrganizerEvents().map((item) => item.slug), ...loadParticipantEvents().map((item) => item.slug)]));
+      if (savedSlugs.length === 0) {
+        return;
+      }
+      let removedAny = false;
+      for (const savedSlug of savedSlugs) {
+        try {
+          const savedCreds = loadParticipantCredentials(savedSlug);
+          const savedOrganizerToken = loadOrganizerToken(savedSlug) || undefined;
+          await getEvent(savedSlug, {
+            organizerToken: savedOrganizerToken,
+            participantId: savedCreds?.participantId,
+            editToken: savedCreds?.editToken
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : '';
+          if (!isMissingEventError(message)) {
+            continue;
+          }
+          purgeStoredEvent(savedSlug);
+          removedAny = true;
+        }
+      }
+      if (active && removedAny) {
+        setOrganizerEvents(loadOrganizerEvents());
+        setParticipantEvents(loadParticipantEvents());
+      }
+    };
+    cleanupStoredEvents().catch(() => undefined);
+    return () => {
+      active = false;
     };
   }, []);
 
@@ -1114,17 +1159,16 @@ export function CreateEventPage() {
   }
 
   function validateDetailsStep(): string | null {
-    if (!title.trim()) {
-      return pick('Title is required.', 'Потрібно вказати назву.');
-    }
-    if (customSlugInput.trim() && !isValidCustomSlug(customSlugInput.trim())) {
-      return pick(
-        'Custom URL must use 3-64 lowercase letters, numbers, and hyphens.',
-        'Кастомна URL-назва має містити 3-64 символи: малі літери, цифри та дефіси.'
-      );
-    }
-    if (customSlugAvailabilityState === 'taken') {
-      return pick('Custom URL is already taken.', 'Кастомна URL-назва вже зайнята.');
+    if (planningMode === 'advanced') {
+      if (customSlugInput.trim() && !isValidCustomSlug(customSlugInput.trim())) {
+        return pick(
+          'Custom URL must use 3-64 lowercase letters, numbers, and hyphens.',
+          'Кастомна URL-назва має містити 3-64 символи: малі літери, цифри та дефіси.'
+        );
+      }
+      if (customSlugAvailabilityState === 'taken') {
+        return pick('Custom URL is already taken.', 'Кастомна URL-назва вже зайнята.');
+      }
     }
     if (planningMode === 'advanced' && accessPasscodeInput.trim().length > 0 && accessPasscodeInput.trim().length < 4) {
       return pick('Event password must be at least 4 characters.', 'Пароль події має містити щонайменше 4 символи.');
@@ -1224,7 +1268,7 @@ export function CreateEventPage() {
       return;
     }
 
-    const customSlug = customSlugInput.trim() || undefined;
+    const customSlug = planningMode === 'advanced' ? customSlugInput.trim() || undefined : undefined;
     const accessPasscode = planningMode === 'advanced' ? accessPasscodeInput.trim() || undefined : undefined;
     setLoading(true);
     try {
@@ -1243,11 +1287,12 @@ export function CreateEventPage() {
         title,
         custom_slug: customSlug,
         access_passcode: accessPasscode,
+        expiration_days: planningMode === 'advanced' ? expirationDays : DEFAULT_EXPIRATION_DAYS,
         event_type: eventType,
         event_timezone: eventTimezone,
         slot_duration_minutes: effectiveSlotDurationMinutes,
         allow_if_needed: true,
-        anonymous_mode: anonymousMode,
+        anonymous_mode: planningMode === 'advanced' ? anonymousMode : false,
         proposed_slots: proposedSlots
       });
       const localShareURL = `${window.location.origin}/s/${response.slug}`;
@@ -1323,6 +1368,62 @@ export function CreateEventPage() {
         result: 'error'
       });
       trackApiError('clipboard.writeText', err);
+    }
+  }
+
+  async function onCopyRecoveryCode() {
+    setRecoveryStatus(null);
+    const code = exportParticipantRecoveryCode();
+    if (!code) {
+      setRecoveryStatus({
+        tone: 'error',
+        message: pick('No organizer or participant access found yet.', 'Поки що немає доступу організатора або учасника для відновлення.')
+      });
+      return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = code;
+        area.style.position = 'fixed';
+        area.style.left = '-9999px';
+        document.body.appendChild(area);
+        area.focus();
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+      }
+      setRecoveryStatus({
+        tone: 'success',
+        message: pick('Permanent organizer link copied.', 'Постійне посилання організатора скопійовано.')
+      });
+    } catch (err) {
+      trackApiError('clipboard.writeText', err);
+      setRecoveryStatus({
+        tone: 'error',
+        message: pick('Copy failed in this browser.', 'Копіювання не спрацювало у цьому браузері.')
+      });
+    }
+  }
+
+  function onRestoreRecoveryCode() {
+    setRecoveryStatus(null);
+    try {
+      const restored = importParticipantRecoveryCode(recoveryCodeInput);
+      setOrganizerEvents(loadOrganizerEvents());
+      setParticipantEvents(loadParticipantEvents());
+      setRecoveryCodeInput('');
+      setRecoveryStatus({
+        tone: 'success',
+        message: `${pick('Permanent organizer link restored.', 'Постійне посилання організатора відновлено.')} ${pick('Events restored', 'Відновлено подій')}: ${restored.restored}.`
+      });
+    } catch {
+      setRecoveryStatus({
+        tone: 'error',
+        message: pick('Invalid recovery code.', 'Недійсний код відновлення.')
+      });
     }
   }
 
@@ -1815,6 +1916,52 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </details>
         )}
 
+        <section className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+          <h3 className="text-sm font-semibold text-ink">{pick('Permanent organizer link', 'Постійне посилання організатора')}</h3>
+          <p className="mt-2 text-xs text-slate-600">
+            {pick(
+              'Save this permanent organizer link in a safe place. If you lose access later, paste it here to recover your events.',
+              'Збережіть це постійне посилання організатора у безпечному місці. Якщо пізніше втратите доступ, вставте його тут, щоб відновити свої події.'
+            )}
+          </p>
+          <p className="mt-1 text-xs text-amber-700">
+            {pick(
+              'Do not share this link. Anyone with it can manage your events and edit votes.',
+              'Не діліться цим посиланням. Будь-хто з ним зможе керувати вашими подіями та змінювати голоси.'
+            )}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onCopyRecoveryCode}
+              className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+            >
+              {pick('Copy permanent organizer link', 'Скопіювати постійне посилання організатора')}
+            </button>
+          </div>
+          <label className="mt-3 grid gap-1 text-xs">
+            <span className="font-semibold uppercase tracking-wide text-slate-600">{pick('Paste permanent organizer link', 'Вставте постійне посилання організатора')}</span>
+            <textarea
+              value={recoveryCodeInput}
+              onChange={(eventInput) => setRecoveryCodeInput(eventInput.target.value)}
+              rows={3}
+              className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-accent"
+            />
+          </label>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onRestoreRecoveryCode}
+              className="inline-flex h-9 items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
+            >
+              {pick('Restore access', 'Відновити доступ')}
+            </button>
+          </div>
+          {recoveryStatus && (
+            <p className={`mt-2 text-xs ${recoveryStatus.tone === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>{recoveryStatus.message}</p>
+          )}
+        </section>
+
         {!created && (
           <section
             className={
@@ -1883,6 +2030,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         setPlanningMode('simple');
                         setSlotGranularityMinutes(DEFAULT_SLOT_GRANULARITY_MINUTES);
                         setShowAdvancedGridEditorMobile(false);
+                        setAnonymousMode(false);
+                        setCustomSlugInput('');
+                        setCustomSlugAvailabilityState('idle');
+                        setCustomSlugAvailabilityMessage(null);
+                        setAccessPasscodeInput('');
+                        setExpirationDays(DEFAULT_EXPIRATION_DAYS);
                       }}
                       className={`touch-target rounded-xl border text-sm font-semibold ${
                         planningMode === 'simple' ? 'border-accent bg-soft text-ink' : 'border-emerald-200 bg-white text-slate-600'
@@ -1966,7 +2119,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <label className="grid gap-1 text-sm sm:col-span-2">
                     <span className="font-medium">{pick('Title', 'Назва')}</span>
                     <input
-                      required
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
                       className="h-11 rounded-xl border border-emerald-200 px-3 outline-none focus:border-accent"
@@ -2022,6 +2174,33 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           {pick('Voters must enter this password before they can vote.', 'Учасники мають ввести цей пароль перед голосуванням.')}
                         </p>
                       </label>
+                      <label className="grid gap-1">
+                        <span className="font-medium">{pick('Event expiration', 'Термін дії події')}</span>
+                        <select
+                          value={String(expirationDays)}
+                          onChange={(eventInput) => setExpirationDays(Number.parseInt(eventInput.target.value, 10))}
+                          className="h-11 rounded-xl border border-emerald-300 bg-white px-3 text-sm outline-none focus:border-accent"
+                          aria-label={pick('Event expiration', 'Термін дії події')}
+                        >
+                          {EXPIRATION_DAY_OPTIONS.map((days) => (
+                            <option key={days} value={days}>
+                              {days === 1
+                                ? pick('1 day', '1 день')
+                                : days === 7
+                                  ? pick('1 week', '1 тиждень')
+                                  : days === 14
+                                    ? pick('2 weeks', '2 тижні')
+                                    : pick('1 month', '1 місяць')}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-xs text-slate-600">
+                          {pick(
+                            'After expiration, this event, votes, and participant data are permanently deleted.',
+                            'Після завершення терміну дії цю подію, голоси та дані учасників буде безповоротно видалено.'
+                          )}
+                        </p>
+                      </label>
                     </section>
                   )}
 
@@ -2063,29 +2242,31 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </div>
                   </div>
 
-                  <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3 sm:col-span-2">
-                    <p className="text-sm font-medium">{pick('Participant identity', 'Ідентифікація учасників')}</p>
-                    <label className="mt-2 inline-flex items-center gap-2 text-sm text-ink">
-                      <input
-                        type="checkbox"
-                        checked={anonymousMode}
-                        onChange={(eventInput) => setAnonymousMode(eventInput.target.checked)}
-                        className="h-4 w-4 rounded border-emerald-300 text-accent focus:ring-accent"
-                      />
-                      {pick('Allow anonymous voting (name not required)', "Дозволити анонімне голосування (ім'я не потрібне)")}
-                    </label>
-                    <p className="mt-2 text-xs text-slate-600">
-                      {anonymousMode
-                        ? pick(
-                            'Participants can vote without entering a name. One vote is remembered per browser profile.',
-                            'Учасники можуть голосувати без імені. Один голос запам’ятовується на профіль браузера.'
-                          )
-                        : pick(
-                            'Participants enter their name before voting. Browser credentials still prevent local double voting.',
-                            'Учасники вводять ім’я перед голосуванням. Локальні облікові дані браузера все одно зменшують ризик повторного голосу.'
-                          )}
-                    </p>
-                  </section>
+                  {planningMode === 'advanced' && (
+                    <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3 sm:col-span-2">
+                      <p className="text-sm font-medium">{pick('Participant identity', 'Ідентифікація учасників')}</p>
+                      <label className="mt-2 inline-flex items-center gap-2 text-sm text-ink">
+                        <input
+                          type="checkbox"
+                          checked={anonymousMode}
+                          onChange={(eventInput) => setAnonymousMode(eventInput.target.checked)}
+                          className="h-4 w-4 rounded border-emerald-300 text-accent focus:ring-accent"
+                        />
+                        {pick('Allow anonymous voting (name not required)', "Дозволити анонімне голосування (ім'я не потрібне)")}
+                      </label>
+                      <p className="mt-2 text-xs text-slate-600">
+                        {anonymousMode
+                          ? pick(
+                              'Participants can vote without entering a name. One vote is remembered per browser profile.',
+                              'Учасники можуть голосувати без імені. Один голос запам’ятовується на профіль браузера.'
+                            )
+                          : pick(
+                              'Participants enter their name before voting. Browser credentials still prevent local double voting.',
+                              'Учасники вводять ім’я перед голосуванням. Локальні облікові дані браузера все одно зменшують ризик повторного голосу.'
+                            )}
+                      </p>
+                    </section>
+                  )}
 
                   {eventType === 'one_time' ? (
                     <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3 sm:col-span-2">

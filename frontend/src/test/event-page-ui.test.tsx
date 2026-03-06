@@ -533,14 +533,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(mockedGetEvent).toHaveBeenCalledTimes(1);
 
     document.dispatchEvent(new Event('visibilitychange'));
-    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2));
 
     const updatedSlotButton = findSlotButton();
     if (!updatedSlotButton) {
       throw new Error('Expected availability slot button after refresh');
     }
     expect(updatedSlotButton.getAttribute('title')).toBe("2 can make, 0 can't make, 3 participants");
-    expect(mockedGetEvent).toHaveBeenCalledTimes(2);
+    expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it('refreshes event data when long-poll reports an update', async () => {
@@ -565,7 +565,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     await waitFor(() => expect(mockedWaitForEventUpdate.mock.calls.length).toBeGreaterThan(0));
-    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
   it('backs off long-poll retries after transport errors', async () => {
@@ -625,7 +625,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
 
     expect(await screen.findByRole('heading', { name: 'Renamed planning sync' })).toBeInTheDocument();
-    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2));
     expect(loadOrganizerEvents().find((item) => item.slug === 'abc')?.title).toBe('Renamed planning sync');
   });
 
@@ -679,7 +679,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
 
     expect(await screen.findByRole('heading', { name: 'Renamed by organizer' })).toBeInTheDocument();
-    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2));
     expect(loadParticipantEvents().find((item) => item.slug === 'abc')?.title).toBe('Renamed by organizer');
   });
 
@@ -694,7 +694,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('shows organizer-unavailable recovery card for missing organizer event links', async () => {
     vi.stubGlobal('EventSource', undefined);
-    mockedGetEvent.mockRejectedValueOnce(new Error('Event not found'));
+    mockedGetEvent.mockRejectedValue(new Error('Event not found'));
     saveOrganizerToken('missing-org-event', 'org-token');
     saveOrganizerEvent({
       slug: 'missing-org-event',
@@ -705,8 +705,32 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/missing-org-event');
 
-    expect(await screen.findByRole('heading', { name: 'Event unavailable' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Event not found' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Create new event' })).toBeInTheDocument();
+  });
+
+  it('prunes stale saved events when the opened event is missing', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockRejectedValue(new Error('Event not found'));
+    saveOrganizerToken('stale-slug', 'org-token');
+    saveOrganizerEvent({
+      slug: 'stale-slug',
+      title: 'Stale organizer event',
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/s/stale-slug'
+    });
+    saveParticipantEvent({
+      slug: 'stale-slug',
+      title: 'Stale participant event',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/s/stale-slug'
+    });
+
+    renderEventPage('/e/stale-slug');
+
+    expect(await screen.findByRole('heading', { name: 'Event not found' })).toBeInTheDocument();
+    expect(loadOrganizerEvents().some((item) => item.slug === 'stale-slug')).toBe(false);
+    expect(loadParticipantEvents().some((item) => item.slug === 'stale-slug')).toBe(false);
   });
 
   it('shows current badge in My votes for the active event', async () => {

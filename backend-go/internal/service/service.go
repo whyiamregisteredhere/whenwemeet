@@ -34,6 +34,10 @@ const (
 	maxPasscodeLen          = 128
 	maxBackgroundDataURLLen = 450000
 	maxSlugCreateAttempts   = 5
+	defaultEventTitle       = "Untitled event"
+	defaultExpirationDays   = 14
+	minExpirationDays       = 1
+	maxExpirationDays       = 30
 )
 
 var (
@@ -77,6 +81,7 @@ type CreateEventInput struct {
 	Title               string              `json:"title"`
 	CustomSlug          string              `json:"custom_slug,omitempty"`
 	AccessPasscode      string              `json:"access_passcode,omitempty"`
+	ExpirationDays      int                 `json:"expiration_days,omitempty"`
 	BackgroundImageData string              `json:"background_image_data_url,omitempty"`
 	EventType           string              `json:"event_type"`
 	EventTimezone       string              `json:"event_timezone"`
@@ -223,6 +228,16 @@ func normalizeAccessPasscode(raw string) (string, error) {
 	return passcode, nil
 }
 
+func normalizeExpirationDays(days int) (int, error) {
+	if days == 0 {
+		return defaultExpirationDays, nil
+	}
+	if days < minExpirationDays || days > maxExpirationDays {
+		return 0, fmt.Errorf("expiration_days must be between %d and %d", minExpirationDays, maxExpirationDays)
+	}
+	return days, nil
+}
+
 func (s *Service) CheckSlugAvailability(ctx context.Context, rawSlug string) (string, bool, error) {
 	slug, err := normalizeCustomSlug(rawSlug)
 	if err != nil {
@@ -239,9 +254,6 @@ func (s *Service) CheckSlugAvailability(ctx context.Context, rawSlug string) (st
 }
 
 func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateEventOutput, error) {
-	if strings.TrimSpace(in.Title) == "" {
-		return CreateEventOutput{}, fmt.Errorf("title is required")
-	}
 	mode := normalizeEventType(in.EventType)
 	if mode == "" {
 		return CreateEventOutput{}, fmt.Errorf("event_type must be one_time or recurring")
@@ -286,6 +298,10 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 	if err != nil {
 		return CreateEventOutput{}, err
 	}
+	expirationDays, err := normalizeExpirationDays(in.ExpirationDays)
+	if err != nil {
+		return CreateEventOutput{}, err
+	}
 	accessPasscodeHash := ""
 	if accessPasscode != "" {
 		accessPasscodeHash = utils.HashToken(accessPasscode)
@@ -297,6 +313,10 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 	}
 	organizerTokenHash := utils.HashToken(orgToken)
 	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		title = defaultEventTitle
+	}
+	expiresAt := time.Now().UTC().AddDate(0, 0, expirationDays)
 
 	for attempt := 0; attempt < maxSlugCreateAttempts; attempt++ {
 		slug := customSlug
@@ -323,9 +343,8 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 			DailyStartTime:     dailyStart,
 			DailyEndTime:       dailyEnd,
 			OrganizerTokenHash: organizerTokenHash,
-			// Keep events long-lived; access recency is tracked via last_accessed_at.
-			ExpiresAt:     time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC),
-			ProposedSlots: slots,
+			ExpiresAt:          expiresAt,
+			ProposedSlots:      slots,
 		})
 		if createErr == nil {
 			ev.AccessPasscodeRequired = accessPasscodeHash != ""

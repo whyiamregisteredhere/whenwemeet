@@ -6,6 +6,7 @@ import {
   loadParticipantCredentials,
   loadParticipantEvents,
   clearParticipantCredentials,
+  purgeStoredEvent,
   removeOrganizerEvent,
   removeParticipantEvent,
   saveOrganizerEvent,
@@ -497,6 +498,43 @@ export function EventPage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const cleanupStoredEvents = async () => {
+      const savedSlugs = Array.from(new Set([...loadOrganizerEvents().map((item) => item.slug), ...loadParticipantEvents().map((item) => item.slug)]));
+      if (savedSlugs.length === 0) {
+        return;
+      }
+      let removedAny = false;
+      for (const savedSlug of savedSlugs) {
+        try {
+          const savedCreds = loadParticipantCredentials(savedSlug);
+          const savedOrganizerToken = loadOrganizerToken(savedSlug) || undefined;
+          await getEvent(savedSlug, {
+            organizerToken: savedOrganizerToken,
+            participantId: savedCreds?.participantId,
+            editToken: savedCreds?.editToken
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : '';
+          if (!isMissingEventError(message)) {
+            continue;
+          }
+          purgeStoredEvent(savedSlug);
+          removedAny = true;
+        }
+      }
+      if (active && removedAny) {
+        setOrganizerEvents(loadOrganizerEvents());
+        setParticipantEvents(loadParticipantEvents());
+      }
+    };
+    cleanupStoredEvents().catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!editingName) {
       setNameDraft(currentParticipant?.name || '');
     }
@@ -606,9 +644,15 @@ export function EventPage() {
         return current.filter((slotStart) => data.event_slots.some((slot) => slot.slot_start_utc === slotStart));
       });
     } catch (err) {
+      const message = err instanceof Error ? err.message : pick('Failed to load event', 'Не вдалося завантажити подію');
+      if (isMissingEventError(message) && slug) {
+        purgeStoredEvent(slug);
+        setOrganizerEvents(loadOrganizerEvents());
+        setParticipantEvents(loadParticipantEvents());
+      }
       if (!suppressErrors) {
         trackApiError('/api/events/:slug', err);
-        setError(err instanceof Error ? err.message : pick('Failed to load event', 'Не вдалося завантажити подію'));
+        setError(message);
       }
     } finally {
       if (setBusy) {

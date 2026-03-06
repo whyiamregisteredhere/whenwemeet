@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '../lib/theme';
 import { I18nProvider } from '../lib/i18n';
 import { CreateEventPage } from '../pages/CreateEventPage';
-import { saveOrganizerEvent, saveParticipantEvent } from '../lib/sessionStore';
+import { loadOrganizerEvents, loadParticipantEvents, saveOrganizerEvent, saveParticipantEvent } from '../lib/sessionStore';
 import * as timezoneLib from '../lib/timezone';
 
 function renderCreatePage(initialPath = '/') {
@@ -53,6 +53,7 @@ describe('CreateEventPage UI behavior', () => {
   let slugAvailabilityResponse: {
     available: boolean;
   };
+  let missingEventSlugs: Set<string>;
   let lastCreateEventPayload: Record<string, unknown> | null;
 
   beforeEach(() => {
@@ -94,8 +95,28 @@ describe('CreateEventPage UI behavior', () => {
     slugAvailabilityResponse = {
       available: true
     };
+    missingEventSlugs = new Set();
     lastCreateEventPayload = null;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const requestUrl = String(input);
+      const slugMatch = requestUrl.match(/\/api\/events\/([^/?#]+)/);
+      if (
+        slugMatch &&
+        (init?.method === undefined || String(init.method).toUpperCase() === 'GET') &&
+        !requestUrl.includes('/api/events/slug-availability')
+      ) {
+        const eventSlug = decodeURIComponent(slugMatch[1] || '');
+        if (missingEventSlugs.has(eventSlug)) {
+          return new Response(JSON.stringify({ error: 'Event not found' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return new Response(JSON.stringify({ event: { slug: eventSlug } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
       if (String(input).includes('/api/events') && !String(input).includes('/api/events/slug-availability')) {
         if (init?.method === 'POST') {
           try {
@@ -291,6 +312,10 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
+    expect(screen.queryByLabelText('Allow anonymous voting (name not required)')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByLabelText('Allow anonymous voting (name not required)')).toBeInTheDocument();
+
     await user.type(screen.getByLabelText('Title'), 'Anonymous test event');
     await user.click(screen.getByLabelText('Allow anonymous voting (name not required)'));
     const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
@@ -301,6 +326,33 @@ describe('CreateEventPage UI behavior', () => {
     expect(lastCreateEventPayload?.anonymous_mode).toBe(true);
   });
 
+  it('allows creating an event without entering a title', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.title).toBe('');
+  });
+
+  it('forces anonymous_mode=false in simple mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
+    await user.type(screen.getByLabelText('Title'), 'Simple mode event');
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.anonymous_mode).toBe(false);
+    expect(lastCreateEventPayload?.expiration_days).toBe(14);
+  });
+
   it('switches non-uk locale and displays translated labels', async () => {
     const user = userEvent.setup();
     renderCreatePage();
@@ -309,6 +361,16 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(await screen.findByRole('heading', { name: 'Crear evento' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Crear evento' })).toBeInTheDocument();
+  });
+
+  it('shows permanent organizer link controls and validates invalid input', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByRole('heading', { name: 'Permanent organizer link' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Paste permanent organizer link'), 'invalid-code');
+    await user.click(screen.getByRole('button', { name: 'Restore access' }));
+    expect(await screen.findByText('Invalid recovery code.')).toBeInTheDocument();
   });
 
   it('limits event length hour options to current visible range in advanced mode', async () => {
@@ -377,6 +439,30 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getAllByText('Team Sync').length).toBe(1);
     expect(screen.queryByText(/Events you joined|My votes/)).not.toBeInTheDocument();
+  });
+
+  it('prunes stale saved events from browser storage on first load', async () => {
+    missingEventSlugs.add('stale-created');
+    missingEventSlugs.add('stale-joined');
+    saveOrganizerEvent({
+      slug: 'stale-created',
+      title: 'Stale created event',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/stale-created'
+    });
+    saveParticipantEvent({
+      slug: 'stale-joined',
+      title: 'Stale joined event',
+      eventType: 'one_time',
+      shareUrl: 'https://whenwemeet.io/e/stale-joined'
+    });
+
+    renderCreatePage();
+
+    await waitFor(() => {
+      expect(loadOrganizerEvents().some((item) => item.slug === 'stale-created')).toBe(false);
+      expect(loadParticipantEvents().some((item) => item.slug === 'stale-joined')).toBe(false);
+    });
   });
 
   it('refreshes saved event titles from storage on window focus', async () => {
@@ -528,6 +614,7 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
+    expect(screen.queryByLabelText('Custom event URL')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     const slugInput = screen.getByLabelText('Custom event URL');
     await user.type(slugInput, 'team-sync');
@@ -536,6 +623,24 @@ describe('CreateEventPage UI behavior', () => {
     });
     expect(screen.queryByText('Custom background')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Upload custom background image')).not.toBeInTheDocument();
+  });
+
+  it('keeps custom event URL advanced-only in payload after returning to simple mode', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    await user.type(screen.getByLabelText('Custom event URL'), 'advanced-slug');
+    await user.click(screen.getByRole('button', { name: 'Simple' }));
+    expect(screen.queryByLabelText('Custom event URL')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Title'), 'Simple mode without custom URL');
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.custom_slug).toBeUndefined();
   });
 
   it('lets advanced mode change grid granularity and keeps simple mode fixed at 30 minutes', async () => {
@@ -581,6 +686,32 @@ describe('CreateEventPage UI behavior', () => {
     await user.type(passcodeInput, 'team-secret');
     expect(passcodeInput.value).toBe('team-secret');
     expect(screen.getByText(/Voters must enter this password before/i)).toBeInTheDocument();
+  });
+
+  it('shows event expiration only in advanced mode with default 2 weeks and permanent-delete note', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.queryByLabelText('Event expiration')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    const expirationSelect = screen.getByLabelText('Event expiration') as HTMLSelectElement;
+    expect(expirationSelect.value).toBe('14');
+    expect(screen.getByText(/permanently deleted/i)).toBeInTheDocument();
+  });
+
+  it('submits configured advanced expiration window', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    await user.selectOptions(screen.getByLabelText('Event expiration'), '30');
+    await user.type(screen.getByLabelText('Title'), 'Thirty day event');
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.expiration_days).toBe(30);
   });
 
   it('does not submit create payload when short advanced event password is entered', async () => {

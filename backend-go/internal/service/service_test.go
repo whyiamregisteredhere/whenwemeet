@@ -19,6 +19,7 @@ type fakeRepo struct {
 	event           models.Event
 	eventSlots      []models.EventSlot
 	organizerHash   string
+	createEventIn   []repository.CreateEventInput
 	participants    map[string]models.Participant
 	participantHash map[string]string
 	availability    map[string]map[string]string
@@ -53,7 +54,10 @@ func (r *fakeRepo) UpdateEventTitle(_ context.Context, slug string, organizerTok
 	return r.event, nil
 }
 func (r *fakeRepo) TouchEventAccess(context.Context, string) error { return nil }
-func (r *fakeRepo) CreateEvent(context.Context, repository.CreateEventInput) (models.Event, error) {
+func (r *fakeRepo) CreateEvent(_ context.Context, in repository.CreateEventInput) (models.Event, error) {
+	r.mu.Lock()
+	r.createEventIn = append(r.createEventIn, in)
+	r.mu.Unlock()
 	return r.event, nil
 }
 func (r *fakeRepo) EventSlugExists(_ context.Context, slug string) (bool, error) {
@@ -754,6 +758,97 @@ func TestCreateEvent_RejectsTooShortAccessPasscode(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "access_passcode must be") {
 		t.Fatalf("expected access_passcode validation error, got %v", err)
+	}
+}
+
+func TestCreateEvent_UsesDefaultTitleWhenBlank(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Untitled event",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
+		Title:               "   ",
+		EventType:           "one_time",
+		EventTimezone:       "UTC",
+		SlotDurationMinutes: 30,
+		ProposedSlots: []ProposedSlotInput{
+			{Date: "2026-01-10", Time: "09:00"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected blank title to be accepted, got %v", err)
+	}
+	if len(repo.createEventIn) != 1 {
+		t.Fatalf("expected one create call, got %d", len(repo.createEventIn))
+	}
+	if got := repo.createEventIn[0].Title; got != "Untitled event" {
+		t.Fatalf("expected default title, got %q", got)
+	}
+}
+
+func TestCreateEvent_UsesDefaultExpirationDaysWhenMissing(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Untitled event",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+	before := time.Now().UTC()
+
+	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
+		EventType:           "one_time",
+		EventTimezone:       "UTC",
+		SlotDurationMinutes: 30,
+		ProposedSlots: []ProposedSlotInput{
+			{Date: "2026-01-10", Time: "09:00"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected default expiration, got %v", err)
+	}
+	if len(repo.createEventIn) != 1 {
+		t.Fatalf("expected one create call, got %d", len(repo.createEventIn))
+	}
+	expiresAt := repo.createEventIn[0].ExpiresAt
+	minExpected := before.AddDate(0, 0, 13)
+	maxExpected := before.AddDate(0, 0, 15)
+	if expiresAt.Before(minExpected) || expiresAt.After(maxExpected) {
+		t.Fatalf("expected expires_at around 14 days out, got %s", expiresAt.Format(time.RFC3339))
+	}
+}
+
+func TestCreateEvent_RejectsOutOfRangeExpirationDays(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Untitled event",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
+		Title:               "Expiration test",
+		EventType:           "one_time",
+		EventTimezone:       "UTC",
+		ExpirationDays:      31,
+		SlotDurationMinutes: 30,
+		ProposedSlots: []ProposedSlotInput{
+			{Date: "2026-01-10", Time: "09:00"},
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "expiration_days must be between") {
+		t.Fatalf("expected expiration_days validation error, got %v", err)
 	}
 }
 
