@@ -55,6 +55,9 @@ const DURATION_MINUTE_OPTIONS = [0, 15, 30, 45];
 const DEFAULT_SLOT_DURATION_MINUTES = 30;
 const DEFAULT_SLOT_GRANULARITY_MINUTES = 30;
 const SLOT_GRANULARITY_OPTIONS = [15, 30, 60] as const;
+const SIMPLE_DURATION_PRESETS_MINUTES = [
+  15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600, 720, 960, 1200, 1440
+];
 const MIN_SLOT_DURATION_MINUTES = 15;
 const MAX_SLOT_DURATION_MINUTES = 1440;
 const MAX_RANGE_END_MINUTES = 23 * 60 + 45;
@@ -564,8 +567,9 @@ export function CreateEventPage() {
     [maxSlotDurationMinutes, slotDurationHours]
   );
   const simpleDurationOptions = useMemo(() => {
-    const presets = [15, 30, 45, 60, 90, 120];
-    const next = presets.filter((minutes) => minutes >= MIN_SLOT_DURATION_MINUTES && minutes <= maxSlotDurationMinutes);
+    const next = SIMPLE_DURATION_PRESETS_MINUTES.filter(
+      (minutes) => minutes >= MIN_SLOT_DURATION_MINUTES && minutes <= maxSlotDurationMinutes
+    );
     if (slotDurationMinutes >= MIN_SLOT_DURATION_MINUTES && slotDurationMinutes <= maxSlotDurationMinutes && !next.includes(slotDurationMinutes)) {
       next.push(slotDurationMinutes);
     }

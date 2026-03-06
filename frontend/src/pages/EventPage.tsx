@@ -386,6 +386,7 @@ export function EventPage() {
   const interactionRef = useRef({ dirty: false, saving: false, locking: false });
   const openedEventSlugRef = useRef<string | null>(null);
   const liveModeTrackedRef = useRef<LiveSyncTransport | null>(null);
+  const liveTransportRef = useRef<LiveSyncTransport>('long_poll');
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
   const currentParticipant = useMemo(
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
@@ -791,6 +792,10 @@ export function EventPage() {
   }, [slug, organizerToken, view?.is_organizer_view]);
 
   useEffect(() => {
+    liveTransportRef.current = liveTransport;
+  }, [liveTransport]);
+
+  useEffect(() => {
     if (!slug || liveModeTrackedRef.current === liveTransport) {
       return;
     }
@@ -871,7 +876,7 @@ export function EventPage() {
     if (!slug) {
       return;
     }
-    if (liveTransport === 'sse') {
+    if (liveTransportRef.current === 'sse') {
       return;
     }
 
@@ -915,6 +920,9 @@ export function EventPage() {
     const runLongPollLoop = async () => {
       while (!disposed) {
         try {
+          if (liveTransportRef.current === 'sse') {
+            return;
+          }
           if (document.visibilityState !== 'visible') {
             await waitForDelay(LONG_POLL_IDLE_DELAY_MS);
             continue;
@@ -947,7 +955,7 @@ export function EventPage() {
           }
           setTransport('polling');
           await waitForDelay(LONG_POLL_RETRY_DELAY_MS);
-          await refreshQuietly().catch(() => undefined);
+          continue;
         }
       }
     };
@@ -962,7 +970,7 @@ export function EventPage() {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, liveTransport]);
+  }, [slug]);
 
   useEffect(() => {
     if (!slug || !credentials || !dirty || !view || view.event.is_locked) {

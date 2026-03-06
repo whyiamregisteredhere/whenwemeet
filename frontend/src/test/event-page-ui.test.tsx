@@ -568,6 +568,20 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
   });
 
+  it('backs off long-poll retries after transport errors', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 3 }));
+    mockedWaitForEventUpdate.mockRejectedValue(new Error('too many requests'));
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedWaitForEventUpdate).toHaveBeenCalledTimes(1));
+
+    await new Promise((resolve) => window.setTimeout(resolve, 700));
+    expect(mockedWaitForEventUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('syncs renamed organizer event title into saved organizer events after live refresh', async () => {
     vi.stubGlobal('EventSource', undefined);
     saveOrganizerToken('abc', 'org-token');
