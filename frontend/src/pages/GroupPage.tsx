@@ -6,7 +6,6 @@ import type { CreateGroupEventResponse, GroupHistoryEvent, GroupSummary } from '
 import { saveOrganizerEvent, saveOrganizerToken } from '../lib/sessionStore';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
-import { useUiTemplate } from '../lib/uiTemplate';
 
 type HistoryFilter = 'all' | 'recurring';
 type CreateType = 'recurring' | 'one_time';
@@ -27,7 +26,6 @@ function shortType(type: 'one_time' | 'recurring'): string {
 }
 
 export function GroupPage() {
-  const { template: uiTemplate } = useUiTemplate();
   const { group_slug: groupSlug = '' } = useParams();
   const [group, setGroup] = useState<GroupSummary | null>(null);
   const [events, setEvents] = useState<GroupHistoryEvent[]>([]);
@@ -45,7 +43,6 @@ export function GroupPage() {
   ];
 
   const historyTitle = useMemo(() => (filter === 'recurring' ? 'Recurring poll history' : 'Group history'), [filter]);
-  const isCompactTemplate = uiTemplate === 'compact';
 
   useEffect(() => {
     if (!groupSlug) {
@@ -149,7 +146,7 @@ export function GroupPage() {
 
   if (loading) {
     return (
-      <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
+      <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
         <div className="mx-auto max-w-6xl rounded-3xl border border-emerald-100 bg-white p-6 shadow-panel">
           <h1 className="text-2xl font-bold text-ink">Loading group...</h1>
         </div>
@@ -159,7 +156,7 @@ export function GroupPage() {
 
   if (error || !group) {
     return (
-      <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
+      <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
         <div className="mx-auto max-w-6xl rounded-3xl border border-rose-200 bg-white p-6 shadow-panel">
           <h1 className="text-2xl font-bold text-ink">Group unavailable</h1>
           <p className="mt-2 text-sm text-slate-700">{error || 'This group does not exist yet.'}</p>
@@ -174,8 +171,8 @@ export function GroupPage() {
   }
 
   return (
-    <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
-      <div className={`mx-auto flex max-w-6xl flex-col ${isCompactTemplate ? 'gap-3' : 'gap-4'}`}>
+    <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4">
         <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

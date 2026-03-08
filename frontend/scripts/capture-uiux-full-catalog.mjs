@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -10,21 +10,29 @@ const stamp = new Date().toISOString().slice(0, 10);
 const OUT_DIR = resolve(process.cwd(), 'uiux-catalog', `${stamp}-full-catalog`);
 
 async function api(path, init = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init.headers || {})
+  const maxAttempts = 6;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init.headers || {})
+      }
+    });
+    const text = await res.text();
+    if (res.ok) {
+      if (!text) {
+        return {};
+      }
+      return JSON.parse(text);
     }
-  });
-  const text = await res.text();
-  if (!res.ok) {
+    if (res.status === 429 && attempt < maxAttempts) {
+      await new Promise((resolveRetry) => setTimeout(resolveRetry, 300 * attempt));
+      continue;
+    }
     throw new Error(`${res.status} ${path} :: ${text}`);
   }
-  if (!text) {
-    return {};
-  }
-  return JSON.parse(text);
+  throw new Error(`Failed request after retries: ${path}`);
 }
 
 async function createOneTimeEvent({ title, timezone, timesByDate }) {
@@ -89,13 +97,12 @@ async function lockEvent(slug, organizerToken, slotStartUTCList = []) {
   });
 }
 
-async function setPrefs(page, { theme = 'system', template = 'classic', locale = 'en' } = {}) {
+async function setPrefs(page, { theme = 'system', locale = 'en' } = {}) {
   await page.goto(`${WEB_BASE}/`, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ theme, template, locale }) => {
+  await page.evaluate(({ theme, locale }) => {
     localStorage.setItem('when2plan_theme', theme);
-    localStorage.setItem('when2plan_ui_template', template);
     localStorage.setItem('when2plan_locale', locale);
-  }, { theme, template, locale });
+  }, { theme, locale });
 }
 
 async function stabilize(page) {
@@ -173,78 +180,53 @@ async function firstGridSlotButton(page) {
 }
 
 async function applyTheme(page, themeName) {
-  await page.getByRole('button', { name: themeName, exact: true }).click();
-  await page.waitForTimeout(120);
-}
-
-async function applyTemplate(page, templateName) {
-  const summary = page.locator('summary', { hasText: /Layout template/i }).first();
-  const target = page.getByRole('button', { name: templateName, exact: true });
-  if (await target.first().isVisible().catch(() => false)) {
-    await target.first().click();
+  const target = page.getByRole('button', { name: themeName, exact: true }).first();
+  if (await target.isVisible().catch(() => false)) {
+    await target.click();
     await page.waitForTimeout(120);
-    return;
   }
-  const hasSummary = await summary.isVisible().catch(() => false);
-  if (!hasSummary) {
-    return;
-  }
-  await summary.click();
-  if (!(await target.first().isVisible().catch(() => false))) {
-    return;
-  }
-  await target.first().click();
-  await page.waitForTimeout(120);
 }
 
 async function captureCreateThemeMatrix(page) {
   await page.goto(`${WEB_BASE}/`, { waitUntil: 'networkidle' });
 
   await page.getByRole('button', { name: 'Simple', exact: true }).click();
-  await shot(page, '01-create-simple-auto-classic-desktop.png');
+  await shot(page, '01-create-simple-auto-desktop.png');
 
   await applyTheme(page, 'Light');
-  await shot(page, '02-create-simple-light-classic-desktop.png');
+  await shot(page, '02-create-simple-light-desktop.png');
 
   await applyTheme(page, 'Dark');
-  await shot(page, '03-create-simple-dark-classic-desktop.png');
+  await shot(page, '03-create-simple-dark-desktop.png');
 
   await applyTheme(page, 'Auto');
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
-  await shot(page, '04-create-advanced-auto-classic-desktop.png');
-
-  await applyTemplate(page, 'Compact');
-  await shot(page, '05-create-advanced-auto-compact-desktop.png');
-
-  await applyTemplate(page, 'Booking');
+  await shot(page, '04-create-advanced-auto-desktop.png');
   await applyTheme(page, 'Light');
-  await shot(page, '06-create-advanced-light-booking-desktop.png');
-
+  await shot(page, '05-create-advanced-light-desktop.png');
   await applyTheme(page, 'Dark');
-  await shot(page, '07-create-advanced-dark-booking-desktop.png');
-
-  await applyTemplate(page, 'Classic');
+  await shot(page, '06-create-advanced-dark-desktop.png');
   await applyTheme(page, 'Auto');
   await page.getByRole('button', { name: 'One-time', exact: true }).click();
-  await shot(page, '08-create-one-time-single-day-desktop.png');
+  await shot(page, '07-create-one-time-single-day-desktop.png');
 
   const dateInput = page.locator('input[type="date"]');
   await dateInput.fill('2026-03-06');
   await page.getByRole('button', { name: 'Add day' }).click();
   await dateInput.fill('2026-03-07');
   await page.getByRole('button', { name: 'Add day' }).click();
-  await shot(page, '09-create-one-time-many-days-desktop.png');
+  await shot(page, '08-create-one-time-many-days-desktop.png');
 
   await page.getByRole('button', { name: 'Event timezone' }).click();
-  await shot(page, '10-create-timezone-picker-open-desktop.png');
+  await shot(page, '09-create-timezone-picker-open-desktop.png');
   await page.getByPlaceholder('Search city, country, or timezone').fill('berlin');
   await page.getByText('Berlin, Germany').locator('xpath=ancestor::button[1]').click();
-  await shot(page, '11-create-timezone-berlin-selected-desktop.png');
+  await shot(page, '10-create-timezone-berlin-selected-desktop.png');
 }
 
 async function captureCreateMobile(context) {
   const page = await context.newPage();
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await page.goto(`${WEB_BASE}/`, { waitUntil: 'networkidle' });
   await shot(page, '12-create-mobile-initial-simple.png');
 
@@ -278,10 +260,10 @@ async function captureCreateMobile(context) {
 async function captureOrganizerAndParticipant(page, data) {
   const { recurring, oneTimeSingle, lockedWithSlot, lockedNoSlot } = data;
 
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await setOrganizerAuth(page, recurring.slug, recurring.organizer_token);
   await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
-  await shot(page, '16-organizer-open-auto-classic-desktop.png');
+  await shot(page, '16-organizer-open-auto-desktop.png');
 
   const organizerToolsSummary = page.locator('summary', { hasText: /Organizer panel|Advanced organizer tools/i }).first();
   if (await organizerToolsSummary.isVisible().catch(() => false)) {
@@ -308,12 +290,20 @@ async function captureOrganizerAndParticipant(page, data) {
   await applyTheme(page, 'Dark');
   await shot(page, '20-organizer-open-dark-desktop.png');
 
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await setParticipantAuth(page, recurring.slug, recurring.alex.participant.id, recurring.alex.edit_token);
   await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
   await shot(page, '21-participant-post-vote-auto-desktop.png');
 
-  await page.getByRole('button', { name: "Can't make" }).click();
+  const cannotMakeButton = page.getByRole('button', { name: /can.?t make/i }).first();
+  if (await cannotMakeButton.isVisible().catch(() => false)) {
+    await cannotMakeButton.click();
+  } else {
+    const ifNeededButton = page.getByRole('button', { name: /if needed/i }).first();
+    if (await ifNeededButton.isVisible().catch(() => false)) {
+      await ifNeededButton.click();
+    }
+  }
   const slotButton = await firstGridSlotButton(page);
   await slotButton.click();
   await page.waitForTimeout(400);
@@ -324,7 +314,7 @@ async function captureOrganizerAndParticipant(page, data) {
   await applyTheme(page, 'Dark');
   await shot(page, '24-participant-cant-make-dark-desktop.png');
 
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await clearAuth(page, recurring.slug);
   await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
   await shot(page, '25-participant-prejoin-desktop.png');
@@ -353,7 +343,7 @@ async function captureOrganizerAndParticipant(page, data) {
 async function captureMobileEvent(context, data) {
   const { recurring } = data;
   const page = await context.newPage();
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await setParticipantAuth(page, recurring.slug, recurring.alex.participant.id, recurring.alex.edit_token);
   await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
   await shot(page, '31-participant-mobile-post-vote.png');
@@ -373,7 +363,7 @@ async function captureMobileEvent(context, data) {
 async function captureEdgeAndSeo(page, data) {
   const { recurring } = data;
 
-  await setPrefs(page, { theme: 'light', template: 'classic' });
+  await setPrefs(page, { theme: 'light' });
   await gotoStable(page, `${WEB_BASE}/e/not-found-slug-xyz`);
   await shot(page, '34-edge-event-not-found.png');
 
@@ -398,13 +388,13 @@ async function captureEdgeAndSeo(page, data) {
   await gotoStable(page, `${WEB_BASE}/e/missing-org-event?organizer_token=org-token-missing`);
   await shot(page, '35-edge-event-unavailable.png');
 
-  await setPrefs(page, { theme: 'light', template: 'classic' });
+  await setPrefs(page, { theme: 'light' });
   await page.goto(`${WEB_BASE}/about`, { waitUntil: 'networkidle' });
   await shot(page, '36-about-light.png');
   await applyTheme(page, 'Dark');
   await shot(page, '37-about-dark.png');
 
-  await setPrefs(page, { theme: 'light', template: 'classic' });
+  await setPrefs(page, { theme: 'light' });
   await page.goto(`${WEB_BASE}/alternatives/when2meet`, { waitUntil: 'networkidle' });
   await shot(page, '38-seo-alternative-when2meet.png');
   await page.goto(`${WEB_BASE}/alternatives/doodle`, { waitUntil: 'networkidle' });
@@ -548,6 +538,7 @@ async function main() {
   if (!existsSync(resolve(process.cwd(), 'node_modules'))) {
     throw new Error('Run npm ci in frontend first. node_modules is missing.');
   }
+  await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(OUT_DIR, { recursive: true });
 
   const seeded = await seedData();
@@ -566,7 +557,7 @@ async function main() {
 
   try {
     const page = await desktop.newPage();
-    await setPrefs(page, { theme: 'system', template: 'classic' });
+    await setPrefs(page, { theme: 'system' });
 
     await captureCreateThemeMatrix(page);
     await captureOrganizerAndParticipant(page, seeded);

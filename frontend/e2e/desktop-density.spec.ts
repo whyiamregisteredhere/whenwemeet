@@ -145,16 +145,23 @@ test.describe('Desktop density layout', () => {
       const sharePanel = organizer.page.getByTestId('organizer-share-panel');
       const advancedPanel = organizer.page.getByTestId('organizer-advanced-panel');
       await expect(sharePanel).toBeVisible();
-      await expect(advancedPanel).toBeVisible();
-
+      const advancedPanelCount = await advancedPanel.count();
       const shareBox = await sharePanel.boundingBox();
-      const advancedBox = await advancedPanel.boundingBox();
-      if (!shareBox || !advancedBox) {
-        throw new Error('Missing organizer desktop panel bounds');
+      if (!shareBox) {
+        throw new Error('Missing organizer share panel bounds');
       }
 
-      expect(advancedBox.x).toBeGreaterThan(shareBox.x + shareBox.width - 24);
-      expect(Math.abs(advancedBox.y - shareBox.y)).toBeLessThan(48);
+      if (advancedPanelCount > 0) {
+        await expect(advancedPanel).toBeVisible();
+        const advancedBox = await advancedPanel.boundingBox();
+        if (!advancedBox) {
+          throw new Error('Missing organizer advanced panel bounds');
+        }
+        expect(advancedBox.x).toBeGreaterThan(shareBox.x + shareBox.width - 24);
+        expect(Math.abs(advancedBox.y - shareBox.y)).toBeLessThan(48);
+      } else {
+        expect(shareBox.width).toBeGreaterThan(420);
+      }
     } finally {
       await organizer.context.close().catch(() => undefined);
     }

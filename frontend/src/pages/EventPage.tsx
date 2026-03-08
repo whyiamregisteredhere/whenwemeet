@@ -55,7 +55,6 @@ import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i1
 import { buildInviteText } from '../lib/invite';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
-import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useDialogA11y } from '../lib/useDialogA11y';
 import type {
@@ -284,7 +283,6 @@ async function copyToClipboard(value: string): Promise<boolean> {
 
 export function EventPage() {
   const { locale, pick } = useI18n();
-  const { template: uiTemplate } = useUiTemplate();
   const params = useParams();
   const slug = params.slug ?? '';
   const navigate = useNavigate();
@@ -398,9 +396,6 @@ export function EventPage() {
   const eventAnonymousMode = Boolean(view?.event.anonymous_mode);
   const eventPasscodeRequired = Boolean(view?.event.access_passcode_required) && !isOrganizerView;
   const shouldHideJoinNameField = eventAnonymousMode && !isOrganizerView;
-  const isCompactTemplate = uiTemplate === 'compact';
-  const isWorkspaceTemplate = uiTemplate === 'workspace';
-  const useCompactEventLayout = isCompactTemplate && !isOrganizerView;
   const duplicatePollEnabled = import.meta.env.VITE_ENABLE_DUPLICATE_POLL === 'true';
   const shareResultsEnabled = import.meta.env.VITE_ENABLE_SHARE_RESULTS === 'true';
   const webhookIntegrationsEnabled = import.meta.env.VITE_ENABLE_WEBHOOK_INTEGRATIONS === 'true';
@@ -1950,7 +1945,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
   if (loading) {
     return (
-      <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
+      <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
         <div className="mx-auto max-w-4xl rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
           {pick('Loading event...', 'Завантаження події...')}
         </div>
@@ -1962,7 +1957,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     if (isMissingEventError(error)) {
       const isOrganizerAttempt = Boolean(organizerToken) && organizerEvents.some((eventItem) => eventItem.slug === slug);
       return (
-        <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
+        <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
           <div className="mx-auto max-w-4xl rounded-2xl border border-amber-200 bg-white p-6 shadow-panel">
             <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
               {pick('Link unavailable', 'Посилання недоступне')}
@@ -1992,7 +1987,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
 
     return (
-      <main className={`min-h-screen bg-canvas font-body text-ink ${isCompactTemplate ? 'px-3 py-5 sm:px-4 sm:py-6' : 'px-4 py-8'}`}>
+      <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
         <div className="mx-auto max-w-4xl rounded-2xl border border-rose-200 bg-white p-6 text-rose-700 shadow-panel">
           {error}
           <div className="mt-4">
@@ -2976,23 +2971,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   ) : null;
 
   return (
-    <main
-      className={`min-h-screen bg-canvas font-body text-ink ${useCompactEventLayout ? 'px-3 pb-16 pt-3 sm:px-4 sm:pb-6 sm:pt-4' : 'px-4 pb-24 pt-5 sm:pb-8 sm:pt-6'}`}
-      style={{ overflowAnchor: 'none' }}
-    >
-      <div
-        className={`mx-auto ${
-          useCompactEventLayout
-            ? 'max-w-6xl space-y-3'
-            : isWorkspaceTemplate
-              ? 'max-w-[1920px] space-y-4'
-              : 'max-w-[1680px] space-y-4'
-        }`}
-      >
+    <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
+      <div className="mx-auto max-w-[1920px] space-y-4">
         <header
-          className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${
-            isParticipantView ? (useCompactEventLayout ? 'p-2.5 sm:p-3' : 'p-3') : useCompactEventLayout ? 'p-2.5 sm:p-3' : 'p-3 sm:p-4'
-          }`}
+          className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}
         >
           <div className="flex flex-wrap items-start justify-between gap-2 sm:items-center">
             <div className="flex min-w-0 items-center gap-2">

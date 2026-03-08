@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -111,13 +111,12 @@ async function putAvailability(slug, participantId, editToken, timezone, slotSta
   });
 }
 
-async function setPrefs(page, { theme = 'system', template = 'classic', locale = 'en' } = {}) {
+async function setPrefs(page, { theme = 'system', locale = 'en' } = {}) {
   await page.goto(`${WEB_BASE}/`, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(({ theme, template, locale }) => {
+  await page.evaluate(({ theme, locale }) => {
     localStorage.setItem('when2plan_theme', theme);
-    localStorage.setItem('when2plan_ui_template', template);
     localStorage.setItem('when2plan_locale', locale);
-  }, { theme, template, locale });
+  }, { theme, locale });
 }
 
 async function gotoStable(page, url) {
@@ -190,23 +189,6 @@ async function applyTheme(page, themeName) {
   }
 }
 
-async function applyTemplate(page, templateName) {
-  const target = page.getByRole('button', { name: templateName, exact: true }).first();
-  if (await target.isVisible().catch(() => false)) {
-    await target.click();
-    await page.waitForTimeout(120);
-    return;
-  }
-  const summary = page.locator('summary', { hasText: /Layout template/i }).first();
-  if (await summary.isVisible().catch(() => false)) {
-    await summary.click();
-    if (await target.isVisible().catch(() => false)) {
-      await target.click();
-      await page.waitForTimeout(120);
-    }
-  }
-}
-
 async function firstGridSlotButton(page) {
   const buttons = page.locator('button[aria-label]');
   const count = await buttons.count();
@@ -220,25 +202,21 @@ async function firstGridSlotButton(page) {
 }
 
 async function captureCreateStress(page) {
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await page.goto(`${WEB_BASE}/`, { waitUntil: 'networkidle' });
 
   const longTitle = 'Cross-functional international growth sync with design, product, engineering, GTM and investor update stakeholders for Q3 planning and launch readiness';
 
   await page.getByRole('button', { name: 'Advanced', exact: true }).click();
   await page.getByLabel('Title').fill(longTitle);
-  await shot(page, '01-stress-create-long-title-advanced-classic-desktop.png');
-
-  await applyTemplate(page, 'Booking');
+  await shot(page, '01-stress-create-long-title-advanced-auto-desktop.png');
   await applyTheme(page, 'Dark');
-  await shot(page, '02-stress-create-long-title-advanced-booking-dark-desktop.png');
+  await shot(page, '02-stress-create-long-title-advanced-dark-desktop.png');
 
   await applyTheme(page, 'Light');
-  await applyTemplate(page, 'Compact');
-  await shot(page, '03-stress-create-long-title-advanced-compact-light-desktop.png');
+  await shot(page, '03-stress-create-long-title-advanced-light-desktop.png');
 
   await applyTheme(page, 'Auto');
-  await applyTemplate(page, 'Classic');
   await page.getByRole('button', { name: 'One-time', exact: true }).click();
 
   const dateInput = page.locator('input[type="date"]');
@@ -255,7 +233,7 @@ async function captureCreateStress(page) {
 async function captureEventStress(page, data) {
   const { recurringDense, recurringEmpty, recurringOverfull, oneTimeManyDays } = data;
 
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await setOrganizerAuth(page, recurringEmpty.slug, recurringEmpty.organizer_token);
   await gotoStable(page, `${WEB_BASE}/e/${recurringEmpty.slug}`);
   await shot(page, '05-stress-organizer-empty-recurring-desktop.png');
@@ -309,7 +287,7 @@ async function captureMobileStress(context, data) {
   const { recurringOverfull, recurringDense } = data;
   const page = await context.newPage();
 
-  await setPrefs(page, { theme: 'system', template: 'classic' });
+  await setPrefs(page, { theme: 'system' });
   await setParticipantAuth(
     page,
     recurringOverfull.slug,
@@ -336,7 +314,7 @@ async function captureMobileStress(context, data) {
 async function captureEdgeStress(page, data) {
   const { recurringDense } = data;
 
-  await setPrefs(page, { theme: 'light', template: 'classic' });
+  await setPrefs(page, { theme: 'light' });
   await gotoStable(page, `${WEB_BASE}/e/not-found-stress-slug`);
   await shot(page, '16-stress-edge-not-found.png');
 
@@ -466,6 +444,7 @@ async function main() {
   if (!existsSync(resolve(process.cwd(), 'node_modules'))) {
     throw new Error('Run npm ci in frontend first. node_modules is missing.');
   }
+  await rm(OUT_DIR, { recursive: true, force: true });
   await mkdir(OUT_DIR, { recursive: true });
 
   const seeded = await seedData();

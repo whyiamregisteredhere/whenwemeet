@@ -1,0 +1,650 @@
+[
+  {
+    "device": "desktop",
+    "locale": "en",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-en-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "en",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-en-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "en",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-en-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "uk",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-uk-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "uk",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-uk-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "uk",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-uk-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "zh-Hans",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-zh-Hans-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "zh-Hans",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-zh-Hans-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "zh-Hans",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-zh-Hans-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "es",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-es-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "es",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-es-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "es",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-es-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "hi",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-hi-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "hi",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-hi-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "hi",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-hi-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "fr",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-fr-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "fr",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-fr-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "fr",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-fr-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "de",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-de-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "de",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-de-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "de",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-de-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "pt-BR",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-pt-BR-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "pt-BR",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-pt-BR-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "pt-BR",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-pt-BR-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "pl",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-pl-create.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "pl",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-pl-organizer.png",
+    "error": null
+  },
+  {
+    "device": "desktop",
+    "locale": "pl",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/desktop-pl-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "en",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-en-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "en",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-en-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "en",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-en-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "uk",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-uk-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "uk",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-uk-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "uk",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-uk-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "zh-Hans",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-zh-Hans-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "zh-Hans",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-zh-Hans-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "zh-Hans",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-zh-Hans-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "es",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-es-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "es",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-es-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "es",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-es-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "hi",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-hi-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "hi",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-hi-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "hi",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-hi-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "fr",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-fr-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "fr",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-fr-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "fr",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-fr-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "de",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-de-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "de",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-de-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "de",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-de-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "pt-BR",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-pt-BR-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "pt-BR",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-pt-BR-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "pt-BR",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-pt-BR-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "pl",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-pl-create.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "pl",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-pl-organizer.png",
+    "error": null
+  },
+  {
+    "device": "mobile",
+    "locale": "pl",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/mobile-pl-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "en",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-en-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "en",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-en-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "en",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-en-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "uk",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-uk-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "uk",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-uk-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "uk",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-uk-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "zh-Hans",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-zh-Hans-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "zh-Hans",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-zh-Hans-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "zh-Hans",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-zh-Hans-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "es",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-es-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "es",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-es-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "es",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-es-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "hi",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-hi-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "hi",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-hi-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "hi",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-hi-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "fr",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-fr-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "fr",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-fr-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "fr",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-fr-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "de",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-de-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "de",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-de-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "de",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-de-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "pt-BR",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-pt-BR-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "pt-BR",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-pt-BR-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "pt-BR",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-pt-BR-voter-prejoin.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "pl",
+    "state": "create",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-pl-create.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "pl",
+    "state": "organizer",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-pl-organizer.png",
+    "error": null
+  },
+  {
+    "device": "tablet",
+    "locale": "pl",
+    "state": "voter-prejoin",
+    "overflow": 0,
+    "file": "/Users/yube/git/when2plan/frontend/uiux-catalog/2026-03-08-device-locale-matrix/tablet-pl-voter-prejoin.png",
+    "error": null
+  }
+]

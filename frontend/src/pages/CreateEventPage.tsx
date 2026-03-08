@@ -36,7 +36,6 @@ import {
   saveOrganizerToken
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
-import { useUiTemplate } from '../lib/uiTemplate';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useDialogA11y } from '../lib/useDialogA11y';
 import type {
@@ -193,7 +192,6 @@ function isValidCustomSlug(value: string): boolean {
 
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
-  const { template: uiTemplate } = useUiTemplate();
   const createdSectionRef = useRef<HTMLElement | null>(null);
   const copyLinkButtonRef = useRef<HTMLButtonElement | null>(null);
   const createdQrDialogRef = useRef<HTMLDivElement | null>(null);
@@ -275,9 +273,7 @@ export function CreateEventPage() {
   const isDetailsStep = wizardStep === 'details';
   const isAvailabilityStep = wizardStep === 'availability';
   const isShareStep = wizardStep === 'share';
-  const isCompactTemplate = uiTemplate === 'compact';
-  const isWorkspaceTemplate = uiTemplate === 'workspace';
-  const isWorkspaceDesktop = isWorkspaceTemplate && !isMobileWizard;
+  const isWorkspaceDesktop = !isMobileWizard;
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
   const isSimplePlanningMode = planningMode === 'simple';
   const showQuickAvailabilityBlocks = isMobileWizard && !allDayDuration;
@@ -1542,12 +1538,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   return (
-    <main
-      className={`min-h-screen bg-canvas font-body text-ink ${
-        isCompactTemplate ? 'px-3 py-4 sm:px-4 sm:py-5' : isWorkspaceTemplate ? 'px-4 py-5 sm:px-6' : 'px-4 py-6 sm:px-6'
-      }`}
-    >
-      <div className={`mx-auto ${isCompactTemplate ? 'max-w-6xl' : isWorkspaceTemplate ? 'max-w-[1920px]' : 'max-w-[1680px]'}`}>
+    <main className="min-h-screen bg-canvas px-4 py-5 font-body text-ink sm:px-6">
+      <div className="mx-auto max-w-[1920px]">
         {isWorkspaceDesktop ? (
           <header className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
             <div className="min-w-0">
@@ -1556,19 +1548,19 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 {pick('Availability board', 'Дошка доступності')}
               </h1>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2 xl:flex-nowrap">
-              <div className="w-[220px] min-w-[180px]">
+            <div className="mt-3 grid gap-2 md:grid-cols-[minmax(160px,220px)_minmax(0,1fr)] md:items-end xl:grid-cols-[minmax(160px,220px)_minmax(220px,360px)_auto]">
+              <div className="min-w-0">
                 <LanguageSwitcher />
               </div>
-              <label htmlFor="create-event-timezone-desktop" className="w-[320px] min-w-[220px]">
+              <label htmlFor="create-event-timezone-desktop" className="min-w-0">
                 <span className="sr-only">{pick('Event timezone', 'Часовий пояс події')}</span>
                 <TimezoneSelect id="create-event-timezone-desktop" value={eventTimezone} onChange={onEventTimezoneChange} />
               </label>
-              <ThemeSwitcher className="ml-auto shrink-0" />
+              <ThemeSwitcher className="max-w-full justify-self-start md:col-span-2 xl:col-span-1 xl:justify-self-end" />
             </div>
           </header>
         ) : (
-          <header className={`mb-5 rounded-2xl border border-emerald-100 bg-white shadow-panel ${isCompactTemplate ? 'p-3 sm:p-4' : 'p-4 sm:p-5'}`}>
+          <header className="mb-5 rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">whenwemeet.io</p>
               <Link
@@ -1972,7 +1964,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             <form
               id="create-event-form"
               data-testid="create-event-form"
-              className={`mt-4 grid gap-4 ${
+              className={`mt-4 grid min-w-0 gap-4 ${
                 !isMobileWizard
                   ? isWorkspaceDesktop
                     ? 'xl:grid-cols-[minmax(360px,440px)_minmax(0,1fr)_minmax(220px,280px)] xl:items-start xl:gap-4'
@@ -2013,7 +2005,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             {(!isMobileWizard || isDetailsStep) && (
               <div
                 data-testid="create-details-main"
-                className={`grid gap-3 ${
+                className={`grid min-w-0 gap-3 ${
                   !isMobileWizard
                     ? isWorkspaceDesktop
                       ? 'xl:col-start-1 xl:row-start-1 xl:sticky xl:top-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel'
@@ -2453,7 +2445,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             {(!isMobileWizard || isAvailabilityStep) && (
               <div
                 data-testid="create-availability-main"
-                className={`grid gap-3 ${
+                className={`grid min-w-0 gap-3 ${
                   !isMobileWizard
                     ? isWorkspaceDesktop
                       ? 'xl:col-start-2 xl:row-start-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel'
@@ -2795,7 +2787,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
             {(!isMobileWizard || isShareStep) && (
               <div
-                className={`safe-sticky-actions sticky z-20 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur ${
+                className={`safe-sticky-actions sticky z-20 w-full min-w-0 rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-panel backdrop-blur ${
                   isWorkspaceDesktop
                     ? 'xl:col-start-3 xl:row-start-1 xl:bottom-auto xl:top-4 xl:self-start border-slate-200 bg-white'
                     : !isMobileWizard

@@ -116,6 +116,7 @@ export function ProposedSlotsPicker({
 }: Props) {
   const { pick } = useI18n();
   const stepMinutes = Number.isFinite(slotGranularityMinutes) && slotGranularityMinutes > 0 ? slotGranularityMinutes : 30;
+  const minGridWidth = 64 + days.length * (denseDesktop ? 124 : 136);
   const [dragging, setDragging] = useState(false);
   const [dragMode, setDragMode] = useState<'add' | 'remove'>('add');
   const suppressClickRef = useRef(false);
@@ -242,7 +243,7 @@ export function ProposedSlotsPicker({
   };
 
   return (
-    <section className={`grid ${denseDesktop ? 'gap-2' : 'gap-3'}`}>
+    <section className={`grid min-w-0 ${denseDesktop ? 'gap-2' : 'gap-3'}`}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="grid gap-1 text-xs text-slate-600">
           <span>{pick('Earliest start time', 'Найраніший час початку')}</span>
@@ -290,168 +291,170 @@ export function ProposedSlotsPicker({
       ) : rows.length === 0 || selectableTimes.size === 0 ? (
         <p className="text-sm text-rose-700">{pick('Choose a valid time window.', 'Оберіть коректне вікно часу.')}</p>
       ) : (
-        <div
-          className={`grid gap-1 overflow-hidden rounded-xl bg-white ${denseDesktop ? 'p-1.5' : 'p-2'}`}
-          style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))` }}
-          onPointerUp={() => setDragging(false)}
-          onPointerCancel={() => setDragging(false)}
-          onPointerMove={(eventPointer) => {
-            if (dragging) {
-              eventPointer.preventDefault();
-            }
-          }}
-        >
-          <div />
-          {days.map((day) => (
-            <div
-              key={day.key}
-              className={`rounded-md bg-soft px-1 text-center font-semibold text-ink ${denseDesktop ? 'py-0.5 text-[10px]' : 'py-1 text-[10px] sm:text-xs'}`}
-            >
-              {day.label}
-            </div>
-          ))}
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-emerald-100 bg-white">
+          <div
+            className={`grid gap-1 ${denseDesktop ? 'p-1.5' : 'p-2'}`}
+            style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`, minWidth: `${minGridWidth}px` }}
+            onPointerUp={() => setDragging(false)}
+            onPointerCancel={() => setDragging(false)}
+            onPointerMove={(eventPointer) => {
+              if (dragging) {
+                eventPointer.preventDefault();
+              }
+            }}
+          >
+            <div />
+            {days.map((day) => (
+              <div
+                key={day.key}
+                className={`rounded-md bg-soft px-1 text-center font-semibold text-ink ${denseDesktop ? 'py-0.5 text-[10px]' : 'py-1 text-[10px] sm:text-xs'}`}
+              >
+                {day.label}
+              </div>
+            ))}
 
-          {rows.map((row) => (
-            <Fragment key={row}>
-              <div className={`flex items-center justify-end pr-1 font-medium text-slate-500 ${denseDesktop ? 'text-[10px]' : 'text-[10px] sm:text-xs'}`}>{row}</div>
-              {days.map((day) => {
-                const key = toSlotKey(day.key, row);
-                const selected = selectedSlots.has(key);
-                const selectable = selectableTimes.has(row);
-                const coverage = coverageByCell.get(key);
-                const covered = !selected && Boolean(coverage);
-                const busyByOverlay = overlayEnabled && overlayBusySlots.has(key);
-                const suggestedByOverlay = overlayEnabled && overlaySuggestedSlots.has(key);
-                const rangeLabel = coverage
-                  ? `${coverage.start} ${pick('to', 'до')} ${coverage.end}`
-                  : `${row} ${pick('to', 'до')} ${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
-                const selectedRangeLabel = coverage
-                  ? `${coverage.start}-${coverage.end}`
-                  : `${row}-${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
-                return (
-                  <button
-                    key={`${day.key}-${row}`}
-                    type="button"
-                    className={`relative ${denseDesktop ? 'h-8' : 'h-9'} rounded-md border transition ${
-                      selected
-                        ? 'border-teal-700 bg-teal-600'
-                        : covered
-                          ? 'border-teal-600 bg-teal-600/20'
-                          : busyByOverlay
-                            ? 'border-rose-300 bg-rose-50'
-                            : suggestedByOverlay
-                              ? 'border-emerald-400 bg-emerald-50'
-                              : selectable
-                                ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
-                                : 'border-slate-100 bg-slate-50'
-                    }`}
-                    disabled={!selectable}
-                    title={
-                      selected
-                        ? `${pick('Start slot', 'Стартовий слот')} ${rangeLabel}`
-                        : covered
-                          ? `${pick('Covered by', 'Покрито')} ${rangeLabel}`
-                          : `${pick('Start slot', 'Стартовий слот')} ${rangeLabel}`
-                    }
-                    onPointerDown={(eventPointer) => {
-                      if (!selectable) {
-                        return;
+            {rows.map((row) => (
+              <Fragment key={row}>
+                <div className={`flex items-center justify-end pr-1 font-medium text-slate-500 ${denseDesktop ? 'text-[10px]' : 'text-[10px] sm:text-xs'}`}>{row}</div>
+                {days.map((day) => {
+                  const key = toSlotKey(day.key, row);
+                  const selected = selectedSlots.has(key);
+                  const selectable = selectableTimes.has(row);
+                  const coverage = coverageByCell.get(key);
+                  const covered = !selected && Boolean(coverage);
+                  const busyByOverlay = overlayEnabled && overlayBusySlots.has(key);
+                  const suggestedByOverlay = overlayEnabled && overlaySuggestedSlots.has(key);
+                  const rangeLabel = coverage
+                    ? `${coverage.start} ${pick('to', 'до')} ${coverage.end}`
+                    : `${row} ${pick('to', 'до')} ${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
+                  const selectedRangeLabel = coverage
+                    ? `${coverage.start}-${coverage.end}`
+                    : `${row}-${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
+                  return (
+                    <button
+                      key={`${day.key}-${row}`}
+                      type="button"
+                      className={`relative ${denseDesktop ? 'h-8' : 'h-9'} rounded-md border transition ${
+                        selected
+                          ? 'border-teal-700 bg-teal-600'
+                          : covered
+                            ? 'border-teal-600 bg-teal-600/20'
+                            : busyByOverlay
+                              ? 'border-rose-300 bg-rose-50'
+                              : suggestedByOverlay
+                                ? 'border-emerald-400 bg-emerald-50'
+                                : selectable
+                                  ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
+                                  : 'border-slate-100 bg-slate-50'
+                      }`}
+                      disabled={!selectable}
+                      title={
+                        selected
+                          ? `${pick('Start slot', 'Стартовий слот')} ${rangeLabel}`
+                          : covered
+                            ? `${pick('Covered by', 'Покрито')} ${rangeLabel}`
+                            : `${pick('Start slot', 'Стартовий слот')} ${rangeLabel}`
                       }
-                      if (eventPointer.pointerType === 'mouse') {
-                        eventPointer.preventDefault();
-                        const mode = selected ? 'remove' : 'add';
-                        setDragMode(mode);
-                        setDragging(true);
-                        suppressClickRef.current = true;
-                        toggleSlot(day.key, row, mode);
-                        return;
-                      }
-                      touchGestureRef.current = {
-                        active: true,
-                        moved: false
-                      };
-                    }}
-                    onPointerMove={() => {
-                      const touchGesture = touchGestureRef.current;
-                      if (!touchGesture || !touchGesture.active) {
-                        return;
-                      }
-                      touchGesture.moved = true;
-                    }}
-                    onPointerEnter={() => {
-                      if (dragging) {
-                        toggleSlot(day.key, row, dragMode);
-                      }
-                    }}
-                    onPointerUp={(eventPointer) => {
-                      if (eventPointer.pointerType === 'mouse') {
-                        setDragging(false);
-                        if (suppressClickRef.current) {
+                      onPointerDown={(eventPointer) => {
+                        if (!selectable) {
+                          return;
+                        }
+                        if (eventPointer.pointerType === 'mouse') {
+                          eventPointer.preventDefault();
+                          const mode = selected ? 'remove' : 'add';
+                          setDragMode(mode);
+                          setDragging(true);
+                          suppressClickRef.current = true;
+                          toggleSlot(day.key, row, mode);
+                          return;
+                        }
+                        touchGestureRef.current = {
+                          active: true,
+                          moved: false
+                        };
+                      }}
+                      onPointerMove={() => {
+                        const touchGesture = touchGestureRef.current;
+                        if (!touchGesture || !touchGesture.active) {
+                          return;
+                        }
+                        touchGesture.moved = true;
+                      }}
+                      onPointerEnter={() => {
+                        if (dragging) {
+                          toggleSlot(day.key, row, dragMode);
+                        }
+                      }}
+                      onPointerUp={(eventPointer) => {
+                        if (eventPointer.pointerType === 'mouse') {
+                          setDragging(false);
+                          if (suppressClickRef.current) {
+                            window.setTimeout(() => {
+                              suppressClickRef.current = false;
+                            }, 0);
+                          }
+                          return;
+                        }
+                        const touchGesture = touchGestureRef.current;
+                        if (touchGesture?.active) {
+                          if (!touchGesture.moved) {
+                            toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                          }
+                          touchGestureRef.current = null;
+                          suppressClickRef.current = true;
                           window.setTimeout(() => {
                             suppressClickRef.current = false;
                           }, 0);
                         }
-                        return;
-                      }
-                      const touchGesture = touchGestureRef.current;
-                      if (touchGesture?.active) {
-                        if (!touchGesture.moved) {
-                          toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                      }}
+                      onPointerCancel={() => {
+                        if (dragging) {
+                          setDragging(false);
                         }
                         touchGestureRef.current = null;
-                        suppressClickRef.current = true;
-                        window.setTimeout(() => {
-                          suppressClickRef.current = false;
-                        }, 0);
-                      }
-                    }}
-                    onPointerCancel={() => {
-                      if (dragging) {
-                        setDragging(false);
-                      }
-                      touchGestureRef.current = null;
-                    }}
-                    onClick={() => {
-                      if (!selectable) {
-                        return;
-                      }
-                      if (suppressClickRef.current) {
-                        return;
-                      }
-                      toggleSlot(day.key, row, selected ? 'remove' : 'add');
-                    }}
-                  >
-                    {selected && (
-                      <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-white sm:inline">
-                        {pick('START', 'СТАРТ')}
-                      </span>
-                    )}
-                    {covered && !selected && (
-                      <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-teal-900 sm:inline">
-                        {pick('COVERED', 'ПОКРИТО')}
-                      </span>
-                    )}
-                    {busyByOverlay && !selected && (
-                      <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-rose-700 sm:inline">
-                        BUSY
-                      </span>
-                    )}
-                    {suggestedByOverlay && !selected && !covered && (
-                      <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-emerald-700 sm:inline">
-                        FREE
-                      </span>
-                    )}
-                    {selected && (
-                      <span className="pointer-events-none absolute bottom-0.5 right-1 hidden text-[9px] font-semibold text-white sm:inline">
-                        {selectedRangeLabel}
-                      </span>
-                    )}
-                    <span className="sr-only">{day.label} {row}</span>
-                  </button>
-                );
-              })}
-            </Fragment>
-          ))}
+                      }}
+                      onClick={() => {
+                        if (!selectable) {
+                          return;
+                        }
+                        if (suppressClickRef.current) {
+                          return;
+                        }
+                        toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                      }}
+                    >
+                      {selected && (
+                        <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-white sm:inline">
+                          {pick('START', 'СТАРТ')}
+                        </span>
+                      )}
+                      {covered && !selected && (
+                        <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-teal-900 sm:inline">
+                          {pick('COVERED', 'ПОКРИТО')}
+                        </span>
+                      )}
+                      {busyByOverlay && !selected && (
+                        <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-rose-700 sm:inline">
+                          BUSY
+                        </span>
+                      )}
+                      {suggestedByOverlay && !selected && !covered && (
+                        <span className="pointer-events-none absolute right-1 top-0.5 hidden text-[9px] font-semibold text-emerald-700 sm:inline">
+                          FREE
+                        </span>
+                      )}
+                      {selected && (
+                        <span className="pointer-events-none absolute bottom-0.5 right-1 hidden text-[9px] font-semibold text-white sm:inline">
+                          {selectedRangeLabel}
+                        </span>
+                      )}
+                      <span className="sr-only">{day.label} {row}</span>
+                    </button>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </div>
         </div>
       )}
       <div className={`flex flex-wrap gap-2 text-[11px] text-slate-600 ${denseDesktop ? 'mt-2' : 'mt-3'}`}>
