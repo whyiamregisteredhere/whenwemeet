@@ -19,6 +19,46 @@ async function assertNoTransportError(page, label) {
   }
 }
 
+async function clearAuthArtifacts(page) {
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('commontime:org:') || key.startsWith('commontime:participant:')) {
+        localStorage.removeItem(key);
+      }
+    }
+    for (const chunk of document.cookie.split(';')) {
+      const trimmed = chunk.trim();
+      if (!trimmed) {
+        continue;
+      }
+      const [name] = trimmed.split('=');
+      if (name && name.startsWith('ct_')) {
+        document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax`;
+      }
+    }
+  });
+}
+
+async function gotoStable(page, url) {
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForTimeout(300);
+}
+
+async function gotoStableHealthy(page, url, label, maxAttempts = 4) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    await gotoStable(page, url);
+    try {
+      await assertNoTransportError(page, label);
+      return;
+    } catch (error) {
+      if (attempt >= maxAttempts) {
+        throw error;
+      }
+      await page.waitForTimeout(300 * attempt);
+    }
+  }
+}
+
 async function api(path, init = {}) {
   const maxAttempts = 6;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -59,12 +99,12 @@ async function main() {
 
   for (const locale of locales) {
     await page.goto(`${WEB_BASE}/`, { waitUntil: 'domcontentloaded' });
+    await clearAuthArtifacts(page);
     await page.evaluate((loc) => {
       localStorage.setItem('when2plan_locale', loc);
       localStorage.setItem('when2plan_theme', 'light');
     }, locale);
-    await page.goto(`${WEB_BASE}/`, { waitUntil: 'networkidle' });
-    await assertNoTransportError(page, `ipad/${locale}/create`);
+    await gotoStableHealthy(page, `${WEB_BASE}/`, `ipad/${locale}/create`);
 
     const createOverflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth));
     await page.screenshot({ path: join(OUT_DIR, `ipad-create-${locale}.png`), fullPage: true });
@@ -101,9 +141,7 @@ async function main() {
     }, { slug, organizerToken });
 
     try {
-      await page.goto(`${WEB_BASE}/e/${slug}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-      await page.waitForTimeout(300);
-      await assertNoTransportError(page, `ipad/${locale}/organizer`);
+      await gotoStableHealthy(page, `${WEB_BASE}/e/${slug}`, `ipad/${locale}/organizer`);
       const organizerOverflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth));
       await page.screenshot({ path: join(OUT_DIR, `ipad-organizer-${locale}.png`), fullPage: true });
       report.push({ locale, createOverflow, organizerOverflow, seedError: null });
@@ -111,6 +149,7 @@ async function main() {
       const organizerCaptureError = error instanceof Error ? error.message : String(error);
       report.push({ locale, createOverflow, organizerOverflow: null, seedError: null, organizerCaptureError });
     }
+    await clearAuthArtifacts(page);
   }
 
   await writeFile(join(OUT_DIR, 'report.json'), JSON.stringify(report, null, 2));

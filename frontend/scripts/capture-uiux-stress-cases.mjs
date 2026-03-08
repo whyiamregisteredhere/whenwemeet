@@ -350,7 +350,8 @@ async function captureEdgeStress(page, data) {
     const slug = 'missing-stress-organizer';
     const organizerKey = `commontime:org:${slug}`;
     const organizerEventsKey = 'commontime:org:events';
-    localStorage.setItem(organizerKey, 'org-token-missing-stress');
+    const organizerToken = 'org-token-missing-stress';
+    localStorage.setItem(organizerKey, organizerToken);
     localStorage.setItem(
       organizerEventsKey,
       JSON.stringify([
@@ -364,8 +365,10 @@ async function captureEdgeStress(page, data) {
         }
       ])
     );
+    const cookieKey = `ct_${encodeURIComponent(organizerKey)}`;
+    document.cookie = `${cookieKey}=${encodeURIComponent(organizerToken)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
   });
-  await gotoStableHealthy(page, `${WEB_BASE}/e/missing-stress-organizer?organizer_token=org-token-missing-stress`, 'stress-edge-unavailable');
+  await gotoStableHealthy(page, `${WEB_BASE}/e/missing-stress-organizer`, 'stress-edge-unavailable');
   await shot(page, '17-stress-edge-organizer-unavailable.png');
 
   await gotoStableHealthy(page, `${WEB_BASE}/s/${recurringDense.slug}`, 'stress-share-recurring-dense');

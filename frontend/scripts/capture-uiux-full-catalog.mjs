@@ -399,6 +399,7 @@ async function captureEdgeAndSeo(page, data) {
     const slug = 'missing-org-event';
     const organizerKey = `commontime:org:${slug}`;
     const organizerEventsKey = 'commontime:org:events';
+    const organizerToken = 'org-token-missing';
     const organizerEvents = [
       {
         slug,
@@ -409,10 +410,12 @@ async function captureEdgeAndSeo(page, data) {
         updatedAt: new Date(0).toISOString()
       }
     ];
-    localStorage.setItem(organizerKey, 'org-token-missing');
+    localStorage.setItem(organizerKey, organizerToken);
     localStorage.setItem(organizerEventsKey, JSON.stringify(organizerEvents));
+    const cookieKey = `ct_${encodeURIComponent(organizerKey)}`;
+    document.cookie = `${cookieKey}=${encodeURIComponent(organizerToken)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
   });
-  await gotoStableHealthy(page, `${WEB_BASE}/e/missing-org-event?organizer_token=org-token-missing`, 'edge-unavailable');
+  await gotoStableHealthy(page, `${WEB_BASE}/e/missing-org-event`, 'edge-unavailable');
   await shot(page, '35-edge-event-unavailable.png');
 
   await setPrefs(page, { theme: 'light' });
