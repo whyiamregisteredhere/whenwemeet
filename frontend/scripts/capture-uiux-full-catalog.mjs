@@ -9,6 +9,17 @@ const API_BASE = process.env.UIUX_API_BASE || 'http://localhost:8080';
 const stamp = new Date().toISOString().slice(0, 10);
 const OUT_DIR = resolve(process.cwd(), 'uiux-catalog', `${stamp}-full-catalog`);
 
+function hasTransportError(text) {
+  return text.includes('Failed to fetch') || text.includes('Load failed');
+}
+
+async function assertNoTransportError(page, label) {
+  const bodyText = await page.evaluate(() => document.body?.innerText || '');
+  if (hasTransportError(bodyText)) {
+    throw new Error(`Transport error frame detected for ${label}`);
+  }
+}
+
 async function api(path, init = {}) {
   const maxAttempts = 6;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -126,12 +137,28 @@ async function stabilize(page) {
 
 async function shot(page, name) {
   await stabilize(page);
+  await assertNoTransportError(page, name);
   await page.screenshot({ path: join(OUT_DIR, name), fullPage: true });
 }
 
 async function gotoStable(page, url) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(300);
+}
+
+async function gotoStableHealthy(page, url, label, maxAttempts = 4) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    await gotoStable(page, url);
+    try {
+      await assertNoTransportError(page, label);
+      return;
+    } catch (error) {
+      if (attempt >= maxAttempts) {
+        throw error;
+      }
+      await page.waitForTimeout(300 * attempt);
+    }
+  }
 }
 
 async function setOrganizerAuth(page, slug, organizerToken) {
@@ -262,7 +289,7 @@ async function captureOrganizerAndParticipant(page, data) {
 
   await setPrefs(page, { theme: 'system' });
   await setOrganizerAuth(page, recurring.slug, recurring.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurring.slug}`, 'organizer-open');
   await shot(page, '16-organizer-open-auto-desktop.png');
 
   const organizerToolsSummary = page.locator('summary', { hasText: /Organizer panel|Advanced organizer tools/i }).first();
@@ -292,7 +319,7 @@ async function captureOrganizerAndParticipant(page, data) {
 
   await setPrefs(page, { theme: 'system' });
   await setParticipantAuth(page, recurring.slug, recurring.alex.participant.id, recurring.alex.edit_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurring.slug}`, 'participant-post-vote');
   await shot(page, '21-participant-post-vote-auto-desktop.png');
 
   const cannotMakeButton = page.getByRole('button', { name: /can.?t make/i }).first();
@@ -316,7 +343,7 @@ async function captureOrganizerAndParticipant(page, data) {
 
   await setPrefs(page, { theme: 'system' });
   await clearAuth(page, recurring.slug);
-  await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurring.slug}`, 'participant-prejoin');
   await shot(page, '25-participant-prejoin-desktop.png');
   const prejoinSlot = await firstGridSlotButton(page);
   await prejoinSlot.click();
@@ -324,19 +351,19 @@ async function captureOrganizerAndParticipant(page, data) {
   await shot(page, '26-participant-name-required-error-desktop.png');
 
   await setParticipantAuth(page, recurring.slug, recurring.yuki.participant.id, recurring.yuki.edit_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurring.slug}`, 'participant-timezone');
   await shot(page, '27-participant-tokyo-timezone-desktop.png');
 
   await setOrganizerAuth(page, oneTimeSingle.slug, oneTimeSingle.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${oneTimeSingle.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${oneTimeSingle.slug}`, 'organizer-one-time-single');
   await shot(page, '28-organizer-one-time-single-day-desktop.png');
 
   await setOrganizerAuth(page, lockedWithSlot.slug, lockedWithSlot.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${lockedWithSlot.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${lockedWithSlot.slug}`, 'organizer-locked-with-slot');
   await shot(page, '29-organizer-locked-with-slot-desktop.png');
 
   await setOrganizerAuth(page, lockedNoSlot.slug, lockedNoSlot.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${lockedNoSlot.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${lockedNoSlot.slug}`, 'organizer-locked-no-slot');
   await shot(page, '30-organizer-locked-no-slot-desktop.png');
 }
 
@@ -345,7 +372,7 @@ async function captureMobileEvent(context, data) {
   const page = await context.newPage();
   await setPrefs(page, { theme: 'system' });
   await setParticipantAuth(page, recurring.slug, recurring.alex.participant.id, recurring.alex.edit_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurring.slug}`, 'mobile-participant');
   await shot(page, '31-participant-mobile-post-vote.png');
 
   await page.getByRole('button', { name: "Can't make" }).click();
@@ -355,7 +382,7 @@ async function captureMobileEvent(context, data) {
   await shot(page, '32-participant-mobile-cant-make.png');
 
   await setOrganizerAuth(page, recurring.slug, recurring.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurring.slug}`, 'mobile-organizer');
   await shot(page, '33-organizer-mobile-open.png');
   await page.close();
 }
@@ -364,7 +391,7 @@ async function captureEdgeAndSeo(page, data) {
   const { recurring } = data;
 
   await setPrefs(page, { theme: 'light' });
-  await gotoStable(page, `${WEB_BASE}/e/not-found-slug-xyz`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/not-found-slug-xyz`, 'edge-not-found');
   await shot(page, '34-edge-event-not-found.png');
 
   await page.goto(`${WEB_BASE}/`, { waitUntil: 'domcontentloaded' });
@@ -385,7 +412,7 @@ async function captureEdgeAndSeo(page, data) {
     localStorage.setItem(organizerKey, 'org-token-missing');
     localStorage.setItem(organizerEventsKey, JSON.stringify(organizerEvents));
   });
-  await gotoStable(page, `${WEB_BASE}/e/missing-org-event?organizer_token=org-token-missing`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/missing-org-event?organizer_token=org-token-missing`, 'edge-unavailable');
   await shot(page, '35-edge-event-unavailable.png');
 
   await setPrefs(page, { theme: 'light' });
@@ -405,7 +432,7 @@ async function captureEdgeAndSeo(page, data) {
   await shot(page, '41-seo-guide-availability.png');
 
   await setOrganizerAuth(page, recurring.slug, recurring.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurring.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurring.slug}`, 'organizer-share-sheet');
   await page.getByRole('button', { name: 'Share event' }).click();
   await shot(page, '42-organizer-share-sheet-open.png');
 }

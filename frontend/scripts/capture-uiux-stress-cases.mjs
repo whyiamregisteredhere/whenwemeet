@@ -9,6 +9,17 @@ const API_BASE = process.env.UIUX_API_BASE || 'http://localhost:8080';
 const stamp = new Date().toISOString().slice(0, 10);
 const OUT_DIR = resolve(process.cwd(), 'uiux-catalog', `${stamp}-stress-cases`);
 
+function hasTransportError(text) {
+  return text.includes('Failed to fetch') || text.includes('Load failed');
+}
+
+async function assertNoTransportError(page, label) {
+  const bodyText = await page.evaluate(() => document.body?.innerText || '');
+  if (hasTransportError(bodyText)) {
+    throw new Error(`Transport error frame detected for ${label}`);
+  }
+}
+
 async function api(path, init = {}) {
   const maxAttempts = 6;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -124,6 +135,21 @@ async function gotoStable(page, url) {
   await page.waitForTimeout(300);
 }
 
+async function gotoStableHealthy(page, url, label, maxAttempts = 4) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    await gotoStable(page, url);
+    try {
+      await assertNoTransportError(page, label);
+      return;
+    } catch (error) {
+      if (attempt >= maxAttempts) {
+        throw error;
+      }
+      await page.waitForTimeout(300 * attempt);
+    }
+  }
+}
+
 async function stabilize(page) {
   await page.addStyleTag({
     content: `
@@ -145,6 +171,7 @@ async function stabilize(page) {
 
 async function shot(page, name) {
   await stabilize(page);
+  await assertNoTransportError(page, name);
   await page.screenshot({ path: join(OUT_DIR, name), fullPage: true });
 }
 
@@ -235,11 +262,11 @@ async function captureEventStress(page, data) {
 
   await setPrefs(page, { theme: 'system' });
   await setOrganizerAuth(page, recurringEmpty.slug, recurringEmpty.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurringEmpty.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurringEmpty.slug}`, 'stress-organizer-empty');
   await shot(page, '05-stress-organizer-empty-recurring-desktop.png');
 
   await setOrganizerAuth(page, recurringDense.slug, recurringDense.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurringDense.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurringDense.slug}`, 'stress-organizer-dense');
   await shot(page, '06-stress-organizer-dense-recurring-desktop.png');
 
   await setParticipantAuth(
@@ -248,7 +275,7 @@ async function captureEventStress(page, data) {
     recurringDense.kiritimati.participant.id,
     recurringDense.kiritimati.edit_token
   );
-  await gotoStable(page, `${WEB_BASE}/e/${recurringDense.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurringDense.slug}`, 'stress-participant-kiritimati');
   await shot(page, '07-stress-participant-extreme-timezone-kiritimati-desktop.png');
 
   await setParticipantAuth(
@@ -257,11 +284,11 @@ async function captureEventStress(page, data) {
     recurringDense.honolulu.participant.id,
     recurringDense.honolulu.edit_token
   );
-  await gotoStable(page, `${WEB_BASE}/e/${recurringDense.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurringDense.slug}`, 'stress-participant-honolulu');
   await shot(page, '08-stress-participant-extreme-timezone-honolulu-desktop.png');
 
   await setOrganizerAuth(page, recurringOverfull.slug, recurringOverfull.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${recurringOverfull.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurringOverfull.slug}`, 'stress-organizer-overfull');
   await shot(page, '09-stress-organizer-overfull-heatmap-desktop.png');
 
   const shareButton = page.getByRole('button', { name: 'Share event' }).first();
@@ -276,10 +303,10 @@ async function captureEventStress(page, data) {
   await shot(page, '11-stress-organizer-overfull-dark-desktop.png');
 
   await setOrganizerAuth(page, oneTimeManyDays.slug, oneTimeManyDays.organizer_token);
-  await gotoStable(page, `${WEB_BASE}/e/${oneTimeManyDays.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${oneTimeManyDays.slug}`, 'stress-organizer-one-time-10-days');
   await shot(page, '12-stress-organizer-one-time-10-days-desktop.png');
 
-  await gotoStable(page, `${WEB_BASE}/s/${oneTimeManyDays.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/s/${oneTimeManyDays.slug}`, 'stress-share-one-time-many-days');
   await shot(page, '13-stress-share-page-one-time-many-days.png');
 }
 
@@ -294,11 +321,11 @@ async function captureMobileStress(context, data) {
     recurringOverfull.mobile.participant.id,
     recurringOverfull.mobile.edit_token
   );
-  await gotoStable(page, `${WEB_BASE}/e/${recurringOverfull.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurringOverfull.slug}`, 'stress-mobile-overfull');
   await shot(page, '14-stress-mobile-overfull-participant.png');
 
   await clearAuth(page, recurringDense.slug);
-  await gotoStable(page, `${WEB_BASE}/e/${recurringDense.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/${recurringDense.slug}`, 'stress-mobile-prejoin');
   try {
     const slotButton = await firstGridSlotButton(page);
     await slotButton.click();
@@ -315,7 +342,7 @@ async function captureEdgeStress(page, data) {
   const { recurringDense } = data;
 
   await setPrefs(page, { theme: 'light' });
-  await gotoStable(page, `${WEB_BASE}/e/not-found-stress-slug`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/not-found-stress-slug`, 'stress-edge-not-found');
   await shot(page, '16-stress-edge-not-found.png');
 
   await page.goto(`${WEB_BASE}/`, { waitUntil: 'domcontentloaded' });
@@ -338,10 +365,10 @@ async function captureEdgeStress(page, data) {
       ])
     );
   });
-  await gotoStable(page, `${WEB_BASE}/e/missing-stress-organizer?organizer_token=org-token-missing-stress`);
+  await gotoStableHealthy(page, `${WEB_BASE}/e/missing-stress-organizer?organizer_token=org-token-missing-stress`, 'stress-edge-unavailable');
   await shot(page, '17-stress-edge-organizer-unavailable.png');
 
-  await gotoStable(page, `${WEB_BASE}/s/${recurringDense.slug}`);
+  await gotoStableHealthy(page, `${WEB_BASE}/s/${recurringDense.slug}`, 'stress-share-recurring-dense');
   await shot(page, '18-stress-share-page-recurring-dense.png');
 }
 

@@ -8,6 +8,17 @@ const stamp = new Date().toISOString().slice(0, 10);
 const OUT_DIR = resolve(process.cwd(), 'uiux-catalog', `${stamp}-ipad-locales`);
 const locales = ['en', 'uk', 'zh-Hans', 'es', 'hi', 'fr', 'de', 'pt-BR', 'pl'];
 
+function hasTransportError(text) {
+  return text.includes('Failed to fetch') || text.includes('Load failed');
+}
+
+async function assertNoTransportError(page, label) {
+  const bodyText = await page.evaluate(() => document.body?.innerText || '');
+  if (hasTransportError(bodyText)) {
+    throw new Error(`Transport error frame detected for ${label}`);
+  }
+}
+
 async function api(path, init = {}) {
   const maxAttempts = 6;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -53,6 +64,7 @@ async function main() {
       localStorage.setItem('when2plan_theme', 'light');
     }, locale);
     await page.goto(`${WEB_BASE}/`, { waitUntil: 'networkidle' });
+    await assertNoTransportError(page, `ipad/${locale}/create`);
 
     const createOverflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth));
     await page.screenshot({ path: join(OUT_DIR, `ipad-create-${locale}.png`), fullPage: true });
@@ -91,16 +103,25 @@ async function main() {
     try {
       await page.goto(`${WEB_BASE}/e/${slug}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForTimeout(300);
+      await assertNoTransportError(page, `ipad/${locale}/organizer`);
       const organizerOverflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth));
       await page.screenshot({ path: join(OUT_DIR, `ipad-organizer-${locale}.png`), fullPage: true });
       report.push({ locale, createOverflow, organizerOverflow, seedError: null });
     } catch (error) {
-      const seedError = error instanceof Error ? error.message : String(error);
-      report.push({ locale, createOverflow, organizerOverflow: null, seedError });
+      const organizerCaptureError = error instanceof Error ? error.message : String(error);
+      report.push({ locale, createOverflow, organizerOverflow: null, seedError: null, organizerCaptureError });
     }
   }
 
   await writeFile(join(OUT_DIR, 'report.json'), JSON.stringify(report, null, 2));
+  const failures = report.filter((item) => item.seedError || item.organizerCaptureError);
+  if (failures.length > 0) {
+    const sample = failures
+      .slice(0, 8)
+      .map((item) => `locale=${item.locale}, seedError=${item.seedError || 'none'}, organizerCaptureError=${item.organizerCaptureError || 'none'}`)
+      .join('\n');
+    throw new Error(`iPad locale capture has ${failures.length} failures\n${sample}`);
+  }
   await context.close();
   await browser.close();
   console.log(`iPad capture generated: ${OUT_DIR}`);

@@ -37,6 +37,17 @@ const profiles = [
   }
 ];
 
+function hasTransportError(text) {
+  return text.includes('Failed to fetch') || text.includes('Load failed');
+}
+
+async function assertNoTransportError(page, label) {
+  const bodyText = await page.evaluate(() => document.body?.innerText || '');
+  if (hasTransportError(bodyText)) {
+    throw new Error(`Transport error frame detected for ${label}`);
+  }
+}
+
 async function api(path, init = {}) {
   const maxAttempts = 6;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -112,7 +123,23 @@ async function gotoStable(page, url) {
   await page.waitForTimeout(250);
 }
 
+async function gotoStableHealthy(page, url, label, maxAttempts = 4) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    await gotoStable(page, url);
+    try {
+      await assertNoTransportError(page, label);
+      return;
+    } catch (error) {
+      if (attempt >= maxAttempts) {
+        throw error;
+      }
+      await page.waitForTimeout(250 * attempt);
+    }
+  }
+}
+
 async function capturePage(page, targetPath) {
+  await assertNoTransportError(page, targetPath);
   const overflow = await page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth));
   await page.screenshot({ path: targetPath, fullPage: true });
   return overflow;
@@ -138,32 +165,51 @@ async function main() {
         const rowBase = { device: profile.id, locale };
         try {
           await setLocalePrefs(page, locale);
-          await gotoStable(page, `${WEB_BASE}/`);
+          await gotoStableHealthy(page, `${WEB_BASE}/`, `${profile.id}/${locale}/create`);
           const createPath = join(OUT_DIR, `${profile.id}-${locale}-create.png`);
           const createOverflow = await capturePage(page, createPath);
           report.push({ ...rowBase, state: 'create', overflow: createOverflow, file: createPath, error: null });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          report.push({ ...rowBase, state: 'create', overflow: null, file: null, error: message });
+          continue;
+        }
 
+        let slug = '';
+        let organizerToken = '';
+        try {
           const seeded = await seedEvent(`${profile.id}-${locale}-${Date.now()}`);
-          const slug = String(seeded.slug || '');
-          const organizerToken = String(seeded.organizer_token || '');
+          slug = String(seeded.slug || '');
+          organizerToken = String(seeded.organizer_token || '');
           if (!slug || !organizerToken) {
             throw new Error('Invalid seed payload');
           }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          report.push({ ...rowBase, state: 'seed', overflow: null, file: null, error: message });
+          continue;
+        }
 
+        try {
           await setOrganizerAuth(page, slug, organizerToken);
-          await gotoStable(page, `${WEB_BASE}/e/${slug}`);
+          await gotoStableHealthy(page, `${WEB_BASE}/e/${slug}`, `${profile.id}/${locale}/organizer`);
           const organizerPath = join(OUT_DIR, `${profile.id}-${locale}-organizer.png`);
           const organizerOverflow = await capturePage(page, organizerPath);
           report.push({ ...rowBase, state: 'organizer', overflow: organizerOverflow, file: organizerPath, error: null });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          report.push({ ...rowBase, state: 'organizer', overflow: null, file: null, error: message });
+        }
 
+        try {
           await clearOrganizerAuth(page, slug);
-          await gotoStable(page, `${WEB_BASE}/e/${slug}`);
+          await gotoStableHealthy(page, `${WEB_BASE}/e/${slug}`, `${profile.id}/${locale}/voter-prejoin`);
           const voterPath = join(OUT_DIR, `${profile.id}-${locale}-voter-prejoin.png`);
           const voterOverflow = await capturePage(page, voterPath);
           report.push({ ...rowBase, state: 'voter-prejoin', overflow: voterOverflow, file: voterPath, error: null });
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
-          report.push({ ...rowBase, state: 'error', overflow: null, file: null, error: message });
+          report.push({ ...rowBase, state: 'voter-prejoin', overflow: null, file: null, error: message });
         }
       }
 
@@ -174,6 +220,11 @@ async function main() {
   }
 
   await writeFile(join(OUT_DIR, 'report.json'), JSON.stringify(report, null, 2));
+  const failures = report.filter((row) => row.error);
+  if (failures.length > 0) {
+    const sample = failures.slice(0, 8).map((row) => `${row.device}/${row.locale}/${row.state}: ${row.error}`).join('\n');
+    throw new Error(`Device+locale matrix has ${failures.length} failed states\n${sample}`);
+  }
   console.log(`Device+locale matrix generated: ${OUT_DIR}`);
 }
 

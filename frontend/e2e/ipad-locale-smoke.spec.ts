@@ -47,6 +47,13 @@ async function overflowDebug(page: Parameters<typeof test>[0]['page']): Promise<
   });
 }
 
+async function hasTransportErrorFrame(page: Parameters<typeof test>[0]['page']): Promise<boolean> {
+  return page.evaluate(() => {
+    const text = document.body?.innerText || '';
+    return text.includes('Failed to fetch') || text.includes('Load failed');
+  });
+}
+
 test.describe('iPad locale smoke', () => {
   test('captures iPad create/event views across all locales without overflow', async ({ page, context }) => {
     const api = new MockApiServer();
@@ -59,6 +66,9 @@ test.describe('iPad locale smoke', () => {
     const issues: string[] = [];
     for (const locale of ALL_LOCALES) {
       await applyLocale(page, locale);
+      if (await hasTransportErrorFrame(page)) {
+        issues.push(`create(${locale}) transport-error-frame visible`);
+      }
       await page.screenshot({ path: join(OUT_DIR, `ipad-create-${locale}.png`), fullPage: true });
       const createOverflow = await overflowPx(page);
       if (createOverflow > 1) {
@@ -95,6 +105,9 @@ test.describe('iPad locale smoke', () => {
 
       await page.goto(`/e/${seeded.slug}`);
       await expect(page.getByTestId('availability-grid-surface')).toBeVisible();
+      if (await hasTransportErrorFrame(page)) {
+        issues.push(`event(${locale}) transport-error-frame visible`);
+      }
       await page.screenshot({ path: join(OUT_DIR, `ipad-organizer-${locale}.png`), fullPage: true });
       const eventOverflow = await overflowPx(page);
       if (eventOverflow > 1) {
