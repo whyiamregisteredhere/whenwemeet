@@ -314,7 +314,7 @@ func (h *Handler) handleErr(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": "conflict"})
 	default:
 		msg := err.Error()
-		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") || strings.Contains(msg, "reserved") || strings.Contains(msg, "too large") {
+		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") || strings.Contains(msg, "must use") || strings.Contains(msg, "reserved") || strings.Contains(msg, "too large") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 			return
 		}
