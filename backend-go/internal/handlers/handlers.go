@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"commontime-go/internal/repository"
 	"commontime-go/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
+
+const defaultStreamPublishMinInterval = 3 * time.Second
 
 type Handler struct {
 	svc            *service.Service
@@ -28,7 +31,7 @@ type Handler struct {
 func New(svc *service.Service) *Handler {
 	return &Handler{
 		svc:            svc,
-		streams:        newEventStreamBroker(),
+		streams:        newEventStreamBroker(defaultStreamPublishMinInterval),
 		reminders:      newReminderStore(),
 		webhooks:       newWebhookStore(),
 		calendarWB:     newCalendarWritebackStore(),
