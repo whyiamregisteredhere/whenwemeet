@@ -107,9 +107,6 @@ func (h *Handler) updateWebhookIntegration(c *gin.Context) {
 func (h *Handler) getWebhookStatus(c *gin.Context) {
 	slug := c.Param("slug")
 	organizerToken := strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
-	if organizerToken == "" {
-		organizerToken = strings.TrimSpace(c.Query("organizer_token"))
-	}
 	if _, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerToken); err != nil {
 		h.handleErr(c, err)
 		return

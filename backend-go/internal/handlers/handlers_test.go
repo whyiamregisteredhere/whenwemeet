@@ -18,6 +18,7 @@ import (
 	"commontime-go/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 )
 
 const (
@@ -590,6 +591,7 @@ func (r *handlersFakeRepo) UpdateCalendarConnectionSelections(_ context.Context,
 }
 
 func newHandlersTestRouter() *gin.Engine {
+	binding.EnableDecoderDisallowUnknownFields = true
 	gin.SetMode(gin.TestMode)
 	repo := newHandlersFakeRepo()
 	svc := service.New(repo)
@@ -600,6 +602,7 @@ func newHandlersTestRouter() *gin.Engine {
 }
 
 func newHandlersTestRouterWithRepo() (*gin.Engine, *handlersFakeRepo) {
+	binding.EnableDecoderDisallowUnknownFields = true
 	gin.SetMode(gin.TestMode)
 	repo := newHandlersFakeRepo()
 	svc := service.New(repo)
@@ -610,6 +613,7 @@ func newHandlersTestRouterWithRepo() (*gin.Engine, *handlersFakeRepo) {
 }
 
 func newHandlersTestRouterWithHandler() (*gin.Engine, *handlersFakeRepo, *Handler) {
+	binding.EnableDecoderDisallowUnknownFields = true
 	gin.SetMode(gin.TestMode)
 	repo := newHandlersFakeRepo()
 	svc := service.New(repo)
@@ -1055,11 +1059,15 @@ func TestReplaceAvailability_WithCannotMakeVotes(t *testing.T) {
 		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
 	}
 
-	viewResp := performRequest(
+	viewResp := performRequestWithHeaders(
 		r,
 		http.MethodGet,
-		fmt.Sprintf("/api/events/%s?participant_id=%s&edit_token=%s", slug, participantID, editToken),
+		fmt.Sprintf("/api/events/%s", slug),
 		"",
+		map[string]string{
+			"X-Participant-Id": participantID,
+			"X-Edit-Token":     editToken,
+		},
 	)
 	if viewResp.Code != http.StatusOK {
 		t.Fatalf("expected 200 from get event, got %d body=%s", viewResp.Code, viewResp.Body.String())
@@ -1224,6 +1232,37 @@ func TestGetEvent_ParticipantHeadersAuthorizeWithoutQueryTokens(t *testing.T) {
 	}
 	if parsed.Participants[0].Name != "Visible Name" {
 		t.Fatalf("expected authorized view to keep participant name, got %q", parsed.Participants[0].Name)
+	}
+}
+
+func TestGetEvent_QueryCredentialsDoNotAuthorizePrivateView(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Visible Name", "UTC")
+
+	resp := performRequest(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s?participant_id=%s&edit_token=%s", slug, participantID, editToken),
+		"",
+	)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+
+	var parsed struct {
+		Participants []struct {
+			Name string `json:"name"`
+		} `json:"participants"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode get event response: %v", err)
+	}
+	if len(parsed.Participants) != 1 {
+		t.Fatalf("expected one participant, got %d", len(parsed.Participants))
+	}
+	if parsed.Participants[0].Name != "" {
+		t.Fatalf("query credentials must not authorize private view, got participant name %q", parsed.Participants[0].Name)
 	}
 }
 
@@ -1625,7 +1664,15 @@ func TestUpdateEventTitle_SucceedsForOrganizer(t *testing.T) {
 		t.Fatalf("expected updated title in response, body=%s", resp.Body.String())
 	}
 
-	getResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s?organizer_token=%s", slug, organizerToken), "")
+	getResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s", slug),
+		"",
+		map[string]string{
+			"X-Organizer-Token": organizerToken,
+		},
+	)
 	if getResp.Code != http.StatusOK {
 		t.Fatalf("expected 200 on get after rename, got %d body=%s", getResp.Code, getResp.Body.String())
 	}
@@ -1710,6 +1757,21 @@ func TestReminders_RequiresOrganizerToken(t *testing.T) {
 	)
 	if configResp.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for missing organizer token, got %d body=%s", configResp.Code, configResp.Body.String())
+	}
+}
+
+func TestReminders_StatusRejectsQueryOrganizerToken(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	statusResp := performRequest(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/reminders/status?organizer_token=%s", slug, organizerToken),
+		"",
+	)
+	if statusResp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when organizer token is provided via query, got %d body=%s", statusResp.Code, statusResp.Body.String())
 	}
 }
 
@@ -1947,6 +2009,21 @@ func TestCalendarConnections_ListRequiresOrganizerToken(t *testing.T) {
 	slug, _ := createEventForHandlersTest(t, r)
 
 	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/integrations/calendar/connections", slug), "")
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCalendarConnections_ListRejectsQueryOrganizerToken(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	resp := performRequest(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/integrations/calendar/connections?organizer_token=%s", slug, organizerToken),
+		"",
+	)
 	if resp.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d body=%s", resp.Code, resp.Body.String())
 	}
@@ -2367,6 +2444,21 @@ func TestWebhookIntegration_TestRequiresConfiguredWebhook(t *testing.T) {
 	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/integrations/webhook/test", slug), testPayload)
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for missing webhook config, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestWebhookIntegration_StatusRejectsQueryOrganizerToken(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	statusResp := performRequest(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/integrations/webhook/status?organizer_token=%s", slug, organizerToken),
+		"",
+	)
+	if statusResp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for query organizer token, got %d body=%s", statusResp.Code, statusResp.Body.String())
 	}
 }
 

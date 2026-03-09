@@ -20,6 +20,7 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 )
 
 func main() {
@@ -114,6 +115,7 @@ func main() {
 	svc := service.New(repo)
 	h := handlers.New(svc)
 
+	binding.EnableDecoderDisallowUnknownFields = true
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())

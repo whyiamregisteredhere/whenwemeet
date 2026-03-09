@@ -131,17 +131,8 @@ func (h *Handler) eventSlugAvailability(c *gin.Context) {
 func (h *Handler) getEvent(c *gin.Context) {
 	slug := c.Param("slug")
 	participantID := strings.TrimSpace(c.GetHeader("X-Participant-Id"))
-	if participantID == "" {
-		participantID = c.Query("participant_id")
-	}
 	editToken := strings.TrimSpace(c.GetHeader("X-Edit-Token"))
-	if editToken == "" {
-		editToken = c.Query("edit_token")
-	}
 	organizerToken := strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
-	if organizerToken == "" {
-		organizerToken = c.Query("organizer_token")
-	}
 
 	out, err := h.svc.GetEvent(c.Request.Context(), slug, participantID, editToken, organizerToken)
 	if err != nil {

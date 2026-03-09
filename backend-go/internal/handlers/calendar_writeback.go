@@ -236,7 +236,7 @@ func (h *Handler) updateCalendarWritebackIntegration(c *gin.Context) {
 
 func (h *Handler) getCalendarWritebackStatus(c *gin.Context) {
 	slug := c.Param("slug")
-	organizerToken := organizerTokenFromHeaderOrQuery(c)
+	organizerToken := organizerTokenFromHeader(c)
 	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerToken)
 	if err != nil {
 		h.handleErr(c, err)

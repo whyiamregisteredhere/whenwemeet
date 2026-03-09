@@ -10,9 +10,11 @@ import (
 	"commontime-go/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 )
 
 func newHandlersSecurityRouter(maxBodyBytes int64, rateRPS float64, rateBurst int) *gin.Engine {
+	binding.EnableDecoderDisallowUnknownFields = true
 	gin.SetMode(gin.TestMode)
 	repo := newHandlersFakeRepo()
 	svc := service.New(repo)
@@ -27,6 +29,24 @@ func newHandlersSecurityRouter(maxBodyBytes int64, rateRPS float64, rateBurst in
 func TestSecurityAbuse_CreateEventMalformedJSON_Returns400(t *testing.T) {
 	r := newHandlersTestRouter()
 	resp := performRequest(r, http.MethodPost, "/api/events", `{"title":"x"`)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", resp.Code, resp.Body.String())
+	}
+	if !strings.Contains(resp.Body.String(), "invalid JSON body") {
+		t.Fatalf("expected invalid JSON body message, got %s", resp.Body.String())
+	}
+}
+
+func TestSecurityAbuse_CreateEventUnknownJSONField_Returns400(t *testing.T) {
+	r := newHandlersTestRouter()
+	resp := performRequest(r, http.MethodPost, "/api/events", `{
+		"title":"strict",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}],
+		"unexpected":"blocked"
+	}`)
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", resp.Code, resp.Body.String())
 	}
@@ -105,4 +125,3 @@ func TestSecurityAbuse_RateLimiterBurstsThenReturns429(t *testing.T) {
 		t.Fatalf("expected at least one 429 response under burst load")
 	}
 }
-

@@ -251,7 +251,7 @@ export function GroupPage() {
             <div className="mt-3 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">
               <p className="font-semibold">Created from group: {group.name}</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Link to={`/e/${createdEvent.slug}?organizer_token=${createdEvent.organizer_token}`} className="rounded-lg border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold">
+                <Link to={`/e/${createdEvent.slug}`} className="rounded-lg border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold">
                   Open poll
                 </Link>
                 <a href={createdEvent.share_url} className="rounded-lg border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold">

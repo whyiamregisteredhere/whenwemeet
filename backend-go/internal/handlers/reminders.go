@@ -118,9 +118,6 @@ func (h *Handler) updateReminders(c *gin.Context) {
 func (h *Handler) getReminderStatus(c *gin.Context) {
 	slug := c.Param("slug")
 	organizerToken := strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
-	if organizerToken == "" {
-		organizerToken = strings.TrimSpace(c.Query("organizer_token"))
-	}
 	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerToken)
 	if err != nil {
 		h.handleErr(c, err)

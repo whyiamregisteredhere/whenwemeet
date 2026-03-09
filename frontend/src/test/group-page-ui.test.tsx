@@ -158,5 +158,8 @@ describe('GroupPage behavior', () => {
       event_type: 'recurring'
     });
     expect(await screen.findByText('Created from group: Product Ops')).toBeInTheDocument();
+    const openPollLink = await screen.findByRole('link', { name: 'Open poll' });
+    expect(openPollLink).toHaveAttribute('href', '/e/event-new');
+    expect(openPollLink.getAttribute('href')).not.toContain('organizer_token');
   });
 });

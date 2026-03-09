@@ -20,12 +20,8 @@ type updateCalendarConnectionConfigRequest struct {
 	WritebackCalendarID string   `json:"writeback_calendar_id"`
 }
 
-func organizerTokenFromHeaderOrQuery(c *gin.Context) string {
-	organizerToken := strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
-	if organizerToken == "" {
-		organizerToken = strings.TrimSpace(c.Query("organizer_token"))
-	}
-	return organizerToken
+func organizerTokenFromHeader(c *gin.Context) string {
+	return strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
 }
 
 func toCalendarConnectionSummary(connection repository.CalendarConnection, calendars []repository.CalendarConnectionCalendar) gin.H {
@@ -69,7 +65,7 @@ func toCalendarRows(calendars []repository.CalendarConnectionCalendar) []gin.H {
 
 func (h *Handler) getCalendarConnections(c *gin.Context) {
 	slug := c.Param("slug")
-	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerTokenFromHeaderOrQuery(c))
+	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerTokenFromHeader(c))
 	if err != nil {
 		h.handleErr(c, err)
 		return
@@ -106,7 +102,7 @@ func (h *Handler) getCalendarConnectionCalendars(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "provider must be google or outlook"})
 		return
 	}
-	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerTokenFromHeaderOrQuery(c))
+	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerTokenFromHeader(c))
 	if err != nil {
 		h.handleErr(c, err)
 		return
