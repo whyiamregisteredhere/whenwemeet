@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,8 +44,30 @@ func (h *Handler) streamEvent(c *gin.Context) {
 	c.Header("X-Accel-Buffering", "no")
 	c.Status(http.StatusOK)
 
-	updates, unsubscribe := h.streams.Subscribe(slug)
+	updates, unsubscribe, pressureHint, subscribeErr := h.streams.Subscribe(slug)
+	if subscribeErr != nil {
+		var limitErr errTooManyLongPollWaiters
+		if errors.As(subscribeErr, &limitErr) {
+			retryAfterSeconds := int(limitErr.RetryAfter().Seconds())
+			if retryAfterSeconds < 1 {
+				retryAfterSeconds = 1
+			}
+			c.Header("Retry-After", strconv.Itoa(retryAfterSeconds))
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error": "too many concurrent stream waiters",
+			})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "stream subscribe failed"})
+		return
+	}
 	defer unsubscribe()
+	if pressureHint.SoftWarningScope != "" {
+		slog.Default().Warn("stream soft waiter threshold reached",
+			"scope", pressureHint.SoftWarningScope,
+			"count", pressureHint.SoftWarningCount,
+			"slug", slug)
+	}
 
 	if !writeSSEEvent(c, "ready", time.Now().UTC().Format(time.RFC3339)) {
 		return
@@ -57,8 +81,8 @@ func (h *Handler) streamEvent(c *gin.Context) {
 		select {
 		case <-c.Request.Context().Done():
 			return
-		case <-updates:
-			if !writeSSEEvent(c, "event_updated", time.Now().UTC().Format(time.RFC3339)) {
+		case revision := <-updates:
+			if !writeSSEEvent(c, "event_updated", strconv.FormatUint(revision, 10)) {
 				return
 			}
 			flusher.Flush()
@@ -90,6 +114,11 @@ func parseLongPollTimeout(raw string) time.Duration {
 }
 
 func (h *Handler) longPollEvent(c *gin.Context) {
+	startedAt := time.Now()
+	defer func() {
+		h.streams.ObserveLongPollDuration(time.Since(startedAt))
+	}()
+
 	slug := strings.TrimSpace(c.Param("slug"))
 	if slug == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid slug"})
@@ -101,8 +130,56 @@ func (h *Handler) longPollEvent(c *gin.Context) {
 	}
 
 	timeout := parseLongPollTimeout(c.Query("timeout_ms"))
-	updates, unsubscribe := h.streams.Subscribe(slug)
+	sinceRevision, _ := strconv.ParseUint(strings.TrimSpace(c.Query("since_revision")), 10, 64)
+	updates, unsubscribe, pressureHint, subscribeErr := h.streams.Subscribe(slug)
+	if subscribeErr != nil {
+		var limitErr errTooManyLongPollWaiters
+		if errors.As(subscribeErr, &limitErr) {
+			retryAfterSeconds := int(limitErr.RetryAfter().Seconds())
+			if retryAfterSeconds < 1 {
+				retryAfterSeconds = 1
+			}
+			c.Header("Retry-After", strconv.Itoa(retryAfterSeconds))
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error": "too many concurrent long-poll waiters",
+			})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "long-poll subscribe failed"})
+		return
+	}
 	defer unsubscribe()
+	if pressureHint.SoftWarningScope != "" {
+		slog.Default().Warn("long-poll soft waiter threshold reached",
+			"scope", pressureHint.SoftWarningScope,
+			"count", pressureHint.SoftWarningCount,
+			"slug", slug)
+	}
+	if pressureHint.Degraded && pressureHint.SuggestedTimeoutMS > 0 {
+		suggested := time.Duration(pressureHint.SuggestedTimeoutMS) * time.Millisecond
+		if suggested < longPollMinTimeout {
+			suggested = longPollMinTimeout
+		}
+		if suggested > longPollMaxTimeout {
+			suggested = longPollMaxTimeout
+		}
+		timeout = suggested
+	}
+	currentRevision := h.streams.CurrentRevision(slug)
+	clientHintRetryMS := pressureHint.SuggestedRetryDelayMS
+	clientHintTimeoutMS := pressureHint.SuggestedTimeoutMS
+	if currentRevision > sinceRevision {
+		c.JSON(http.StatusOK, gin.H{
+			"updated":                   true,
+			"reason":                    "event_updated",
+			"server_time":               time.Now().UTC().Format(time.RFC3339Nano),
+			"revision":                  currentRevision,
+			"client_hint_retry_ms":      clientHintRetryMS,
+			"client_hint_timeout_ms":    clientHintTimeoutMS,
+			"degraded_mode_recommended": pressureHint.Degraded,
+		})
+		return
+	}
 
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -111,17 +188,28 @@ func (h *Handler) longPollEvent(c *gin.Context) {
 	select {
 	case <-c.Request.Context().Done():
 		return
-	case <-updates:
+	case revision := <-updates:
+		if revision < currentRevision {
+			revision = currentRevision
+		}
 		c.JSON(http.StatusOK, gin.H{
-			"updated":     true,
-			"reason":      "event_updated",
-			"server_time": time.Now().UTC().Format(time.RFC3339Nano),
+			"updated":                   true,
+			"reason":                    "event_updated",
+			"server_time":               time.Now().UTC().Format(time.RFC3339Nano),
+			"revision":                  revision,
+			"client_hint_retry_ms":      clientHintRetryMS,
+			"client_hint_timeout_ms":    clientHintTimeoutMS,
+			"degraded_mode_recommended": pressureHint.Degraded,
 		})
 	case <-timer.C:
 		c.JSON(http.StatusOK, gin.H{
-			"updated":     false,
-			"reason":      "timeout",
-			"server_time": time.Now().UTC().Format(time.RFC3339Nano),
+			"updated":                   false,
+			"reason":                    "timeout",
+			"server_time":               time.Now().UTC().Format(time.RFC3339Nano),
+			"revision":                  h.streams.CurrentRevision(slug),
+			"client_hint_retry_ms":      clientHintRetryMS,
+			"client_hint_timeout_ms":    clientHintTimeoutMS,
+			"degraded_mode_recommended": pressureHint.Degraded,
 		})
 	}
 }

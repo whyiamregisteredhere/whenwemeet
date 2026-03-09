@@ -92,6 +92,17 @@ func (r *fakeRepo) CreateParticipant(_ context.Context, in repository.CreatePart
 	r.availability[p.ID] = map[string]string{}
 	return p, nil
 }
+func (r *fakeRepo) CountParticipantsByEvent(_ context.Context, eventID string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	count := 0
+	for _, p := range r.participants {
+		if p.EventID == eventID {
+			count++
+		}
+	}
+	return count, nil
+}
 func (r *fakeRepo) ParticipantBelongsToEvent(_ context.Context, participantID string, eventID string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -133,6 +144,22 @@ func (r *fakeRepo) UpdateParticipantName(_ context.Context, participantID string
 func (r *fakeRepo) ReplaceAvailability(_ context.Context, participantID string, votes []repository.AvailabilityVote) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	set := map[string]string{}
+	for _, vote := range votes {
+		set[vote.SlotStartUTC.UTC().Format(time.RFC3339)] = vote.VoteType
+	}
+	r.availability[participantID] = set
+	return nil
+}
+func (r *fakeRepo) UpdateParticipantTimezoneAndReplaceAvailability(_ context.Context, participantID string, timezone string, votes []repository.AvailabilityVote) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participants[participantID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	p.Timezone = timezone
+	r.participants[participantID] = p
 	set := map[string]string{}
 	for _, vote := range votes {
 		set[vote.SlotStartUTC.UTC().Format(time.RFC3339)] = vote.VoteType
@@ -231,6 +258,15 @@ func (r *fakeRepo) GetParticipants(_ context.Context, eventID string) ([]models.
 		out = append(out, p)
 	}
 	return out, nil
+}
+func (r *fakeRepo) GetParticipantByID(_ context.Context, participantID string) (models.Participant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	participant, ok := r.participants[participantID]
+	if !ok {
+		return models.Participant{}, repository.ErrNotFound
+	}
+	return participant, nil
 }
 func (r *fakeRepo) GetParticipantAvailability(_ context.Context, participantID string) ([]string, error) {
 	r.mu.Lock()
@@ -392,7 +428,7 @@ func TestReplaceAvailability_UpdatesHeatmap(t *testing.T) {
 		t.Fatalf("replace availability: %v", err)
 	}
 
-	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}
@@ -459,7 +495,7 @@ func TestReplaceAvailability_ManyParticipantsAggregationAndOverwrite(t *testing.
 	}
 
 	first := participants[0]
-	initial, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "")
+	initial, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event after mass voting: %v", err)
 	}
@@ -493,7 +529,7 @@ func TestReplaceAvailability_ManyParticipantsAggregationAndOverwrite(t *testing.
 		t.Fatalf("expected overwrite updated_slots=1, got %d", overwrite.UpdatedSlots)
 	}
 
-	updated, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "")
+	updated, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event after overwrite: %v", err)
 	}
@@ -550,7 +586,7 @@ func TestReplaceAvailability_WithIfNeededVotes(t *testing.T) {
 		t.Fatalf("replace availability with if needed: %v", err)
 	}
 
-	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}
@@ -589,7 +625,7 @@ func TestReplaceAvailability_WithCannotMakeVotes(t *testing.T) {
 		t.Fatalf("replace availability with cannot_make: %v", err)
 	}
 
-	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	result, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}
@@ -690,6 +726,39 @@ func TestCreateParticipant_EventAnonymousModeIgnoresProvidedName(t *testing.T) {
 	}
 	if out.Participant.Name != "" {
 		t.Fatalf("expected name to be suppressed in anonymous event mode, got %q", out.Participant.Name)
+	}
+}
+
+func TestCreateParticipant_EnforcesParticipantLimitPerEvent(t *testing.T) {
+	event := models.Event{
+		ID:            "e1",
+		Slug:          "abc",
+		Title:         "Limit Test",
+		EventType:     "one_time",
+		EventTimezone: "UTC",
+	}
+	repo := newFakeRepo(event, nil, "org")
+	svc := New(repo)
+
+	for i := 0; i < maxParticipantsPerEvent; i++ {
+		_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+			Name:     fmt.Sprintf("User %d", i+1),
+			Timezone: "UTC",
+		})
+		if err != nil {
+			t.Fatalf("create participant %d: %v", i+1, err)
+		}
+	}
+
+	_, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:     "Overflow",
+		Timezone: "UTC",
+	})
+	if err == nil {
+		t.Fatalf("expected participant limit error")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "limit reached") {
+		t.Fatalf("expected limit reached error, got %v", err)
 	}
 }
 
@@ -1191,7 +1260,7 @@ func TestReplaceAvailability_ConcurrentParticipants(t *testing.T) {
 	}
 
 	first := participants[0]
-	view, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "")
+	view, err := svc.GetEvent(context.Background(), "abc", first.id, first.token, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event after concurrent updates: %v", err)
 	}
@@ -1244,7 +1313,7 @@ func TestReplaceAvailability_IdempotentSamePayload(t *testing.T) {
 		t.Fatalf("expected updated_slots=1 for both calls, got %d and %d", first.UpdatedSlots, second.UpdatedSlots)
 	}
 
-	view, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "")
+	view, err := svc.GetEvent(context.Background(), "abc", pOut.Participant.ID, pOut.EditToken, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}
@@ -1272,7 +1341,7 @@ func TestGetEvent_ZeroParticipantsAndZeroVotes(t *testing.T) {
 	repo := newFakeRepo(event, slots, "org")
 	svc := New(repo)
 
-	view, err := svc.GetEvent(context.Background(), "abc", "", "", "")
+	view, err := svc.GetEvent(context.Background(), "abc", "", "", "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}
@@ -1325,7 +1394,7 @@ func TestHeatmap_FiftyParticipants_AllSameSlot(t *testing.T) {
 		}
 	}
 
-	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "")
+	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}
@@ -1374,7 +1443,7 @@ func TestHeatmap_FiftyParticipants_AllDifferentSlots(t *testing.T) {
 		}
 	}
 
-	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "")
+	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}
@@ -1441,7 +1510,7 @@ func TestHeatmap_FiftyParticipants_OverlappingPatternHighlightsBestSlot(t *testi
 		}
 	}
 
-	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "")
+	view, err := svc.GetEvent(context.Background(), "abc", participants[0].id, participants[0].token, "", "expanded")
 	if err != nil {
 		t.Fatalf("get event: %v", err)
 	}

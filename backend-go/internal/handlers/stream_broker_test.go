@@ -1,20 +1,23 @@
 package handlers
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
 
-func waitForSignal(t *testing.T, ch <-chan struct{}, timeout time.Duration) {
+func waitForSignal(t *testing.T, ch <-chan uint64, timeout time.Duration) uint64 {
 	t.Helper()
 	select {
-	case <-ch:
+	case revision := <-ch:
+		return revision
 	case <-time.After(timeout):
 		t.Fatalf("expected signal within %s", timeout)
+		return 0
 	}
 }
 
-func assertNoSignal(t *testing.T, ch <-chan struct{}, timeout time.Duration) {
+func assertNoSignal(t *testing.T, ch <-chan uint64, timeout time.Duration) {
 	t.Helper()
 	select {
 	case <-ch:
@@ -24,13 +27,21 @@ func assertNoSignal(t *testing.T, ch <-chan struct{}, timeout time.Duration) {
 }
 
 func TestEventStreamBroker_FirstPublishNotifiesImmediately(t *testing.T) {
-	b := newEventStreamBroker(50 * time.Millisecond)
-	updates, cancel := b.Subscribe("evt")
+	b := newEventStreamBroker(eventStreamBrokerOptions{MinInterval: 50 * time.Millisecond})
+	updates, cancel, hint, err := b.Subscribe("evt")
+	if err != nil {
+		t.Fatalf("subscribe failed: %v", err)
+	}
+	if hint.Degraded {
+		t.Fatalf("unexpected degraded hint")
+	}
 	defer cancel()
 
 	started := time.Now()
 	b.Publish("evt")
-	waitForSignal(t, updates, 25*time.Millisecond)
+	if revision := waitForSignal(t, updates, 25*time.Millisecond); revision != 1 {
+		t.Fatalf("expected revision 1, got %d", revision)
+	}
 	if elapsed := time.Since(started); elapsed > 25*time.Millisecond {
 		t.Fatalf("expected immediate notify, took %s", elapsed)
 	}
@@ -38,12 +49,17 @@ func TestEventStreamBroker_FirstPublishNotifiesImmediately(t *testing.T) {
 
 func TestEventStreamBroker_CoalescesBurstWithinInterval(t *testing.T) {
 	interval := 60 * time.Millisecond
-	b := newEventStreamBroker(interval)
-	updates, cancel := b.Subscribe("evt")
+	b := newEventStreamBroker(eventStreamBrokerOptions{MinInterval: interval})
+	updates, cancel, _, err := b.Subscribe("evt")
+	if err != nil {
+		t.Fatalf("subscribe failed: %v", err)
+	}
 	defer cancel()
 
 	b.Publish("evt")
-	waitForSignal(t, updates, 25*time.Millisecond)
+	if revision := waitForSignal(t, updates, 25*time.Millisecond); revision != 1 {
+		t.Fatalf("expected revision 1, got %d", revision)
+	}
 
 	for i := 0; i < 8; i++ {
 		b.Publish("evt")
@@ -53,16 +69,21 @@ func TestEventStreamBroker_CoalescesBurstWithinInterval(t *testing.T) {
 	assertNoSignal(t, updates, 30*time.Millisecond)
 
 	// A single coalesced notification should arrive once cooldown window opens.
-	waitForSignal(t, updates, 120*time.Millisecond)
+	if revision := waitForSignal(t, updates, 120*time.Millisecond); revision != 9 {
+		t.Fatalf("expected coalesced revision 9, got %d", revision)
+	}
 
 	// No additional queued notifications should remain from burst.
 	assertNoSignal(t, updates, 30*time.Millisecond)
 }
 
-func TestEventStreamBroker_UnsubscribeRemovesRoomAndStopsPendingTimer(t *testing.T) {
+func TestEventStreamBroker_UnsubscribeStopsPendingTimerAndPreservesRevisionState(t *testing.T) {
 	interval := 50 * time.Millisecond
-	b := newEventStreamBroker(interval)
-	updates, cancel := b.Subscribe("evt")
+	b := newEventStreamBroker(eventStreamBrokerOptions{MinInterval: interval})
+	updates, cancel, _, err := b.Subscribe("evt")
+	if err != nil {
+		t.Fatalf("subscribe failed: %v", err)
+	}
 
 	b.Publish("evt")
 	waitForSignal(t, updates, 25*time.Millisecond)
@@ -72,10 +93,81 @@ func TestEventStreamBroker_UnsubscribeRemovesRoomAndStopsPendingTimer(t *testing
 	cancel()
 	time.Sleep(interval * 2)
 
-	b.mu.RLock()
-	_, ok := b.rooms["evt"]
-	b.mu.RUnlock()
-	if ok {
-		t.Fatalf("expected room to be removed after unsubscribe")
+	if got := b.CurrentRevision("evt"); got != 2 {
+		t.Fatalf("expected revision to remain 2 after unsubscribe, got %d", got)
+	}
+
+	// No subscriber means publish updates revision but emits nothing.
+	b.Publish("evt")
+	if got := b.CurrentRevision("evt"); got != 3 {
+		t.Fatalf("expected revision 3 after publish without subscribers, got %d", got)
+	}
+}
+
+func TestEventStreamBroker_SubscribeRespectsHardCaps(t *testing.T) {
+	b := newEventStreamBroker(eventStreamBrokerOptions{
+		MinInterval: 50 * time.Millisecond,
+		MaxPerEvent: 1,
+		MaxGlobal:   2,
+		RetryAfter:  5 * time.Second,
+	})
+	_, cancelOne, _, err := b.Subscribe("evt")
+	if err != nil {
+		t.Fatalf("first subscribe failed: %v", err)
+	}
+	defer cancelOne()
+
+	_, cancelTwo, _, err := b.Subscribe("evt")
+	if err == nil {
+		t.Fatalf("expected per-event cap rejection")
+	}
+	var capErr errTooManyLongPollWaiters
+	if !errors.As(err, &capErr) {
+		t.Fatalf("expected cap error type, got %T", err)
+	}
+	if capErr.scope != "event" {
+		t.Fatalf("expected event scope, got %s", capErr.scope)
+	}
+	if capErr.RetryAfter() != 5*time.Second {
+		t.Fatalf("expected retry-after to be 5s, got %s", capErr.RetryAfter())
+	}
+	if cancelTwo != nil {
+		defer cancelTwo()
+	}
+}
+
+func TestEventStreamBroker_SubscribeEmitsSoftAndDegradedHints(t *testing.T) {
+	b := newEventStreamBroker(eventStreamBrokerOptions{
+		MinInterval:         50 * time.Millisecond,
+		SoftPerEvent:        2,
+		DegradedPerEvent:    2,
+		DegradedTimeoutHint: 45 * time.Second,
+		DegradedRetryHint:   4 * time.Second,
+	})
+	_, cancelOne, hintOne, err := b.Subscribe("evt")
+	if err != nil {
+		t.Fatalf("first subscribe failed: %v", err)
+	}
+	defer cancelOne()
+	if hintOne.SoftWarningScope != "" || hintOne.Degraded {
+		t.Fatalf("unexpected hint on first subscribe: %+v", hintOne)
+	}
+
+	_, cancelTwo, hintTwo, err := b.Subscribe("evt")
+	if err != nil {
+		t.Fatalf("second subscribe failed: %v", err)
+	}
+	defer cancelTwo()
+	if hintTwo.SoftWarningScope != "event" {
+		t.Fatalf("expected event soft warning, got %+v", hintTwo)
+	}
+	if !hintTwo.Degraded {
+		t.Fatalf("expected degraded hint")
+	}
+	if hintTwo.SuggestedTimeoutMS != 45000 {
+		t.Fatalf("unexpected timeout hint: %d", hintTwo.SuggestedTimeoutMS)
+	}
+	if hintTwo.SuggestedRetryDelayMS != 4000 {
+		t.Fatalf("unexpected retry hint: %d", hintTwo.SuggestedRetryDelayMS)
 	}
 }

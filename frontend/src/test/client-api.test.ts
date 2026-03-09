@@ -5,6 +5,7 @@ import {
   createGroup,
   createGroupEvent,
   deleteCalendarConnection,
+  lockEvent,
   replaceAvailability,
   duplicateEvent,
   fetchResultsImage,
@@ -72,6 +73,29 @@ describe('api client getEvent auth transport', () => {
     expect((init?.headers as Record<string, string>)['X-Edit-Token']).toBe('edit-token-1');
     expect((init?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token-1');
   });
+
+  it('adds compact view query flag when requested', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event: {},
+          event_slots: [],
+          participants: [],
+          heatmap: [],
+          my_availability: [],
+          my_if_needed_availability: [],
+          slot_votes: {},
+          is_organizer_view: false
+        }),
+        { status: 200 }
+      )
+    );
+
+    await getEvent('abc', { viewMode: 'compact' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc?view=compact');
+  });
 });
 
 describe('api client long-poll transport', () => {
@@ -85,18 +109,20 @@ describe('api client long-poll transport', () => {
         JSON.stringify({
           updated: false,
           reason: 'timeout',
-          server_time: '2026-01-01T00:00:00Z'
+          server_time: '2026-01-01T00:00:00Z',
+          revision: 7
         }),
         { status: 200 }
       )
     );
 
-    const response = await waitForEventUpdate('abc', { timeoutMs: 25000 });
+    const response = await waitForEventUpdate('abc', { timeoutMs: 25000, sinceRevision: 5 });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/long-poll?timeout_ms=25000');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/long-poll?timeout_ms=25000&since_revision=5');
     expect(response.updated).toBe(false);
     expect(response.reason).toBe('timeout');
+    expect(response.revision).toBe(7);
   });
 });
 
@@ -192,6 +218,34 @@ describe('api client replace availability contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body || '{}'));
     expect(body.if_needed_slot_start_utc).toEqual(['2026-01-12T09:15:00Z']);
+  });
+});
+
+describe('api client lock event idempotency contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends X-Idempotency-Key header when provided', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event: {
+            locked_slot_start_utc: null,
+            locked_slot_end_utc: null,
+            locked_slot_start_utc_list: [],
+            is_locked: true
+          }
+        }),
+        { status: 200 }
+      )
+    );
+
+    await lockEvent('abc', 'org-token', ['2026-01-10T09:00:00Z'], { idempotencyKey: 'lock:abc:none' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0];
+    expect((init?.headers as Record<string, string>)['X-Idempotency-Key']).toBe('lock:abc:none');
   });
 });
 

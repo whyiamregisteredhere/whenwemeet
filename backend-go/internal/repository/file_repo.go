@@ -1,13 +1,14 @@
 package repository
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,9 +23,12 @@ import (
 )
 
 const (
-	defaultFileRepoMaxEvents = 1000
-	defaultFileRepoWALMax    = 8 * 1024 * 1024
+	defaultFileRepoMaxEvents              = 1000
+	defaultFileRepoWALMax                 = 8 * 1024 * 1024
+	defaultSnapshotEveryMutationsInFileDB = 120
 )
+
+var defaultSnapshotEveryDurationInFileDB = 15 * time.Second
 
 type FileRepoOptions struct {
 	WALPath     string
@@ -55,13 +59,17 @@ type fileRepoState struct {
 }
 
 type FileRepo struct {
-	mu        sync.RWMutex
-	statePath string
-	walPath   string
-	walMax    int64
-	revision  uint64
-	maxEvents int
-	state     fileRepoState
+	mu                     sync.RWMutex
+	statePath              string
+	walPath                string
+	walMax                 int64
+	revision               uint64
+	maxEvents              int
+	snapshotEveryMutations int
+	snapshotEveryDuration  time.Duration
+	mutationsSinceSnapshot int
+	lastSnapshotAt         time.Time
+	state                  fileRepoState
 }
 
 func NewFileRepo(statePath string, maxEvents int, opts FileRepoOptions) (*FileRepo, error) {
@@ -82,18 +90,24 @@ func NewFileRepo(statePath string, maxEvents int, opts FileRepoOptions) (*FileRe
 	}
 
 	repo := &FileRepo{
-		statePath: cleanPath,
-		walPath:   cleanWALPath,
-		walMax:    walMax,
-		maxEvents: maxEvents,
-		state:     newEmptyFileRepoState(),
+		statePath:              cleanPath,
+		walPath:                cleanWALPath,
+		walMax:                 walMax,
+		maxEvents:              maxEvents,
+		snapshotEveryMutations: defaultSnapshotEveryMutationsInFileDB,
+		snapshotEveryDuration:  defaultSnapshotEveryDurationInFileDB,
+		lastSnapshotAt:         time.Now().UTC(),
+		state:                  newEmptyFileRepoState(),
 	}
 
 	if err := repo.load(); err != nil {
 		return nil, err
 	}
 	repo.pruneToMaxEventsLocked()
-	if err := repo.persistLocked(); err != nil {
+	if err := repo.persistSnapshotLocked(); err != nil {
+		return nil, err
+	}
+	if err := repo.truncateWALLocked(); err != nil {
 		return nil, err
 	}
 	return repo, nil
@@ -129,7 +143,7 @@ func (r *FileRepo) load() error {
 		return fmt.Errorf("read state file: %w", err)
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
-		return nil
+		return r.replayWALLocked()
 	}
 
 	var loaded fileRepoState
@@ -137,7 +151,7 @@ func (r *FileRepo) load() error {
 		return fmt.Errorf("decode state file: %w", err)
 	}
 	r.state = normalizeFileRepoState(loaded)
-	return nil
+	return r.replayWALLocked()
 }
 
 func normalizeFileRepoState(in fileRepoState) fileRepoState {
@@ -178,7 +192,7 @@ func normalizeFileRepoState(in fileRepoState) fileRepoState {
 	return out
 }
 
-func (r *FileRepo) persistLocked() error {
+func (r *FileRepo) persistSnapshotLocked() error {
 	if err := os.MkdirAll(filepath.Dir(r.statePath), 0o755); err != nil {
 		return fmt.Errorf("create state directory: %w", err)
 	}
@@ -193,37 +207,52 @@ func (r *FileRepo) persistLocked() error {
 	if err := os.Rename(tmpPath, r.statePath); err != nil {
 		return fmt.Errorf("rename state file: %w", err)
 	}
-	if err := r.appendWALRecordLocked(payload); err != nil {
-		return err
-	}
+	r.mutationsSinceSnapshot = 0
+	r.lastSnapshotAt = time.Now().UTC()
 	return nil
 }
 
 type fileRepoWALEntry struct {
-	Revision      uint64 `json:"revision"`
-	PersistedAt   string `json:"persisted_at"`
-	SHA256        string `json:"sha256"`
-	StateGzipBase string `json:"state_gzip_base64"`
+	Revision      uint64            `json:"revision"`
+	PersistedAt   string            `json:"persisted_at"`
+	Delta         *fileRepoWALDelta `json:"delta,omitempty"`
+	StateGzipBase string            `json:"state_gzip_base64,omitempty"` // legacy snapshot WAL support
 }
 
-func (r *FileRepo) appendWALRecordLocked(payload []byte) error {
+type fileRepoWALDelta struct {
+	Type                 string                          `json:"type"`
+	EventID              string                          `json:"event_id,omitempty"`
+	ParticipantID        string                          `json:"participant_id,omitempty"`
+	Participant          *models.Participant             `json:"participant,omitempty"`
+	ParticipantTokenHash string                          `json:"participant_token_hash,omitempty"`
+	Timezone             string                          `json:"timezone,omitempty"`
+	Name                 string                          `json:"name,omitempty"`
+	LastAccessedAt       string                          `json:"last_accessed_at,omitempty"`
+	Votes                map[string]fileAvailabilityVote `json:"votes,omitempty"`
+	HiddenEventID        string                          `json:"hidden_event_id,omitempty"`
+}
+
+const (
+	walDeltaTouchEventAccess       = "touch_event_access"
+	walDeltaUpdateParticipantTZ    = "update_participant_timezone"
+	walDeltaUpdateParticipantName  = "update_participant_name"
+	walDeltaReplaceAvailability    = "replace_availability"
+	walDeltaCreateParticipant      = "create_participant"
+	walDeltaHideParticipantByEvent = "hide_participant_event"
+)
+
+func (r *FileRepo) appendWALRecordLocked(delta *fileRepoWALDelta) error {
 	if strings.TrimSpace(r.walPath) == "" || r.walMax <= 0 {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(r.walPath), 0o755); err != nil {
 		return fmt.Errorf("create WAL directory: %w", err)
 	}
-	gzipPayload, err := gzipBytes(payload)
-	if err != nil {
-		return fmt.Errorf("compress WAL payload: %w", err)
-	}
-	checksum := sha256.Sum256(payload)
 	r.revision++
 	entry := fileRepoWALEntry{
-		Revision:      r.revision,
-		PersistedAt:   time.Now().UTC().Format(time.RFC3339Nano),
-		SHA256:        fmt.Sprintf("%x", checksum),
-		StateGzipBase: base64.StdEncoding.EncodeToString(gzipPayload),
+		Revision:    r.revision,
+		PersistedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		Delta:       delta,
 	}
 	line, err := json.Marshal(entry)
 	if err != nil {
@@ -243,34 +272,182 @@ func (r *FileRepo) appendWALRecordLocked(payload []byte) error {
 		return fmt.Errorf("close WAL file: %w", err)
 	}
 
+	return nil
+}
+
+func (r *FileRepo) walNeedsCompactionLocked() bool {
 	info, err := os.Stat(r.walPath)
 	if err != nil {
-		return fmt.Errorf("stat WAL file: %w", err)
+		return false
 	}
-	if info.Size() <= r.walMax {
+	return info.Size() >= r.walMax
+}
+
+func (r *FileRepo) shouldSnapshotLocked(force bool) bool {
+	if force {
+		return true
+	}
+	if strings.TrimSpace(r.walPath) == "" || r.walMax <= 0 {
+		return true
+	}
+	if r.walNeedsCompactionLocked() {
+		return true
+	}
+	if r.mutationsSinceSnapshot >= r.snapshotEveryMutations {
+		return true
+	}
+	return time.Since(r.lastSnapshotAt) >= r.snapshotEveryDuration
+}
+
+func (r *FileRepo) truncateWALLocked() error {
+	if strings.TrimSpace(r.walPath) == "" || r.walMax <= 0 {
 		return nil
 	}
-	tmpPath := r.walPath + ".tmp"
-	if err := os.WriteFile(tmpPath, line, 0o644); err != nil {
-		return fmt.Errorf("rotate WAL file: %w", err)
+	if err := os.MkdirAll(filepath.Dir(r.walPath), 0o755); err != nil {
+		return fmt.Errorf("create WAL directory: %w", err)
 	}
-	if err := os.Rename(tmpPath, r.walPath); err != nil {
-		return fmt.Errorf("rename WAL file: %w", err)
+	return os.WriteFile(r.walPath, []byte{}, 0o644)
+}
+
+func (r *FileRepo) persistMutationLocked(delta *fileRepoWALDelta, forceSnapshot bool) error {
+	if delta != nil {
+		if err := r.appendWALRecordLocked(delta); err != nil {
+			return err
+		}
+		r.mutationsSinceSnapshot++
+	}
+	if !r.shouldSnapshotLocked(forceSnapshot) {
+		return nil
+	}
+	if err := r.persistSnapshotLocked(); err != nil {
+		return err
+	}
+	return r.truncateWALLocked()
+}
+
+func (r *FileRepo) replayWALLocked() error {
+	if strings.TrimSpace(r.walPath) == "" || r.walMax <= 0 {
+		return nil
+	}
+	raw, err := os.ReadFile(r.walPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read WAL file: %w", err)
+	}
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		return nil
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	maxCapacity := 16 * 1024 * 1024
+	scanner.Buffer(make([]byte, 0, 64*1024), maxCapacity)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var entry fileRepoWALEntry
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		if entry.Revision > r.revision {
+			r.revision = entry.Revision
+		}
+		if entry.Delta != nil {
+			r.applyWALDeltaLocked(*entry.Delta)
+			continue
+		}
+		// Backward compatibility with old WAL format that stored compressed full-state snapshots.
+		if strings.TrimSpace(entry.StateGzipBase) != "" {
+			decodedState, err := decodeLegacyStateFromWALEntry(entry.StateGzipBase)
+			if err != nil {
+				continue
+			}
+			r.state = normalizeFileRepoState(decodedState)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("scan WAL file: %w", err)
 	}
 	return nil
 }
 
-func gzipBytes(src []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if _, err := zw.Write(src); err != nil {
-		_ = zw.Close()
-		return nil, err
+func decodeLegacyStateFromWALEntry(payloadBase64 string) (fileRepoState, error) {
+	compressed, err := base64.StdEncoding.DecodeString(payloadBase64)
+	if err != nil {
+		return fileRepoState{}, err
 	}
-	if err := zw.Close(); err != nil {
-		return nil, err
+	gzr, err := gzip.NewReader(bytes.NewReader(compressed))
+	if err != nil {
+		return fileRepoState{}, err
 	}
-	return buf.Bytes(), nil
+	defer gzr.Close()
+	decoded, err := io.ReadAll(gzr)
+	if err != nil {
+		return fileRepoState{}, err
+	}
+	var state fileRepoState
+	if err := json.Unmarshal(decoded, &state); err != nil {
+		return fileRepoState{}, err
+	}
+	return state, nil
+}
+
+func (r *FileRepo) applyWALDeltaLocked(delta fileRepoWALDelta) {
+	switch delta.Type {
+	case walDeltaTouchEventAccess:
+		slug, ok := r.findSlugByEventIDLocked(delta.EventID)
+		if !ok {
+			return
+		}
+		rec := r.state.Events[slug]
+		parsed, err := time.Parse(time.RFC3339Nano, delta.LastAccessedAt)
+		if err != nil {
+			return
+		}
+		if parsed.After(rec.Event.LastAccessedAt) {
+			rec.Event.LastAccessedAt = parsed.UTC()
+			r.state.Events[slug] = rec
+		}
+	case walDeltaUpdateParticipantTZ:
+		p, ok := r.state.Participants[delta.ParticipantID]
+		if !ok {
+			return
+		}
+		p.Timezone = delta.Timezone
+		r.state.Participants[delta.ParticipantID] = p
+	case walDeltaUpdateParticipantName:
+		p, ok := r.state.Participants[delta.ParticipantID]
+		if !ok {
+			return
+		}
+		p.Name = delta.Name
+		r.state.Participants[delta.ParticipantID] = p
+	case walDeltaReplaceAvailability:
+		if _, ok := r.state.Participants[delta.ParticipantID]; !ok {
+			return
+		}
+		next := make(map[string]fileAvailabilityVote, len(delta.Votes))
+		for k, v := range delta.Votes {
+			next[k] = v
+		}
+		r.state.Availability[delta.ParticipantID] = next
+	case walDeltaCreateParticipant:
+		if delta.Participant == nil {
+			return
+		}
+		r.state.Participants[delta.ParticipantID] = *delta.Participant
+		r.state.ParticipantTokenHash[delta.ParticipantID] = delta.ParticipantTokenHash
+		if _, ok := r.state.Availability[delta.ParticipantID]; !ok {
+			r.state.Availability[delta.ParticipantID] = map[string]fileAvailabilityVote{}
+		}
+	case walDeltaHideParticipantByEvent:
+		if _, ok := r.state.HiddenEvents[delta.ParticipantID]; !ok {
+			r.state.HiddenEvents[delta.ParticipantID] = map[string]bool{}
+		}
+		r.state.HiddenEvents[delta.ParticipantID][delta.HiddenEventID] = true
+	}
 }
 
 func (r *FileRepo) StatePath() string {
@@ -366,7 +543,7 @@ func (r *FileRepo) CleanupExpired(_ context.Context) error {
 	if !changed {
 		return nil
 	}
-	return r.persistLocked()
+	return r.persistMutationLocked(nil, true)
 }
 
 func (r *FileRepo) DeleteExpiredBySlug(_ context.Context, slug string) error {
@@ -381,7 +558,7 @@ func (r *FileRepo) DeleteExpiredBySlug(_ context.Context, slug string) error {
 		return nil
 	}
 	r.removeEventDataLocked(rec.Event.ID, slug)
-	return r.persistLocked()
+	return r.persistMutationLocked(nil, true)
 }
 
 func (r *FileRepo) DeleteEvent(_ context.Context, slug string, organizerTokenHash string) error {
@@ -396,7 +573,7 @@ func (r *FileRepo) DeleteEvent(_ context.Context, slug string, organizerTokenHas
 		return ErrUnauthorized
 	}
 	r.removeEventDataLocked(rec.Event.ID, slug)
-	return r.persistLocked()
+	return r.persistMutationLocked(nil, true)
 }
 
 func (r *FileRepo) UpdateEventTitle(_ context.Context, slug string, organizerTokenHash string, title string) (models.Event, error) {
@@ -412,7 +589,7 @@ func (r *FileRepo) UpdateEventTitle(_ context.Context, slug string, organizerTok
 	}
 	rec.Event.Title = strings.TrimSpace(title)
 	r.state.Events[slug] = rec
-	if err := r.persistLocked(); err != nil {
+	if err := r.persistMutationLocked(nil, true); err != nil {
 		return models.Event{}, err
 	}
 	rec.Event.AccessPasscodeHash = strings.TrimSpace(rec.AccessPasscodeHash)
@@ -435,7 +612,11 @@ func (r *FileRepo) TouchEventAccess(_ context.Context, eventID string) error {
 	}
 	rec.Event.LastAccessedAt = now
 	r.state.Events[slug] = rec
-	return r.persistLocked()
+	return r.persistMutationLocked(&fileRepoWALDelta{
+		Type:           walDeltaTouchEventAccess,
+		EventID:        eventID,
+		LastAccessedAt: now.Format(time.RFC3339Nano),
+	}, false)
 }
 
 func (r *FileRepo) CreateEvent(_ context.Context, in CreateEventInput) (models.Event, error) {
@@ -501,7 +682,7 @@ func (r *FileRepo) CreateEvent(_ context.Context, in CreateEventInput) (models.E
 	r.state.EventSlots[ev.ID] = eventSlots
 
 	r.pruneToMaxEventsLocked()
-	if err := r.persistLocked(); err != nil {
+	if err := r.persistMutationLocked(nil, true); err != nil {
 		return models.Event{}, err
 	}
 	return ev, nil
@@ -570,10 +751,27 @@ func (r *FileRepo) CreateParticipant(_ context.Context, in CreateParticipantInpu
 	if _, ok := r.state.Availability[p.ID]; !ok {
 		r.state.Availability[p.ID] = map[string]fileAvailabilityVote{}
 	}
-	if err := r.persistLocked(); err != nil {
+	if err := r.persistMutationLocked(&fileRepoWALDelta{
+		Type:                 walDeltaCreateParticipant,
+		ParticipantID:        p.ID,
+		Participant:          &p,
+		ParticipantTokenHash: in.EditTokenHash,
+	}, false); err != nil {
 		return models.Participant{}, err
 	}
 	return p, nil
+}
+
+func (r *FileRepo) CountParticipantsByEvent(_ context.Context, eventID string) (int, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	count := 0
+	for _, participant := range r.state.Participants {
+		if participant.EventID == eventID {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func (r *FileRepo) ParticipantBelongsToEvent(_ context.Context, participantID string, eventID string) (bool, error) {
@@ -601,7 +799,11 @@ func (r *FileRepo) UpdateParticipantName(_ context.Context, participantID string
 	}
 	p.Name = name
 	r.state.Participants[participantID] = p
-	return r.persistLocked()
+	return r.persistMutationLocked(&fileRepoWALDelta{
+		Type:          walDeltaUpdateParticipantName,
+		ParticipantID: participantID,
+		Name:          name,
+	}, false)
 }
 
 func (r *FileRepo) UpdateParticipantTimezone(_ context.Context, participantID string, timezone string) error {
@@ -613,7 +815,11 @@ func (r *FileRepo) UpdateParticipantTimezone(_ context.Context, participantID st
 	}
 	p.Timezone = timezone
 	r.state.Participants[participantID] = p
-	return r.persistLocked()
+	return r.persistMutationLocked(&fileRepoWALDelta{
+		Type:          walDeltaUpdateParticipantTZ,
+		ParticipantID: participantID,
+		Timezone:      timezone,
+	}, false)
 }
 
 func (r *FileRepo) ReplaceAvailability(_ context.Context, participantID string, votes []AvailabilityVote) error {
@@ -631,7 +837,44 @@ func (r *FileRepo) ReplaceAvailability(_ context.Context, participantID string, 
 		}
 	}
 	r.state.Availability[participantID] = next
-	return r.persistLocked()
+	return r.persistMutationLocked(&fileRepoWALDelta{
+		Type:          walDeltaReplaceAvailability,
+		ParticipantID: participantID,
+		Votes:         next,
+	}, false)
+}
+
+func (r *FileRepo) UpdateParticipantTimezoneAndReplaceAvailability(_ context.Context, participantID string, timezone string, votes []AvailabilityVote) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.state.Participants[participantID]
+	if !ok {
+		return ErrNotFound
+	}
+	p.Timezone = timezone
+	r.state.Participants[participantID] = p
+	next := make(map[string]fileAvailabilityVote, len(votes))
+	for _, vote := range votes {
+		slotStart := vote.SlotStartUTC.UTC().Format(time.RFC3339)
+		next[slotStart] = fileAvailabilityVote{
+			SlotEndUTC: vote.SlotEndUTC.UTC().Format(time.RFC3339),
+			VoteType:   vote.VoteType,
+		}
+	}
+	r.state.Availability[participantID] = next
+	if err := r.appendWALRecordLocked(&fileRepoWALDelta{
+		Type:          walDeltaUpdateParticipantTZ,
+		ParticipantID: participantID,
+		Timezone:      timezone,
+	}); err != nil {
+		return err
+	}
+	r.mutationsSinceSnapshot++
+	return r.persistMutationLocked(&fileRepoWALDelta{
+		Type:          walDeltaReplaceAvailability,
+		ParticipantID: participantID,
+		Votes:         next,
+	}, false)
 }
 
 func (r *FileRepo) GetHeatmap(_ context.Context, eventID string) ([]models.HeatmapSlot, error) {
@@ -746,6 +989,16 @@ func (r *FileRepo) GetParticipants(_ context.Context, eventID string) ([]models.
 	return out, nil
 }
 
+func (r *FileRepo) GetParticipantByID(_ context.Context, participantID string) (models.Participant, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	participant, ok := r.state.Participants[participantID]
+	if !ok {
+		return models.Participant{}, ErrNotFound
+	}
+	return participant, nil
+}
+
 func (r *FileRepo) getParticipantAvailabilityByTypeLocked(participantID string, voteType string) []string {
 	votes := r.state.Availability[participantID]
 	if len(votes) == 0 {
@@ -786,7 +1039,11 @@ func (r *FileRepo) HideParticipantEvent(_ context.Context, participantID string,
 		r.state.HiddenEvents[participantID] = map[string]bool{}
 	}
 	r.state.HiddenEvents[participantID][eventID] = true
-	return r.persistLocked()
+	return r.persistMutationLocked(&fileRepoWALDelta{
+		Type:          walDeltaHideParticipantByEvent,
+		ParticipantID: participantID,
+		HiddenEventID: eventID,
+	}, false)
 }
 
 func (r *FileRepo) IsParticipantEventHidden(_ context.Context, participantID string, eventID string) (bool, error) {
@@ -857,7 +1114,7 @@ func (r *FileRepo) LockEvent(_ context.Context, slug string, organizerTokenHash 
 		rec.Event.LockedSlotEndUTC = nil
 	}
 	r.state.Events[slug] = rec
-	if err := r.persistLocked(); err != nil {
+	if err := r.persistMutationLocked(nil, true); err != nil {
 		return models.Event{}, err
 	}
 	rec.Event.AccessPasscodeHash = strings.TrimSpace(rec.AccessPasscodeHash)
@@ -895,7 +1152,7 @@ func (r *FileRepo) UpsertCalendarConnection(_ context.Context, in UpsertCalendar
 	conn.UpdatedAt = now
 	r.state.CalendarConnections[key] = conn
 
-	if err := r.persistLocked(); err != nil {
+	if err := r.persistMutationLocked(nil, true); err != nil {
 		return CalendarConnection{}, err
 	}
 	return conn, nil
@@ -940,7 +1197,7 @@ func (r *FileRepo) DeleteCalendarConnection(_ context.Context, eventID string, p
 	}
 	delete(r.state.CalendarConnections, key)
 	delete(r.state.CalendarCalendars, conn.ID)
-	return r.persistLocked()
+	return r.persistMutationLocked(nil, true)
 }
 
 func (r *FileRepo) ReplaceCalendarConnectionCalendars(_ context.Context, connectionID string, calendars []CalendarConnectionCalendar) error {
@@ -960,7 +1217,7 @@ func (r *FileRepo) ReplaceCalendarConnectionCalendars(_ context.Context, connect
 		return next[i].ProviderCalendarID < next[j].ProviderCalendarID
 	})
 	r.state.CalendarCalendars[connectionID] = next
-	return r.persistLocked()
+	return r.persistMutationLocked(nil, true)
 }
 
 func (r *FileRepo) ListCalendarConnectionCalendars(_ context.Context, connectionID string) ([]CalendarConnectionCalendar, error) {
@@ -1014,5 +1271,5 @@ func (r *FileRepo) UpdateCalendarConnectionSelections(_ context.Context, connect
 	}
 
 	r.state.CalendarCalendars[connectionID] = calendars
-	return r.persistLocked()
+	return r.persistMutationLocked(nil, true)
 }

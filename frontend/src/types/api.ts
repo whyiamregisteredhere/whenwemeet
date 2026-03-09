@@ -55,6 +55,7 @@ export type EventView = {
   event: EventRecord;
   event_slots: EventSlot[];
   participants: Participant[];
+  participant_count?: number;
   heatmap: HeatmapSlot[];
   my_availability: string[];
   my_if_needed_availability?: string[];
@@ -74,6 +75,10 @@ export type EventLongPollResponse = {
   updated: boolean;
   reason: 'event_updated' | 'timeout';
   server_time: string;
+  revision: number;
+  client_hint_retry_ms?: number;
+  client_hint_timeout_ms?: number;
+  degraded_mode_recommended?: boolean;
 };
 
 export type CreateEventPayload = {

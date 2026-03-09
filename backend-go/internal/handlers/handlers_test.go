@@ -219,6 +219,18 @@ func (r *handlersFakeRepo) CreateParticipant(_ context.Context, in repository.Cr
 	return p, nil
 }
 
+func (r *handlersFakeRepo) CountParticipantsByEvent(_ context.Context, eventID string) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	count := 0
+	for _, participant := range r.participantsByID {
+		if participant.EventID == eventID {
+			count++
+		}
+	}
+	return count, nil
+}
+
 func (r *handlersFakeRepo) ParticipantBelongsToEvent(_ context.Context, participantID string, eventID string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -268,6 +280,24 @@ func (r *handlersFakeRepo) ReplaceAvailability(_ context.Context, participantID 
 	if _, ok := r.participantsByID[participantID]; !ok {
 		return repository.ErrNotFound
 	}
+
+	next := map[string]string{}
+	for _, vote := range votes {
+		next[vote.SlotStartUTC.UTC().Format(time.RFC3339)] = vote.VoteType
+	}
+	r.availabilityByPartID[participantID] = next
+	return nil
+}
+
+func (r *handlersFakeRepo) UpdateParticipantTimezoneAndReplaceAvailability(_ context.Context, participantID string, timezone string, votes []repository.AvailabilityVote) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.participantsByID[participantID]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	p.Timezone = timezone
+	r.participantsByID[participantID] = p
 
 	next := map[string]string{}
 	for _, vote := range votes {
@@ -373,6 +403,16 @@ func (r *handlersFakeRepo) GetParticipants(_ context.Context, eventID string) ([
 		out = append(out, participant)
 	}
 	return out, nil
+}
+
+func (r *handlersFakeRepo) GetParticipantByID(_ context.Context, participantID string) (models.Participant, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	participant, ok := r.participantsByID[participantID]
+	if !ok {
+		return models.Participant{}, repository.ErrNotFound
+	}
+	return participant, nil
 }
 
 func (r *handlersFakeRepo) GetParticipantAvailability(_ context.Context, participantID string) ([]string, error) {
@@ -886,6 +926,36 @@ func TestCreateParticipant_RequiresNameWhenNotAnonymous(t *testing.T) {
 	}
 }
 
+func TestCreateParticipant_EnforcesPerEventParticipantLimit(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	for i := 0; i < 100; i++ {
+		resp := performRequest(
+			r,
+			http.MethodPost,
+			fmt.Sprintf("/api/events/%s/participants", slug),
+			fmt.Sprintf(`{"name":"User %d","timezone":"UTC"}`, i+1),
+		)
+		if resp.Code != http.StatusCreated {
+			t.Fatalf("expected participant create 201 at index %d, got %d body=%s", i, resp.Code, resp.Body.String())
+		}
+	}
+
+	overflowResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/participants", slug),
+		`{"name":"Overflow","timezone":"UTC"}`,
+	)
+	if overflowResp.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 after participant cap reached, got %d body=%s", overflowResp.Code, overflowResp.Body.String())
+	}
+	if !strings.Contains(strings.ToLower(overflowResp.Body.String()), "limit reached") {
+		t.Fatalf("expected limit reached error message, got %s", overflowResp.Body.String())
+	}
+}
+
 func TestCreateParticipant_AllowsEmptyNameWhenEventAnonymousModeEnabled(t *testing.T) {
 	r := newHandlersTestRouter()
 	createResp := performRequest(r, http.MethodPost, "/api/events", `{
@@ -1125,6 +1195,28 @@ func TestLockEvent_InvalidOrganizerToken_Returns401(t *testing.T) {
 	)
 	if resp.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestLockEvent_IdempotencyKeyReturnsCachedResponse(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	payload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	headers := map[string]string{
+		"X-Idempotency-Key": "lock:" + slug + ":2026-01-10T09:00:00Z",
+	}
+
+	first := performRequestWithHeaders(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), payload, headers)
+	if first.Code != http.StatusOK {
+		t.Fatalf("expected first lock request to succeed, got %d body=%s", first.Code, first.Body.String())
+	}
+
+	second := performRequestWithHeaders(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), payload, headers)
+	if second.Code != http.StatusOK {
+		t.Fatalf("expected second idempotent lock request to return cached success, got %d body=%s", second.Code, second.Body.String())
+	}
+	if second.Body.String() != first.Body.String() {
+		t.Fatalf("expected cached idempotent response body to match first response")
 	}
 }
 

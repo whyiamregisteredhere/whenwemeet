@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -15,31 +16,61 @@ import (
 
 const defaultStreamPublishMinInterval = 3 * time.Second
 
+type HandlerOptions struct {
+	StreamSoftPerEvent     int
+	StreamSoftGlobal       int
+	StreamDegradedPerEvent int
+	StreamDegradedGlobal   int
+	StreamMaxPerEvent      int
+	StreamMaxGlobal        int
+	StreamRetryAfter       time.Duration
+	StreamDegradedTimeout  time.Duration
+	StreamDegradedRetry    time.Duration
+	LockIdempotencyTTL     time.Duration
+}
+
 type Handler struct {
-	svc            *service.Service
-	streams        *eventStreamBroker
-	reminders      *reminderStore
-	webhooks       *webhookStore
-	calendarWB     *calendarWritebackStore
-	finalizeMailer finalizeEmailSender
-	groups         *groupStore
-	traffic        *trafficGateStore
-	calendarOAuth  *calendarOAuthService
-	webhookHTTP    *http.Client
+	svc             *service.Service
+	streams         *eventStreamBroker
+	reminders       *reminderStore
+	webhooks        *webhookStore
+	calendarWB      *calendarWritebackStore
+	finalizeMailer  finalizeEmailSender
+	groups          *groupStore
+	traffic         *trafficGateStore
+	calendarOAuth   *calendarOAuthService
+	webhookHTTP     *http.Client
+	lockIdempotency *idempotencyStore
 }
 
 func New(svc *service.Service) *Handler {
+	return NewWithOptions(svc, HandlerOptions{})
+}
+
+func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 	return &Handler{
-		svc:            svc,
-		streams:        newEventStreamBroker(defaultStreamPublishMinInterval),
-		reminders:      newReminderStore(),
-		webhooks:       newWebhookStore(),
-		calendarWB:     newCalendarWritebackStore(),
-		finalizeMailer: newFinalizeEmailSenderFromEnv(),
-		groups:         newGroupStore(),
-		traffic:        newTrafficGateStore(),
-		calendarOAuth:  newCalendarOAuthServiceFromEnv(),
-		webhookHTTP:    &http.Client{},
+		svc: svc,
+		streams: newEventStreamBroker(eventStreamBrokerOptions{
+			MinInterval:         defaultStreamPublishMinInterval,
+			SoftPerEvent:        opts.StreamSoftPerEvent,
+			SoftGlobal:          opts.StreamSoftGlobal,
+			DegradedPerEvent:    opts.StreamDegradedPerEvent,
+			DegradedGlobal:      opts.StreamDegradedGlobal,
+			MaxPerEvent:         opts.StreamMaxPerEvent,
+			MaxGlobal:           opts.StreamMaxGlobal,
+			RetryAfter:          opts.StreamRetryAfter,
+			DegradedTimeoutHint: opts.StreamDegradedTimeout,
+			DegradedRetryHint:   opts.StreamDegradedRetry,
+		}),
+		reminders:       newReminderStore(),
+		webhooks:        newWebhookStore(),
+		calendarWB:      newCalendarWritebackStore(),
+		finalizeMailer:  newFinalizeEmailSenderFromEnv(),
+		groups:          newGroupStore(),
+		traffic:         newTrafficGateStore(),
+		calendarOAuth:   newCalendarOAuthServiceFromEnv(),
+		webhookHTTP:     &http.Client{},
+		lockIdempotency: newIdempotencyStore(opts.LockIdempotencyTTL),
 	}
 }
 
@@ -93,7 +124,10 @@ func (h *Handler) Register(r *gin.Engine) {
 }
 
 func (h *Handler) healthz(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	c.JSON(http.StatusOK, gin.H{
+		"status": "ok",
+		"stream": h.streams.Stats(),
+	})
 }
 
 func (h *Handler) createEvent(c *gin.Context) {
@@ -136,8 +170,9 @@ func (h *Handler) getEvent(c *gin.Context) {
 	participantID := strings.TrimSpace(c.GetHeader("X-Participant-Id"))
 	editToken := strings.TrimSpace(c.GetHeader("X-Edit-Token"))
 	organizerToken := strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
+	viewMode := strings.TrimSpace(c.DefaultQuery("view", "auto"))
 
-	out, err := h.svc.GetEvent(c.Request.Context(), slug, participantID, editToken, organizerToken)
+	out, err := h.svc.GetEvent(c.Request.Context(), slug, participantID, editToken, organizerToken, viewMode)
 	if err != nil {
 		h.handleErr(c, err)
 		return
@@ -262,6 +297,60 @@ func (h *Handler) lockEvent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	idempotencyHeader := strings.TrimSpace(c.GetHeader("X-Idempotency-Key"))
+	storeKey := ""
+	if idempotencyHeader != "" {
+		storeKey = strings.Join([]string{
+			"lock-event",
+			slug,
+			req.OrganizerToken,
+			idempotencyHeader,
+		}, "|")
+	}
+
+	if storeKey != "" {
+		entry, owner := h.lockIdempotency.begin(storeKey)
+		if !owner {
+			select {
+			case <-c.Request.Context().Done():
+				c.JSON(http.StatusRequestTimeout, gin.H{"error": "request canceled"})
+				return
+			case <-entry.ready:
+			}
+			if entry.statusCode > 0 {
+				c.Data(entry.statusCode, "application/json; charset=utf-8", entry.body)
+				return
+			}
+			c.JSON(http.StatusConflict, gin.H{"error": "idempotent request in failed state"})
+			return
+		}
+		out, err := h.svc.LockEvent(c.Request.Context(), slug, req)
+		if err != nil {
+			h.lockIdempotency.abort(storeKey)
+			h.handleErr(c, err)
+			return
+		}
+		h.streams.Publish(slug)
+		h.emitWebhook(slug, "poll.completed", gin.H{
+			"locked_slots": len(out.Event.LockedSlotStartUTCList),
+		})
+		h.tryAutoCalendarWriteback(slug, req.OrganizerToken)
+		origin := strings.TrimSpace(c.GetHeader("Origin"))
+		if origin == "" {
+			origin = baseURL(c)
+		}
+		go h.sendFinalizeNotificationEmails(slug, req.OrganizerToken, origin)
+		body, marshalErr := json.Marshal(out)
+		if marshalErr != nil {
+			h.lockIdempotency.abort(storeKey)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			return
+		}
+		h.lockIdempotency.complete(storeKey, http.StatusOK, body)
+		c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+		return
+	}
+
 	out, err := h.svc.LockEvent(c.Request.Context(), slug, req)
 	if err != nil {
 		h.handleErr(c, err)
@@ -314,6 +403,10 @@ func (h *Handler) handleErr(c *gin.Context, err error) {
 		}
 		if strings.Contains(msg, "already taken") {
 			c.JSON(http.StatusConflict, gin.H{"error": msg})
+			return
+		}
+		if strings.Contains(msg, "limit reached") {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": msg})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})

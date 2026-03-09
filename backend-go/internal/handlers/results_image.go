@@ -24,7 +24,7 @@ func (h *Handler) resultsImage(c *gin.Context) {
 		return
 	}
 
-	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", "")
+	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", "", "expanded")
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})

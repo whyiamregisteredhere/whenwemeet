@@ -174,7 +174,7 @@ func (h *Handler) loadOrganizerEventView(ctx context.Context, slug string, organ
 	if token == "" {
 		return service.EventView{}, repository.ErrUnauthorized
 	}
-	view, err := h.svc.GetEvent(ctx, slug, "", "", token)
+	view, err := h.svc.GetEvent(ctx, slug, "", "", token, "expanded")
 	if err != nil {
 		return service.EventView{}, err
 	}

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"commontime-go/internal/models"
@@ -38,6 +39,8 @@ const (
 	defaultExpirationDays   = 14
 	minExpirationDays       = 1
 	maxExpirationDays       = 30
+	maxParticipantsPerEvent = 100
+	eventReadCacheTTL       = 2 * time.Second
 )
 
 var (
@@ -64,11 +67,25 @@ var (
 )
 
 type Service struct {
-	repo repository.EventRepository
+	repo    repository.EventRepository
+	cacheMu sync.RWMutex
+	cache   map[string]cachedEventReadModel
 }
 
 func New(repo repository.EventRepository) *Service {
-	return &Service{repo: repo}
+	return &Service{
+		repo:  repo,
+		cache: map[string]cachedEventReadModel{},
+	}
+}
+
+type cachedEventReadModel struct {
+	loadedAt     time.Time
+	eventSlots   []models.EventSlot
+	participants []models.Participant
+	heatmap      []models.HeatmapSlot
+	lockedSlots  []repository.LockedSlot
+	slotVotes    map[string][]SlotVoteParticipant
 }
 
 type ProposedSlotInput struct {
@@ -101,6 +118,7 @@ type EventView struct {
 	Event                    models.Event                     `json:"event"`
 	EventSlots               []models.EventSlot               `json:"event_slots"`
 	Participants             []models.Participant             `json:"participants"`
+	ParticipantCount         int                              `json:"participant_count"`
 	Heatmap                  []models.HeatmapSlot             `json:"heatmap"`
 	MyAvailability           []string                         `json:"my_availability,omitempty"`
 	MyIfNeededAvailability   []string                         `json:"my_if_needed_availability,omitempty"`
@@ -362,28 +380,13 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 	return CreateEventOutput{}, fmt.Errorf("failed to allocate unique slug")
 }
 
-func (s *Service) GetEvent(ctx context.Context, slug string, participantID string, editToken string, organizerToken string) (EventView, error) {
+func (s *Service) GetEvent(ctx context.Context, slug string, participantID string, editToken string, organizerToken string, responseMode string) (EventView, error) {
 	ev, err := s.repo.GetEventBySlug(ctx, slug)
 	if err != nil {
 		return EventView{}, err
 	}
 	ev.AccessPasscodeRequired = strings.TrimSpace(ev.AccessPasscodeHash) != ""
 	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
-		return EventView{}, err
-	}
-
-	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
-	if err != nil {
-		return EventView{}, err
-	}
-
-	participants, err := s.repo.GetParticipants(ctx, ev.ID)
-	if err != nil {
-		return EventView{}, err
-	}
-
-	heatmap, err := s.repo.GetHeatmap(ctx, ev.ID)
-	if err != nil {
 		return EventView{}, err
 	}
 
@@ -394,18 +397,25 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 		}
 	}
 
-	out := EventView{
-		Event:           ev,
-		EventSlots:      eventSlots,
-		Participants:    participants,
-		Heatmap:         heatmap,
-		IsOrganizerView: isOrganizerView,
-	}
+	trimmedMode := strings.ToLower(strings.TrimSpace(responseMode))
+	compactRequested := trimmedMode == "compact"
+	compactMode := !isOrganizerView && compactRequested
 
-	lockedSlots, err := s.repo.GetLockedSlots(ctx, ev.ID)
+	includeParticipants := isOrganizerView || !compactMode
+	readModel, err := s.getCachedEventReadModel(ctx, ev.ID, includeParticipants, isOrganizerView)
 	if err != nil {
 		return EventView{}, err
 	}
+
+	out := EventView{
+		Event:           ev,
+		EventSlots:      readModel.eventSlots,
+		Participants:    readModel.participants,
+		Heatmap:         readModel.heatmap,
+		IsOrganizerView: isOrganizerView,
+	}
+
+	lockedSlots := readModel.lockedSlots
 	if len(lockedSlots) > 0 {
 		out.Event.LockedSlotStartUTCList = make([]string, 0, len(lockedSlots))
 		for _, slot := range lockedSlots {
@@ -443,7 +453,21 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 		}
 	}
 
-	if !isOrganizerView {
+	if compactMode {
+		participantCount, countErr := s.repo.CountParticipantsByEvent(ctx, ev.ID)
+		if countErr != nil {
+			return EventView{}, countErr
+		}
+		out.ParticipantCount = participantCount
+		if authorizedParticipantID != "" {
+			currentParticipant, participantErr := s.repo.GetParticipantByID(ctx, authorizedParticipantID)
+			if participantErr == nil && currentParticipant.EventID == ev.ID {
+				out.Participants = []models.Participant{currentParticipant}
+			}
+		} else {
+			out.Participants = []models.Participant{}
+		}
+	} else if !isOrganizerView {
 		redacted := make([]models.Participant, len(out.Participants))
 		copy(redacted, out.Participants)
 		for i := range redacted {
@@ -454,13 +478,57 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 		}
 		out.Participants = redacted
 	}
+	if out.ParticipantCount == 0 {
+		out.ParticipantCount = len(out.Participants)
+	}
 
 	if isOrganizerView {
-		slotVoters, err := s.repo.GetSlotVoters(ctx, ev.ID)
+		out.SlotVotes = cloneSlotVotesMap(readModel.slotVotes)
+	}
+
+	return out, nil
+}
+
+func (s *Service) ValidateEventStream(ctx context.Context, slug string) error {
+	_, err := s.repo.GetEventBySlug(ctx, slug)
+	return err
+}
+
+func (s *Service) getCachedEventReadModel(ctx context.Context, eventID string, includeParticipants bool, includeOrganizerVotes bool) (cachedEventReadModel, error) {
+	s.cacheMu.RLock()
+	cached, ok := s.cache[eventID]
+	if ok && time.Since(cached.loadedAt) < eventReadCacheTTL && (!includeOrganizerVotes || cached.slotVotes != nil) && (!includeParticipants || cached.participants != nil) {
+		s.cacheMu.RUnlock()
+		return cloneCachedEventReadModel(cached), nil
+	}
+	s.cacheMu.RUnlock()
+
+	eventSlots, err := s.repo.GetEventSlots(ctx, eventID)
+	if err != nil {
+		return cachedEventReadModel{}, err
+	}
+	participants := []models.Participant(nil)
+	if includeParticipants {
+		participants, err = s.repo.GetParticipants(ctx, eventID)
 		if err != nil {
-			return EventView{}, err
+			return cachedEventReadModel{}, err
 		}
-		votes := make(map[string][]SlotVoteParticipant)
+	}
+	heatmap, err := s.repo.GetHeatmap(ctx, eventID)
+	if err != nil {
+		return cachedEventReadModel{}, err
+	}
+	lockedSlots, err := s.repo.GetLockedSlots(ctx, eventID)
+	if err != nil {
+		return cachedEventReadModel{}, err
+	}
+	var votes map[string][]SlotVoteParticipant
+	if includeOrganizerVotes {
+		slotVoters, err := s.repo.GetSlotVoters(ctx, eventID)
+		if err != nil {
+			return cachedEventReadModel{}, err
+		}
+		votes = make(map[string][]SlotVoteParticipant)
 		for _, voter := range slotVoters {
 			name := strings.TrimSpace(voter.ParticipantName)
 			anonymous := name == ""
@@ -473,18 +541,59 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 				Anonymous:     anonymous,
 			})
 		}
-		out.SlotVotes = votes
 	}
 
-	return out, nil
+	fresh := cachedEventReadModel{
+		loadedAt:     time.Now(),
+		eventSlots:   append([]models.EventSlot(nil), eventSlots...),
+		participants: append([]models.Participant(nil), participants...),
+		heatmap:      append([]models.HeatmapSlot(nil), heatmap...),
+		lockedSlots:  append([]repository.LockedSlot(nil), lockedSlots...),
+		slotVotes:    cloneSlotVotesMap(votes),
+	}
+
+	s.cacheMu.Lock()
+	existing, exists := s.cache[eventID]
+	if exists && time.Since(existing.loadedAt) < eventReadCacheTTL && (!includeOrganizerVotes || existing.slotVotes != nil) {
+		s.cacheMu.Unlock()
+		return cloneCachedEventReadModel(existing), nil
+	}
+	s.cache[eventID] = fresh
+	s.cacheMu.Unlock()
+	return cloneCachedEventReadModel(fresh), nil
 }
 
-func (s *Service) ValidateEventStream(ctx context.Context, slug string) error {
-	ev, err := s.repo.GetEventBySlug(ctx, slug)
-	if err != nil {
-		return err
+func cloneSlotVotesMap(in map[string][]SlotVoteParticipant) map[string][]SlotVoteParticipant {
+	if in == nil {
+		return nil
 	}
-	return s.repo.TouchEventAccess(ctx, ev.ID)
+	out := make(map[string][]SlotVoteParticipant, len(in))
+	for key, voters := range in {
+		row := make([]SlotVoteParticipant, len(voters))
+		copy(row, voters)
+		out[key] = row
+	}
+	return out
+}
+
+func cloneCachedEventReadModel(in cachedEventReadModel) cachedEventReadModel {
+	return cachedEventReadModel{
+		loadedAt:     in.loadedAt,
+		eventSlots:   append([]models.EventSlot(nil), in.eventSlots...),
+		participants: append([]models.Participant(nil), in.participants...),
+		heatmap:      append([]models.HeatmapSlot(nil), in.heatmap...),
+		lockedSlots:  append([]repository.LockedSlot(nil), in.lockedSlots...),
+		slotVotes:    cloneSlotVotesMap(in.slotVotes),
+	}
+}
+
+func (s *Service) invalidateEventCache(eventID string) {
+	if strings.TrimSpace(eventID) == "" {
+		return
+	}
+	s.cacheMu.Lock()
+	delete(s.cache, eventID)
+	s.cacheMu.Unlock()
 }
 
 func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateParticipantInput) (CreateParticipantOutput, error) {
@@ -521,6 +630,13 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
 		return CreateParticipantOutput{}, err
 	}
+	participantCount, err := s.repo.CountParticipantsByEvent(ctx, ev.ID)
+	if err != nil {
+		return CreateParticipantOutput{}, err
+	}
+	if participantCount >= maxParticipantsPerEvent {
+		return CreateParticipantOutput{}, fmt.Errorf("participant limit reached for this event")
+	}
 	effectiveAnonymous := in.Anonymous || ev.AnonymousMode
 	if !effectiveAnonymous && trimmedName == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("name is required")
@@ -547,6 +663,7 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	if err != nil {
 		return CreateParticipantOutput{}, err
 	}
+	s.invalidateEventCache(ev.ID)
 
 	return CreateParticipantOutput{Participant: p, EditToken: token}, nil
 }
@@ -570,6 +687,7 @@ func (s *Service) UpdateEvent(ctx context.Context, slug string, in UpdateEventIn
 	if err != nil {
 		return UpdateEventOutput{}, err
 	}
+	s.invalidateEventCache(updated.ID)
 	return UpdateEventOutput{Event: updated}, nil
 }
 
@@ -606,10 +724,6 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 	}
 	if hidden {
 		return ReplaceAvailabilityOutput{}, repository.ErrNotFound
-	}
-
-	if err := s.repo.UpdateParticipantTimezone(ctx, participantID, in.Timezone); err != nil {
-		return ReplaceAvailabilityOutput{}, err
 	}
 
 	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
@@ -685,9 +799,10 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 		return votes[i].SlotStartUTC.Before(votes[j].SlotStartUTC)
 	})
 
-	if err := s.repo.ReplaceAvailability(ctx, participantID, votes); err != nil {
+	if err := s.repo.UpdateParticipantTimezoneAndReplaceAvailability(ctx, participantID, in.Timezone, votes); err != nil {
 		return ReplaceAvailabilityOutput{}, err
 	}
+	s.invalidateEventCache(ev.ID)
 
 	heatmap, err := s.repo.GetHeatmap(ctx, ev.ID)
 	if err != nil {
@@ -722,7 +837,11 @@ func (s *Service) HideParticipantEvent(ctx context.Context, slug string, partici
 		return err
 	}
 
-	return s.repo.HideParticipantEvent(ctx, participantID, ev.ID)
+	if err := s.repo.HideParticipantEvent(ctx, participantID, ev.ID); err != nil {
+		return err
+	}
+	s.invalidateEventCache(ev.ID)
+	return nil
 }
 
 func (s *Service) UpdateParticipant(ctx context.Context, slug string, participantID string, in UpdateParticipantInput) (UpdateParticipantOutput, error) {
@@ -753,6 +872,7 @@ func (s *Service) UpdateParticipant(ctx context.Context, slug string, participan
 	if err := s.repo.UpdateParticipantName(ctx, participantID, name); err != nil {
 		return UpdateParticipantOutput{}, err
 	}
+	s.invalidateEventCache(ev.ID)
 
 	participants, err := s.repo.GetParticipants(ctx, ev.ID)
 	if err != nil {
@@ -822,6 +942,7 @@ func (s *Service) LockEvent(ctx context.Context, slug string, in LockEventInput)
 	if err != nil {
 		return LockEventOutput{}, err
 	}
+	s.invalidateEventCache(ev.ID)
 	locked.LockedSlotStartUTCList = make([]string, 0, len(lockedSlots))
 	for _, slot := range lockedSlots {
 		locked.LockedSlotStartUTCList = append(locked.LockedSlotStartUTCList, slot.SlotStartUTC)

@@ -43,6 +43,17 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
+export class ApiError extends Error {
+  status: number;
+  retryAfterMs?: number;
+  constructor(message: string, status: number, retryAfterMs?: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -54,13 +65,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     const body = await res.text();
+    const retryAfterRaw = res.headers.get('Retry-After');
+    let retryAfterMs: number | undefined;
+    if (retryAfterRaw) {
+      const retryAfterSeconds = Number.parseFloat(retryAfterRaw);
+      if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+        retryAfterMs = Math.round(retryAfterSeconds * 1000);
+      }
+    }
+    let message = body || `HTTP ${res.status}`;
     try {
       const parsed = JSON.parse(body);
-      const message = parsed.error || parsed.detail || `HTTP ${res.status}`;
-      throw new Error(message);
+      message = parsed.error || parsed.detail || message;
     } catch {
-      throw new Error(body || `HTTP ${res.status}`);
+      // Leave message as raw response text.
     }
+    throw new ApiError(message, res.status, retryAfterMs);
   }
 
   const text = await res.text();
@@ -86,6 +106,7 @@ type GetEventOptions = {
   participantId?: string;
   editToken?: string;
   organizerToken?: string;
+  viewMode?: 'auto' | 'compact' | 'expanded';
 };
 
 export function getEvent(slug: string, options?: GetEventOptions): Promise<EventView> {
@@ -97,13 +118,19 @@ export function getEvent(slug: string, options?: GetEventOptions): Promise<Event
   if (options?.organizerToken) {
     headers['X-Organizer-Token'] = options.organizerToken;
   }
-  return request(`/api/events/${slug}`, {
+  const params = new URLSearchParams();
+  if (options?.viewMode) {
+    params.set('view', options.viewMode);
+  }
+  const query = params.toString();
+  return request(`/api/events/${slug}${query ? `?${query}` : ''}`, {
     headers
   });
 }
 
 type WaitForEventUpdateOptions = {
   timeoutMs?: number;
+  sinceRevision?: number;
   signal?: AbortSignal;
 };
 
@@ -111,6 +138,9 @@ export function waitForEventUpdate(slug: string, options: WaitForEventUpdateOpti
   const params = new URLSearchParams();
   if (typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs)) {
     params.set('timeout_ms', String(Math.round(options.timeoutMs)));
+  }
+  if (typeof options.sinceRevision === 'number' && Number.isFinite(options.sinceRevision) && options.sinceRevision >= 0) {
+    params.set('since_revision', String(Math.floor(options.sinceRevision)));
   }
   const query = params.toString();
   const encodedSlug = encodeURIComponent(slug);
@@ -283,10 +313,17 @@ export function hideParticipantEvent(
 export function lockEvent(
   slug: string,
   organizerToken: string,
-  slotStartsUTC: string[]
+  slotStartsUTC: string[],
+  options?: { idempotencyKey?: string }
 ): Promise<{ event: { locked_slot_start_utc: string | null; locked_slot_end_utc: string | null; locked_slot_start_utc_list?: string[]; is_locked: boolean } }> {
+  const headers: Record<string, string> = {};
+  const idempotencyKey = options?.idempotencyKey?.trim();
+  if (idempotencyKey) {
+    headers['X-Idempotency-Key'] = idempotencyKey;
+  }
   return request(`/api/events/${slug}/lock`, {
     method: 'POST',
+    headers,
     body: JSON.stringify({ organizer_token: organizerToken, slot_start_utc_list: slotStartsUTC })
   });
 }

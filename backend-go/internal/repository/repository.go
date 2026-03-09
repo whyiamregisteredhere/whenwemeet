@@ -123,14 +123,17 @@ type EventRepository interface {
 	VerifyOrganizerToken(ctx context.Context, slug string, tokenHash string) error
 	GetEventSlots(ctx context.Context, eventID string) ([]models.EventSlot, error)
 	CreateParticipant(ctx context.Context, in CreateParticipantInput) (models.Participant, error)
+	CountParticipantsByEvent(ctx context.Context, eventID string) (int, error)
 	ParticipantBelongsToEvent(ctx context.Context, participantID string, eventID string) (bool, error)
 	VerifyParticipantToken(ctx context.Context, participantID string, tokenHash string) error
 	UpdateParticipantName(ctx context.Context, participantID string, name string) error
 	UpdateParticipantTimezone(ctx context.Context, participantID string, timezone string) error
+	UpdateParticipantTimezoneAndReplaceAvailability(ctx context.Context, participantID string, timezone string, votes []AvailabilityVote) error
 	ReplaceAvailability(ctx context.Context, participantID string, votes []AvailabilityVote) error
 	GetHeatmap(ctx context.Context, eventID string) ([]models.HeatmapSlot, error)
 	GetSlotVoters(ctx context.Context, eventID string) ([]SlotVoter, error)
 	GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error)
+	GetParticipantByID(ctx context.Context, participantID string) (models.Participant, error)
 	GetParticipantAvailability(ctx context.Context, participantID string) ([]string, error)
 	GetParticipantIfNeededAvailability(ctx context.Context, participantID string) ([]string, error)
 	GetParticipantCannotMakeAvailability(ctx context.Context, participantID string) ([]string, error)
@@ -347,6 +350,14 @@ func (r *PostgresRepo) CreateParticipant(ctx context.Context, in CreateParticipa
 	return p, nil
 }
 
+func (r *PostgresRepo) CountParticipantsByEvent(ctx context.Context, eventID string) (int, error) {
+	var count int
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM participants WHERE event_id = $1`, eventID).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 func (r *PostgresRepo) ParticipantBelongsToEvent(ctx context.Context, participantID string, eventID string) (bool, error) {
 	var ok bool
 	err := r.pool.QueryRow(ctx, `
@@ -402,6 +413,45 @@ func (r *PostgresRepo) ReplaceAvailability(ctx context.Context, participantID st
 	}
 	defer tx.Rollback(ctx)
 
+	if _, err := tx.Exec(ctx, `DELETE FROM availability WHERE participant_id = $1`, participantID); err != nil {
+		return err
+	}
+
+	if len(votes) > 0 {
+		batch := &pgx.Batch{}
+		for _, vote := range votes {
+			batch.Queue(`
+				INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type)
+				VALUES ($1,$2,$3,$4,$5)
+				ON CONFLICT (participant_id, slot_start_utc) DO UPDATE
+				SET slot_end_utc = EXCLUDED.slot_end_utc, vote_type = EXCLUDED.vote_type
+			`, uuid.NewString(), participantID, vote.SlotStartUTC.UTC(), vote.SlotEndUTC.UTC(), vote.VoteType)
+		}
+		results := tx.SendBatch(ctx, batch)
+		for i := 0; i < len(votes); i++ {
+			if _, err := results.Exec(); err != nil {
+				results.Close()
+				return err
+			}
+		}
+		if err := results.Close(); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit(ctx)
+}
+
+func (r *PostgresRepo) UpdateParticipantTimezoneAndReplaceAvailability(ctx context.Context, participantID string, timezone string, votes []AvailabilityVote) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `UPDATE participants SET timezone = $2 WHERE id = $1`, participantID, timezone); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM availability WHERE participant_id = $1`, participantID); err != nil {
 		return err
 	}
@@ -527,6 +577,22 @@ func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]m
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+func (r *PostgresRepo) GetParticipantByID(ctx context.Context, participantID string) (models.Participant, error) {
+	row := r.pool.QueryRow(ctx, `
+		SELECT id, event_id, name, timezone, notification_email, notify_on_finalize, created_at
+		FROM participants
+		WHERE id = $1
+	`, participantID)
+	var p models.Participant
+	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.Participant{}, ErrNotFound
+		}
+		return models.Participant{}, err
+	}
+	return p, nil
 }
 
 func (r *PostgresRepo) GetParticipantAvailability(ctx context.Context, participantID string) ([]string, error) {

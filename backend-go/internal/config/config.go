@@ -25,6 +25,16 @@ type Config struct {
 	RateLimitRPS              float64
 	RateLimitBurst            int
 	MaxBodyBytes              int64
+	StreamSoftPerEvent        int
+	StreamSoftGlobal          int
+	StreamDegradedPerEvent    int
+	StreamDegradedGlobal      int
+	StreamMaxPerEvent         int
+	StreamMaxGlobal           int
+	StreamRetryAfter          time.Duration
+	StreamDegradedTimeout     time.Duration
+	StreamDegradedRetry       time.Duration
+	LockIdempotencyTTL        time.Duration
 }
 
 func Load() (Config, error) {
@@ -45,6 +55,16 @@ func Load() (Config, error) {
 		RateLimitRPS:              getEnvFloat("RATE_LIMIT_RPS", 5),
 		RateLimitBurst:            getEnvInt("RATE_LIMIT_BURST", 20),
 		MaxBodyBytes:              int64(getEnvInt("MAX_BODY_BYTES", 1048576)),
+		StreamSoftPerEvent:        getEnvInt("STREAM_SOFT_PER_EVENT", 150),
+		StreamSoftGlobal:          getEnvInt("STREAM_SOFT_GLOBAL", 3000),
+		StreamDegradedPerEvent:    getEnvInt("STREAM_DEGRADED_PER_EVENT", 150),
+		StreamDegradedGlobal:      getEnvInt("STREAM_DEGRADED_GLOBAL", 3000),
+		StreamMaxPerEvent:         getEnvInt("STREAM_MAX_PER_EVENT", 200),
+		StreamMaxGlobal:           getEnvInt("STREAM_MAX_GLOBAL", 5000),
+		StreamRetryAfter:          getEnvDuration("STREAM_RETRY_AFTER", 2*time.Second),
+		StreamDegradedTimeout:     getEnvDuration("STREAM_DEGRADED_TIMEOUT", 40*time.Second),
+		StreamDegradedRetry:       getEnvDuration("STREAM_DEGRADED_RETRY", 3*time.Second),
+		LockIdempotencyTTL:        getEnvDuration("LOCK_IDEMPOTENCY_TTL", 10*time.Minute),
 	}
 
 	switch cfg.StorageBackend {
@@ -85,6 +105,21 @@ func Load() (Config, error) {
 	}
 	if cfg.MaxBodyBytes <= 0 {
 		return Config{}, fmt.Errorf("MAX_BODY_BYTES must be > 0")
+	}
+	if cfg.StreamRetryAfter <= 0 {
+		return Config{}, fmt.Errorf("STREAM_RETRY_AFTER must be > 0")
+	}
+	if cfg.StreamDegradedTimeout <= 0 {
+		return Config{}, fmt.Errorf("STREAM_DEGRADED_TIMEOUT must be > 0")
+	}
+	if cfg.StreamDegradedRetry <= 0 {
+		return Config{}, fmt.Errorf("STREAM_DEGRADED_RETRY must be > 0")
+	}
+	if cfg.LockIdempotencyTTL <= 0 {
+		return Config{}, fmt.Errorf("LOCK_IDEMPOTENCY_TTL must be > 0")
+	}
+	if cfg.StreamSoftPerEvent < 0 || cfg.StreamSoftGlobal < 0 || cfg.StreamDegradedPerEvent < 0 || cfg.StreamDegradedGlobal < 0 || cfg.StreamMaxPerEvent < 0 || cfg.StreamMaxGlobal < 0 {
+		return Config{}, fmt.Errorf("stream thresholds must be >= 0")
 	}
 
 	return cfg, nil

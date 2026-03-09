@@ -17,6 +17,7 @@ import {
 import { formatInTimeZone } from 'date-fns-tz';
 
 import {
+  ApiError,
   createParticipant,
   deleteCalendarConnection,
   deleteEvent,
@@ -85,8 +86,12 @@ type CalendarOAuthMessage = {
 };
 
 const LONG_POLL_TIMEOUT_MS = 25000;
+const LONG_POLL_MIN_TIMEOUT_MS = 1000;
+const LONG_POLL_MAX_TIMEOUT_MS = 45000;
 const LONG_POLL_IDLE_DELAY_MS = 500;
-const LONG_POLL_RETRY_DELAY_MS = 2500;
+const LONG_POLL_RETRY_BASE_DELAY_MS = 2500;
+const LONG_POLL_RETRY_MAX_DELAY_MS = 15000;
+const LONG_POLL_JITTER_RATIO = 0.2;
 
 function defaultCalendarProviderStatus(provider: CalendarOverlayProvider): CalendarOverlayProviderStatus {
   return {
@@ -135,6 +140,28 @@ function toSelectionKey(availableSlots: string[], ifNeededSlots: string[], canno
     return '';
   }
   return `${available}::${ifNeeded}::${cannotMake}`;
+}
+
+function withJitter(delayMs: number): number {
+  if (!Number.isFinite(delayMs) || delayMs <= 0) {
+    return LONG_POLL_RETRY_BASE_DELAY_MS;
+  }
+  const delta = Math.max(1, Math.round(delayMs * LONG_POLL_JITTER_RATIO));
+  const min = Math.max(100, delayMs - delta);
+  const max = delayMs + delta;
+  return Math.floor(min + Math.random() * (max - min + 1));
+}
+
+function clampPollDelay(delayMs: number, fallback: number): number {
+  if (!Number.isFinite(delayMs) || delayMs <= 0) {
+    return fallback;
+  }
+  return Math.max(100, Math.min(Math.round(delayMs), LONG_POLL_RETRY_MAX_DELAY_MS));
+}
+
+function buildFinalizeIdempotencyKey(slug: string, slotStartsUTC: string[]): string {
+  const normalized = [...slotStartsUTC].sort().join(',');
+  return `lock:${slug}:${normalized || 'none'}`;
 }
 
 function formatSlotChoice(
@@ -386,6 +413,7 @@ export function EventPage() {
   const openedEventSlugRef = useRef<string | null>(null);
   const liveModeTrackedRef = useRef<LiveSyncTransport | null>(null);
   const liveTransportRef = useRef<LiveSyncTransport>('long_poll');
+  const longPollRevisionRef = useRef(0);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
   const currentParticipant = useMemo(
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
@@ -586,7 +614,8 @@ export function EventPage() {
       const data = await getEvent(slug, {
         participantId: currentCreds?.participantId,
         editToken: currentCreds?.editToken,
-        organizerToken: organizerToken || undefined
+        organizerToken: organizerToken || undefined,
+        viewMode: organizerToken ? 'expanded' : 'compact'
       });
       setView(data);
       setHeatmap(data.heatmap);
@@ -870,7 +899,11 @@ export function EventPage() {
       }
     });
 
-    source.addEventListener('event_updated', () => {
+    source.addEventListener('event_updated', (event) => {
+      const rawRevision = Number.parseInt((event as MessageEvent).data ?? '0', 10);
+      if (Number.isFinite(rawRevision) && rawRevision > longPollRevisionRef.current) {
+        longPollRevisionRef.current = rawRevision;
+      }
       if (document.visibilityState !== 'visible') {
         return;
       }
@@ -907,6 +940,7 @@ export function EventPage() {
       setLoading(false);
       return;
     }
+    longPollRevisionRef.current = 0;
     refresh(credentials, { setBusy: true, syncMine: true }).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
@@ -921,6 +955,8 @@ export function EventPage() {
 
     let disposed = false;
     let delayTimer: number | null = null;
+    let retryDelayMs = LONG_POLL_RETRY_BASE_DELAY_MS;
+    let timeoutMs = LONG_POLL_TIMEOUT_MS;
     const abortController = new AbortController();
 
     const setTransport = (mode: LiveSyncTransport) => {
@@ -974,16 +1010,28 @@ export function EventPage() {
 
           setTransport('long_poll');
           const response = await waitForEventUpdate(slug, {
-            timeoutMs: LONG_POLL_TIMEOUT_MS,
+            timeoutMs,
+            sinceRevision: longPollRevisionRef.current,
             signal: abortController.signal
           });
           if (disposed) {
             return;
           }
+          retryDelayMs = LONG_POLL_RETRY_BASE_DELAY_MS;
+          if (response.client_hint_timeout_ms && response.client_hint_timeout_ms > 0) {
+            timeoutMs = Math.min(LONG_POLL_MAX_TIMEOUT_MS, Math.max(LONG_POLL_MIN_TIMEOUT_MS, response.client_hint_timeout_ms));
+          }
+          if (response.client_hint_retry_ms && response.client_hint_retry_ms > 0) {
+            retryDelayMs = clampPollDelay(response.client_hint_retry_ms, LONG_POLL_RETRY_BASE_DELAY_MS);
+          }
+          if (Number.isFinite(response.revision) && response.revision > longPollRevisionRef.current) {
+            longPollRevisionRef.current = response.revision;
+          }
           if (response.updated) {
             await refreshQuietly();
           } else {
-            await waitForDelay(LONG_POLL_IDLE_DELAY_MS);
+            const idleDelay = response.degraded_mode_recommended ? retryDelayMs : LONG_POLL_IDLE_DELAY_MS;
+            await waitForDelay(withJitter(idleDelay));
           }
         } catch (err) {
           if (disposed) {
@@ -993,7 +1041,12 @@ export function EventPage() {
             return;
           }
           setTransport('polling');
-          await waitForDelay(LONG_POLL_RETRY_DELAY_MS);
+          let retryDelay = retryDelayMs;
+          if (err instanceof ApiError && err.status === 429 && err.retryAfterMs && err.retryAfterMs > 0) {
+            retryDelay = clampPollDelay(err.retryAfterMs, retryDelayMs);
+          }
+          await waitForDelay(withJitter(retryDelay));
+          retryDelayMs = Math.min(LONG_POLL_RETRY_MAX_DELAY_MS, Math.round(retryDelayMs * 1.8));
           continue;
         }
       }
@@ -1309,7 +1362,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     setError(null);
     setLocking(true);
     try {
-      await lockEvent(slug, organizerToken, finalSlots);
+      const idempotencyKey = buildFinalizeIdempotencyKey(slug, finalSlots);
+      await lockEvent(slug, organizerToken, finalSlots, { idempotencyKey });
       await refresh(credentials, { setBusy: true, syncMine: true });
       await refreshCalendarWritebackStatusState();
       trackEvent('poll_completed', {
@@ -1999,7 +2053,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     return null;
   }
 
-  const participantCount = view.participants.length;
+  const participantCount = view.participant_count ?? view.participants.length;
   const participationTier = participantCount >= 1 ? pick('High participation', 'Висока участь') : pick('Low participation', 'Низька участь');
   const votingOpen = !view.event.is_locked;
   const countMap = new Map(heatmap.map((slot) => [slot.slot_start_utc, slot]));

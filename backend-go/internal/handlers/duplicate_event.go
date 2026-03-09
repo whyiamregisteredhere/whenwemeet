@@ -27,7 +27,7 @@ func (h *Handler) duplicateEvent(c *gin.Context) {
 		return
 	}
 
-	sourceView, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", strings.TrimSpace(req.OrganizerToken))
+	sourceView, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", strings.TrimSpace(req.OrganizerToken), "expanded")
 	if err != nil {
 		h.handleErr(c, err)
 		return

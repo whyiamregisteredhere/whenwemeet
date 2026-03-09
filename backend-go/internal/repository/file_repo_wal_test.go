@@ -1,14 +1,8 @@
 package repository
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,57 +10,146 @@ import (
 	"time"
 )
 
-func TestFileRepo_WALContainsRecoverableSnapshotPayload(t *testing.T) {
+func TestFileRepo_WALContainsDeltaPayload(t *testing.T) {
 	repo := newFileRepoForWALTest(t, 4*1024*1024)
 	ctx := context.Background()
 	input := newCreateEventInputForWALTest("wal-event")
 
-	if _, err := repo.CreateEvent(ctx, input); err != nil {
+	created, err := repo.CreateEvent(ctx, input)
+	if err != nil {
 		t.Fatalf("create event: %v", err)
+	}
+	participant, err := repo.CreateParticipant(ctx, CreateParticipantInput{
+		EventID:       created.ID,
+		Name:          "Alice",
+		Timezone:      "UTC",
+		EditTokenHash: "edit-hash",
+	})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+	startAt := time.Date(2026, 1, 5, 14, 0, 0, 0, time.UTC)
+	endAt := startAt.Add(30 * time.Minute)
+	if err := repo.UpdateParticipantTimezoneAndReplaceAvailability(ctx, participant.ID, "America/Toronto", []AvailabilityVote{
+		{
+			SlotStartUTC: startAt,
+			SlotEndUTC:   endAt,
+			VoteType:     "available",
+		},
+	}); err != nil {
+		t.Fatalf("update participant timezone and availability: %v", err)
 	}
 
 	entry := readLastWALEntryForWALTest(t, repo.WALPath())
-	if strings.TrimSpace(entry.StateGzipBase) == "" {
-		t.Fatalf("expected state_gzip_base64 in WAL entry")
+	if entry.Delta == nil {
+		t.Fatalf("expected delta payload in WAL entry")
 	}
-
-	statePayload := decodeStateFromWALEntryForWALTest(t, entry)
-	if !bytes.Contains(statePayload, []byte(`"wal-event"`)) {
-		t.Fatalf("expected snapshot payload to contain created slug, got: %s", string(statePayload))
+	if entry.Delta.Type != walDeltaReplaceAvailability {
+		t.Fatalf("expected delta type %q, got %q", walDeltaReplaceAvailability, entry.Delta.Type)
 	}
-	checksum := sha256.Sum256(statePayload)
-	if entry.SHA256 != fmt.Sprintf("%x", checksum) {
-		t.Fatalf("sha mismatch: got %s", entry.SHA256)
+	if entry.Delta.ParticipantID != participant.ID {
+		t.Fatalf("unexpected participant id in delta: %s", entry.Delta.ParticipantID)
+	}
+	if len(entry.Delta.Votes) != 1 {
+		t.Fatalf("expected one vote in delta, got %d", len(entry.Delta.Votes))
 	}
 }
 
-func TestFileRepo_WALRotatesWhenMaxBytesExceeded(t *testing.T) {
-	repo := newFileRepoForWALTest(t, 256)
+func TestFileRepo_WALReplayRestoresUnsnapshottedParticipantMutations(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "events.json")
+	walPath := filepath.Join(dir, "events.wal")
+	repo, err := NewFileRepo(statePath, 100, FileRepoOptions{
+		WALPath:     walPath,
+		WALMaxBytes: 4 * 1024 * 1024,
+	})
+	if err != nil {
+		t.Fatalf("new file repo: %v", err)
+	}
+
 	ctx := context.Background()
 	input := newCreateEventInputForWALTest("rotate-event")
-
 	ev, err := repo.CreateEvent(ctx, input)
 	if err != nil {
 		t.Fatalf("create event: %v", err)
 	}
-	if _, err := repo.UpdateEventTitle(ctx, ev.Slug, input.OrganizerTokenHash, "Rotated title"); err != nil {
-		t.Fatalf("update event title: %v", err)
+	participant, err := repo.CreateParticipant(ctx, CreateParticipantInput{
+		EventID:       ev.ID,
+		Name:          "Alice",
+		Timezone:      "UTC",
+		EditTokenHash: "edit-hash",
+	})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+	startAt := time.Date(2026, 1, 5, 14, 0, 0, 0, time.UTC)
+	endAt := startAt.Add(30 * time.Minute)
+	if err := repo.UpdateParticipantTimezoneAndReplaceAvailability(ctx, participant.ID, "Europe/Berlin", []AvailabilityVote{
+		{
+			SlotStartUTC: startAt,
+			SlotEndUTC:   endAt,
+			VoteType:     "if_needed",
+		},
+	}); err != nil {
+		t.Fatalf("update participant timezone and availability: %v", err)
+	}
+
+	reloaded, err := NewFileRepo(statePath, 100, FileRepoOptions{
+		WALPath:     walPath,
+		WALMaxBytes: 4 * 1024 * 1024,
+	})
+	if err != nil {
+		t.Fatalf("reload file repo: %v", err)
+	}
+
+	participants, err := reloaded.GetParticipants(ctx, ev.ID)
+	if err != nil {
+		t.Fatalf("get participants: %v", err)
+	}
+	if len(participants) != 1 {
+		t.Fatalf("expected 1 participant after replay, got %d", len(participants))
+	}
+	if participants[0].Timezone != "Europe/Berlin" {
+		t.Fatalf("expected replayed timezone to be Europe/Berlin, got %s", participants[0].Timezone)
+	}
+	ifNeeded, err := reloaded.GetParticipantIfNeededAvailability(ctx, participant.ID)
+	if err != nil {
+		t.Fatalf("get if-needed availability: %v", err)
+	}
+	if len(ifNeeded) != 1 || ifNeeded[0] != startAt.Format(time.RFC3339) {
+		t.Fatalf("unexpected if-needed availability after replay: %v", ifNeeded)
+	}
+}
+
+func TestFileRepo_WALCompactsWhenMaxBytesExceeded(t *testing.T) {
+	repo := newFileRepoForWALTest(t, 256)
+	ctx := context.Background()
+	input := newCreateEventInputForWALTest("compact-event")
+	created, err := repo.CreateEvent(ctx, input)
+	if err != nil {
+		t.Fatalf("create event: %v", err)
+	}
+	participant, err := repo.CreateParticipant(ctx, CreateParticipantInput{
+		EventID:       created.ID,
+		Name:          "Alice",
+		Timezone:      "UTC",
+		EditTokenHash: "edit-hash",
+	})
+	if err != nil {
+		t.Fatalf("create participant: %v", err)
+	}
+	for i := 0; i < 20; i++ {
+		if err := repo.UpdateParticipantName(ctx, participant.ID, "Alice "+strings.Repeat("x", i)); err != nil {
+			t.Fatalf("update participant name %d: %v", i, err)
+		}
 	}
 
 	raw, err := os.ReadFile(repo.WALPath())
 	if err != nil {
 		t.Fatalf("read wal: %v", err)
 	}
-	lines := splitNonEmptyLinesForWALTest(string(raw))
-	if len(lines) != 1 {
-		t.Fatalf("expected rotated WAL to contain one entry, got %d", len(lines))
-	}
-	var entry fileRepoWALEntry
-	if err := json.Unmarshal([]byte(lines[0]), &entry); err != nil {
-		t.Fatalf("decode wal entry: %v", err)
-	}
-	if entry.Revision == 0 {
-		t.Fatalf("expected non-zero revision")
+	if int64(len(raw)) > 256 {
+		t.Fatalf("expected compacted WAL to stay under max bytes, got %d", len(raw))
 	}
 }
 
@@ -130,24 +213,6 @@ func readLastWALEntryForWALTest(t *testing.T, walPath string) fileRepoWALEntry {
 		t.Fatalf("decode wal entry: %v", err)
 	}
 	return entry
-}
-
-func decodeStateFromWALEntryForWALTest(t *testing.T, entry fileRepoWALEntry) []byte {
-	t.Helper()
-	compressed, err := base64.StdEncoding.DecodeString(entry.StateGzipBase)
-	if err != nil {
-		t.Fatalf("decode base64 state: %v", err)
-	}
-	zr, err := gzip.NewReader(bytes.NewReader(compressed))
-	if err != nil {
-		t.Fatalf("open gzip payload: %v", err)
-	}
-	defer zr.Close()
-	decoded, err := io.ReadAll(zr)
-	if err != nil {
-		t.Fatalf("read gzip payload: %v", err)
-	}
-	return decoded
 }
 
 func splitNonEmptyLinesForWALTest(raw string) []string {

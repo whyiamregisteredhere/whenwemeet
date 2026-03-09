@@ -553,12 +553,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
       .mockResolvedValueOnce({
         updated: true,
         reason: 'event_updated',
-        server_time: '2026-01-01T00:00:10Z'
+        server_time: '2026-01-01T00:00:10Z',
+        revision: 1
       })
       .mockResolvedValue({
         updated: false,
         reason: 'timeout',
-        server_time: '2026-01-01T00:00:11Z'
+        server_time: '2026-01-01T00:00:11Z',
+        revision: 1
       });
 
     renderEventPage('/e/abc');
@@ -614,12 +616,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
       .mockResolvedValueOnce({
         updated: true,
         reason: 'event_updated',
-        server_time: '2026-01-01T00:00:10Z'
+        server_time: '2026-01-01T00:00:10Z',
+        revision: 1
       })
       .mockResolvedValue({
         updated: false,
         reason: 'timeout',
-        server_time: '2026-01-01T00:00:11Z'
+        server_time: '2026-01-01T00:00:11Z',
+        revision: 1
       });
 
     renderEventPage('/e/abc');
@@ -668,12 +672,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
       .mockResolvedValueOnce({
         updated: true,
         reason: 'event_updated',
-        server_time: '2026-01-01T00:00:10Z'
+        server_time: '2026-01-01T00:00:10Z',
+        revision: 1
       })
       .mockResolvedValue({
         updated: false,
         reason: 'timeout',
-        server_time: '2026-01-01T00:00:11Z'
+        server_time: '2026-01-01T00:00:11Z',
+        revision: 1
       });
 
     renderEventPage('/e/abc');
@@ -982,7 +988,9 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(chooseButtons.length).toBeGreaterThan(0);
 
     await user.click(chooseButtons[0]);
-    expect(mockedLockEvent).toHaveBeenCalledWith('abc', 'org-token', [SLOT_START]);
+    expect(mockedLockEvent).toHaveBeenCalledWith('abc', 'org-token', [SLOT_START], {
+      idempotencyKey: `lock:abc:${SLOT_START}`
+    });
   });
 
   it('marks the heavy availability grid with deferred rendering hints', async () => {
@@ -995,7 +1003,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
             resolve({
               updated: false,
               reason: 'timeout',
-              server_time: '2026-01-01T00:00:00Z'
+              server_time: '2026-01-01T00:00:00Z',
+              revision: 0
             });
           }, 5);
         })

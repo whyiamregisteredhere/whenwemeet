@@ -78,7 +78,7 @@ func (h *Handler) sharePage(c *gin.Context) {
 		Robots:       "index,follow",
 	}
 
-	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", "")
+	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", "", "expanded")
 	if err != nil {
 		data.Title = "Poll unavailable | whenwemeet.io"
 		data.Description = "This poll link is no longer available."

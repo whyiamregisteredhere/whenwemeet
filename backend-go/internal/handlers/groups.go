@@ -339,7 +339,7 @@ func (h *Handler) loadGroupHistory(ctx context.Context, rec groupRecord, filterE
 	events := make([]groupHistoryEvent, 0, len(rec.EventSlugs))
 	for idx := len(rec.EventSlugs) - 1; idx >= 0; idx-- {
 		eventSlug := rec.EventSlugs[idx]
-		view, err := h.svc.GetEvent(ctx, eventSlug, "", "", "")
+		view, err := h.svc.GetEvent(ctx, eventSlug, "", "", "", "expanded")
 		if err != nil {
 			continue
 		}

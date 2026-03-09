@@ -113,7 +113,18 @@ func main() {
 	}
 
 	svc := service.New(repo)
-	h := handlers.New(svc)
+	h := handlers.NewWithOptions(svc, handlers.HandlerOptions{
+		StreamSoftPerEvent:     cfg.StreamSoftPerEvent,
+		StreamSoftGlobal:       cfg.StreamSoftGlobal,
+		StreamDegradedPerEvent: cfg.StreamDegradedPerEvent,
+		StreamDegradedGlobal:   cfg.StreamDegradedGlobal,
+		StreamMaxPerEvent:      cfg.StreamMaxPerEvent,
+		StreamMaxGlobal:        cfg.StreamMaxGlobal,
+		StreamRetryAfter:       cfg.StreamRetryAfter,
+		StreamDegradedTimeout:  cfg.StreamDegradedTimeout,
+		StreamDegradedRetry:    cfg.StreamDegradedRetry,
+		LockIdempotencyTTL:     cfg.LockIdempotencyTTL,
+	})
 
 	binding.EnableDecoderDisallowUnknownFields = true
 	gin.SetMode(gin.ReleaseMode)
@@ -130,7 +141,7 @@ func main() {
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.CORSOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Content-Type", "X-Participant-Id", "X-Edit-Token", "X-Organizer-Token"},
+		AllowHeaders:     []string{"Content-Type", "X-Participant-Id", "X-Edit-Token", "X-Organizer-Token", "X-Idempotency-Key"},
 		AllowCredentials: false,
 		MaxAge:           12 * time.Hour,
 	}))
