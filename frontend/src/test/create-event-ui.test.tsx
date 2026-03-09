@@ -6,7 +6,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '../lib/theme';
 import { I18nProvider } from '../lib/i18n';
 import { CreateEventPage } from '../pages/CreateEventPage';
-import { loadOrganizerEvents, loadParticipantEvents, saveOrganizerEvent, saveParticipantEvent } from '../lib/sessionStore';
+import {
+  exportParticipantRecoveryCode,
+  loadOrganizerEvents,
+  loadParticipantEvents,
+  saveOrganizerEvent,
+  saveOrganizerToken,
+  saveParticipantEvent
+} from '../lib/sessionStore';
 import * as timezoneLib from '../lib/timezone';
 
 function renderCreatePage(initialPath = '/') {
@@ -363,14 +370,31 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Crear evento' })).toBeInTheDocument();
   });
 
-  it('shows permanent organizer link controls and validates invalid input', async () => {
-    const user = userEvent.setup();
+  it('uses a permanent organizer link without manual restore fields', async () => {
     renderCreatePage();
 
     expect(screen.getByRole('heading', { name: 'Permanent organizer link' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Paste permanent organizer link'), 'invalid-code');
-    await user.click(screen.getByRole('button', { name: 'Restore access' }));
-    expect(await screen.findByText('Invalid recovery code.')).toBeInTheDocument();
+    expect(screen.queryByText('Paste permanent organizer link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Restore access' })).not.toBeInTheDocument();
+    expect(screen.getByText('Opening this link on a browser restores organizer and voter access automatically.')).toBeInTheDocument();
+  });
+
+  it('restores access automatically when opening a permanent organizer restore link', async () => {
+    saveOrganizerEvent({
+      slug: 'restored-event',
+      title: 'Recovered Event',
+      eventType: 'recurring',
+      shareUrl: 'http://localhost:5173/s/restored-event'
+    });
+    saveOrganizerToken('restored-event', 'org-token-restored');
+    const recoveryCode = exportParticipantRecoveryCode();
+    expect(recoveryCode).toBeTruthy();
+
+    window.localStorage.clear();
+    renderCreatePage(`/?restore=${encodeURIComponent(recoveryCode || '')}`);
+
+    expect(await screen.findByText(/Permanent organizer link restored\./)).toBeInTheDocument();
+    expect(loadOrganizerEvents().some((eventItem) => eventItem.slug === 'restored-event')).toBe(true);
   });
 
   it('limits event length hour options to current visible range in advanced mode', async () => {

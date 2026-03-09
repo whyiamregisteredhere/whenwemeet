@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 
 import {
@@ -192,6 +192,8 @@ function isValidCustomSlug(value: string): boolean {
 
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
+  const location = useLocation();
+  const navigate = useNavigate();
   const createdSectionRef = useRef<HTMLElement | null>(null);
   const copyLinkButtonRef = useRef<HTMLButtonElement | null>(null);
   const createdQrDialogRef = useRef<HTMLDivElement | null>(null);
@@ -256,7 +258,6 @@ export function CreateEventPage() {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [showCreatedQR, setShowCreatedQR] = useState(false);
   const [createdQrDataUrl, setCreatedQrDataUrl] = useState<string | null>(null);
-  const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
   const [recoveryStatus, setRecoveryStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [trafficGateStatus, setTrafficGateStatus] = useState<TrafficGateStatus | null>(null);
@@ -1378,11 +1379,14 @@ export function CreateEventPage() {
       return;
     }
     try {
+      const restoreUrl = new URL(window.location.origin);
+      restoreUrl.pathname = '/';
+      restoreUrl.searchParams.set('restore', code);
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(code);
+        await navigator.clipboard.writeText(restoreUrl.toString());
       } else {
         const area = document.createElement('textarea');
-        area.value = code;
+        area.value = restoreUrl.toString();
         area.style.position = 'fixed';
         area.style.left = '-9999px';
         document.body.appendChild(area);
@@ -1404,13 +1408,16 @@ export function CreateEventPage() {
     }
   }
 
-  function onRestoreRecoveryCode() {
+  useEffect(() => {
+    const restoreCode = new URLSearchParams(location.search).get('restore');
+    if (!restoreCode) {
+      return;
+    }
     setRecoveryStatus(null);
     try {
-      const restored = importParticipantRecoveryCode(recoveryCodeInput);
+      const restored = importParticipantRecoveryCode(restoreCode);
       setOrganizerEvents(loadOrganizerEvents());
       setParticipantEvents(loadParticipantEvents());
-      setRecoveryCodeInput('');
       setRecoveryStatus({
         tone: 'success',
         message: `${pick('Permanent organizer link restored.', 'Постійне посилання організатора відновлено.')} ${pick('Events restored', 'Відновлено подій')}: ${restored.restored}.`
@@ -1420,8 +1427,11 @@ export function CreateEventPage() {
         tone: 'error',
         message: pick('Invalid recovery code.', 'Недійсний код відновлення.')
       });
+    } finally {
+      const cleanTarget = `${location.pathname}${location.hash || ''}`;
+      navigate(cleanTarget, { replace: true });
     }
-  }
+  }, [location.hash, location.pathname, location.search, navigate, pick]);
 
   async function onNativeShare() {
     if (!created) {
@@ -1913,7 +1923,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <p className="mt-2 text-xs text-slate-600">
             {pick(
               'Save this permanent organizer link in a safe place. If you lose access later, paste it here to recover your events.',
-              'Збережіть це постійне посилання організатора у безпечному місці. Якщо пізніше втратите доступ, вставте його тут, щоб відновити свої події.'
+              'Збережіть це постійне посилання організатора у безпечному місці. Якщо пізніше втратите доступ, просто відкрийте його, щоб відновити свої події.'
             )}
           </p>
           <p className="mt-1 text-xs text-amber-700">
@@ -1931,24 +1941,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               {pick('Copy permanent organizer link', 'Скопіювати постійне посилання організатора')}
             </button>
           </div>
-          <label className="mt-3 grid gap-1 text-xs">
-            <span className="font-semibold uppercase tracking-wide text-slate-600">{pick('Paste permanent organizer link', 'Вставте постійне посилання організатора')}</span>
-            <textarea
-              value={recoveryCodeInput}
-              onChange={(eventInput) => setRecoveryCodeInput(eventInput.target.value)}
-              rows={3}
-              className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs text-slate-700 outline-none focus:border-accent"
-            />
-          </label>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onRestoreRecoveryCode}
-              className="inline-flex h-9 items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
-            >
-              {pick('Restore access', 'Відновити доступ')}
-            </button>
-          </div>
+          <p className="mt-2 text-xs text-slate-600">
+            {pick(
+              'Opening this link on a browser restores organizer and voter access automatically.',
+              'Відкриття цього посилання у браузері автоматично відновлює доступ організатора та голосуючого.'
+            )}
+          </p>
           {recoveryStatus && (
             <p className={`mt-2 text-xs ${recoveryStatus.tone === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>{recoveryStatus.message}</p>
           )}
