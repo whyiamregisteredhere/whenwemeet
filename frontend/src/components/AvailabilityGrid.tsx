@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { formatInTimeZone } from 'date-fns-tz';
 
-import { useI18n } from '../lib/i18n';
+import { getIntlLocale, useI18n } from '../lib/i18n';
 import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
 
@@ -57,11 +57,14 @@ export function AvailabilityGrid({
   onSetSlot,
   lockedSlotStartUTCList = []
 }: Props) {
-  const { pick } = useI18n();
+  const { locale, pick } = useI18n();
   const allowIfNeeded = event.allow_if_needed;
   const slotLengthMinutes = event.slot_duration_minutes || 30;
   const eventLengthDisplay = eventLengthLabel || `${slotLengthMinutes} ${pick('min', 'хв')}`;
-  const grid = useMemo(() => buildGridModelFromSlots(eventSlots, participantTimezone), [eventSlots, participantTimezone]);
+  const grid = useMemo(
+    () => buildGridModelFromSlots(eventSlots, participantTimezone, getIntlLocale(locale)),
+    [eventSlots, participantTimezone, locale]
+  );
   const heatmapBySlot = useMemo(() => new Map(heatmap.map((slot) => [slot.slot_start_utc, slot])), [heatmap]);
   const scoreBounds = useMemo(() => {
     if (heatmap.length === 0) {

@@ -72,15 +72,26 @@ function parseHmToMinutes(value: string): number {
   return (Number.isNaN(hours) ? 0 : hours) * 60 + (Number.isNaN(minutes) ? 0 : minutes);
 }
 
-export function buildGridModelFromSlots(eventSlots: EventSlot[], displayTimezone: string): GridModel {
+export function buildGridModelFromSlots(eventSlots: EventSlot[], displayTimezone: string, displayLocale = 'en-US'): GridModel {
   const dayMap = new Map<string, { key: string; label: string; sort: number }>();
   const timeMap = new Map<string, { key: string; label: string; sort: number }>();
   const cells: GridCell[] = [];
+  const localizedDayFormatter = new Intl.DateTimeFormat(displayLocale, {
+    timeZone: displayTimezone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric'
+  });
 
   for (const slot of eventSlots) {
     const date = new Date(slot.slot_start_utc);
     const localDayKey = formatInTimeZone(date, displayTimezone, 'yyyy-MM-dd');
-    const localDayLabel = formatInTimeZone(date, displayTimezone, 'EEE MMM d');
+    let localDayLabel = formatInTimeZone(date, displayTimezone, 'EEE MMM d');
+    try {
+      localDayLabel = localizedDayFormatter.format(date);
+    } catch {
+      // keep the formatInTimeZone fallback label
+    }
     const localTimeKey = formatInTimeZone(date, displayTimezone, 'HH:mm');
     const localTimeLabel = localTimeKey;
     const localTimeSort = parseHmToMinutes(localTimeKey);

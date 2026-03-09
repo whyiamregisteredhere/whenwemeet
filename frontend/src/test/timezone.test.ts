@@ -98,4 +98,11 @@ describe('buildGridModelFromSlots', () => {
     expect(rowKeys).toContain('03:30');
     expect(rowKeys).not.toContain('02:30');
   });
+
+  it('localizes day labels when a non-English locale is provided', () => {
+    const slots = [makeSlot('2026-01-05T13:00:00Z', '2026-01-05T13:30:00Z')];
+    const english = buildGridModelFromSlots(slots, 'America/Toronto', 'en-US');
+    const chinese = buildGridModelFromSlots(slots, 'America/Toronto', 'zh-CN');
+    expect(chinese.days[0]?.label).not.toBe(english.days[0]?.label);
+  });
 });
