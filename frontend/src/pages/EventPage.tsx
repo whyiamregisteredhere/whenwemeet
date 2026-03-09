@@ -1039,11 +1039,6 @@ export function EventPage() {
         lastSynced.current = { slotsKey, timezone: participantTimezone };
         setDirty(false);
         setHeatmap(response.heatmap);
-        await refresh(credentials, {
-          setBusy: false,
-          syncMine: true,
-          suppressErrors: true
-        });
         const totalVotes = selectedSlots.size + ifNeededSlots.size + cannotMakeSlots.size;
         const isFirstVote = wasPreviouslyEmpty && totalVotes > 0;
         trackEvent('availability_submitted', {

@@ -1006,7 +1006,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByTestId('availability-grid-surface')).toHaveClass('defer-render');
   });
 
-  it('skips live refresh while edits are dirty, then refreshes after save', async () => {
+  it('skips live refresh while edits are dirty and avoids an extra post-save full refresh', async () => {
     saveParticipantCredentials('abc', {
       participantId: 'p1',
       editToken: 'edit-1'
@@ -1061,7 +1061,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     MockEventSource.instances[0]?.emit('event_updated');
-    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
   });
 
   it("applies can't-make vote brush and sends cannot_make payload", async () => {
