@@ -279,7 +279,7 @@ export function CreateEventPage() {
   const isWorkspaceDesktop = !isMobileWizard;
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
   const isSimplePlanningMode = planningMode === 'simple';
-  const showQuickAvailabilityBlocks = isSimplePlanningMode;
+  const showQuickAvailabilityBlocks = planningMode === 'advanced' && isMobileWizard;
   const showAdvancedAvailabilityEditor = !isMobileWizard || allDayDuration || (planningMode === 'advanced' && showAdvancedGridEditorMobile);
   const createSharePrimaryVariant = useMemo<SharePrimaryActionVariant>(
     () => getExperimentVariant('create_share_primary_action', ['copy_link', 'share', 'email']),

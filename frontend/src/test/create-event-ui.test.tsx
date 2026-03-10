@@ -333,7 +333,7 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.type(screen.getByLabelText('Title'), 'Anonymous test event');
     await user.click(screen.getByLabelText('Allow anonymous voting (name not required)'));
-    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    const firstStartSlot = (await screen.findAllByTitle(/Start slot/i))[0];
     await user.click(firstStartSlot);
     await user.click(screen.getByRole('button', { name: 'Create event' }));
 
@@ -486,12 +486,8 @@ describe('CreateEventPage UI behavior', () => {
     await user.selectOptions(eventLengthSelect, 'all_day');
     expect(eventLengthSelect).toHaveValue('all_day');
     expect(screen.getByText('Selected length: Entire day (08:00 to 20:00).')).toBeInTheDocument();
-    const quickBlocksSection = screen.getByText('Quick availability blocks').closest('section');
-    if (!quickBlocksSection) {
-      throw new Error('Expected quick availability blocks section');
-    }
-    const earliestStartInput = within(quickBlocksSection).getAllByLabelText('Earliest start time')[0];
-    const latestEndInput = within(quickBlocksSection).getAllByLabelText('Latest end time')[0];
+    const earliestStartInput = screen.getAllByLabelText('Earliest start time')[0];
+    const latestEndInput = screen.getAllByLabelText('Latest end time')[0];
     expect(earliestStartInput).toBeInTheDocument();
     expect(latestEndInput).toBeInTheDocument();
 
@@ -681,8 +677,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
     expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
-    expect(screen.getByText('Quick availability blocks')).toBeInTheDocument();
-    expect(screen.getAllByLabelText('Earliest start time').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Quick availability blocks')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
@@ -1055,11 +1050,12 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });
 
-  it('supports quick availability blocks on mobile before opening advanced grid', async () => {
+  it('keeps quick availability blocks advanced-only on mobile', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
     await user.type(screen.getByLabelText('Title'), 'Quick blocks');
     await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
 
@@ -1069,12 +1065,9 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add block' }));
     expect(screen.getByText(/Selected starts: [1-9]/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Switch to advanced mode' }));
-    expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
   });
 
-  it('keeps mobile wizard hot-path buttons active and selected starts increasing', async () => {
+  it('keeps mobile wizard hot-path buttons active in simple mode', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
@@ -1085,32 +1078,19 @@ describe('CreateEventPage UI behavior', () => {
     await user.type(screen.getByLabelText('Title'), 'Hot path mobile');
     await user.click(continueToAvailability);
 
-    const selectedStartsLabel = screen.getByText(/Selected starts:\s*\d+/);
-    const parseSelectedStarts = (text: string | null): number => {
-      const match = text?.match(/(\d+)/);
-      return match ? Number.parseInt(match[1], 10) : 0;
-    };
-    const before = parseSelectedStarts(selectedStartsLabel.textContent);
-
-    const addBlockButton = screen.getByRole('button', { name: 'Add block' });
-    expect(addBlockButton).toBeEnabled();
-    await user.click(addBlockButton);
-
-    const after = parseSelectedStarts(selectedStartsLabel.textContent);
-    expect(after).toBeGreaterThan(before);
-
     const continueToShare = screen.getByRole('button', { name: 'Continue to share' });
     expect(continueToShare).toBeEnabled();
     await user.click(continueToShare);
 
-    expect(screen.getByText('Share prep before create')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create event' })).toBeEnabled();
+    expect(screen.getByText('Paint at least one proposed time slot.')).toBeInTheDocument();
+    expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });
 
   it('does not show no-valid-starts error when starts are already selected', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
     await user.type(screen.getByLabelText('Title'), 'No-op quick block');
     await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
 
@@ -1132,6 +1112,7 @@ describe('CreateEventPage UI behavior', () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
     await user.type(screen.getByLabelText('Title'), 'Fallback day');
     await user.click(screen.getByRole('button', { name: 'Continue to availability' }));
 
