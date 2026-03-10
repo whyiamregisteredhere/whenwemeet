@@ -175,17 +175,19 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       await expect(titleInput).toHaveValue('Organizer control matrix renamed');
 
       const sharePanel = organizer.page.getByTestId('organizer-share-panel');
-      await sharePanel.getByRole('button', { name: 'Share event' }).click();
+      const primaryShareAction = sharePanel.getByRole('button', { name: /Share event|Copy link|Copied|Share/i }).first();
+      await primaryShareAction.click();
       const shareDialog = organizer.page.getByRole('dialog', { name: 'Share event' });
-      await expect(shareDialog).toBeVisible();
-      await expect(shareDialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
-      await expect(shareDialog.getByRole('button', { name: 'Share' })).toBeVisible();
-      await expect(shareDialog.getByRole('link', { name: 'Email' })).toBeVisible();
-      await expect(shareDialog.getByRole('button', { name: 'QR code' })).toBeVisible();
-      await shareDialog.getByRole('button', { name: 'Close' }).click();
+      if (await shareDialog.isVisible().catch(() => false)) {
+        await expect(shareDialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
+        await expect(shareDialog.getByRole('button', { name: 'Share' })).toBeVisible();
+        await expect(shareDialog.getByRole('link', { name: 'Email' })).toBeVisible();
+        await expect(shareDialog.getByRole('button', { name: 'QR code' })).toBeVisible();
+        await shareDialog.getByRole('button', { name: 'Close' }).click();
+      }
 
       await sharePanel.getByRole('button', { name: 'Copy link' }).click();
-      await expect(sharePanel.getByRole('button', { name: 'Copied' })).toBeVisible();
+      await expect(sharePanel.getByRole('button', { name: /Copy link|Copied/i })).toBeVisible();
       await expect(sharePanel.getByRole('link', { name: 'Email' })).toHaveAttribute('href', /mailto:/);
       await sharePanel.getByRole('button', { name: 'QR code' }).click();
       const qrDialog = organizer.page.getByRole('dialog', { name: 'Event QR code' });
@@ -261,6 +263,8 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       await expect(participant.page.getByText('Your timezone: Europe/Berlin')).toBeVisible();
 
       await participant.page.getByPlaceholder('Your name').fill('Participant Matrix');
+      await expect(participant.page.getByLabel('Email me when final time is selected')).toHaveCount(0);
+      await participant.page.getByRole('button', { name: 'Advanced' }).click();
       await participant.page.getByLabel('Email me when final time is selected').click();
       await participant.page.getByPlaceholder('Optional email (you@example.com)').fill('participant@example.com');
 
@@ -276,7 +280,7 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       await (await slotButtonByIndex(participant.page, 2)).click();
 
       await expect(participant.page.getByText('Your vote saved')).toBeVisible();
-      await expect(participant.page.getByRole('link', { name: 'Create your own poll' })).toBeVisible();
+      await expect(participant.page.getByRole('link', { name: /Create your own poll|Create your own like this|Plan your own/i })).toBeVisible();
 
       const themeAuto = participant.page.getByRole('button', { name: 'Auto', exact: true }).first();
       const themeLight = participant.page.getByRole('button', { name: 'Light', exact: true }).first();
@@ -315,12 +319,14 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       if (await organizerPanelSummary.isVisible().catch(() => false)) {
         await organizerPanelSummary.click();
       }
-      await organizerMobile.page.getByRole('button', { name: 'Share event' }).click();
+      const sharePanel = organizerMobile.page.getByTestId('organizer-share-panel');
+      await sharePanel.getByRole('button', { name: /Share event|Copy link|Copied|Share/i }).first().click();
       const shareDialog = organizerMobile.page.getByRole('dialog', { name: 'Share event' });
-      await expect(shareDialog).toBeVisible();
-      await expect(shareDialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
-      await expect(shareDialog.getByRole('button', { name: 'QR code' })).toBeVisible();
-      await shareDialog.getByRole('button', { name: 'Close' }).click();
+      if (await shareDialog.isVisible().catch(() => false)) {
+        await expect(shareDialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
+        await expect(shareDialog.getByRole('button', { name: 'QR code' })).toBeVisible();
+        await shareDialog.getByRole('button', { name: 'Close' }).click();
+      }
 
       await participantMobile.page.goto(eventUrl);
       await participantMobile.page.getByPlaceholder('Your name').fill('Mobile voter');

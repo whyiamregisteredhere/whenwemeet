@@ -389,6 +389,7 @@ export function EventPage() {
   const [savingWebhookConfig, setSavingWebhookConfig] = useState(false);
   const [sendingWebhookTest, setSendingWebhookTest] = useState(false);
   const [eventTitleDraft, setEventTitleDraft] = useState('');
+  const [participantSurfaceMode, setParticipantSurfaceMode] = useState<'simple' | 'advanced'>('simple');
 
   const metadataTitle = `${(view?.event.title || 'whenwemeet.io poll').trim() || 'whenwemeet.io poll'} | whenwemeet.io`;
   const metadataImage = slug ? `/og/events/${slug}.png` : undefined;
@@ -2097,6 +2098,21 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     initialFocusRef: qrDialogCloseRef
   });
 
+  useEffect(() => {
+    if (!isParticipantView || credentials) {
+      return;
+    }
+    if (shouldHideJoinNameField) {
+      if (eventPasscodeRequired && joinPasscodeRef.current && document.activeElement === document.body) {
+        joinPasscodeRef.current.focus();
+      }
+      return;
+    }
+    if (joinNameRef.current && document.activeElement === document.body) {
+      joinNameRef.current.focus();
+    }
+  }, [credentials, eventPasscodeRequired, isParticipantView, shouldHideJoinNameField]);
+
   if (loading) {
     return (
       <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
@@ -2163,6 +2179,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const votingOpen = !view.event.is_locked;
   const countMap = new Map(heatmap.map((slot) => [slot.slot_start_utc, slot]));
   const hasOrganizerAccess = Boolean(organizerToken);
+  const participantQuickMode = isParticipantView && !hasOrganizerAccess && participantSurfaceMode === 'simple';
   const slotVotes = view.slot_votes || {};
   const lockedSlotStartUTCList =
     view.event.locked_slot_start_utc_list && view.event.locked_slot_start_utc_list.length > 0
@@ -2281,7 +2298,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     });
   };
 
-  const joinNotificationCard = !credentials && !isOrganizerView ? (
+  const joinNotificationCard = !participantQuickMode && !credentials && !isOrganizerView ? (
     <div className="rounded-xl border border-emerald-100 bg-canvas/60 p-3">
       <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
         <input
@@ -3201,7 +3218,44 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {organizerStatusPanel}
         {organizerEventsPanel}
 
-        {isParticipantView && !hasOrganizerAccess && participantEvents.length > 0 && (
+        {isParticipantView && !hasOrganizerAccess && (
+          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+            <div className="grid gap-2 text-sm">
+              <span className="font-medium">{pick('Planning mode', 'Режим планування')}</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setParticipantSurfaceMode('simple');
+                    setJoinNotifyOnFinalize(false);
+                    setJoinNotificationEmail('');
+                    setJoinNotificationError(null);
+                  }}
+                  className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
+                    participantSurfaceMode === 'simple'
+                      ? 'border-accent bg-soft text-ink'
+                      : 'border-emerald-200 bg-white text-slate-600'
+                  }`}
+                >
+                  {pick('Simple', 'Простий')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setParticipantSurfaceMode('advanced')}
+                  className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
+                    participantSurfaceMode === 'advanced'
+                      ? 'border-accent bg-soft text-ink'
+                      : 'border-emerald-200 bg-white text-slate-600'
+                  }`}
+                >
+                  {pick('Advanced', 'Розширений')}
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {isParticipantView && !hasOrganizerAccess && !participantQuickMode && participantEvents.length > 0 && (
           <details className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel" open>
             <summary className="cursor-pointer text-sm font-semibold text-ink">{pick('My votes', 'Мої голоси')} ({participantEvents.length})</summary>
             <p className="mt-2 text-xs text-slate-500">{pick('Saved on this browser', 'Збережено у цьому браузері')}</p>
@@ -3393,7 +3447,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       )}
                     </p>
                     <div className="mt-2">
-                      {duplicatePollEnabled && (
+                      {duplicatePollEnabled && !participantQuickMode && (
                         <button
                           type="button"
                           onClick={() => void onDuplicate('participant')}
@@ -3731,7 +3785,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        {credentials && !isOrganizerView && !isParticipantDesktopLayout && (
+        {credentials && !isOrganizerView && !isParticipantDesktopLayout && !participantQuickMode && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
               {pick('Plan your own', 'Створіть власне опитування')}
@@ -3743,7 +3797,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               )}
             </p>
             <div className="mt-2">
-              {duplicatePollEnabled && (
+              {duplicatePollEnabled && !participantQuickMode && (
                 <button
                   type="button"
                   onClick={() => void onDuplicate('participant')}
