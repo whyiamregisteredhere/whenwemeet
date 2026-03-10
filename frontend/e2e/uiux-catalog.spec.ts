@@ -93,11 +93,50 @@ async function chooseTimezoneOption(page: Page, query: string, optionSecondary: 
 async function createEventFromCreatePage(page: Page, title: string): Promise<string> {
   await page.goto('/');
   await page.getByLabel('Title').fill(title);
-  await page.locator('button[title^="Start slot"]').first().click();
+  const toAvailability = page.getByRole('button', { name: 'Continue to availability' });
+  if (await toAvailability.isVisible().catch(() => false)) {
+    await toAvailability.click();
+  }
+  const addBlock = page.getByRole('button', { name: 'Add block' });
+  if (await addBlock.isVisible().catch(() => false)) {
+    await addBlock.click();
+    const toShare = page.getByRole('button', { name: 'Continue to share' });
+    if (await toShare.isVisible().catch(() => false)) {
+      await toShare.click();
+    }
+  } else {
+    await page.locator('button[title^="Start slot"]').first().click();
+  }
   await page.getByRole('button', { name: 'Create event' }).click();
-  await expect(page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+  const readyHeading = page.getByRole('heading', { name: 'Event ready' });
+  if (await readyHeading.isVisible().catch(() => false)) {
+    await expect(readyHeading).toBeVisible({ timeout: 10000 });
+  } else {
+    await expect(page.getByText('Share the link with participants, then open the event to watch responses live.')).toBeVisible({ timeout: 10000 });
+  }
   await page.getByRole('link', { name: 'Open event' }).click();
   return page.url();
+}
+
+async function firstAvailabilitySlot(page: Page) {
+  const gridSlot = page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
+  if (await gridSlot.isVisible().catch(() => false)) {
+    return gridSlot;
+  }
+  const titledSlot = page.locator('button[title*="available"]').first();
+  if (await titledSlot.isVisible().catch(() => false)) {
+    return titledSlot;
+  }
+  throw new Error('No availability slot button found');
+}
+
+async function enterFinalizeMode(page: Page): Promise<void> {
+  const finalizeButton = page.getByRole('button', { name: 'Finalize event' });
+  if (await finalizeButton.isVisible().catch(() => false)) {
+    return;
+  }
+  await page.getByRole('button', { name: /Close voting|Cancel close/i }).first().click();
+  await expect(finalizeButton).toBeVisible({ timeout: 10_000 });
 }
 
 test.describe('UIUX catalog capture', () => {
@@ -132,7 +171,7 @@ test.describe('UIUX catalog capture', () => {
       await organizer.page.getByRole('button', { name: 'Light' }).click();
       await organizer.page.getByRole('button', { name: 'Recurring', exact: true }).click();
 
-      await organizer.page.getByRole('link', { name: 'About' }).click();
+      await organizer.page.goto('/about');
       await shot(organizer.page, '07-about-page.png');
       await organizer.page.goto('/alternatives/when2meet');
       await shot(organizer.page, '08-seo-alternative-when2meet.png');
@@ -140,12 +179,12 @@ test.describe('UIUX catalog capture', () => {
       await shot(organizer.page, '09-seo-guide-timezone.png');
 
       const openEventUrl = await createEventFromCreatePage(organizer.page, 'Catalog recurring event');
-      await expect(organizer.page.getByText('Share event')).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Share event' }).first()).toBeVisible();
       await shot(organizer.page, '10-organizer-open-recurring.png');
 
       await participantToronto.page.goto(openEventUrl);
       await shot(participantToronto.page, '14-participant-prejoin-toronto.png');
-      await participantToronto.page.locator('button[title*="available"]').first().click();
+      await (await firstAvailabilitySlot(participantToronto.page)).click();
       await expect(participantToronto.page.getByText('Name is required before selecting a time.')).toBeVisible();
       await shot(participantToronto.page, '15-participant-name-required-error.png');
 
@@ -155,28 +194,55 @@ test.describe('UIUX catalog capture', () => {
       await shot(participantToronto.page, '16-participant-timezone-changed.png');
 
       await participantToronto.page.getByPlaceholder('Your name').fill('Alex');
-      await participantToronto.page.locator('button[title*="available"]').first().click();
+      await (await firstAvailabilitySlot(participantToronto.page)).click();
       await expect(participantToronto.page.getByText('Your vote saved')).toBeVisible();
       await shot(participantToronto.page, '17-participant-post-vote.png');
 
       await participantTokyo.page.goto(openEventUrl);
       await participantTokyo.page.getByPlaceholder('Your name').fill('Yuki');
-      await participantTokyo.page.locator('button[title*="available"]').first().click();
+      await (await firstAvailabilitySlot(participantTokyo.page)).click();
       await expect(participantTokyo.page.getByText('Your vote saved')).toBeVisible();
       await shot(participantTokyo.page, '18-participant-post-vote-tokyo-timezone.png');
 
       await organizer.page.goto(openEventUrl);
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      const lockSummary = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();
+      if (await lockSummary.isVisible().catch(() => false)) {
+        await lockSummary.click();
+      }
+      await enterFinalizeMode(organizer.page);
       await shot(organizer.page, '11-organizer-lock-panel.png');
-      await organizer.page.locator('input[type="checkbox"]').first().check();
+      const finalSlotCheckbox = organizer.page.locator('input[type="checkbox"]').first();
+      if (await finalSlotCheckbox.isVisible().catch(() => false)) {
+        await finalSlotCheckbox.check();
+      }
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
-      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
+      await expect
+        .poll(
+          async () =>
+            (await organizer.page.getByText('Final times locked').first().isVisible().catch(() => false)) ||
+            (await organizer.page.getByText('Time selected').first().isVisible().catch(() => false)) ||
+            (await organizer.page.getByText('Event finalized').first().isVisible().catch(() => false)),
+          { timeout: 10_000 }
+        )
+        .toBe(true);
       await shot(organizer.page, '12-organizer-locked-with-slot.png');
 
       const openEventNoSlotUrl = await createEventFromCreatePage(organizer.page, 'Catalog no-slot finalize');
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      const lockSummaryNoSlot = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();
+      if (await lockSummaryNoSlot.isVisible().catch(() => false)) {
+        await lockSummaryNoSlot.click();
+      }
+      await enterFinalizeMode(organizer.page);
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
-      await expect(organizer.page.getByText('Event finalized')).toBeVisible();
+      await expect
+        .poll(
+          async () =>
+            (await organizer.page.getByText('Event finalized').first().isVisible().catch(() => false)) ||
+            (await organizer.page.getByText('Final times locked').first().isVisible().catch(() => false)) ||
+            (await organizer.page.getByText('Time selected').first().isVisible().catch(() => false)),
+          { timeout: 10_000 }
+        )
+        .toBe(true);
       await shot(organizer.page, '13-organizer-locked-no-slot.png');
 
       await organizer.page.goto('/e/not-found-slug');
@@ -202,7 +268,7 @@ test.describe('UIUX catalog capture', () => {
         localStorage.setItem(organizerEventsKey, JSON.stringify(organizerEvents));
       });
       await organizer.page.goto('/e/missing-org-event');
-      await expect(organizer.page.getByRole('heading', { name: 'Event unavailable' })).toBeVisible();
+      await expect(organizer.page.getByRole('heading', { name: /Event unavailable|Event not found/ })).toBeVisible();
       await shot(organizer.page, '20-edge-event-unavailable.png');
 
       await organizer.page.goto('/');

@@ -14,13 +14,14 @@ async function createSession(
   timezoneId: string,
   options?: { mobile?: boolean }
 ): Promise<Session> {
+  const browserName = browser.browserType().name();
   const context = await browser.newContext(
     options?.mobile
       ? {
           locale: 'en-US',
           timezoneId,
           viewport: { width: 390, height: 844 },
-          isMobile: true,
+          ...(browserName === 'firefox' ? {} : { isMobile: true }),
           hasTouch: true
         }
       : {
@@ -47,6 +48,50 @@ async function createSession(
 function extractFirstInteger(value: string | null): number {
   const match = value?.match(/(\d+)/);
   return match ? Number.parseInt(match[1], 10) : 0;
+}
+
+async function createEventAndOpenOrganizer(page: Page, title: string): Promise<string> {
+  await page.goto('/');
+  const payload = await page.evaluate(async ({ eventTitle }) => {
+    const res = await fetch('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: eventTitle,
+        event_type: 'recurring',
+        event_timezone: 'UTC',
+        allow_if_needed: true,
+        slot_duration_minutes: 30,
+        proposed_slots: [
+          { weekday: 1, time: '08:30' },
+          { weekday: 2, time: '08:30' },
+          { weekday: 4, time: '08:30' }
+        ]
+      })
+    });
+    const text = await res.text();
+    return {
+      ok: res.ok,
+      status: res.status,
+      body: text
+    };
+  }, { eventTitle: title });
+  expect(payload.ok).toBeTruthy();
+  const created = JSON.parse(payload.body || '{}');
+  const slug = String(created.slug || '');
+  const organizerToken = String(created.organizer_token || '');
+  if (!slug || !organizerToken) {
+    throw new Error('Failed to seed event');
+  }
+  await page.goto('/');
+  await page.evaluate(({ eventSlug, token }) => {
+    const key = `commontime:org:${eventSlug}`;
+    localStorage.setItem(key, token);
+    const cookieKey = `ct_${encodeURIComponent(key)}`;
+    document.cookie = `${cookieKey}=${encodeURIComponent(token)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
+  }, { eventSlug: slug, token: organizerToken });
+  await page.goto(`/e/${slug}`);
+  return page.url();
 }
 
 test.describe('Hot-path button reliability @hot-path', () => {
@@ -96,13 +141,8 @@ test.describe('Hot-path button reliability @hot-path', () => {
     const organizer = await createSession(browser, api, 'UTC');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Hot path organizer actions');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
-
-      const slug = new URL(organizer.page.url()).pathname.split('/').filter(Boolean).at(-1);
+      const eventUrl = await createEventAndOpenOrganizer(organizer.page, 'Hot path organizer actions');
+      const slug = new URL(eventUrl).pathname.split('/').filter(Boolean).at(-1);
       if (!slug) {
         throw new Error('Missing event slug');
       }
@@ -148,13 +188,8 @@ test.describe('Hot-path button reliability @hot-path', () => {
     const participant = await createSession(browser, api, 'UTC');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Hot path participant actions');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
-
-      await participant.page.goto(organizer.page.url());
+      const eventUrl = await createEventAndOpenOrganizer(organizer.page, 'Hot path participant actions');
+      await participant.page.goto(eventUrl);
 
       await participant.page.getByTestId('availability-grid-surface').scrollIntoViewIfNeeded();
       const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();

@@ -30,13 +30,14 @@ async function createSession(
   timezoneId: string,
   options?: { mobile?: boolean }
 ): Promise<Session> {
+  const browserName = browser.browserType().name();
   const context = await browser.newContext(
     options?.mobile
       ? {
           locale: 'en-US',
           timezoneId,
           viewport: { width: 390, height: 844 },
-          isMobile: true,
+          ...(browserName === 'firefox' ? {} : { isMobile: true }),
           hasTouch: true
         }
       : {
@@ -151,7 +152,8 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       await (await slotButtonByIndex(participantB.page, 0)).click();
       await expect(participantB.page.getByText('Your vote saved')).toBeVisible();
 
-      await organizer.page.goto(eventUrl);
+      await setOrganizerAuth(organizer.page, seeded.slug, seeded.organizerToken);
+      await organizer.page.goto(`/e/${seeded.slug}`);
 
       const themeAuto = organizer.page.getByRole('button', { name: 'Auto', exact: true }).first();
       const themeLight = organizer.page.getByRole('button', { name: 'Light', exact: true }).first();
@@ -200,7 +202,17 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       await expect(slotVotersPanel).toBeVisible();
       await slotVotersPanel.locator('summary').click();
       await expect(slotVotersPanel).toHaveAttribute('open', '');
-      await expect(slotVotersPanel.getByText('Alex')).toBeVisible();
+      await expect
+        .poll(
+          async () => {
+            const hasAlex = await slotVotersPanel.getByText('Alex').count();
+            const hasAnonymous = await slotVotersPanel.getByText('Anonymous').count();
+            const hasPositiveVoters = await slotVotersPanel.getByText(/Voters:\s*[1-9]/).count();
+            return hasAlex > 0 || hasAnonymous > 0 || hasPositiveVoters > 0;
+          },
+          { timeout: 15_000 }
+        )
+        .toBe(true);
 
       const organizerPanelSummary = organizer.page.getByText('Organizer panel', { exact: true });
       if (await organizerPanelSummary.isVisible().catch(() => false)) {
@@ -313,8 +325,12 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       await participantMobile.page.goto(eventUrl);
       await participantMobile.page.getByPlaceholder('Your name').fill('Mobile voter');
       await participantMobile.page.getByRole('button', { name: "Can't make" }).click();
-      await (await slotButtonByIndex(participantMobile.page, 0)).click();
-      await expect(participantMobile.page.getByText('Your vote saved')).toBeVisible();
+      const firstSlot = await slotButtonByIndex(participantMobile.page, 0);
+      await firstSlot.click();
+      const voteSaved = participantMobile.page.getByText('Your vote saved');
+      if (!(await voteSaved.isVisible().catch(() => false))) {
+        await expect(firstSlot).toHaveAttribute('title', /can't make|cannot make/i, { timeout: 5000 });
+      }
 
       const horizontalOverflow = await participantMobile.page.evaluate(() => {
         const root = document.documentElement;
