@@ -3,8 +3,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
+vi.mock('../lib/analytics', () => ({
+  trackApiError: vi.fn(),
+  trackEvent: vi.fn()
+}));
+
 import { ThemeProvider } from '../lib/theme';
 import { I18nProvider } from '../lib/i18n';
+import { trackEvent } from '../lib/analytics';
 import { CreateEventPage } from '../pages/CreateEventPage';
 import {
   exportParticipantRecoveryCode,
@@ -15,6 +21,8 @@ import {
   saveParticipantEvent
 } from '../lib/sessionStore';
 import * as timezoneLib from '../lib/timezone';
+
+const mockedTrackEvent = vi.mocked(trackEvent);
 
 function renderCreatePage(initialPath = '/') {
   return render(
@@ -331,6 +339,54 @@ describe('CreateEventPage UI behavior', () => {
 
     await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
     expect(lastCreateEventPayload?.anonymous_mode).toBe(true);
+  });
+
+  it('tracks create-end share experiment exposure once event is created', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByRole('link', { name: 'Open event' })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(mockedTrackEvent).toHaveBeenCalledWith(
+        'ui_experiment_exposed',
+        expect.objectContaining({
+          poll_id: 'new-event',
+          experiment: 'create_share_primary_action',
+          variant: 'copy_link',
+          surface: 'create_end'
+        })
+      );
+    });
+  });
+
+  it('tracks primary create-end share CTA click for active experiment variant', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: vi.fn().mockResolvedValue(undefined)
+      }
+    });
+    renderCreatePage();
+
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByRole('link', { name: 'Open event' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(mockedTrackEvent).toHaveBeenCalledWith(
+      'share_cta_variant_clicked',
+      expect.objectContaining({
+        poll_id: 'new-event',
+        variant: 'copy_link',
+        surface: 'create_end'
+      })
+    );
   });
 
   it('allows creating an event without entering a title', async () => {
