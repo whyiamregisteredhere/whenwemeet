@@ -55,6 +55,7 @@ import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
+import { usePageMetadata } from '../lib/metadata';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -388,6 +389,16 @@ export function EventPage() {
   const [savingWebhookConfig, setSavingWebhookConfig] = useState(false);
   const [sendingWebhookTest, setSendingWebhookTest] = useState(false);
   const [eventTitleDraft, setEventTitleDraft] = useState('');
+
+  const metadataTitle = `${(view?.event.title || 'whenwemeet.io poll').trim() || 'whenwemeet.io poll'} | whenwemeet.io`;
+  const metadataImage = slug ? `/og/events/${slug}.png` : undefined;
+  usePageMetadata({
+    title: metadataTitle,
+    description: 'Find a time that works across timezones in minutes. No sign-up required for voters.',
+    robots: 'noindex,nofollow,noarchive',
+    path: `/e/${slug}`,
+    image: metadataImage
+  });
   const [savingEventTitle, setSavingEventTitle] = useState(false);
   const [eventTitleError, setEventTitleError] = useState<string | null>(null);
   const [eventTitleSaved, setEventTitleSaved] = useState(false);

@@ -3,4 +3,6 @@ Allow: /
 Allow: /llms.txt
 Disallow: /admin
 Disallow: /api
+Disallow: /e/
+Disallow: /s/
 Sitemap: https://whenwemeet.io/sitemap.xml

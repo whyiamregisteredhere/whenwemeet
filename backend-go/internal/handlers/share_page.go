@@ -82,7 +82,7 @@ func (h *Handler) sharePage(c *gin.Context) {
 		OGURL:        canonicalURL,
 		OGImageURL:   ogImageURL,
 		RedirectURL:  redirectURL,
-		Robots:       "index,follow",
+		Robots:       "noindex,nofollow,noarchive",
 	}
 
 	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", "", "expanded")
@@ -91,7 +91,7 @@ func (h *Handler) sharePage(c *gin.Context) {
 		data.Description = "This poll link is no longer available."
 		data.StatusLine = "Unavailable"
 		data.CTALabel = "Create new poll"
-		data.Robots = "noindex,nofollow"
+		data.Robots = "noindex,nofollow,noarchive"
 		data.RedirectURL = base + "/"
 		if errors.Is(err, repository.ErrNotFound) {
 			status = http.StatusNotFound

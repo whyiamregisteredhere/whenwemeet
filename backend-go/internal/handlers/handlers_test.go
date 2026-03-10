@@ -1569,6 +1569,12 @@ func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
 	if !strings.Contains(body, "Open poll and vote") {
 		t.Fatalf("expected share CTA copy in body=%s", body)
 	}
+	if !strings.Contains(body, `name="robots"`) || !strings.Contains(body, `noindex,nofollow,noarchive`) {
+		t.Fatalf("expected noindex robots meta, body=%s", body)
+	}
+	if got := w.Header().Get("X-Robots-Tag"); got != "noindex,nofollow,noarchive" {
+		t.Fatalf("expected X-Robots-Tag noindex,nofollow,noarchive, got %q", got)
+	}
 }
 
 func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
@@ -1577,11 +1583,11 @@ func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
 	if resp.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d, body=%s", resp.Code, resp.Body.String())
 	}
-	if !strings.Contains(resp.Body.String(), `noindex,nofollow`) {
+	if !strings.Contains(resp.Body.String(), `noindex,nofollow,noarchive`) {
 		t.Fatalf("expected noindex robots on missing share page, body=%s", resp.Body.String())
 	}
-	if got := resp.Header().Get("X-Robots-Tag"); got != "noindex,nofollow" {
-		t.Fatalf("expected X-Robots-Tag noindex,nofollow, got %q", got)
+	if got := resp.Header().Get("X-Robots-Tag"); got != "noindex,nofollow,noarchive" {
+		t.Fatalf("expected X-Robots-Tag noindex,nofollow,noarchive, got %q", got)
 	}
 }
 

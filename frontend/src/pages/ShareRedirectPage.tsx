@@ -16,6 +16,7 @@ export function ShareRedirectPage() {
       'Open this availability poll and vote in one tap.',
       'Відкрийте це опитування доступності та проголосуйте в один дотик.'
     ),
+    robots: 'noindex,nofollow,noarchive',
     path: `/s/${slug}`,
     image: `/og/events/${slug}.png`
   });
