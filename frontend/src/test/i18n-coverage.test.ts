@@ -48,6 +48,26 @@ const MAX_UNTRANSLATED_FALLBACKS: Record<string, number> = {
   pl: 177
 };
 
+const MUST_TRANSLATE_ENABLED_KEYS = [
+  'Permanent organizer link',
+  'Permanent organizer link copied.',
+  'Permanent organizer link restored.',
+  'Planning mode',
+  'Simple',
+  'Advanced',
+  'Full controls: exact slot painting.',
+  'Quick summary',
+  'Paint vote type',
+  'If needed',
+  "Can't make",
+  'Create your own poll',
+  'Plan your own',
+  'Share results',
+  'Share results PNG',
+  'Tools & integrations',
+  'Calendar sync (beta)'
+];
+
 describe('i18n translation coverage', () => {
   const srcDir = path.resolve(process.cwd(), 'src');
   const keys = collectPickEnglishKeys(srcDir);
@@ -65,6 +85,14 @@ describe('i18n translation coverage', () => {
         untranslated.length,
         `${locale} untranslated fallback count grew. First keys: ${untranslated.slice(0, 20).join(' | ')}`
       ).toBeLessThanOrEqual(MAX_UNTRANSLATED_FALLBACKS[locale] ?? 0);
+    }
+  );
+
+  it.each(Object.entries(TRANSLATIONS_BY_LOCALE))(
+    'fully translates critical enabled-flow keys for locale %s',
+    (locale, dictionary) => {
+      const untranslatedCritical = MUST_TRANSLATE_ENABLED_KEYS.filter((key) => dictionary[key] === key);
+      expect(untranslatedCritical, `${locale} still falls back to English for enabled-flow keys`).toEqual([]);
     }
   );
 });
