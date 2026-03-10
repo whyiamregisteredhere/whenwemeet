@@ -767,6 +767,31 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText(/My votes/)).not.toBeInTheDocument();
   });
 
+  it('defaults participant UI to simple mode and reveals optional controls in advanced mode', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1 }));
+    saveParticipantEvent({
+      slug: 'def',
+      title: 'Weekly Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/def'
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Your name')).toHaveFocus();
+
+    expect(screen.getByRole('button', { name: 'Simple' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Advanced' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Email me when final time is selected')).not.toBeInTheDocument();
+    expect(screen.queryByText(/My votes/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(await screen.findByLabelText('Email me when final time is selected')).toBeInTheDocument();
+    expect(screen.getByText(/My votes/)).toBeInTheDocument();
+  });
+
   it('shows slot voter names for organizers', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
@@ -1572,6 +1597,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
     await user.click(screen.getByLabelText('Email me when final time is selected'));
 
     const slotButton = screen
@@ -1595,6 +1621,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
     await user.click(screen.getByLabelText('Email me when final time is selected'));
     await user.type(screen.getByPlaceholderText('Optional email (you@example.com)'), 'Alice+Poll@Example.COM');
 
