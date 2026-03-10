@@ -52,6 +52,7 @@ import { DeferredMount } from '../components/DeferredMount';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { trackApiError, trackEvent } from '../lib/analytics';
+import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
 import { TimezoneSelect } from '../components/TimezoneSelect';
@@ -78,6 +79,8 @@ type Credentials = {
 
 type SlotVoteState = 'none' | 'available' | 'if_needed' | 'cannot_make';
 type LiveSyncTransport = 'sse' | 'long_poll' | 'polling';
+type OrganizerSharePrimaryVariant = 'share_event' | 'copy_link' | 'share';
+type ParticipantLoopCtaVariant = 'create_poll' | 'create_like_this' | 'plan_own';
 type CalendarOAuthMessage = {
   type: 'when2plan_calendar_overlay_oauth';
   provider: CalendarOverlayProvider;
@@ -428,6 +431,26 @@ export function EventPage() {
   const shareResultsEnabled = import.meta.env.VITE_ENABLE_SHARE_RESULTS === 'true';
   const webhookIntegrationsEnabled = import.meta.env.VITE_ENABLE_WEBHOOK_INTEGRATIONS === 'true';
   const organizerToolsEnabled = import.meta.env.VITE_ENABLE_ORGANIZER_TOOLS === 'true';
+  const organizerSharePrimaryVariant = useMemo<OrganizerSharePrimaryVariant>(
+    () => getExperimentVariant('organizer_share_primary_action', ['share_event', 'copy_link', 'share']),
+    []
+  );
+  const participantLoopCtaVariant = useMemo<ParticipantLoopCtaVariant>(
+    () => getExperimentVariant('participant_loop_cta', ['create_poll', 'create_like_this', 'plan_own']),
+    []
+  );
+  const participantLoopPrimaryLabel =
+    participantLoopCtaVariant === 'create_poll'
+      ? pick('Create your own poll', 'Створити своє опитування')
+      : participantLoopCtaVariant === 'create_like_this'
+        ? pick('Create your own like this', 'Створити власне схоже')
+        : pick('Plan your own', 'Створіть власне опитування');
+  const organizerSharePrimaryLabel =
+    organizerSharePrimaryVariant === 'share_event'
+      ? pick('Share event', 'Поділитися подією')
+      : organizerSharePrimaryVariant === 'copy_link'
+        ? pick('Copy link', 'Копіювати посилання')
+        : pick('Share', 'Поділитися');
   const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
   const joinNameFieldMessageId = joinNameError ? 'join-name-error' : 'join-name-help';
 
@@ -1435,6 +1458,22 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   });
   const emailSubject = view ? `${pick('Availability poll', 'Опитування доступності')}: ${view.event.title}` : pick('Availability poll', 'Опитування доступності');
   const emailBody = inviteText;
+  const organizerEmailHref = `mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+
+  function trackShareByEmail() {
+    trackEvent('poll_shared', {
+      poll_id: slug,
+      share_method: 'email',
+      surface: 'organizer_header',
+      result: 'success',
+      variant: organizerSharePrimaryVariant
+    });
+  }
+
+  function onShareByEmail() {
+    trackShareByEmail();
+    window.location.assign(organizerEmailHref);
+  }
 
   async function onCopyLink() {
     const ok = await copyToClipboard(eventShareUrl);
@@ -1443,7 +1482,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       poll_id: slug,
       share_method: 'copy_link',
       surface: 'organizer_header',
-      result: ok ? 'success' : 'error'
+      result: ok ? 'success' : 'error',
+      variant: organizerSharePrimaryVariant
     });
     window.setTimeout(() => setShareStatus('idle'), 1800);
   }
@@ -1460,7 +1500,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           poll_id: slug,
           share_method: 'native_share',
           surface: 'organizer_header',
-          result: 'success'
+          result: 'success',
+          variant: organizerSharePrimaryVariant
         });
         return;
       } catch {
@@ -1476,7 +1517,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       poll_id: slug,
       share_method: 'qr_open',
       surface: 'organizer_header',
-      result: 'success'
+      result: 'success',
+      variant: organizerSharePrimaryVariant
     });
     if (qrDataUrl) {
       return;
@@ -1491,6 +1533,23 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     } catch {
       setQrDataUrl(null);
     }
+  }
+
+  async function onOrganizerPrimaryShareAction() {
+    trackEvent('share_cta_variant_clicked', {
+      poll_id: slug,
+      surface: 'organizer_header',
+      variant: organizerSharePrimaryVariant
+    });
+    if (organizerSharePrimaryVariant === 'share_event') {
+      setShowShareSheet(true);
+      return;
+    }
+    if (organizerSharePrimaryVariant === 'copy_link') {
+      await onCopyLink();
+      return;
+    }
+    await onNativeShare();
   }
 
   async function onSaveEventTitle() {
@@ -2538,40 +2597,37 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         </p>
         <button
           type="button"
-          onClick={() => setShowShareSheet(true)}
+          onClick={() => void onOrganizerPrimaryShareAction()}
           className="touch-target w-full rounded-lg bg-accent px-3 text-sm font-semibold text-white"
         >
-          {pick('Share event', 'Поділитися подією')}
+          {organizerSharePrimaryLabel}
         </button>
         <p className="mt-2 text-xs text-slate-600">
           {pick('Copy link, share, email invite, or QR from one place.', 'Копіюйте посилання, діліться, надсилайте email або QR з одного місця.')}
         </p>
         {!showShareSheet && (
           <div className={`mt-2 grid gap-2 ${isOrganizerDesktopLayout ? 'grid-cols-2' : 'sm:grid-cols-4'}`}>
-            <button
-              type="button"
-              onClick={() => void onCopyLink()}
-              className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
-            >
-              {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void onNativeShare()}
-              className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
-            >
-              {pick('Share', 'Поділитися')}
-            </button>
+            {organizerSharePrimaryVariant !== 'copy_link' && (
+              <button
+                type="button"
+                onClick={() => void onCopyLink()}
+                className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+              >
+                {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+              </button>
+            )}
+            {organizerSharePrimaryVariant !== 'share' && (
+              <button
+                type="button"
+                onClick={() => void onNativeShare()}
+                className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+              >
+                {pick('Share', 'Поділитися')}
+              </button>
+            )}
             <a
-              href={`mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
-              onClick={() => {
-                trackEvent('poll_shared', {
-                  poll_id: slug,
-                  share_method: 'email',
-                  surface: 'organizer_header',
-                  result: 'success'
-                });
-              }}
+              href={organizerEmailHref}
+              onClick={trackShareByEmail}
               className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
             >
               {pick('Email', 'Email')}
@@ -3306,12 +3362,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         onClick={() =>
                           trackEvent('participant_to_organizer_cta_clicked', {
                             poll_id: slug,
-                            source: 'post_vote'
+                            source: 'post_vote',
+                            variant: participantLoopCtaVariant
                           })
                         }
                         className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
                       >
-                        {pick('Create your own poll', 'Створити своє опитування')}
+                        {participantLoopPrimaryLabel}
                       </Link>
                     </div>
                   </section>
@@ -3653,12 +3710,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 onClick={() =>
                   trackEvent('participant_to_organizer_cta_clicked', {
                     poll_id: slug,
-                    source: 'post_vote'
+                    source: 'post_vote',
+                    variant: participantLoopCtaVariant
                   })
                 }
                 className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
               >
-                {pick('Create your own poll', 'Створити своє опитування')}
+                {participantLoopPrimaryLabel}
               </Link>
             </div>
           </section>
@@ -3863,14 +3921,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   {pick('Share', 'Поділитися')}
                 </button>
                 <a
-                  href={`mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
+                  href={organizerEmailHref}
                   onClick={() => {
-                    trackEvent('poll_shared', {
-                      poll_id: slug,
-                      share_method: 'email',
-                      surface: 'organizer_header',
-                      result: 'success'
-                    });
+                    trackShareByEmail();
                     closeShareSheet();
                   }}
                   className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white text-xs font-semibold text-ink"

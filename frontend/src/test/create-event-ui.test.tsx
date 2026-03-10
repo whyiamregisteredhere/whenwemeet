@@ -430,8 +430,14 @@ describe('CreateEventPage UI behavior', () => {
     await user.selectOptions(eventLengthSelect, 'all_day');
     expect(eventLengthSelect).toHaveValue('all_day');
     expect(screen.getByText('Selected length: Entire day (08:00 to 20:00).')).toBeInTheDocument();
-    expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
-    expect(screen.getByLabelText('Latest end time')).toBeInTheDocument();
+    const quickBlocksSection = screen.getByText('Quick availability blocks').closest('section');
+    if (!quickBlocksSection) {
+      throw new Error('Expected quick availability blocks section');
+    }
+    const earliestStartInput = within(quickBlocksSection).getAllByLabelText('Earliest start time')[0];
+    const latestEndInput = within(quickBlocksSection).getAllByLabelText('Latest end time')[0];
+    expect(earliestStartInput).toBeInTheDocument();
+    expect(latestEndInput).toBeInTheDocument();
 
     for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
       await waitFor(() => {
@@ -439,7 +445,7 @@ describe('CreateEventPage UI behavior', () => {
       });
     }
 
-    fireEvent.change(screen.getByLabelText('Latest end time'), { target: { value: '18:00' } });
+    fireEvent.change(latestEndInput, { target: { value: '18:00' } });
     await waitFor(() => {
       expect(screen.getByText('Selected length: Entire day (08:00 to 18:00).')).toBeInTheDocument();
     });
@@ -619,8 +625,8 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByRole('button', { name: 'Simple' })).toHaveClass('border-accent');
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
     expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
-    expect(screen.queryByText('Quick availability blocks')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Earliest start time')).toBeInTheDocument();
+    expect(screen.getByText('Quick availability blocks')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Earliest start time').length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();

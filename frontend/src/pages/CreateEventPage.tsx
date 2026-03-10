@@ -20,6 +20,7 @@ import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/Propose
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { trackApiError, trackEvent } from '../lib/analytics';
+import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
 import {
@@ -72,6 +73,7 @@ const CUSTOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 type CreateWizardStep = 'details' | 'availability' | 'share';
 type CreatePlanningMode = 'simple' | 'advanced';
 type SlugAvailabilityState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
+type SharePrimaryActionVariant = 'copy_link' | 'share' | 'email';
 const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   en: 'Create in minutes: set options, share link, collect votes, finalize.',
   uk: 'Створіть за хвилини: налаштуйте, поділіться, зберіть голоси, зафіксуйте час.',
@@ -277,8 +279,12 @@ export function CreateEventPage() {
   const isWorkspaceDesktop = !isMobileWizard;
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
   const isSimplePlanningMode = planningMode === 'simple';
-  const showQuickAvailabilityBlocks = isMobileWizard && !allDayDuration;
+  const showQuickAvailabilityBlocks = isSimplePlanningMode;
   const showAdvancedAvailabilityEditor = !isMobileWizard || allDayDuration || (planningMode === 'advanced' && showAdvancedGridEditorMobile);
+  const createSharePrimaryVariant = useMemo<SharePrimaryActionVariant>(
+    () => getExperimentVariant('create_share_primary_action', ['copy_link', 'share', 'email']),
+    []
+  );
   const showOverlayTools = planningMode === 'advanced' && calendarOverlayBetaEnabled;
   const useAvailabilitySideColumn = !isMobileWizard && showOverlayTools && !isWorkspaceDesktop;
   const availabilityEditorLayoutClass = isMobileWizard
@@ -380,6 +386,18 @@ export function CreateEventPage() {
   useDialogA11y(showCreatedQR, createdQrDialogRef, closeCreatedQR, {
     initialFocusRef: createdQrCloseRef
   });
+
+  useEffect(() => {
+    if (!created) {
+      return;
+    }
+    trackEvent('ui_experiment_exposed', {
+      poll_id: created.slug,
+      experiment: 'create_share_primary_action',
+      variant: createSharePrimaryVariant,
+      surface: 'create_end'
+    });
+  }, [createSharePrimaryVariant, created]);
 
   const clearOverlay = () => {
     setOverlayEnabled(false);
@@ -1490,6 +1508,57 @@ export function CreateEventPage() {
     }
   }
 
+  function onShareByEmail() {
+    if (!created) {
+      return;
+    }
+    const emailHref = `mailto:?subject=${encodeURIComponent(
+      `${pick('Availability poll', 'Опитування доступності')}: ${title || created.slug}`
+    )}&body=${encodeURIComponent(
+      buildInviteText(title || created.slug, created.share_url, {
+        inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
+        eventLabel: pick('Event', 'Подія'),
+        linkLabel: pick('Link', 'Посилання'),
+        noAccount: pick('No account needed.', 'Без облікового запису.')
+      })
+    )}`;
+    trackEvent('poll_shared', {
+      poll_id: created.slug,
+      share_method: 'email',
+      surface: 'create_end',
+      result: 'success',
+      variant: createSharePrimaryVariant
+    });
+    window.location.assign(emailHref);
+  }
+
+  async function onCreatePrimaryShareAction() {
+    if (!created) {
+      return;
+    }
+    trackEvent('share_cta_variant_clicked', {
+      poll_id: created.slug,
+      surface: 'create_end',
+      variant: createSharePrimaryVariant
+    });
+    if (createSharePrimaryVariant === 'copy_link') {
+      await onCopyLink();
+      return;
+    }
+    if (createSharePrimaryVariant === 'share') {
+      await onNativeShare();
+      return;
+    }
+    onShareByEmail();
+  }
+
+  const createPrimaryShareLabel =
+    createSharePrimaryVariant === 'copy_link'
+      ? pick('Copy link', 'Копіювати посилання')
+      : createSharePrimaryVariant === 'share'
+        ? pick('Share', 'Поділитися')
+        : pick('Email', 'Email');
+
   async function onRemoveOrganizerEvent(slug: string, titleText: string) {
     const confirmed = window.confirm(
       `${pick('Delete event for everyone?', 'Видалити подію для всіх?')}\n${titleText}\n${pick(
@@ -1638,43 +1707,43 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
                 <div className="mt-4 border-t border-emerald-100 pt-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share', 'Поділитися')}</p>
+                  <button
+                    type="button"
+                    onClick={() => void onCreatePrimaryShareAction()}
+                    ref={createSharePrimaryVariant === 'copy_link' ? copyLinkButtonRef : undefined}
+                    className="touch-target mt-2 w-full rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+                  >
+                    {createPrimaryShareLabel}
+                  </button>
                   <div className="mt-2 grid gap-2">
-                    <button
-                      ref={copyLinkButtonRef}
-                      type="button"
-                      onClick={onCopyLink}
-                      className="touch-target rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
-                    >
-                      {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onNativeShare}
-                      className="touch-target rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('Share', 'Поділитися')}
-                    </button>
-                    <a
-                      href={`mailto:?subject=${encodeURIComponent(`${pick('Availability poll', 'Опитування доступності')}: ${title || created.slug}`)}&body=${encodeURIComponent(
-                        buildInviteText(title || created.slug, created.share_url, {
-                          inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
-                          eventLabel: pick('Event', 'Подія'),
-                          linkLabel: pick('Link', 'Посилання'),
-                          noAccount: pick('No account needed.', 'Без облікового запису.')
-                        })
-                      )}`}
-                      onClick={() =>
-                        trackEvent('poll_shared', {
-                          poll_id: created.slug,
-                          share_method: 'email',
-                          surface: 'create_end',
-                          result: 'success'
-                        })
-                      }
-                      className="touch-target inline-flex items-center justify-center rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('Email', 'Email')}
-                    </a>
+                    {createSharePrimaryVariant !== 'copy_link' && (
+                      <button
+                        ref={copyLinkButtonRef}
+                        type="button"
+                        onClick={onCopyLink}
+                        className="touch-target rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+                      >
+                        {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+                      </button>
+                    )}
+                    {createSharePrimaryVariant !== 'share' && (
+                      <button
+                        type="button"
+                        onClick={onNativeShare}
+                        className="touch-target rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('Share', 'Поділитися')}
+                      </button>
+                    )}
+                    {createSharePrimaryVariant !== 'email' && (
+                      <button
+                        type="button"
+                        onClick={onShareByEmail}
+                        className="touch-target inline-flex items-center justify-center rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('Email', 'Email')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void onOpenCreatedQR()}
@@ -1771,43 +1840,43 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
                 <aside className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share', 'Поділитися')}</p>
+                  <button
+                    type="button"
+                    onClick={() => void onCreatePrimaryShareAction()}
+                    ref={createSharePrimaryVariant === 'copy_link' ? copyLinkButtonRef : undefined}
+                    className="touch-target mt-2 w-full rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+                  >
+                    {createPrimaryShareLabel}
+                  </button>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                    <button
-                      ref={copyLinkButtonRef}
-                      type="button"
-                      onClick={onCopyLink}
-                      className="touch-target rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
-                    >
-                      {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onNativeShare}
-                      className="touch-target rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('Share', 'Поділитися')}
-                    </button>
-                    <a
-                      href={`mailto:?subject=${encodeURIComponent(`${pick('Availability poll', 'Опитування доступності')}: ${title || created.slug}`)}&body=${encodeURIComponent(
-                        buildInviteText(title || created.slug, created.share_url, {
-                          inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
-                          eventLabel: pick('Event', 'Подія'),
-                          linkLabel: pick('Link', 'Посилання'),
-                          noAccount: pick('No account needed.', 'Без облікового запису.')
-                        })
-                      )}`}
-                      onClick={() =>
-                        trackEvent('poll_shared', {
-                          poll_id: created.slug,
-                          share_method: 'email',
-                          surface: 'create_end',
-                          result: 'success'
-                        })
-                      }
-                      className="touch-target inline-flex items-center justify-center rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('Email', 'Email')}
-                    </a>
+                    {createSharePrimaryVariant !== 'copy_link' && (
+                      <button
+                        ref={copyLinkButtonRef}
+                        type="button"
+                        onClick={onCopyLink}
+                        className="touch-target rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+                      >
+                        {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+                      </button>
+                    )}
+                    {createSharePrimaryVariant !== 'share' && (
+                      <button
+                        type="button"
+                        onClick={onNativeShare}
+                        className="touch-target rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('Share', 'Поділитися')}
+                      </button>
+                    )}
+                    {createSharePrimaryVariant !== 'email' && (
+                      <button
+                        type="button"
+                        onClick={onShareByEmail}
+                        className="touch-target inline-flex items-center justify-center rounded-lg border border-emerald-200 px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('Email', 'Email')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void onOpenCreatedQR()}
@@ -2478,6 +2547,28 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           'Спочатку додайте день і часовий блок. Розширену сітку використовуйте лише для точного редагування.'
                         )}
                       </p>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                        <label className="grid gap-1 text-xs text-slate-600">
+                          <span>{pick('Earliest start time', 'Найраніший час старту')}</span>
+                          <input
+                            type="time"
+                            step={slotGranularityMinutes * 60}
+                            value={slotRangeStart}
+                            onChange={(event) => onRangeStartChanged(event.target.value)}
+                            className="h-10 rounded-lg border border-emerald-200 bg-white px-3 text-sm"
+                          />
+                        </label>
+                        <label className="grid gap-1 text-xs text-slate-600">
+                          <span>{pick('Latest end time', 'Найпізніший час завершення')}</span>
+                          <input
+                            type="time"
+                            step={slotGranularityMinutes * 60}
+                            value={slotRangeEnd}
+                            onChange={(event) => onRangeEndChanged(event.target.value)}
+                            className="h-10 rounded-lg border border-emerald-200 bg-white px-3 text-sm"
+                          />
+                        </label>
+                      </div>
                       <div className="mt-2 grid gap-2 sm:grid-cols-3">
                         <label className="grid gap-1 text-xs text-slate-600">
                           <span>{pick('Day', 'День')}</span>
