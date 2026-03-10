@@ -67,7 +67,7 @@ func buildOGImage(view service.EventView) image.Image {
 	}
 	statusLabel := "Open"
 	if view.Event.IsLocked {
-		statusLabel = "Locked"
+		statusLabel = "Finalized"
 	}
 	statsLine := fmt.Sprintf("%s | %s | %d responses | %d slots",
 		modeLabel,
@@ -75,13 +75,14 @@ func buildOGImage(view service.EventView) image.Image {
 		len(view.Participants),
 		len(view.EventSlots),
 	)
-
+	bestSlotLine := bestSlotSummary(view)
 	dateLine := formatDateRange(view.Event.StartDate, view.Event.EndDate)
 
 	drawText(img, 64, 110, 2, color.RGBA{15, 23, 42, 255}, title)
 	drawText(img, 64, 170, 1, color.RGBA{30, 64, 175, 255}, statsLine)
-	drawText(img, 64, 205, 1, color.RGBA{71, 85, 105, 255}, dateLine)
-	drawText(img, 64, 255, 1, color.RGBA{2, 132, 199, 255}, "Availability heat")
+	drawText(img, 64, 205, 1, color.RGBA{15, 118, 110, 255}, bestSlotLine)
+	drawText(img, 64, 235, 1, color.RGBA{71, 85, 105, 255}, dateLine)
+	drawText(img, 64, 265, 1, color.RGBA{2, 132, 199, 255}, "No sign-up required. Share one link and collect votes.")
 
 	drawHeatPreview(img, view, image.Rect(64, 280, width-64, 520))
 	drawText(img, 64, 570, 1, color.RGBA{2, 132, 199, 255}, "whenwemeet.io")
@@ -179,4 +180,34 @@ func formatDateRange(startDate string, endDate string) string {
 		return "Date range unavailable"
 	}
 	return fmt.Sprintf("%s to %s", start.Format("Jan 2, 2006"), end.Format("Jan 2, 2006"))
+}
+
+func bestSlotSummary(view service.EventView) string {
+	if len(view.Heatmap) == 0 {
+		return "No responses yet. Be the first to vote."
+	}
+
+	bestCount := -1
+	bestStart := ""
+	for _, row := range view.Heatmap {
+		if row.Count > bestCount {
+			bestCount = row.Count
+			bestStart = row.SlotStartUTC
+		}
+	}
+	if bestCount <= 0 || bestStart == "" {
+		return "No responses yet. Be the first to vote."
+	}
+
+	displayTime := bestStart
+	if parsed, err := time.Parse(time.RFC3339, bestStart); err == nil {
+		loc := time.UTC
+		if tz := strings.TrimSpace(view.Event.EventTimezone); tz != "" {
+			if loaded, loadErr := time.LoadLocation(tz); loadErr == nil {
+				loc = loaded
+			}
+		}
+		displayTime = parsed.In(loc).Format("Mon Jan 2 15:04")
+	}
+	return fmt.Sprintf("Top slot: %s (%d can make)", displayTime, bestCount)
 }

@@ -1566,6 +1566,9 @@ func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
 	if !strings.Contains(body, `http-equiv="refresh"`) || !strings.Contains(body, expectedRedirect) {
 		t.Fatalf("expected redirect to %s, body=%s", expectedRedirect, body)
 	}
+	if !strings.Contains(body, "Open poll and vote") {
+		t.Fatalf("expected share CTA copy in body=%s", body)
+	}
 }
 
 func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
@@ -1576,6 +1579,9 @@ func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
 	}
 	if !strings.Contains(resp.Body.String(), `noindex,nofollow`) {
 		t.Fatalf("expected noindex robots on missing share page, body=%s", resp.Body.String())
+	}
+	if got := resp.Header().Get("X-Robots-Tag"); got != "noindex,nofollow" {
+		t.Fatalf("expected X-Robots-Tag noindex,nofollow, got %q", got)
 	}
 }
 

@@ -15,6 +15,8 @@ import (
 type sharePageTemplateData struct {
 	Title        string
 	Description  string
+	StatusLine   string
+	CTALabel     string
 	CanonicalURL string
 	OGURL        string
 	OGImageURL   string
@@ -33,6 +35,7 @@ var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctyp
     <link rel="canonical" href="{{ .CanonicalURL }}" />
     <meta property="og:title" content="{{ .Title }}" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="whenwemeet.io" />
     <meta property="og:description" content="{{ .Description }}" />
     <meta property="og:url" content="{{ .OGURL }}" />
     <meta property="og:image" content="{{ .OGImageURL }}" />
@@ -40,14 +43,16 @@ var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctyp
     <meta name="twitter:title" content="{{ .Title }}" />
     <meta name="twitter:description" content="{{ .Description }}" />
     <meta name="twitter:image" content="{{ .OGImageURL }}" />
+    <meta name="twitter:url" content="{{ .OGURL }}" />
     <meta http-equiv="refresh" content="0;url={{ .RedirectURL }}" />
   </head>
   <body>
     <main style="font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 48px auto; max-width: 560px; padding: 0 16px;">
       <h1 style="font-size: 24px; margin: 0 0 12px;">{{ .Title }}</h1>
+      <p style="margin: 0 0 10px; color: #0f766e; font-size: 13px; font-weight: 600;">{{ .StatusLine }}</p>
       <p style="font-size: 15px; line-height: 1.5; color: #334155; margin: 0 0 16px;">{{ .Description }}</p>
       <a href="{{ .RedirectURL }}" style="display:inline-block; padding:10px 14px; background:#059669; color:white; border-radius:8px; text-decoration:none; font-weight:600;">
-        Open poll
+        {{ .CTALabel }}
       </a>
       <p style="margin-top:12px; color:#64748b; font-size:12px;">Redirecting...</p>
     </main>
@@ -70,7 +75,9 @@ func (h *Handler) sharePage(c *gin.Context) {
 	status := http.StatusOK
 	data := sharePageTemplateData{
 		Title:        "whenwemeet.io poll",
-		Description:  "Find a time that works across timezones with a shared visual schedule.",
+		Description:  "Find a time that works across timezones in minutes. No sign-up required for voters.",
+		StatusLine:   "Voting open",
+		CTALabel:     "Open poll and vote",
 		CanonicalURL: canonicalURL,
 		OGURL:        canonicalURL,
 		OGImageURL:   ogImageURL,
@@ -82,6 +89,8 @@ func (h *Handler) sharePage(c *gin.Context) {
 	if err != nil {
 		data.Title = "Poll unavailable | whenwemeet.io"
 		data.Description = "This poll link is no longer available."
+		data.StatusLine = "Unavailable"
+		data.CTALabel = "Create new poll"
 		data.Robots = "noindex,nofollow"
 		data.RedirectURL = base + "/"
 		if errors.Is(err, repository.ErrNotFound) {
@@ -90,14 +99,32 @@ func (h *Handler) sharePage(c *gin.Context) {
 			status = http.StatusInternalServerError
 		}
 	} else {
-		participantCount := len(view.Participants)
-		if participantCount > 0 {
-			data.Description = fmt.Sprintf("%d participants already responded. Add your availability now.", participantCount)
+		title := strings.TrimSpace(view.Event.Title)
+		if title == "" {
+			title = "whenwemeet.io poll"
 		}
-		data.Title = fmt.Sprintf("%s | whenwemeet.io", strings.TrimSpace(view.Event.Title))
+		data.Title = fmt.Sprintf("%s | whenwemeet.io", title)
+
+		participantCount := len(view.Participants)
+		modeLabel := "One-time"
+		if view.Event.EventType == "recurring" {
+			modeLabel = "Recurring"
+		}
+
+		if view.Event.IsLocked {
+			data.StatusLine = fmt.Sprintf("%s · Finalized", modeLabel)
+			data.Description = "Final time was selected for this poll. Open to view details in your timezone."
+			data.CTALabel = "View final time"
+		} else {
+			data.StatusLine = fmt.Sprintf("%s · Voting open", modeLabel)
+			if participantCount > 0 {
+				data.Description = fmt.Sprintf("%d people already responded. Add your availability in one tap.", participantCount)
+			}
+		}
 	}
 
 	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Header("X-Robots-Tag", data.Robots)
 	c.Status(status)
 	if err := sharePageTemplate.Execute(c.Writer, data); err != nil {
 		c.String(http.StatusInternalServerError, "failed to render share page")
