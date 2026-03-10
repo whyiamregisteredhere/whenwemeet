@@ -3,7 +3,13 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
+vi.mock('../lib/analytics', () => ({
+  trackApiError: vi.fn(),
+  trackEvent: vi.fn()
+}));
+
 import { I18nProvider } from '../lib/i18n';
+import { trackEvent } from '../lib/analytics';
 import {
   loadOrganizerEvents,
   loadParticipantEvents,
@@ -94,6 +100,7 @@ const mockedUpdateEvent = vi.mocked(updateEvent);
 const mockedGetWebhookStatus = vi.mocked(getWebhookIntegrationStatus);
 const mockedUpdateWebhookIntegration = vi.mocked(updateWebhookIntegration);
 const mockedSendWebhookIntegrationTest = vi.mocked(sendWebhookIntegrationTest);
+const mockedTrackEvent = vi.mocked(trackEvent);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
 const SLOT_END = '2026-01-12T09:30:00Z';
@@ -2442,5 +2449,68 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const decoded = decodeURIComponent(href);
     expect(decoded).toContain('Availability poll: Sprint Planning');
     expect(decoded).toContain('/s/abc');
+  });
+
+  it('tracks organizer share experiment exposure once per event', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 1
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(mockedTrackEvent).toHaveBeenCalledWith(
+        'ui_experiment_exposed',
+        expect.objectContaining({
+          poll_id: 'abc',
+          experiment: 'organizer_share_primary_action',
+          variant: 'share_event',
+          surface: 'organizer_header'
+        })
+      );
+    });
+
+    const exposureCalls = mockedTrackEvent.mock.calls.filter(
+      (entry) =>
+        entry[0] === 'ui_experiment_exposed' &&
+        typeof entry[1] === 'object' &&
+        entry[1] !== null &&
+        (entry[1] as { experiment?: string }).experiment === 'organizer_share_primary_action'
+    );
+    expect(exposureCalls).toHaveLength(1);
+  });
+
+  it('tracks participant post-vote CTA experiment exposure when participant identity is present', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: false,
+        participantID: 'p1',
+        participantCount: 2,
+        myAvailability: [SLOT_START]
+      })
+    );
+    saveParticipantCredentials('abc', { participantId: 'p1', editToken: 'p1-token' });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(mockedTrackEvent).toHaveBeenCalledWith(
+        'ui_experiment_exposed',
+        expect.objectContaining({
+          poll_id: 'abc',
+          experiment: 'participant_loop_cta',
+          variant: 'create_poll',
+          surface: 'post_vote'
+        })
+      );
+    });
   });
 });

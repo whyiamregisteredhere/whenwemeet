@@ -417,6 +417,8 @@ export function EventPage() {
   const liveModeTrackedRef = useRef<LiveSyncTransport | null>(null);
   const liveTransportRef = useRef<LiveSyncTransport>('long_poll');
   const longPollRevisionRef = useRef(0);
+  const organizerShareExposureRef = useRef<string | null>(null);
+  const participantLoopExposureRef = useRef<string | null>(null);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
   const currentParticipant = useMemo(
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
@@ -734,6 +736,39 @@ export function EventPage() {
       mode: view.event.event_type
     });
   }, [slug, view]);
+
+  useEffect(() => {
+    if (!view || !slug || !isOrganizerView) {
+      return;
+    }
+    if (organizerShareExposureRef.current === slug) {
+      return;
+    }
+    organizerShareExposureRef.current = slug;
+    trackEvent('ui_experiment_exposed', {
+      poll_id: slug,
+      experiment: 'organizer_share_primary_action',
+      variant: organizerSharePrimaryVariant,
+      surface: 'organizer_header'
+    });
+  }, [isOrganizerView, organizerSharePrimaryVariant, slug, view]);
+
+  useEffect(() => {
+    if (!view || !slug || isOrganizerView || !credentials) {
+      return;
+    }
+    const exposureKey = `${slug}:${credentials.participantId}`;
+    if (participantLoopExposureRef.current === exposureKey) {
+      return;
+    }
+    participantLoopExposureRef.current = exposureKey;
+    trackEvent('ui_experiment_exposed', {
+      poll_id: slug,
+      experiment: 'participant_loop_cta',
+      variant: participantLoopCtaVariant,
+      surface: 'post_vote'
+    });
+  }, [credentials, isOrganizerView, participantLoopCtaVariant, slug, view]);
 
   useEffect(() => {
     if (!reminderDeadlineInput) {
