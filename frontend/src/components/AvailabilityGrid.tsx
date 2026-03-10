@@ -20,6 +20,7 @@ type Props = {
   participantCount: number;
   isEventLocked: boolean;
   isReadOnly?: boolean;
+  stickyVoteBrush?: boolean;
   focusMode?: 'all' | 'best';
   onSetSlot: (slotStartUTC: string, nextState: SlotVoteState) => void;
   lockedSlotStartUTCList?: string[];
@@ -53,6 +54,7 @@ export function AvailabilityGrid({
   participantCount,
   isEventLocked,
   isReadOnly = false,
+  stickyVoteBrush = false,
   focusMode = 'all',
   onSetSlot,
   lockedSlotStartUTCList = []
@@ -229,7 +231,11 @@ export function AvailabilityGrid({
         </span>
       </div>
       {!isReadOnly && !isEventLocked && (
-        <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
+        <div
+          className={`mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2 ${
+            stickyVoteBrush ? 'sticky top-2 z-20 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-canvas/80' : ''
+          }`}
+        >
           <p className="text-[11px] font-semibold text-slate-700">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
           <div className="mt-2 inline-flex w-full max-w-xs rounded-lg border border-emerald-200 bg-white p-1">
             <button

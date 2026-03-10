@@ -3430,6 +3430,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 participantCount={participantCount}
                 isEventLocked={view.event.is_locked}
                 isReadOnly={!votingOpen}
+                stickyVoteBrush={!isOrganizerView && isCompactLayout}
                 onSetSlot={(slotStartUTC, nextState) => {
                   void onSetSlot(slotStartUTC, nextState);
                 }}
@@ -3708,6 +3709,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 participantCount={participantCount}
                 isEventLocked={view.event.is_locked}
                 isReadOnly={!votingOpen}
+                stickyVoteBrush={!isOrganizerView && isCompactLayout}
                 onSetSlot={(slotStartUTC, nextState) => {
                   void onSetSlot(slotStartUTC, nextState);
                 }}
