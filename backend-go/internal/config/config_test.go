@@ -58,3 +58,47 @@ func TestLoad_FileRepoSyncConfigSuccess(t *testing.T) {
 		t.Fatalf("unexpected wal interval: %s", cfg.FileRepoWALSyncEvery)
 	}
 }
+
+func TestLoad_RouteRateLimitDefaults(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if cfg.RateLimitReadRPS <= 0 || cfg.RateLimitReadBurst <= 0 {
+		t.Fatalf("expected positive read limiter defaults, got rps=%f burst=%d", cfg.RateLimitReadRPS, cfg.RateLimitReadBurst)
+	}
+	if cfg.RateLimitWriteRPS <= 0 || cfg.RateLimitWriteBurst <= 0 {
+		t.Fatalf("expected positive write limiter defaults, got rps=%f burst=%d", cfg.RateLimitWriteRPS, cfg.RateLimitWriteBurst)
+	}
+	if cfg.RateLimitStreamRPS <= 0 || cfg.RateLimitStreamBurst <= 0 {
+		t.Fatalf("expected positive stream limiter defaults, got rps=%f burst=%d", cfg.RateLimitStreamRPS, cfg.RateLimitStreamBurst)
+	}
+}
+
+func TestLoad_RouteRateLimitEnvOverrides(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("RATE_LIMIT_READ_RPS", "9")
+	t.Setenv("RATE_LIMIT_READ_BURST", "90")
+	t.Setenv("RATE_LIMIT_WRITE_RPS", "4")
+	t.Setenv("RATE_LIMIT_WRITE_BURST", "40")
+	t.Setenv("RATE_LIMIT_STREAM_RPS", "2")
+	t.Setenv("RATE_LIMIT_STREAM_BURST", "20")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if cfg.RateLimitReadRPS != 9 || cfg.RateLimitReadBurst != 90 {
+		t.Fatalf("unexpected read limiter values: rps=%f burst=%d", cfg.RateLimitReadRPS, cfg.RateLimitReadBurst)
+	}
+	if cfg.RateLimitWriteRPS != 4 || cfg.RateLimitWriteBurst != 40 {
+		t.Fatalf("unexpected write limiter values: rps=%f burst=%d", cfg.RateLimitWriteRPS, cfg.RateLimitWriteBurst)
+	}
+	if cfg.RateLimitStreamRPS != 2 || cfg.RateLimitStreamBurst != 20 {
+		t.Fatalf("unexpected stream limiter values: rps=%f burst=%d", cfg.RateLimitStreamRPS, cfg.RateLimitStreamBurst)
+	}
+}

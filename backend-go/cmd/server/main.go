@@ -135,7 +135,14 @@ func main() {
 		logger.Error("invalid TRUSTED_PROXIES value", "error", err)
 		os.Exit(1)
 	}
-	limiter := middleware.NewRateLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst)
+	limiter := middleware.NewRateLimiterWithOptions(middleware.RateLimiterOptions{
+		ReadRPS:     cfg.RateLimitReadRPS,
+		ReadBurst:   cfg.RateLimitReadBurst,
+		WriteRPS:    cfg.RateLimitWriteRPS,
+		WriteBurst:  cfg.RateLimitWriteBurst,
+		StreamRPS:   cfg.RateLimitStreamRPS,
+		StreamBurst: cfg.RateLimitStreamBurst,
+	})
 	r.Use(middleware.MaxBodyBytes(cfg.MaxBodyBytes))
 	r.Use(limiter.Middleware())
 	r.Use(cors.New(cors.Config{

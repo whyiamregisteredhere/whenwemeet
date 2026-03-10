@@ -24,6 +24,12 @@ type Config struct {
 	TrustedProxies            []string
 	RateLimitRPS              float64
 	RateLimitBurst            int
+	RateLimitReadRPS          float64
+	RateLimitReadBurst        int
+	RateLimitWriteRPS         float64
+	RateLimitWriteBurst       int
+	RateLimitStreamRPS        float64
+	RateLimitStreamBurst      int
 	MaxBodyBytes              int64
 	StreamSoftPerEvent        int
 	StreamSoftGlobal          int
@@ -38,6 +44,8 @@ type Config struct {
 }
 
 func Load() (Config, error) {
+	baseRateLimitRPS := getEnvFloat("RATE_LIMIT_RPS", 5)
+	baseRateLimitBurst := getEnvInt("RATE_LIMIT_BURST", 20)
 	cfg := Config{
 		ServerPort:                getEnv("SERVER_PORT", "8080"),
 		StorageBackend:            strings.ToLower(strings.TrimSpace(getEnv("STORAGE_BACKEND", "postgres"))),
@@ -52,8 +60,14 @@ func Load() (Config, error) {
 		FileRepoWALSyncEvery:      getEnvDuration("FILE_REPO_WAL_SYNC_EVERY", 1*time.Minute),
 		CORSOrigins:               splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173")),
 		TrustedProxies:            splitCSV(getEnv("TRUSTED_PROXIES", "")),
-		RateLimitRPS:              getEnvFloat("RATE_LIMIT_RPS", 5),
-		RateLimitBurst:            getEnvInt("RATE_LIMIT_BURST", 20),
+		RateLimitRPS:              baseRateLimitRPS,
+		RateLimitBurst:            baseRateLimitBurst,
+		RateLimitReadRPS:          getEnvFloat("RATE_LIMIT_READ_RPS", baseRateLimitRPS),
+		RateLimitReadBurst:        getEnvInt("RATE_LIMIT_READ_BURST", baseRateLimitBurst),
+		RateLimitWriteRPS:         getEnvFloat("RATE_LIMIT_WRITE_RPS", 3),
+		RateLimitWriteBurst:       getEnvInt("RATE_LIMIT_WRITE_BURST", 12),
+		RateLimitStreamRPS:        getEnvFloat("RATE_LIMIT_STREAM_RPS", 3),
+		RateLimitStreamBurst:      getEnvInt("RATE_LIMIT_STREAM_BURST", 12),
 		MaxBodyBytes:              int64(getEnvInt("MAX_BODY_BYTES", 1048576)),
 		StreamSoftPerEvent:        getEnvInt("STREAM_SOFT_PER_EVENT", 150),
 		StreamSoftGlobal:          getEnvInt("STREAM_SOFT_GLOBAL", 3000),
@@ -105,6 +119,15 @@ func Load() (Config, error) {
 	}
 	if cfg.MaxBodyBytes <= 0 {
 		return Config{}, fmt.Errorf("MAX_BODY_BYTES must be > 0")
+	}
+	if cfg.RateLimitReadRPS <= 0 || cfg.RateLimitReadBurst <= 0 {
+		return Config{}, fmt.Errorf("RATE_LIMIT_READ_RPS and RATE_LIMIT_READ_BURST must be > 0")
+	}
+	if cfg.RateLimitWriteRPS <= 0 || cfg.RateLimitWriteBurst <= 0 {
+		return Config{}, fmt.Errorf("RATE_LIMIT_WRITE_RPS and RATE_LIMIT_WRITE_BURST must be > 0")
+	}
+	if cfg.RateLimitStreamRPS <= 0 || cfg.RateLimitStreamBurst <= 0 {
+		return Config{}, fmt.Errorf("RATE_LIMIT_STREAM_RPS and RATE_LIMIT_STREAM_BURST must be > 0")
 	}
 	if cfg.StreamRetryAfter <= 0 {
 		return Config{}, fmt.Errorf("STREAM_RETRY_AFTER must be > 0")
