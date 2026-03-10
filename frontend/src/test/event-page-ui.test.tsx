@@ -827,7 +827,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         isOrganizerView: true,
-        participantCount: 4,
+        participantCount: 6,
         allowIfNeeded: true,
         eventSlots: [
           {
@@ -865,26 +865,26 @@ describe('EventPage multi-user + multitasking behavior', () => {
           {
             slot_start_utc: SLOT_START,
             slot_end_utc: SLOT_END,
-            count: 4,
-            available_count: 4,
+            count: 6,
+            available_count: 6,
             if_needed_count: 0,
             cannot_make_count: 0
           },
           {
             slot_start_utc: slotBStart,
             slot_end_utc: slotBEnd,
-            count: 4,
-            available_count: 3,
+            count: 6,
+            available_count: 5,
             if_needed_count: 1,
             cannot_make_count: 0
           },
           {
             slot_start_utc: slotCStart,
             slot_end_utc: slotCEnd,
-            count: 3,
-            available_count: 3,
+            count: 6,
+            available_count: 4,
             if_needed_count: 0,
-            cannot_make_count: 1
+            cannot_make_count: 2
           }
         ]
       })
@@ -899,19 +899,19 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const thirdSlot = within(card).getByTestId('organizer-consensus-slot-2');
     expect(topSlot).toHaveTextContent('All can');
     expect(topSlot).toHaveTextContent('Fit: 100%');
-    expect(topSlot).toHaveTextContent('Can: 4');
+    expect(topSlot).toHaveTextContent('Can: 6');
     expect(topSlot).toHaveTextContent('If needed: 0');
     expect(topSlot).toHaveTextContent('Cannot: 0');
     expect(secondSlot).toHaveTextContent('All can/if needed');
-    expect(secondSlot).toHaveTextContent('Fit: 88%');
-    expect(secondSlot).toHaveTextContent('Can: 3');
+    expect(secondSlot).toHaveTextContent('Fit: 92%');
+    expect(secondSlot).toHaveTextContent('Can: 5');
     expect(secondSlot).toHaveTextContent('If needed: 1');
     expect(secondSlot).toHaveTextContent('Cannot: 0');
     expect(thirdSlot).toHaveTextContent('Partial overlap');
-    expect(thirdSlot).toHaveTextContent('Fit: 75%');
-    expect(thirdSlot).toHaveTextContent('Can: 3');
+    expect(thirdSlot).toHaveTextContent('Fit: 67%');
+    expect(thirdSlot).toHaveTextContent('Can: 4');
     expect(thirdSlot).toHaveTextContent('If needed: 0');
-    expect(thirdSlot).toHaveTextContent('Cannot: 1');
+    expect(thirdSlot).toHaveTextContent('Cannot: 2');
   });
 
   it('prioritizes hard can-make overlap before if-needed overlap', async () => {
@@ -923,7 +923,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         isOrganizerView: true,
-        participantCount: 4,
+        participantCount: 6,
         allowIfNeeded: true,
         eventSlots: [
           {
@@ -961,24 +961,24 @@ describe('EventPage multi-user + multitasking behavior', () => {
           {
             slot_start_utc: SLOT_START,
             slot_end_utc: SLOT_END,
-            count: 4,
-            available_count: 3,
+            count: 6,
+            available_count: 5,
             if_needed_count: 1,
             cannot_make_count: 0
           },
           {
             slot_start_utc: slotBStart,
             slot_end_utc: slotBEnd,
-            count: 4,
-            available_count: 2,
+            count: 6,
+            available_count: 4,
             if_needed_count: 2,
             cannot_make_count: 0
           },
           {
             slot_start_utc: slotCStart,
             slot_end_utc: slotCEnd,
-            count: 4,
-            available_count: 3,
+            count: 6,
+            available_count: 5,
             if_needed_count: 0,
             cannot_make_count: 1
           }
@@ -992,13 +992,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const second = within(card).getByTestId('organizer-consensus-slot-1');
     const third = within(card).getByTestId('organizer-consensus-slot-2');
 
-    expect(first).toHaveTextContent('Can: 3');
+    expect(first).toHaveTextContent('Can: 5');
     expect(first).toHaveTextContent('If needed: 1');
     expect(first).toHaveTextContent('Cannot: 0');
-    expect(second).toHaveTextContent('Can: 3');
+    expect(second).toHaveTextContent('Can: 5');
     expect(second).toHaveTextContent('If needed: 0');
     expect(second).toHaveTextContent('Cannot: 1');
-    expect(third).toHaveTextContent('Can: 2');
+    expect(third).toHaveTextContent('Can: 4');
     expect(third).toHaveTextContent('If needed: 2');
   });
 
@@ -1009,7 +1009,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         isOrganizerView: true,
-        participantCount: 2
+        participantCount: 6
       })
     );
 
@@ -1023,6 +1023,25 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(mockedLockEvent).toHaveBeenCalledWith('abc', 'org-token', [SLOT_START], {
       idempotencyKey: `lock:abc:${SLOT_START}`
     });
+  });
+
+  it('waits for enough votes before showing ranked organizer recommendations', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 4,
+        allowIfNeeded: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const card = await screen.findByTestId('organizer-consensus-card');
+    expect(within(card).getByText('Best time spots')).toBeInTheDocument();
+    expect(within(card).getByText('Recommendations unlock after 6 votes. Current responses: 4.')).toBeInTheDocument();
+    expect(within(card).getByText('Share the link a bit more before locking a final time.')).toBeInTheDocument();
+    expect(within(card).queryByTestId('organizer-consensus-slot-0')).not.toBeInTheDocument();
   });
 
   it('marks the heavy availability grid with deferred rendering hints', async () => {

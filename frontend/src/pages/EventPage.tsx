@@ -96,6 +96,7 @@ const LONG_POLL_IDLE_DELAY_MS = 500;
 const LONG_POLL_RETRY_BASE_DELAY_MS = 2500;
 const LONG_POLL_RETRY_MAX_DELAY_MS = 15000;
 const LONG_POLL_JITTER_RATIO = 0.2;
+const MIN_RECOMMENDATION_VOTES = 6;
 
 function defaultCalendarProviderStatus(provider: CalendarOverlayProvider): CalendarOverlayProviderStatus {
   return {
@@ -2248,7 +2249,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     isParticipantView ? participantTimezone : view.event.event_timezone,
     pick
   );
-  const organizerConsensusSlots = !isOrganizerView || participantCount === 0
+  const recommendationsReady = participantCount >= MIN_RECOMMENDATION_VOTES;
+  const organizerConsensusSlots = !isOrganizerView || !recommendationsReady
     ? []
     : slotChoices
         .map((slot) => {
@@ -3539,7 +3541,21 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       )}
                     </p>
                     {organizerConsensusSlots.length === 0 ? (
-                      <p className="mt-3 text-xs text-slate-500">{pick('No votes yet to rank slots.', 'Ще немає голосів для ранжування слотів.')}</p>
+                      <div className="mt-3 space-y-1">
+                        <p className="text-xs text-slate-500">
+                          {participantCount === 0
+                            ? pick('No votes yet to rank slots.', 'Ще немає голосів для ранжування слотів.')
+                            : pick(
+                                `Recommendations unlock after ${MIN_RECOMMENDATION_VOTES} votes. Current responses: ${participantCount}.`,
+                                `Рекомендації з’являться після ${MIN_RECOMMENDATION_VOTES} голосів. Поточних відповідей: ${participantCount}.`
+                              )}
+                        </p>
+                        {participantCount > 0 && (
+                          <p className="text-xs text-slate-500">
+                            {pick('Share the link a bit more before locking a final time.', 'Поширте посилання ще трохи, перш ніж фіксувати фінальний час.')}
+                          </p>
+                        )}
+                      </div>
                     ) : (
                       <div className="mt-3 grid gap-2">
                         {organizerConsensusSlots.map((slot, index) => (
@@ -3843,7 +3859,21 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               )}
             </p>
             {organizerConsensusSlots.length === 0 ? (
-              <p className="mt-3 text-xs text-slate-500">{pick('No votes yet to rank slots.', 'Ще немає голосів для ранжування слотів.')}</p>
+              <div className="mt-3 space-y-1">
+                <p className="text-xs text-slate-500">
+                  {participantCount === 0
+                    ? pick('No votes yet to rank slots.', 'Ще немає голосів для ранжування слотів.')
+                    : pick(
+                        `Recommendations unlock after ${MIN_RECOMMENDATION_VOTES} votes. Current responses: ${participantCount}.`,
+                        `Рекомендації з’являться після ${MIN_RECOMMENDATION_VOTES} голосів. Поточних відповідей: ${participantCount}.`
+                      )}
+                </p>
+                {participantCount > 0 && (
+                  <p className="text-xs text-slate-500">
+                    {pick('Share the link a bit more before locking a final time.', 'Поширте посилання ще трохи, перш ніж фіксувати фінальний час.')}
+                  </p>
+                )}
+              </div>
             ) : (
               <div className="mt-3 grid gap-2 sm:grid-cols-3">
                 {organizerConsensusSlots.map((slot, index) => (
