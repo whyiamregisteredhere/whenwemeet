@@ -70,6 +70,9 @@ type FileRepo struct {
 	mutationsSinceSnapshot int
 	lastSnapshotAt         time.Time
 	state                  fileRepoState
+	eventSlugByID          map[string]string
+	participantIDsByEvent  map[string]map[string]struct{}
+	hiddenByEvent          map[string]map[string]struct{}
 }
 
 func NewFileRepo(statePath string, maxEvents int, opts FileRepoOptions) (*FileRepo, error) {
@@ -98,6 +101,9 @@ func NewFileRepo(statePath string, maxEvents int, opts FileRepoOptions) (*FileRe
 		snapshotEveryDuration:  defaultSnapshotEveryDurationInFileDB,
 		lastSnapshotAt:         time.Now().UTC(),
 		state:                  newEmptyFileRepoState(),
+		eventSlugByID:          map[string]string{},
+		participantIDsByEvent:  map[string]map[string]struct{}{},
+		hiddenByEvent:          map[string]map[string]struct{}{},
 	}
 
 	if err := repo.load(); err != nil {
@@ -138,12 +144,17 @@ func (r *FileRepo) load() error {
 	raw, err := os.ReadFile(r.statePath)
 	if err != nil {
 		if os.IsNotExist(err) {
+			r.rebuildIndexesLocked()
 			return nil
 		}
 		return fmt.Errorf("read state file: %w", err)
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
-		return r.replayWALLocked()
+		if err := r.replayWALLocked(); err != nil {
+			return err
+		}
+		r.rebuildIndexesLocked()
+		return nil
 	}
 
 	var loaded fileRepoState
@@ -151,7 +162,11 @@ func (r *FileRepo) load() error {
 		return fmt.Errorf("decode state file: %w", err)
 	}
 	r.state = normalizeFileRepoState(loaded)
-	return r.replayWALLocked()
+	if err := r.replayWALLocked(); err != nil {
+		return err
+	}
+	r.rebuildIndexesLocked()
+	return nil
 }
 
 func normalizeFileRepoState(in fileRepoState) fileRepoState {
@@ -463,6 +478,26 @@ func fileConnectionKey(eventID string, provider string) string {
 }
 
 func (r *FileRepo) findSlugByEventIDLocked(eventID string) (string, bool) {
+	if slug := strings.TrimSpace(r.eventSlugByID[eventID]); slug != "" {
+		if _, ok := r.state.Events[slug]; ok {
+			return slug, true
+		}
+	}
+	for slug, rec := range r.state.Events {
+		if rec.Event.ID == eventID {
+			r.eventSlugByID[eventID] = slug
+			return slug, true
+		}
+	}
+	return "", false
+}
+
+func (r *FileRepo) findSlugByEventIDReadLocked(eventID string) (string, bool) {
+	if slug := strings.TrimSpace(r.eventSlugByID[eventID]); slug != "" {
+		if _, ok := r.state.Events[slug]; ok {
+			return slug, true
+		}
+	}
 	for slug, rec := range r.state.Events {
 		if rec.Event.ID == eventID {
 			return slug, true
@@ -471,9 +506,54 @@ func (r *FileRepo) findSlugByEventIDLocked(eventID string) (string, bool) {
 	return "", false
 }
 
+func (r *FileRepo) rebuildIndexesLocked() {
+	r.eventSlugByID = make(map[string]string, len(r.state.Events))
+	r.participantIDsByEvent = make(map[string]map[string]struct{}, len(r.state.Events))
+	r.hiddenByEvent = make(map[string]map[string]struct{}, len(r.state.Events))
+	for slug, rec := range r.state.Events {
+		r.eventSlugByID[rec.Event.ID] = slug
+	}
+	for participantID, participant := range r.state.Participants {
+		if _, ok := r.participantIDsByEvent[participant.EventID]; !ok {
+			r.participantIDsByEvent[participant.EventID] = map[string]struct{}{}
+		}
+		r.participantIDsByEvent[participant.EventID][participantID] = struct{}{}
+		for hiddenEventID, hidden := range r.state.HiddenEvents[participantID] {
+			if !hidden {
+				continue
+			}
+			if _, ok := r.hiddenByEvent[hiddenEventID]; !ok {
+				r.hiddenByEvent[hiddenEventID] = map[string]struct{}{}
+			}
+			r.hiddenByEvent[hiddenEventID][participantID] = struct{}{}
+		}
+	}
+}
+
+func (r *FileRepo) ensureParticipantEventIndexLocked(eventID string) map[string]struct{} {
+	ids, ok := r.participantIDsByEvent[eventID]
+	if !ok {
+		ids = map[string]struct{}{}
+		r.participantIDsByEvent[eventID] = ids
+	}
+	return ids
+}
+
+func (r *FileRepo) ensureHiddenEventIndexLocked(eventID string) map[string]struct{} {
+	hidden, ok := r.hiddenByEvent[eventID]
+	if !ok {
+		hidden = map[string]struct{}{}
+		r.hiddenByEvent[eventID] = hidden
+	}
+	return hidden
+}
+
 func (r *FileRepo) removeEventDataLocked(eventID string, slug string) {
 	delete(r.state.EventSlots, eventID)
 	delete(r.state.LockedSlots, eventID)
+	delete(r.eventSlugByID, eventID)
+	delete(r.participantIDsByEvent, eventID)
+	delete(r.hiddenByEvent, eventID)
 
 	for participantID, p := range r.state.Participants {
 		if p.EventID != eventID {
@@ -598,15 +678,31 @@ func (r *FileRepo) UpdateEventTitle(_ context.Context, slug string, organizerTok
 }
 
 func (r *FileRepo) TouchEventAccess(_ context.Context, eventID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	now := time.Now().UTC()
+	cutoff := now.Add(-2 * time.Minute)
 
-	slug, ok := r.findSlugByEventIDLocked(eventID)
+	r.mu.RLock()
+	slug, ok := r.findSlugByEventIDReadLocked(eventID)
 	if !ok {
+		r.mu.RUnlock()
 		return ErrNotFound
 	}
 	rec := r.state.Events[slug]
-	now := time.Now().UTC()
+	if rec.Event.LastAccessedAt.After(cutoff) {
+		r.mu.RUnlock()
+		return nil
+	}
+	r.mu.RUnlock()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	slug, ok = r.findSlugByEventIDLocked(eventID)
+	if !ok {
+		return ErrNotFound
+	}
+	rec = r.state.Events[slug]
+	now = time.Now().UTC()
 	if rec.Event.LastAccessedAt.After(now.Add(-2 * time.Minute)) {
 		return nil
 	}
@@ -656,6 +752,7 @@ func (r *FileRepo) CreateEvent(_ context.Context, in CreateEventInput) (models.E
 	}
 	rec.Event.AccessPasscodeHash = rec.AccessPasscodeHash
 	r.state.Events[in.Slug] = rec
+	r.eventSlugByID[ev.ID] = in.Slug
 
 	eventSlots := make([]models.EventSlot, 0, len(in.ProposedSlots))
 	for _, slot := range in.ProposedSlots {
@@ -748,6 +845,7 @@ func (r *FileRepo) CreateParticipant(_ context.Context, in CreateParticipantInpu
 	}
 	r.state.Participants[p.ID] = p
 	r.state.ParticipantTokenHash[p.ID] = in.EditTokenHash
+	r.ensureParticipantEventIndexLocked(in.EventID)[p.ID] = struct{}{}
 	if _, ok := r.state.Availability[p.ID]; !ok {
 		r.state.Availability[p.ID] = map[string]fileAvailabilityVote{}
 	}
@@ -765,13 +863,7 @@ func (r *FileRepo) CreateParticipant(_ context.Context, in CreateParticipantInpu
 func (r *FileRepo) CountParticipantsByEvent(_ context.Context, eventID string) (int, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	count := 0
-	for _, participant := range r.state.Participants {
-		if participant.EventID == eventID {
-			count++
-		}
-	}
-	return count, nil
+	return len(r.participantIDsByEvent[eventID]), nil
 }
 
 func (r *FileRepo) ParticipantBelongsToEvent(_ context.Context, participantID string, eventID string) (bool, error) {
@@ -888,12 +980,13 @@ func (r *FileRepo) GetHeatmap(_ context.Context, eventID string) ([]models.Heatm
 		slotEndUTC string
 	}
 	countsBySlot := map[string]voteCounts{}
-	for participantID, votes := range r.state.Availability {
-		p, ok := r.state.Participants[participantID]
-		if !ok || p.EventID != eventID {
+	hiddenByParticipant := r.hiddenByEvent[eventID]
+	for participantID := range r.participantIDsByEvent[eventID] {
+		if _, hidden := hiddenByParticipant[participantID]; hidden {
 			continue
 		}
-		if r.state.HiddenEvents[participantID][eventID] {
+		votes := r.state.Availability[participantID]
+		if len(votes) == 0 {
 			continue
 		}
 		for slotStart, vote := range votes {
@@ -933,12 +1026,17 @@ func (r *FileRepo) GetSlotVoters(_ context.Context, eventID string) ([]SlotVoter
 	defer r.mu.RUnlock()
 
 	out := make([]SlotVoter, 0)
-	for participantID, votes := range r.state.Availability {
-		p, ok := r.state.Participants[participantID]
-		if !ok || p.EventID != eventID {
+	hiddenByParticipant := r.hiddenByEvent[eventID]
+	for participantID := range r.participantIDsByEvent[eventID] {
+		if _, hidden := hiddenByParticipant[participantID]; hidden {
 			continue
 		}
-		if r.state.HiddenEvents[participantID][eventID] {
+		p, ok := r.state.Participants[participantID]
+		if !ok {
+			continue
+		}
+		votes := r.state.Availability[participantID]
+		if len(votes) == 0 {
 			continue
 		}
 		for slotStart, vote := range votes {
@@ -971,11 +1069,13 @@ func (r *FileRepo) GetParticipants(_ context.Context, eventID string) ([]models.
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := make([]models.Participant, 0)
-	for _, p := range r.state.Participants {
-		if p.EventID != eventID {
+	hiddenByParticipant := r.hiddenByEvent[eventID]
+	for participantID := range r.participantIDsByEvent[eventID] {
+		if _, hidden := hiddenByParticipant[participantID]; hidden {
 			continue
 		}
-		if r.state.HiddenEvents[p.ID][eventID] {
+		p, ok := r.state.Participants[participantID]
+		if !ok {
 			continue
 		}
 		out = append(out, p)
@@ -1039,6 +1139,7 @@ func (r *FileRepo) HideParticipantEvent(_ context.Context, participantID string,
 		r.state.HiddenEvents[participantID] = map[string]bool{}
 	}
 	r.state.HiddenEvents[participantID][eventID] = true
+	r.ensureHiddenEventIndexLocked(eventID)[participantID] = struct{}{}
 	return r.persistMutationLocked(&fileRepoWALDelta{
 		Type:          walDeltaHideParticipantByEvent,
 		ParticipantID: participantID,
