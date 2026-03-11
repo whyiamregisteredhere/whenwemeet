@@ -65,7 +65,9 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Share results',
   'Share results PNG',
   'Tools & integrations',
-  'Calendar sync (beta)'
+  'Calendar sync (beta)',
+  "You're back",
+  'We restored your previous vote on this device.'
 ];
 
 describe('i18n translation coverage', () => {

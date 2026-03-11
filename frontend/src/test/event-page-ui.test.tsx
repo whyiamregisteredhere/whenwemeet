@@ -1149,6 +1149,21 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
   });
 
+  it('shows a returning-voter memory card when participant access was restored from this device', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+    mockedGetEvent.mockResolvedValue(makeEventView({ participantCount: 2, participantID: 'p1' }));
+
+    renderEventPage('/e/abc');
+
+    const memoryCard = await screen.findByTestId('participant-memory-card');
+    expect(within(memoryCard).getByText("You're back")).toBeInTheDocument();
+    expect(within(memoryCard).getByText('We restored your previous vote on this device.')).toBeInTheDocument();
+  });
+
   it("applies can't-make vote brush and sends cannot_make payload", async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

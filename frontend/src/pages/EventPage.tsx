@@ -338,6 +338,7 @@ export function EventPage() {
   const [joinPasscodeError, setJoinPasscodeError] = useState<string | null>(null);
   const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
+  const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
   const [participantEventsRaw, setParticipantEvents] = useState(() => loadParticipantEvents());
 
@@ -537,6 +538,12 @@ export function EventPage() {
 
   useEffect(() => {
     indexedOrganizerEventRef.current = false;
+  }, [slug]);
+
+  useEffect(() => {
+    const storedCredentials = slug ? loadParticipantCredentials(slug) : null;
+    setCredentials(storedCredentials);
+    setRestoredParticipantAccess(Boolean(storedCredentials));
   }, [slug]);
 
   useEffect(() => {
@@ -1185,6 +1192,7 @@ export function EventPage() {
         if (message.toLowerCase().includes('not found')) {
           clearParticipantCredentials(slug);
           setCredentials(null);
+          setRestoredParticipantAccess(false);
           setSelectedSlots(new Set());
           setIfNeededSlots(new Set());
           setCannotMakeSlots(new Set());
@@ -1269,6 +1277,7 @@ export function EventPage() {
       };
       saveParticipantCredentials(slug, newCreds);
       setCredentials(newCreds);
+      setRestoredParticipantAccess(false);
       if (view) {
         const shareUrl = `${window.location.origin}/s/${view.event.slug}`;
         saveParticipantEvent({
@@ -3505,6 +3514,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </div>
                 {joinPasscodeCard}
                 {joinNotificationCard}
+                {credentials && restoredParticipantAccess && !isOrganizerView && (
+                  <section data-testid="participant-memory-card" className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick("You're back", 'Ви знову тут')}</p>
+                    <p className="mt-1 text-sm text-slate-700">
+                      {pick('We restored your previous vote on this device.', 'Ми відновили ваш попередній голос на цьому пристрої.')}
+                    </p>
+                  </section>
+                )}
                 {credentials && !isOrganizerView && (
                   <section className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
