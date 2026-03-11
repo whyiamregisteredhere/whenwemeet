@@ -112,9 +112,9 @@ func (h *Handler) sharePage(c *gin.Context) {
 		}
 
 		if view.Event.IsLocked {
-			data.StatusLine = fmt.Sprintf("%s · Finalized", modeLabel)
-			data.Description = "Final time was selected for this poll. Open to view details in your timezone."
-			data.CTALabel = "View final time"
+			data.StatusLine = fmt.Sprintf("%s · Final answer ready", modeLabel)
+			data.Description = fmt.Sprintf("Final answer: %s. Open to view details in your timezone.", finalizedSlotSummary(view))
+			data.CTALabel = "View final answer"
 		} else {
 			data.StatusLine = fmt.Sprintf("%s · Voting open", modeLabel)
 			if participantCount > 0 {

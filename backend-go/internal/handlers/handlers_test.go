@@ -1591,6 +1591,48 @@ func TestSharePage_NotFoundReturnsNoindex(t *testing.T) {
 	}
 }
 
+func TestSharePage_LockedPollIncludesFinalAnswerSummary(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
+
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken)
+	replaceResp := performRequest(
+		r,
+		http.MethodPut,
+		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
+		availabilityPayload,
+	)
+	if replaceResp.Code != http.StatusOK {
+		t.Fatalf("expected availability replace 200, got %d, body=%s", replaceResp.Code, replaceResp.Body.String())
+	}
+
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected lock 200, got %d, body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/s/%s", slug), nil)
+	req.Host = "whenwemeet.io"
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body=%s", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "Final answer ready") {
+		t.Fatalf("expected finalized status line, body=%s", body)
+	}
+	if !strings.Contains(body, "Final answer: Sat Jan 10 09:00-09:30.") {
+		t.Fatalf("expected final answer summary in share page, body=%s", body)
+	}
+	if !strings.Contains(body, "View final answer") {
+		t.Fatalf("expected final answer CTA, body=%s", body)
+	}
+}
+
 func TestOGEventImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
 	r := newHandlersTestRouter()
 	slug, _ := createEventForHandlersTest(t, r)

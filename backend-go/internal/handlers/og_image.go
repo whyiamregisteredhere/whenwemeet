@@ -67,7 +67,7 @@ func buildOGImage(view service.EventView) image.Image {
 	}
 	statusLabel := "Open"
 	if view.Event.IsLocked {
-		statusLabel = "Finalized"
+		statusLabel = "Final answer ready"
 	}
 	statsLine := fmt.Sprintf("%s | %s | %d responses | %d slots",
 		modeLabel,
@@ -76,6 +76,9 @@ func buildOGImage(view service.EventView) image.Image {
 		len(view.EventSlots),
 	)
 	bestSlotLine := bestSlotSummary(view)
+	if view.Event.IsLocked {
+		bestSlotLine = "Final answer: " + finalizedSlotSummary(view)
+	}
 	dateLine := formatDateRange(view.Event.StartDate, view.Event.EndDate)
 
 	drawText(img, 64, 110, 2, color.RGBA{15, 23, 42, 255}, title)
@@ -210,4 +213,34 @@ func bestSlotSummary(view service.EventView) string {
 		displayTime = parsed.In(loc).Format("Mon Jan 2 15:04")
 	}
 	return fmt.Sprintf("Top slot: %s (%d can make)", displayTime, bestCount)
+}
+
+func finalizedSlotSummary(view service.EventView) string {
+	lockedStarts := view.Event.LockedSlotStartUTCList
+	if len(lockedStarts) == 0 && view.Event.LockedSlotStartUTC != nil && strings.TrimSpace(*view.Event.LockedSlotStartUTC) != "" {
+		lockedStarts = []string{*view.Event.LockedSlotStartUTC}
+	}
+	if len(lockedStarts) == 0 {
+		return "No final time selected"
+	}
+	first := formatOGSlotRange(lockedStarts[0], view.Event.SlotDurationMins, view.Event.EventTimezone)
+	if len(lockedStarts) == 1 {
+		return first
+	}
+	return fmt.Sprintf("%s +%d more", first, len(lockedStarts)-1)
+}
+
+func formatOGSlotRange(slotStartUTC string, durationMins int, timezone string) string {
+	start, err := time.Parse(time.RFC3339, slotStartUTC)
+	if err != nil {
+		return slotStartUTC
+	}
+	loc := time.UTC
+	if trimmed := strings.TrimSpace(timezone); trimmed != "" {
+		if loaded, loadErr := time.LoadLocation(trimmed); loadErr == nil {
+			loc = loaded
+		}
+	}
+	end := start.Add(time.Duration(durationMins) * time.Minute)
+	return fmt.Sprintf("%s %s-%s", start.In(loc).Format("Mon Jan 2"), start.In(loc).Format("15:04"), end.In(loc).Format("15:04"))
 }
