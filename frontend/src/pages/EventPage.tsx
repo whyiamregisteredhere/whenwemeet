@@ -676,8 +676,12 @@ export function EventPage() {
         organizerToken: organizerToken || undefined,
         viewMode: organizerToken ? 'expanded' : 'compact'
       });
+      const heatmapData = data.heatmap ?? [];
+      const myAvailability = data.my_availability ?? [];
+      const myIfNeededAvailability = data.my_if_needed_availability ?? [];
+      const myCannotMakeAvailability = data.my_cannot_make_availability ?? [];
       setView(data);
-      setHeatmap(data.heatmap);
+      setHeatmap(heatmapData);
       setLastUpdatedAt(new Date());
 
       if (organizerToken && data.is_organizer_view) {
@@ -692,9 +696,9 @@ export function EventPage() {
       }
 
       if (currentCreds && syncMine) {
-        const mine = new Set(data.my_availability);
-        const ifNeededMine = new Set(data.my_if_needed_availability || []);
-        const cannotMine = new Set(data.my_cannot_make_availability || []);
+        const mine = new Set(myAvailability);
+        const ifNeededMine = new Set(myIfNeededAvailability);
+        const cannotMine = new Set(myCannotMakeAvailability);
         setSelectedSlots(mine);
         setIfNeededSlots(ifNeededMine);
         setCannotMakeSlots(cannotMine);
@@ -2272,6 +2276,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const isOrganizerDesktopLayout = isOrganizerView && !isCompactLayout;
   const isParticipantDesktopLayout = isParticipantView && !isOrganizerView && !isCompactLayout;
   const isParticipantMobileLayout = isParticipantView && !isOrganizerView && isCompactLayout;
+  const showParticipantModeToggle = isParticipantView && !hasOrganizerAccess && votingOpen;
   const showHeaderLanguageControl = !isParticipantDesktopLayout;
   const showJoinSectionTimezone = !isOrganizerView && !isParticipantDesktopLayout && !participantQuickMode;
   const showEventLengthInHeader = !isParticipantDesktopLayout && !isOrganizerDesktopLayout;
@@ -3374,72 +3379,40 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {organizerStatusPanel}
         {organizerEventsPanel}
 
-        {isParticipantView && !hasOrganizerAccess && (
+        {showParticipantModeToggle && !isParticipantMobileLayout && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-            {isParticipantMobileLayout ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                    {pick('Planning mode', 'Режим планування')}
-                  </p>
-                  <p className="mt-1 text-sm text-slate-700">{pick('Vote in your local time by default.', 'За замовчуванням голосуйте у своєму місцевому часі.')}</p>
-                </div>
+            <div className="grid gap-2 text-sm">
+              <span className="font-medium">{pick('Planning mode', 'Режим планування')}</span>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
-                    if (participantSurfaceMode === 'advanced') {
-                      setParticipantSurfaceMode('simple');
-                      setJoinNotifyOnFinalize(false);
-                      setJoinNotificationEmail('');
-                      setJoinNotificationError(null);
-                      setShowParticipantTimezoneOptions(false);
-                    } else {
-                      setParticipantSurfaceMode('advanced');
-                    }
+                    setParticipantSurfaceMode('simple');
+                    setJoinNotifyOnFinalize(false);
+                    setJoinNotificationEmail('');
+                    setJoinNotificationError(null);
                   }}
-                  className={`touch-target rounded-xl border px-4 text-sm font-semibold ${
-                    participantSurfaceMode === 'advanced'
+                  className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
+                    participantSurfaceMode === 'simple'
                       ? 'border-accent bg-soft text-ink'
-                      : 'border-emerald-200 bg-white text-slate-700'
+                      : 'border-emerald-200 bg-white text-slate-600'
                   }`}
                 >
-                  {participantSurfaceMode === 'advanced' ? pick('Simple', 'Простий') : pick('Advanced', 'Розширений')}
+                  {pick('Simple', 'Простий')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setParticipantSurfaceMode('advanced')}
+                  className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
+                    participantSurfaceMode === 'advanced'
+                      ? 'border-accent bg-soft text-ink'
+                      : 'border-emerald-200 bg-white text-slate-600'
+                  }`}
+                >
+                  {pick('Advanced', 'Розширений')}
                 </button>
               </div>
-            ) : (
-              <div className="grid gap-2 text-sm">
-                <span className="font-medium">{pick('Planning mode', 'Режим планування')}</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setParticipantSurfaceMode('simple');
-                      setJoinNotifyOnFinalize(false);
-                      setJoinNotificationEmail('');
-                      setJoinNotificationError(null);
-                    }}
-                    className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
-                      participantSurfaceMode === 'simple'
-                        ? 'border-accent bg-soft text-ink'
-                        : 'border-emerald-200 bg-white text-slate-600'
-                    }`}
-                  >
-                    {pick('Simple', 'Простий')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setParticipantSurfaceMode('advanced')}
-                    className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
-                      participantSurfaceMode === 'advanced'
-                        ? 'border-accent bg-soft text-ink'
-                        : 'border-emerald-200 bg-white text-slate-600'
-                    }`}
-                  >
-                    {pick('Advanced', 'Розширений')}
-                  </button>
-                </div>
-              </div>
-            )}
+            </div>
           </section>
         )}
 
@@ -3728,8 +3701,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             >
               <div className="space-y-3">
                 {isOrganizerDesktopLayout && organizerOverviewPanel}
-                {isOrganizerDesktopLayout && organizerToolsPanel}
-                {isOrganizerDesktopLayout && (
+                {isOrganizerDesktopLayout && !view.event.is_locked && (
                   <section data-testid="organizer-consensus-card" className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -3822,6 +3794,52 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     )}
                   </section>
                 )}
+                {isOrganizerDesktopLayout && organizerToolsPanel}
+                {!isOrganizerView && (
+	                <>
+                  {isParticipantMobileLayout && showParticipantModeToggle && (
+                    <section className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            {pick('Advanced options', 'Розширені параметри')}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-700">
+                            {participantQuickMode
+                              ? pick(
+                                  'Vote in your local time by default. Open advanced only if you need timezone or email options.',
+                                  'За замовчуванням голосуйте у своєму місцевому часі. Відкрийте розширені параметри лише якщо потрібні часовий пояс або email.'
+                                )
+                              : pick(
+                                  'Advanced options are visible. Switch back to the simple path at any time.',
+                                  'Розширені параметри відкрито. Ви можете будь-коли повернутися до простого режиму.'
+                                )}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (participantQuickMode) {
+                              setParticipantSurfaceMode('advanced');
+                              return;
+                            }
+                            setParticipantSurfaceMode('simple');
+                            setJoinNotifyOnFinalize(false);
+                            setJoinNotificationEmail('');
+                            setJoinNotificationError(null);
+                            setShowParticipantTimezoneOptions(false);
+                          }}
+                          className={`touch-target rounded-xl border px-4 text-sm font-semibold ${
+                            participantQuickMode
+                              ? 'border-emerald-200 bg-white text-slate-700'
+                              : 'border-accent bg-soft text-ink'
+                          }`}
+                        >
+                          {participantQuickMode ? pick('Advanced', 'Розширений') : pick('Simple', 'Простий')}
+                        </button>
+                      </div>
+                    </section>
+                  )}
 	                <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
 	                  {shouldHideJoinNameField ? (
 	                    <>
@@ -3967,6 +3985,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </div>
                 {joinPasscodeCard}
                 {joinNotificationCard}
+                </>
+                )}
                 {isOrganizerDesktopLayout && shareResultsEnabled && (
                   <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4087,7 +4107,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        {isOrganizerView && !isOrganizerDesktopLayout && (
+        {isOrganizerView && !isOrganizerDesktopLayout && !view.event.is_locked && (
           <section data-testid="organizer-consensus-card" className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">

@@ -44,7 +44,9 @@ var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctyp
     <meta name="twitter:description" content="{{ .Description }}" />
     <meta name="twitter:image" content="{{ .OGImageURL }}" />
     <meta name="twitter:url" content="{{ .OGURL }}" />
-    <meta http-equiv="refresh" content="0;url={{ .RedirectURL }}" />
+    <noscript>
+      <meta http-equiv="refresh" content="0;url={{ .RedirectURL }}" />
+    </noscript>
   </head>
   <body style="background:#f3f8f6; color:#0f172a;">
     <main style="font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 48px auto; max-width: 640px; padding: 0 16px;">
@@ -55,15 +57,18 @@ var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctyp
         </span>
       </p>
       <h1 style="font-size: 30px; line-height:1.1; margin: 0 0 12px;">{{ .Title }}</h1>
-      <p style="font-size: 16px; line-height: 1.6; color: #334155; margin: 0 0 12px;">{{ .Description }}</p>
-      <p style="margin:0 0 20px; color:#475569; font-size:13px;">Vote in your local time. No sign-up required for participants.</p>
+      <p style="font-size: 16px; line-height: 1.6; color: #334155; margin: 0 0 20px;">{{ .Description }}</p>
       <a href="{{ .RedirectURL }}" style="display:inline-block; padding:12px 16px; background:#059669; color:white; border-radius:10px; text-decoration:none; font-weight:700;">
         {{ .CTALabel }}
       </a>
-      <p style="margin-top:14px; color:#64748b; font-size:12px;">Redirecting now...</p>
+      <p style="margin-top:14px; color:#64748b; font-size:12px;">Opening poll now...</p>
       </section>
     </main>
-    <script>window.location.replace({{ printf "%q" .RedirectURL }});</script>
+    <script>
+      window.setTimeout(function () {
+        window.location.replace('{{ .RedirectURL | js }}');
+      }, 1200);
+    </script>
   </body>
 </html>`))
 

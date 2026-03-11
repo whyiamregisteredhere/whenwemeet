@@ -802,12 +802,32 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.getAllByText('Vote in your local time by default.').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Planning mode')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change timezone' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Advanced' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(await screen.findByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Simple' })).toBeInTheDocument();
+  });
+
+  it('renders participant compact view when optional compact arrays are null', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmap: null as unknown as EventView['heatmap'],
+        myAvailability: null as unknown as string[],
+        myIfNeededAvailability: null as unknown as string[],
+        myCannotMakeAvailability: null as unknown as string[]
+      }) as EventView
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.getAllByText('Vote in your local time by default.').length).toBeGreaterThan(0);
+    expect(screen.getByText('Response heatmap')).toBeInTheDocument();
   });
 
   it('shows slot voter names for organizers', async () => {
@@ -1441,6 +1461,24 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(within(finalAnswerCard).getByText('Final answer')).toBeInTheDocument();
     expect(within(finalAnswerCard).getByText('Shown in your selected timezone. America/Toronto')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+  });
+
+  it('keeps organizer desktop side rail focused on organizer controls instead of participant join fields', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 4
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByText('Event overview')).toBeInTheDocument();
+    expect(screen.getByTestId('organizer-consensus-card')).toBeInTheDocument();
+    expect(screen.queryByText('Your name:')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Your name')).not.toBeInTheDocument();
   });
 
   it('exports results png from locked organizer view', async () => {

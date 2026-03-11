@@ -1563,9 +1563,12 @@ func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
 	if !strings.Contains(body, `property="og:image"`) || !strings.Contains(body, "/og/events/") {
 		t.Fatalf("expected og:image metadata, body=%s", body)
 	}
-	if !strings.Contains(body, `http-equiv="refresh"`) || !strings.Contains(body, expectedRedirect) {
-		t.Fatalf("expected redirect to %s, body=%s", expectedRedirect, body)
-	}
+    if !strings.Contains(body, `window.setTimeout`) || !strings.Contains(body, expectedRedirect) {
+        t.Fatalf("expected delayed redirect to %s, body=%s", expectedRedirect, body)
+    }
+    if !strings.Contains(body, "Opening poll now") {
+        t.Fatalf("expected share landing copy in body=%s", body)
+    }
 	if !strings.Contains(body, "Open poll and vote") {
 		t.Fatalf("expected share CTA copy in body=%s", body)
 	}

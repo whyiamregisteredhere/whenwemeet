@@ -34,6 +34,7 @@ import {
   updateReminderConfig,
   triggerCalendarWriteback
 } from '../api/client';
+import { __testing } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
   afterEach(() => {
@@ -95,6 +96,40 @@ describe('api client getEvent auth transport', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc?view=compact');
+  });
+});
+
+describe('api client local dev fallback', () => {
+  const originalLocation = window.location;
+  const originalUserAgent = navigator.userAgent;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.resetModules();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation
+    });
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: originalUserAgent
+    });
+  });
+
+  it('falls back to localhost:8080 when no explicit API base is configured in local dev', async () => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        protocol: 'http:',
+        hostname: '127.0.0.1',
+        port: '4173'
+      }
+    });
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36'
+    });
+    expect(__testing.detectLocalDevApiBase()).toBe('http://127.0.0.1:8080');
   });
 });
 

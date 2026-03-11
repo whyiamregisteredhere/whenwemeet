@@ -41,7 +41,32 @@ import type {
   UpdateCalendarConnectionConfigRequest
 } from '../types/api';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+function detectLocalDevApiBase(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
+    return '';
+  }
+
+  const { protocol, hostname, port } = window.location;
+  const isLocalhost = hostname === '127.0.0.1' || hostname === 'localhost';
+  if (!isLocalhost || !protocol.startsWith('http')) {
+    return '';
+  }
+
+  if (!port || port === '8080') {
+    return '';
+  }
+
+  return `${protocol}//${hostname}:8080`;
+}
+
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '') || detectLocalDevApiBase()).replace(/\/$/, '');
+
+export const __testing = {
+  detectLocalDevApiBase
+};
 
 export class ApiError extends Error {
   status: number;
