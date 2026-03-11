@@ -2269,6 +2269,40 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   );
   const recommendationsReady = participantCount >= MIN_RECOMMENDATION_VOTES;
   const responsesNeededForRecommendations = Math.max(0, MIN_RECOMMENDATION_VOTES - participantCount);
+  const organizerNextStepTitle = !isOrganizerView
+    ? ''
+    : !votingOpen
+      ? pick('Share the final answer', 'Поділіться фінальною відповіддю')
+      : participantCount === 0
+        ? pick('Get the first vote', 'Отримайте перший голос')
+        : recommendationsReady
+          ? pick('Ready to close soon', 'Майже час закривати')
+          : pick('Keep collecting responses', 'Продовжуйте збирати відповіді');
+  const organizerNextStepBody = !isOrganizerView
+    ? ''
+    : !votingOpen
+      ? pick(
+          'Voting is closed. Share the final answer so everyone can add it to calendar.',
+          'Голосування закрите. Поділіться фінальною відповіддю, щоб усі могли додати її до календаря.'
+        )
+      : participantCount === 0
+        ? pick(
+            'Share the poll now to collect the first response.',
+            'Поділіться опитуванням зараз, щоб отримати першу відповідь.'
+          )
+        : recommendationsReady
+          ? pick(
+              'Best time spots are ready. Review them, then close voting when you are comfortable.',
+              'Найкращі часові слоти вже готові. Перегляньте їх і закрийте голосування, коли будете готові.'
+            )
+          : `${pick('Need more responses to unlock best time spots.', 'Потрібно більше відповідей, щоб відкрити найкращі часові слоти.')} ${responsesNeededForRecommendations}`;
+  const organizerNextStepActionLabel = !isOrganizerView
+    ? ''
+    : !votingOpen
+      ? pick('Open share tools', 'Відкрити інструменти поширення')
+      : recommendationsReady
+        ? pick('Close voting', 'Закрити голосування')
+        : pick('Open share tools', 'Відкрити інструменти поширення');
   const organizerConsensusSlots = !isOrganizerView || !recommendationsReady
     ? []
     : slotChoices
@@ -2503,19 +2537,34 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       </div>
       <div className="mt-3 grid gap-2">
         {!view.event.is_locked && (
-          <div className={`rounded-xl border p-3 ${recommendationsReady ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
+          <div
+            data-testid="organizer-next-step-card"
+            className={`rounded-xl border p-3 ${recommendationsReady ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}
+          >
             <p className={`text-xs font-semibold uppercase tracking-wide ${recommendationsReady ? 'text-emerald-800' : 'text-amber-900'}`}>
-              {pick('Best time spots', 'Найкращі часові слоти')}
+              {pick('Next step', 'Наступний крок')}
             </p>
-            {recommendationsReady ? (
-              <p className="mt-1 text-sm text-emerald-900">
-                {pick('Enough responses are in. Review the best time spots before closing voting.', 'Відповідей вже достатньо. Перегляньте найкращі часові слоти перед закриттям голосування.')}
-              </p>
-            ) : (
-              <p className="mt-1 text-sm text-amber-900">
-                {pick('Need more responses to unlock best time spots.', 'Потрібно більше відповідей, щоб відкрити найкращі часові слоти.')} {responsesNeededForRecommendations}
-              </p>
-            )}
+            <p className={`mt-1 text-sm font-semibold ${recommendationsReady ? 'text-emerald-900' : 'text-amber-900'}`}>{organizerNextStepTitle}</p>
+            <p className={`mt-1 text-sm ${recommendationsReady ? 'text-emerald-900' : 'text-amber-900'}`}>{organizerNextStepBody}</p>
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  if (votingOpen && recommendationsReady) {
+                    setShowFinalizeMode(true);
+                    return;
+                  }
+                  void onOrganizerPrimaryShareAction();
+                }}
+                className={`touch-target rounded-lg border px-3 text-xs font-semibold ${
+                  recommendationsReady
+                    ? 'border-emerald-300 bg-white text-emerald-800'
+                    : 'border-amber-300 bg-white text-amber-900'
+                }`}
+              >
+                {organizerNextStepActionLabel}
+              </button>
+            </div>
           </div>
         )}
         <label htmlFor="organizer-event-title" className="text-xs font-semibold uppercase tracking-wide text-slate-600">

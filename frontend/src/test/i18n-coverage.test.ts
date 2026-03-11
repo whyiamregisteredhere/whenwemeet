@@ -67,7 +67,14 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Tools & integrations',
   'Calendar sync (beta)',
   "You're back",
-  'We restored your previous vote on this device.'
+  'We restored your previous vote on this device.',
+  'Next step',
+  'Get the first vote',
+  'Share the poll now to collect the first response.',
+  'Keep collecting responses',
+  'Ready to close soon',
+  'Best time spots are ready. Review them, then close voting when you are comfortable.',
+  'Open share tools'
 ];
 
 describe('i18n translation coverage', () => {

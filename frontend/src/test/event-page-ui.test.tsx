@@ -1054,7 +1054,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     const { unmount } = renderEventPage('/e/abc');
-    expect(await screen.findByText('Need more responses to unlock best time spots. 3')).toBeInTheDocument();
+    const nudgeCard = await screen.findByTestId('organizer-next-step-card');
+    expect(within(nudgeCard).getByText('Next step')).toBeInTheDocument();
+    expect(within(nudgeCard).getByText('Keep collecting responses')).toBeInTheDocument();
+    expect(within(nudgeCard).getByText('Need more responses to unlock best time spots. 3')).toBeInTheDocument();
+    expect(within(nudgeCard).getByRole('button', { name: 'Open share tools' })).toBeInTheDocument();
 
     unmount();
 
@@ -1066,7 +1070,27 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     renderEventPage('/e/abc');
-    expect(await screen.findByText('Enough responses are in. Review the best time spots before closing voting.')).toBeInTheDocument();
+    const readyCard = await screen.findByTestId('organizer-next-step-card');
+    expect(within(readyCard).getByText('Ready to close soon')).toBeInTheDocument();
+    expect(within(readyCard).getByText('Best time spots are ready. Review them, then close voting when you are comfortable.')).toBeInTheDocument();
+    expect(within(readyCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
+  });
+
+  it('prompts organizers to get the first vote before any responses arrive', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 0
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const nudgeCard = await screen.findByTestId('organizer-next-step-card');
+    expect(within(nudgeCard).getByText('Get the first vote')).toBeInTheDocument();
+    expect(within(nudgeCard).getByText('Share the poll now to collect the first response.')).toBeInTheDocument();
+    expect(within(nudgeCard).getByRole('button', { name: 'Open share tools' })).toBeInTheDocument();
   });
 
   it('marks the heavy availability grid with deferred rendering hints', async () => {
