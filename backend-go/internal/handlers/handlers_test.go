@@ -1569,6 +1569,9 @@ func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
 	if !strings.Contains(body, "Open poll and vote") {
 		t.Fatalf("expected share CTA copy in body=%s", body)
 	}
+	if !strings.Contains(body, "Vote in your local time") {
+		t.Fatalf("expected local-time reassurance in share page body=%s", body)
+	}
 	if !strings.Contains(body, `name="robots"`) || !strings.Contains(body, `noindex,nofollow,noarchive`) {
 		t.Fatalf("expected noindex robots meta, body=%s", body)
 	}
@@ -1630,6 +1633,9 @@ func TestSharePage_LockedPollIncludesFinalAnswerSummary(t *testing.T) {
 	}
 	if !strings.Contains(body, "View final answer") {
 		t.Fatalf("expected final answer CTA, body=%s", body)
+	}
+	if !strings.Contains(body, "add it to calendar") {
+		t.Fatalf("expected calendar-forward copy in locked share page, body=%s", body)
 	}
 }
 

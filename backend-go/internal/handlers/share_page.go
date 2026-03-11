@@ -46,15 +46,22 @@ var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctyp
     <meta name="twitter:url" content="{{ .OGURL }}" />
     <meta http-equiv="refresh" content="0;url={{ .RedirectURL }}" />
   </head>
-  <body>
-    <main style="font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 48px auto; max-width: 560px; padding: 0 16px;">
-      <h1 style="font-size: 24px; margin: 0 0 12px;">{{ .Title }}</h1>
-      <p style="margin: 0 0 10px; color: #0f766e; font-size: 13px; font-weight: 600;">{{ .StatusLine }}</p>
-      <p style="font-size: 15px; line-height: 1.5; color: #334155; margin: 0 0 16px;">{{ .Description }}</p>
-      <a href="{{ .RedirectURL }}" style="display:inline-block; padding:10px 14px; background:#059669; color:white; border-radius:8px; text-decoration:none; font-weight:600;">
+  <body style="background:#f3f8f6; color:#0f172a;">
+    <main style="font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 48px auto; max-width: 640px; padding: 0 16px;">
+      <section style="background:white; border:1px solid #cceadc; border-radius:20px; box-shadow:0 20px 50px rgba(15,23,42,0.08); padding:28px;">
+      <p style="margin:0 0 10px;">
+        <span style="display:inline-flex; align-items:center; padding:6px 10px; border-radius:999px; border:1px solid #a7f3d0; background:#ecfdf5; color:#047857; font-size:12px; font-weight:700;">
+          {{ .StatusLine }}
+        </span>
+      </p>
+      <h1 style="font-size: 30px; line-height:1.1; margin: 0 0 12px;">{{ .Title }}</h1>
+      <p style="font-size: 16px; line-height: 1.6; color: #334155; margin: 0 0 12px;">{{ .Description }}</p>
+      <p style="margin:0 0 20px; color:#475569; font-size:13px;">Vote in your local time. No sign-up required for participants.</p>
+      <a href="{{ .RedirectURL }}" style="display:inline-block; padding:12px 16px; background:#059669; color:white; border-radius:10px; text-decoration:none; font-weight:700;">
         {{ .CTALabel }}
       </a>
-      <p style="margin-top:12px; color:#64748b; font-size:12px;">Redirecting...</p>
+      <p style="margin-top:14px; color:#64748b; font-size:12px;">Redirecting now...</p>
+      </section>
     </main>
     <script>window.location.replace({{ printf "%q" .RedirectURL }});</script>
   </body>
@@ -75,7 +82,7 @@ func (h *Handler) sharePage(c *gin.Context) {
 	status := http.StatusOK
 	data := sharePageTemplateData{
 		Title:        "whenwemeet.io poll",
-		Description:  "Find a time that works across timezones in minutes. No sign-up required for voters.",
+		Description:  "Find a time that works across timezones in minutes. Vote in your local time with one shared link.",
 		StatusLine:   "Voting open",
 		CTALabel:     "Open poll and vote",
 		CanonicalURL: canonicalURL,
@@ -113,12 +120,14 @@ func (h *Handler) sharePage(c *gin.Context) {
 
 		if view.Event.IsLocked {
 			data.StatusLine = fmt.Sprintf("%s · Final answer ready", modeLabel)
-			data.Description = fmt.Sprintf("Final answer: %s. Open to view details in your timezone.", finalizedSlotSummary(view))
+			data.Description = fmt.Sprintf("Final answer: %s. Open to view it in your timezone and add it to calendar.", finalizedSlotSummary(view))
 			data.CTALabel = "View final answer"
 		} else {
 			data.StatusLine = fmt.Sprintf("%s · Voting open", modeLabel)
 			if participantCount > 0 {
-				data.Description = fmt.Sprintf("%d people already responded. Add your availability in one tap.", participantCount)
+				data.Description = fmt.Sprintf("%d people already responded. Add your availability in your local time in one tap.", participantCount)
+			} else {
+				data.Description = "Vote in your local time with one shared link. No sign-up required for participants."
 			}
 		}
 	}
