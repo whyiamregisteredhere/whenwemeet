@@ -478,6 +478,20 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByLabelText('Minutes')).toBeInTheDocument();
   });
 
+  it('applies quick-start presets in simple mode with one tap', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByText('Quick starts')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Dinner/i }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Dinner');
+    expect(screen.getByRole('button', { name: 'One-time' })).toHaveClass('border-accent');
+    expect(screen.getByLabelText('Event length')).toHaveValue('120');
+    expect(screen.getAllByLabelText('Earliest start time')[0]).toHaveValue('18:00');
+    expect(screen.getAllByLabelText('Latest end time')[0]).toHaveValue('22:00');
+  });
+
   it('supports entire-day length while keeping start/end controls visible', async () => {
     const user = userEvent.setup();
     renderCreatePage();

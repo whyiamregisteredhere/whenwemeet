@@ -12,7 +12,7 @@
 | P1 | Personal link memory / recovery clarity | Advanced organizer + participant recovery | Higher return usage, fewer support moments | Medium | Low | Done |
 | P1 | Share-ready preview card / OG polish | Share URLs and social preview | Higher viral sharing conversion | Medium | High | Done |
 | P1 | Final answer page polish for closed polls | Simple final state | Better end-state clarity and calendar adoption | Medium | Medium | Done |
-| P2 | Fast templates by intent | Simple create flow | Better activation for first-time organizers | Medium | High | Planned |
+| P2 | Fast templates by intent | Simple create flow | Better activation for first-time organizers | Medium | High | Done |
 | P2 | Soft deadline urgency | Advanced organizer tools | More completed polls, fewer stale events | Medium | Medium | Done |
 
 ## Scope rules

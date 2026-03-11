@@ -86,6 +86,53 @@ const HERO_SLOGAN_BY_LOCALE: Record<Locale, string> = {
   'zh-Hans': '分享链接，收集投票，选定时段。'
 };
 
+type QuickStartPreset = {
+  id: 'team_sync' | 'study_group' | 'dinner' | 'interview_loop';
+  title: string;
+  eventType: 'one_time' | 'recurring';
+  durationMinutes: number;
+  start: string;
+  end: string;
+  weekdays?: number[];
+};
+
+const QUICK_START_PRESETS: QuickStartPreset[] = [
+  {
+    id: 'team_sync',
+    title: 'Team sync',
+    eventType: 'recurring',
+    durationMinutes: 30,
+    start: '09:00',
+    end: '17:00',
+    weekdays: [1, 2, 3, 4, 5]
+  },
+  {
+    id: 'study_group',
+    title: 'Study group',
+    eventType: 'recurring',
+    durationMinutes: 60,
+    start: '18:00',
+    end: '21:00',
+    weekdays: [1, 3, 5]
+  },
+  {
+    id: 'dinner',
+    title: 'Dinner',
+    eventType: 'one_time',
+    durationMinutes: 120,
+    start: '18:00',
+    end: '22:00'
+  },
+  {
+    id: 'interview_loop',
+    title: 'Interview loop',
+    eventType: 'one_time',
+    durationMinutes: 60,
+    start: '10:00',
+    end: '16:00'
+  }
+];
+
 type CalendarOverlayOAuthMessage = {
   type: 'when2plan_calendar_overlay_oauth';
   provider: CalendarOverlayProvider;
@@ -1173,6 +1220,33 @@ export function CreateEventPage() {
     );
   }
 
+  function applyQuickStartPreset(preset: QuickStartPreset) {
+    setTitle(preset.title);
+    setEventType(preset.eventType);
+    setSlotDurationMinutes(preset.durationMinutes);
+    setAllDayDuration(false);
+    setSlotGranularityMinutes(DEFAULT_SLOT_GRANULARITY_MINUTES);
+    setSlotRangeStart(preset.start);
+    setSlotRangeEnd(preset.end);
+    setSelectedSlots(new Set());
+    setError(null);
+    setAvailabilityBlockNotice(null);
+    setSelectedTemplateId(null);
+    setCreatedFromTemplateName(null);
+    if (preset.eventType === 'recurring') {
+      setRecurringWeekdays(preset.weekdays || [1, 2, 3, 4, 5]);
+    } else {
+      const nextDay = oneTimeDays[0] || todayISO();
+      setOneTimeDays([nextDay]);
+      setDayInput(nextDay);
+    }
+    trackEvent('quick_start_applied', {
+      quick_start_id: preset.id,
+      mode: preset.eventType,
+      slot_duration_minutes: preset.durationMinutes
+    });
+  }
+
   function validateDetailsStep(): string | null {
     if (planningMode === 'advanced') {
       if (customSlugInput.trim() && !isValidCustomSlug(customSlugInput.trim())) {
@@ -2125,6 +2199,46 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         : pick('Full controls: exact slot painting.', 'Повний контроль: точне позначення слотів.')}
                   </p>
                 </section>
+
+                {planningMode === 'simple' && (
+                  <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{pick('Quick starts', 'Швидкий старт')}</p>
+                      <span className="text-xs text-slate-500">
+                        {pick('One tap presets', 'Пресети в один дотик')}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-slate-600">
+                      {pick(
+                        'Pick a common planning intent and adjust only if needed.',
+                        'Оберіть поширений сценарій планування й змінюйте лише за потреби.'
+                      )}
+                    </p>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {QUICK_START_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => applyQuickStartPreset(preset)}
+                          className="touch-target rounded-xl border border-emerald-200 bg-white px-3 py-3 text-left"
+                        >
+                          <p className="text-sm font-semibold text-ink">
+                            {preset.id === 'team_sync'
+                              ? pick('Team sync', 'Командна синхронізація')
+                              : preset.id === 'study_group'
+                                ? pick('Study group', 'Навчальна група')
+                                : preset.id === 'dinner'
+                                  ? pick('Dinner', 'Вечеря')
+                                  : pick('Interview loop', 'Цикл співбесід')}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {preset.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} · {formatDurationLabel(preset.durationMinutes)}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
 
                 {showTemplateLibrary && planningMode === 'advanced' && templates.length > 0 && (
                   <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
