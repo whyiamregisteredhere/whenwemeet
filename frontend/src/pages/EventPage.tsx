@@ -2270,9 +2270,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     return a.day_sort - b.day_sort;
   });
   const isOrganizerDesktopLayout = isOrganizerView && !isCompactLayout;
-  const isParticipantDesktopLayout = isParticipantView && !isOrganizerView;
+  const isParticipantDesktopLayout = isParticipantView && !isOrganizerView && !isCompactLayout;
+  const isParticipantMobileLayout = isParticipantView && !isOrganizerView && isCompactLayout;
   const showHeaderLanguageControl = !isParticipantDesktopLayout;
-  const showJoinSectionTimezone = !isOrganizerView && !isParticipantDesktopLayout;
+  const showJoinSectionTimezone = !isOrganizerView && !isParticipantDesktopLayout && !participantQuickMode;
   const showEventLengthInHeader = !isParticipantDesktopLayout && !isOrganizerDesktopLayout;
   const eventLengthText = formatEventLengthText(
     view.event,
@@ -3375,38 +3376,70 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         {isParticipantView && !hasOrganizerAccess && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-            <div className="grid gap-2 text-sm">
-              <span className="font-medium">{pick('Planning mode', 'Режим планування')}</span>
-              <div className="grid grid-cols-2 gap-2">
+            {isParticipantMobileLayout ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    {pick('Planning mode', 'Режим планування')}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-700">{pick('Vote in your local time by default.', 'За замовчуванням голосуйте у своєму місцевому часі.')}</p>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
-                    setParticipantSurfaceMode('simple');
-                    setJoinNotifyOnFinalize(false);
-                    setJoinNotificationEmail('');
-                    setJoinNotificationError(null);
+                    if (participantSurfaceMode === 'advanced') {
+                      setParticipantSurfaceMode('simple');
+                      setJoinNotifyOnFinalize(false);
+                      setJoinNotificationEmail('');
+                      setJoinNotificationError(null);
+                      setShowParticipantTimezoneOptions(false);
+                    } else {
+                      setParticipantSurfaceMode('advanced');
+                    }
                   }}
-                  className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
-                    participantSurfaceMode === 'simple'
-                      ? 'border-accent bg-soft text-ink'
-                      : 'border-emerald-200 bg-white text-slate-600'
-                  }`}
-                >
-                  {pick('Simple', 'Простий')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setParticipantSurfaceMode('advanced')}
-                  className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
+                  className={`touch-target rounded-xl border px-4 text-sm font-semibold ${
                     participantSurfaceMode === 'advanced'
                       ? 'border-accent bg-soft text-ink'
-                      : 'border-emerald-200 bg-white text-slate-600'
+                      : 'border-emerald-200 bg-white text-slate-700'
                   }`}
                 >
-                  {pick('Advanced', 'Розширений')}
+                  {participantSurfaceMode === 'advanced' ? pick('Simple', 'Простий') : pick('Advanced', 'Розширений')}
                 </button>
               </div>
-            </div>
+            ) : (
+              <div className="grid gap-2 text-sm">
+                <span className="font-medium">{pick('Planning mode', 'Режим планування')}</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setParticipantSurfaceMode('simple');
+                      setJoinNotifyOnFinalize(false);
+                      setJoinNotificationEmail('');
+                      setJoinNotificationError(null);
+                    }}
+                    className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
+                      participantSurfaceMode === 'simple'
+                        ? 'border-accent bg-soft text-ink'
+                        : 'border-emerald-200 bg-white text-slate-600'
+                    }`}
+                  >
+                    {pick('Simple', 'Простий')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setParticipantSurfaceMode('advanced')}
+                    className={`touch-target rounded-xl border px-3 text-sm font-semibold ${
+                      participantSurfaceMode === 'advanced'
+                        ? 'border-accent bg-soft text-ink'
+                        : 'border-emerald-200 bg-white text-slate-600'
+                    }`}
+                  >
+                    {pick('Advanced', 'Розширений')}
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         )}
 
@@ -3910,6 +3943,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         )}
                       </div>
                     )}
+	                  {participantQuickMode && showJoinSectionTimezone === false && (
+	                    <div className="mt-3 rounded-xl border border-emerald-100 bg-canvas/30 p-3">
+	                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</p>
+	                      <p className="mt-1 text-xs text-slate-700">
+	                        {pick('Vote in your local time by default.', 'За замовчуванням голосуйте у своєму місцевому часі.')}
+	                      </p>
+	                      <p className="mt-1 text-sm font-medium text-slate-800">{participantTimezone}</p>
+	                    </div>
+	                  )}
 	                  {(joinNameError || joinNotificationError || joinPasscodeError || nameSaveError) && (
 	                    <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
 	                      {joinNameError

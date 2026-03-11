@@ -793,6 +793,23 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByText(/My votes/)).toBeInTheDocument();
   });
 
+  it('keeps participant mobile simple mode focused until advanced options are opened', async () => {
+    const user = userEvent.setup();
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1 }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.getAllByText('Vote in your local time by default.').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Change timezone' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Advanced' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(await screen.findByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Simple' })).toBeInTheDocument();
+  });
+
   it('shows slot voter names for organizers', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
