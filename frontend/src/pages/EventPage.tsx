@@ -97,6 +97,19 @@ const LONG_POLL_RETRY_BASE_DELAY_MS = 2500;
 const LONG_POLL_RETRY_MAX_DELAY_MS = 15000;
 const LONG_POLL_JITTER_RATIO = 0.2;
 const MIN_RECOMMENDATION_VOTES = 6;
+const EXPIRY_URGENCY_DAYS = 3;
+
+function getDaysUntilExpiry(expiresAt: string | null | undefined): number | null {
+  if (!expiresAt) {
+    return null;
+  }
+  const expiryMs = new Date(expiresAt).getTime();
+  if (!Number.isFinite(expiryMs)) {
+    return null;
+  }
+  const diffMs = expiryMs - Date.now();
+  return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+}
 
 function defaultCalendarProviderStatus(provider: CalendarOverlayProvider): CalendarOverlayProviderStatus {
   return {
@@ -2269,10 +2282,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   );
   const recommendationsReady = participantCount >= MIN_RECOMMENDATION_VOTES;
   const responsesNeededForRecommendations = Math.max(0, MIN_RECOMMENDATION_VOTES - participantCount);
+  const daysUntilExpiry = getDaysUntilExpiry(view.event.expires_at);
+  const expiresSoon = votingOpen && daysUntilExpiry !== null && daysUntilExpiry <= EXPIRY_URGENCY_DAYS;
   const organizerNextStepTitle = !isOrganizerView
     ? ''
     : !votingOpen
       ? pick('Share the final answer', 'Поділіться фінальною відповіддю')
+      : expiresSoon
+        ? pick('Poll expires soon', 'Опитування скоро спливе')
       : participantCount === 0
         ? pick('Get the first vote', 'Отримайте перший голос')
         : recommendationsReady
@@ -2285,6 +2302,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           'Voting is closed. Share the final answer so everyone can add it to calendar.',
           'Голосування закрите. Поділіться фінальною відповіддю, щоб усі могли додати її до календаря.'
         )
+      : expiresSoon
+        ? daysUntilExpiry === 0
+          ? pick(
+              'This poll expires today. Share it again or close voting before it disappears.',
+              'Це опитування спливає сьогодні. Поділіться ним ще раз або закрийте голосування, перш ніж воно зникне.'
+            )
+          : pick(
+              `This poll expires in ${daysUntilExpiry} day${daysUntilExpiry === 1 ? '' : 's'}. Share it again or close voting soon.`,
+              `Це опитування спливає через ${daysUntilExpiry} дн. Поділіться ним ще раз або скоро закрийте голосування.`
+            )
       : participantCount === 0
         ? pick(
             'Share the poll now to collect the first response.',
@@ -2300,6 +2327,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     ? ''
     : !votingOpen
       ? pick('Open share tools', 'Відкрити інструменти поширення')
+      : expiresSoon
+        ? participantCount > 0
+          ? pick('Close voting', 'Закрити голосування')
+          : pick('Open share tools', 'Відкрити інструменти поширення')
       : recommendationsReady
         ? pick('Close voting', 'Закрити голосування')
         : pick('Open share tools', 'Відкрити інструменти поширення');

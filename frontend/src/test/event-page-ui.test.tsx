@@ -143,6 +143,7 @@ function makeEventView(params?: {
 	  dailyEndTime?: string;
 	  anonymousMode?: boolean;
     accessPasscodeRequired?: boolean;
+    expiresAt?: string;
 	}): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
   const ifNeededCount = params?.ifNeededCount ?? 0;
@@ -190,7 +191,7 @@ function makeEventView(params?: {
       locked_slot_end_utc: params?.lockedSlotEndUTC ?? null,
       locked_slot_start_utc_list: params?.lockedSlotStartUTCList ?? [],
       created_at: '2026-01-01T00:00:00Z',
-      expires_at: '9999-12-31T23:59:59Z'
+      expires_at: params?.expiresAt ?? '9999-12-31T23:59:59Z'
     },
     event_slots: eventSlots,
     participants: Array.from({ length: participantCount }, (_, index) => ({
@@ -1091,6 +1092,29 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(within(nudgeCard).getByText('Get the first vote')).toBeInTheDocument();
     expect(within(nudgeCard).getByText('Share the poll now to collect the first response.')).toBeInTheDocument();
     expect(within(nudgeCard).getByRole('button', { name: 'Open share tools' })).toBeInTheDocument();
+  });
+
+  it('adds expiry urgency when the poll is close to deletion', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-01-10T12:00:00Z').getTime());
+    try {
+      vi.stubGlobal('EventSource', undefined);
+      mockedGetEvent.mockResolvedValue(
+        makeEventView({
+          isOrganizerView: true,
+          participantCount: 2,
+          expiresAt: '2026-01-12T12:00:00Z'
+        })
+      );
+
+      renderEventPage('/e/abc');
+
+      const nudgeCard = await screen.findByTestId('organizer-next-step-card');
+      expect(within(nudgeCard).getByText('Poll expires soon')).toBeInTheDocument();
+      expect(within(nudgeCard).getByText('This poll expires in 2 days. Share it again or close voting soon.')).toBeInTheDocument();
+      expect(within(nudgeCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('marks the heavy availability grid with deferred rendering hints', async () => {

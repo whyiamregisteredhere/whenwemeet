@@ -5,15 +5,15 @@
 | Priority | Feature | Surface | Expected KPI impact | Difficulty | Viral / SEO potential | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | P0 | Best time spots with vote threshold | Simple organizer view | Higher organizer completion, fewer abandoned polls before lock | Medium | Medium | Done |
-| P0 | Final answer summary card + cleaner share surface | Simple organizer + voter final state | Better share-through after lock, stronger repeat usage | Medium | High | In progress |
-| P0 | Local-time-first voter UX with optional timezone change | Simple voter view | Higher vote completion on first visit | Medium | Low | In progress |
-| P1 | Recommendation rationale on top slots | Simple organizer view | Faster organizer decision making | Low | Medium | Partial |
-| P1 | Completion nudges for low-response polls | Simple organizer view | Higher response completion rate | Medium | Medium | Planned |
-| P1 | Personal link memory / recovery clarity | Advanced organizer + participant recovery | Higher return usage, fewer support moments | Medium | Low | Planned |
-| P1 | Share-ready preview card / OG polish | Share URLs and social preview | Higher viral sharing conversion | Medium | High | Planned |
-| P1 | Final answer page polish for closed polls | Simple final state | Better end-state clarity and calendar adoption | Medium | Medium | Planned |
+| P0 | Final answer summary card + cleaner share surface | Simple organizer + voter final state | Better share-through after lock, stronger repeat usage | Medium | High | Done |
+| P0 | Local-time-first voter UX with optional timezone change | Simple voter view | Higher vote completion on first visit | Medium | Low | Done |
+| P1 | Recommendation rationale on top slots | Simple organizer view | Faster organizer decision making | Low | Medium | Done |
+| P1 | Completion nudges for low-response polls | Simple organizer view | Higher response completion rate | Medium | Medium | Done |
+| P1 | Personal link memory / recovery clarity | Advanced organizer + participant recovery | Higher return usage, fewer support moments | Medium | Low | Done |
+| P1 | Share-ready preview card / OG polish | Share URLs and social preview | Higher viral sharing conversion | Medium | High | Done |
+| P1 | Final answer page polish for closed polls | Simple final state | Better end-state clarity and calendar adoption | Medium | Medium | Done |
 | P2 | Fast templates by intent | Simple create flow | Better activation for first-time organizers | Medium | High | Planned |
-| P2 | Soft deadline urgency | Advanced organizer tools | More completed polls, fewer stale events | Medium | Medium | Planned |
+| P2 | Soft deadline urgency | Advanced organizer tools | More completed polls, fewer stale events | Medium | Medium | Done |
 
 ## Scope rules
 
