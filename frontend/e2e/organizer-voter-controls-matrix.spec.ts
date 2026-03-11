@@ -221,8 +221,8 @@ test.describe('Organizer/voter enabled controls matrix', () => {
         await organizerPanelSummary.click();
       }
 
-      await expect(organizer.page.getByText('Best time spots')).toBeVisible();
-      await expect(organizer.page.getByText(/Recommendations unlock after 6 votes/i)).toBeVisible();
+      await expect(organizer.page.getByTestId('organizer-consensus-card').getByText('Best time spots')).toBeVisible();
+      await expect(organizer.page.getByTestId('organizer-consensus-card').getByText(/Recommendations unlock after 6 votes/i)).toBeVisible();
       await expect(organizer.page.getByRole('button', { name: 'Choose this time' })).toHaveCount(0);
 
       const languageSelect = organizer.page.locator('select').first();

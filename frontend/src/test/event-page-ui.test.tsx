@@ -1044,6 +1044,31 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(within(card).queryByTestId('organizer-consensus-slot-0')).not.toBeInTheDocument();
   });
 
+  it('shows organizer readiness nudges before and after recommendation threshold', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValueOnce(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 3
+      })
+    );
+
+    const { unmount } = renderEventPage('/e/abc');
+    expect(await screen.findByText('Need more responses to unlock best time spots. 3')).toBeInTheDocument();
+
+    unmount();
+
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 6
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByText('Enough responses are in. Review the best time spots before closing voting.')).toBeInTheDocument();
+  });
+
   it('marks the heavy availability grid with deferred rendering hints', async () => {
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(makeEventView());

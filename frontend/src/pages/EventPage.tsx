@@ -2254,6 +2254,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     pick
   );
   const recommendationsReady = participantCount >= MIN_RECOMMENDATION_VOTES;
+  const responsesNeededForRecommendations = Math.max(0, MIN_RECOMMENDATION_VOTES - participantCount);
   const organizerConsensusSlots = !isOrganizerView || !recommendationsReady
     ? []
     : slotChoices
@@ -2487,6 +2488,22 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         </p>
       </div>
       <div className="mt-3 grid gap-2">
+        {!view.event.is_locked && (
+          <div className={`rounded-xl border p-3 ${recommendationsReady ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
+            <p className={`text-xs font-semibold uppercase tracking-wide ${recommendationsReady ? 'text-emerald-800' : 'text-amber-900'}`}>
+              {pick('Best time spots', 'Найкращі часові слоти')}
+            </p>
+            {recommendationsReady ? (
+              <p className="mt-1 text-sm text-emerald-900">
+                {pick('Enough responses are in. Review the best time spots before closing voting.', 'Відповідей вже достатньо. Перегляньте найкращі часові слоти перед закриттям голосування.')}
+              </p>
+            ) : (
+              <p className="mt-1 text-sm text-amber-900">
+                {pick('Need more responses to unlock best time spots.', 'Потрібно більше відповідей, щоб відкрити найкращі часові слоти.')} {responsesNeededForRecommendations}
+              </p>
+            )}
+          </div>
+        )}
         <label htmlFor="organizer-event-title" className="text-xs font-semibold uppercase tracking-wide text-slate-600">
           {pick('Event name', 'Назва події')}
         </label>
@@ -3596,14 +3613,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                                  #{index + 1} ·{' '}
+                                  {index === 0
+                                    ? pick('Best overall', 'Найкращий загалом')
+                                    : index === 1
+                                      ? pick('Best for most people', 'Найкраще для більшості')
+                                      : pick('Least risky', 'Найменший ризик')}
+                                </p>
+                                <p className="text-[12px] font-semibold text-slate-800">{slot.slotLabel}</p>
+                                <p className="mt-1 text-[11px] text-slate-500">
                                   {slot.tier === 3
                                     ? pick('All can', 'Усі можуть')
                                     : slot.tier === 2
                                       ? pick('All can/if needed', 'Усі можуть/за потреби')
                                       : pick('Partial overlap', 'Частковий перетин')}
                                 </p>
-                                <p className="text-[12px] font-semibold text-slate-800">{slot.slotLabel}</p>
                               </div>
                               <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                                 {pick('Fit', 'Підходить')}: {slot.fitPercent}%
@@ -3929,14 +3952,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                          #{index + 1} ·{' '}
+                          {index === 0
+                            ? pick('Best overall', 'Найкращий загалом')
+                            : index === 1
+                              ? pick('Best for most people', 'Найкраще для більшості')
+                              : pick('Least risky', 'Найменший ризик')}
+                        </p>
+                        <p className="text-[12px] font-semibold text-slate-800">{slot.slotLabel}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">
                           {slot.tier === 3
                             ? pick('All can', 'Усі можуть')
                             : slot.tier === 2
                               ? pick('All can/if needed', 'Усі можуть/за потреби')
                               : pick('Partial overlap', 'Частковий перетин')}
                         </p>
-                        <p className="text-[12px] font-semibold text-slate-800">{slot.slotLabel}</p>
                       </div>
                       <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                         {pick('Fit', 'Підходить')}: {slot.fitPercent}%
