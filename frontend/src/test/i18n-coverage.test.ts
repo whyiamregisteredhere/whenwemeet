@@ -74,7 +74,17 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Keep collecting responses',
   'Ready to close soon',
   'Best time spots are ready. Review them, then close voting when you are comfortable.',
-  'Open share tools'
+  'Open share tools',
+  'After create, you will get one share link plus organizer controls for reminders and finalization.',
+  'Connect Google or Outlook, choose conflict calendars, and set one write-back calendar for finalized slots.',
+  'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
+  'Export a finalized result card as PNG.',
+  'Failed to save reminders.',
+  'Failed to send reminder.',
+  'No slot selected. Finalizing now will close voting without a locked time.',
+  'Optional reminders and integrations.',
+  'Reminder deadline is required.',
+  'Save deadline'
 ];
 
 describe('i18n translation coverage', () => {
