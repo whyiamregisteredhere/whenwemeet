@@ -1,425 +1,482 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { type Locale, useI18n } from '../lib/i18n';
 
-type AboutCopy = {
+const PRODUCT_COPY: Record<Locale, {
+  badge: string;
   heroTitle: string;
-  heroSubtitle: string;
-  goalTitle: string;
-  goalBody: string;
-  differenceTitle: string;
-  differenceItems: string[];
-  howTitle: string;
-  howSteps: string[];
-  storageTitle: string;
-  storageItems: string[];
-  rolesTitle: string;
-  roleItems: string[];
-  freeTitle: string;
-  freeBody: string;
-  supportTitle: string;
-  supportPrefix: string;
-};
-
-const ABOUT_COPY_BY_LOCALE: Record<Locale, AboutCopy> = {
+  heroBody: string;
+  heroPoints: [string, string, string];
+  socialProof: string;
+  simpleTitle: string;
+  simpleBody: string;
+  advancedTitle: string;
+  advancedBody: string;
+  proofTitle: string;
+  proofCards: Array<{ title: string; body: string }>;
+  whyTitle: string;
+  whyItems: string[];
+  compareTitle: string;
+  compareItems: string[];
+  useCasesTitle: string;
+  useCases: string[];
+  seoTitle: string;
+  seoBody: string;
+  createCta: string;
+  compareCta: string;
+  guideCta: string;
+}> = {
   en: {
-    heroTitle: 'About whenwemeet.io',
-    heroSubtitle: 'Visual scheduling for one-time and recurring plans. Built for speed, clarity, and low friction.',
-    goalTitle: 'Goal and audience',
-    goalBody:
-      'whenwemeet.io helps people quickly find a time that works, in one timezone or across many. It is designed for easy, positive scheduling with a shared visual view.',
-    differenceTitle: 'Why it feels simpler',
-    differenceItems: [
-      'Participants can vote in one tap without sign-up.',
-      'Timezone conversion is automatic and precise.',
-      'Heatmap color intensity makes the best slots obvious.'
+    badge: 'Product overview',
+    heroTitle: 'Find the best time fast. Share one link. Finish cleanly.',
+    heroBody:
+      'whenwemeet.io is a visual scheduling board for groups. Voters open one link, vote in local time, and the organizer closes with a clear final answer.',
+    heroPoints: ['No sign-up for voters', 'Local time by default', 'Simple mode first, advanced only when needed'],
+    socialProof: 'Built for team syncs, study groups, dinners, interviews, and cross-timezone plans.',
+    simpleTitle: 'Simple mode',
+    simpleBody: 'Fast setup, clear grid, share immediately. The short path is the default path.',
+    advancedTitle: 'Advanced mode',
+    advancedBody: 'Custom URL, password, expiration, anonymous voting, and finer control when a poll needs more structure.',
+    proofTitle: 'What the product does well',
+    proofCards: [
+      { title: 'Create in minutes', body: 'Pick days, paint times, share the link. No setup ceremony.' },
+      { title: 'Vote in local time', body: 'Participants see the grid in their own timezone and can override only if they need to.' },
+      { title: 'Close with a final answer', body: 'Organizers can choose the final slot, share the answer, and add it to calendar.' }
     ],
-    howTitle: 'How it works',
-    howSteps: [
-      'Organizer creates an event and marks proposed start times.',
-      'One link is shared with participants.',
-      'Participants choose timezone and vote by tapping or dragging slots.',
-      'Live heatmap and counts show where overlap is strongest.',
-      'Organizer can optionally lock a final slot, or decide outside the page.'
+    whyTitle: 'Why groups use it',
+    whyItems: [
+      'Better than chat threads: one shared visual source of truth.',
+      'Better than spreadsheets: mobile-friendly, faster, and timezone-safe.',
+      'Better than generic booking tools for ad hoc groups: no accounts for voters and less friction.'
     ],
-    storageTitle: 'Storage and persistence',
-    storageItems: [
-      'Event data and votes are stored server-side, so the same link works across browsers and devices.',
-      'All availability is stored in UTC and converted only for display.',
-      'Organizer and participant edit tokens are stored locally in the browser for quick return edits.',
-      'Events are long-lived and include last-access tracking for maintenance.'
+    compareTitle: 'Where it wins',
+    compareItems: [
+      'When2meet-style visual grid, but clearer organizer follow-through.',
+      'Strong final answer flow instead of leaving the group to decide in chat.',
+      'Simple path stays short while advanced controls stay out of the way.'
     ],
-    rolesTitle: 'Organizer vs participant',
-    roleItems: [
-      'Organizer: sharing tools, optional lock action, and vote details.',
-      'Participant: focused voting view with minimal controls.'
-    ],
-    freeTitle: 'Free forever',
-    freeBody: 'whenwemeet.io is free forever.',
-    supportTitle: 'Support and contact',
-    supportPrefix: 'Questions, feedback, or partnership inquiries:'
+    useCasesTitle: 'Use it for',
+    useCases: ['Team sync', 'Study group', 'Dinner plan', 'Interview loop', 'Volunteer planning', 'Remote group scheduling'],
+    seoTitle: 'Explore guides and alternatives',
+    seoBody: 'Read the timezone guide, availability poll guide, and product comparisons to see where whenwemeet.io fits best.',
+    createCta: 'Create a poll',
+    compareCta: 'Compare with When2meet',
+    guideCta: 'Read timezone guide'
   },
   uk: {
-    heroTitle: 'Про whenwemeet.io',
-    heroSubtitle: 'Знайдіть спільний час без зайвих кроків — для одноразових зустрічей і регулярних подій.',
-    goalTitle: 'Мета та аудиторія',
-    goalBody:
-      'whenwemeet.io допомагає людям швидко знайти зручний час в одному або кількох часових поясах. Сервіс створений для простого й приємного планування зі спільним візуальним переглядом.',
-    differenceTitle: 'Чому це простіше',
-    differenceItems: [
-      'Учасники голосують в один дотик без реєстрації.',
-      'Конвертація часових поясів автоматична і точна.',
-      'Інтенсивність кольору теплокарти одразу показує найкращі слоти.'
+    badge: 'Огляд продукту',
+    heroTitle: 'Знайдіть найкращий час швидко. Поділіться одним посиланням. Завершіть без хаосу.',
+    heroBody:
+      'whenwemeet.io — це візуальна дошка планування для груп. Учасники відкривають одне посилання, голосують у своєму місцевому часі, а організатор завершує все чіткою фінальною відповіддю.',
+    heroPoints: ['Без реєстрації для учасників', 'Локальний час за замовчуванням', 'Спочатку простий режим, розширений лише коли треба'],
+    socialProof: 'Підходить для командних синків, навчальних груп, вечерь, інтерв’ю та планів між часовими поясами.',
+    simpleTitle: 'Простий режим',
+    simpleBody: 'Швидке створення, зрозуміла сітка, одразу можна ділитися. Короткий шлях — це шлях за замовчуванням.',
+    advancedTitle: 'Розширений режим',
+    advancedBody: 'Власний URL, пароль, термін дії, анонімне голосування та тонші налаштування, коли події потрібна додаткова структура.',
+    proofTitle: 'У чому продукт сильний',
+    proofCards: [
+      { title: 'Створення за хвилини', body: 'Оберіть дні, позначте часи, поділіться посиланням. Без зайвої церемонії.' },
+      { title: 'Голосування у локальному часі', body: 'Учасники бачать сітку у своєму часовому поясі й можуть змінити його лише за потреби.' },
+      { title: 'Чиста фінальна відповідь', body: 'Організатор обирає фінальний слот, ділиться результатом і додає його в календар.' }
     ],
-    howTitle: 'Як це працює',
-    howSteps: [
-      'Організатор створює подію і позначає запропоновані часи старту.',
-      'Одне посилання надсилається учасникам.',
-      'Учасники обирають часовий пояс і голосують натисканням або протягуванням по слотах.',
-      'Жива теплокарта та лічильники показують найкращий перетин доступності.',
-      'Організатор може зафіксувати фінальний слот або вирішити поза сторінкою.'
+    whyTitle: 'Чому цим користуються групи',
+    whyItems: [
+      'Краще за чат: одне спільне візуальне джерело правди.',
+      'Краще за таблиці: мобільніше, швидше й без плутанини з часовими поясами.',
+      'Краще за звичайні booking-інструменти для випадкових груп: без акаунтів для учасників і менше тертя.'
     ],
-    storageTitle: 'Зберігання і постійність',
-    storageItems: [
-      'Події та голоси зберігаються на сервері, тому те саме посилання працює між браузерами і пристроями.',
-      'Уся доступність зберігається в UTC і конвертується лише для відображення.',
-      'Токени редагування організатора й учасника зберігаються локально в браузері для швидкого повернення.',
-      'Події довготривалі та мають мітку останнього доступу для обслуговування.'
+    compareTitle: 'Де сервіс перемагає',
+    compareItems: [
+      'Візуальна сітка у стилі When2meet, але з кращим завершенням для організатора.',
+      'Сильний фінальний потік замість рішення в чаті після голосування.',
+      'Простий шлях залишається коротким, а розширені керування не заважають.'
     ],
-    rolesTitle: 'Організатор та учасник',
-    roleItems: [
-      'Організатор: інструменти поширення, опціональна фіксація часу, деталізація голосів.',
-      'Учасник: сфокусований режим голосування з мінімумом керування.'
-    ],
-    freeTitle: 'Безкоштовно назавжди',
-    freeBody: 'whenwemeet.io безкоштовний назавжди.',
-    supportTitle: 'Підтримка та контакт',
-    supportPrefix: 'Питання, відгуки чи пропозиції співпраці:'
+    useCasesTitle: 'Використовуйте для',
+    useCases: ['Командний синк', 'Навчальна група', 'План вечері', 'Цикл інтерв’ю', 'Волонтерське планування', 'Віддалене групове планування'],
+    seoTitle: 'Дослідіть гіди та альтернативи',
+    seoBody: 'Перегляньте гід по часових поясах, гід по availability poll і порівняння продуктів, щоб зрозуміти, де whenwemeet.io працює найкраще.',
+    createCta: 'Створити опитування',
+    compareCta: 'Порівняти з When2meet',
+    guideCta: 'Читати гід по часових поясах'
   },
   es: {
-    heroTitle: 'Acerca de whenwemeet.io',
-    heroSubtitle: 'Planificación visual para eventos únicos y recurrentes. Rápida, clara y sin fricción.',
-    goalTitle: 'Objetivo y audiencia',
-    goalBody:
-      'whenwemeet.io ayuda a las personas a encontrar rápidamente un horario que funcione, en un solo huso o entre varios. Está diseñado para una planificación sencilla y positiva con una vista visual compartida.',
-    differenceTitle: 'Por qué se siente más simple',
-    differenceItems: [
-      'Los participantes votan con un toque, sin registro.',
-      'La conversión de zonas horarias es automática y precisa.',
-      'La intensidad del mapa de calor hace evidentes los mejores horarios.'
+    badge: 'Resumen del producto',
+    heroTitle: 'Encuentra el mejor horario rápido. Comparte un enlace. Cierra con claridad.',
+    heroBody:
+      'whenwemeet.io es un tablero visual para coordinar grupos. Los participantes abren un enlace, votan en su hora local y el organizador cierra con una respuesta final clara.',
+    heroPoints: ['Sin registro para participantes', 'Hora local por defecto', 'Modo simple primero, avanzado solo cuando hace falta'],
+    socialProof: 'Funciona para reuniones de equipo, grupos de estudio, cenas, entrevistas y planes entre zonas horarias.',
+    simpleTitle: 'Modo simple',
+    simpleBody: 'Configuración rápida, cuadrícula clara y enlace listo para compartir. El camino corto es el predeterminado.',
+    advancedTitle: 'Modo avanzado',
+    advancedBody: 'URL personalizada, contraseña, expiración, voto anónimo y más control cuando la encuesta necesita estructura extra.',
+    proofTitle: 'Lo que hace bien el producto',
+    proofCards: [
+      { title: 'Crear en minutos', body: 'Elige días, pinta horarios y comparte el enlace. Sin pasos de más.' },
+      { title: 'Votar en hora local', body: 'Los participantes ven la cuadrícula en su zona horaria y solo la cambian si lo necesitan.' },
+      { title: 'Cerrar con respuesta final', body: 'El organizador elige el horario final, comparte la respuesta y la añade al calendario.' }
     ],
-    howTitle: 'Cómo funciona',
-    howSteps: [
-      'El organizador crea un evento y marca horas de inicio propuestas.',
-      'Se comparte un único enlace con los participantes.',
-      'Los participantes eligen su zona horaria y votan tocando o arrastrando franjas.',
-      'El mapa de calor en vivo y los conteos muestran dónde hay más coincidencia.',
-      'El organizador puede bloquear un horario final de forma opcional o decidir fuera de la página.'
+    whyTitle: 'Por qué lo usan los grupos',
+    whyItems: [
+      'Mejor que los hilos de chat: una única fuente visual compartida.',
+      'Mejor que una hoja de cálculo: funciona mejor en móvil, es más rápido y evita errores de zona horaria.',
+      'Mejor que las herramientas genéricas de reservas para grupos informales: sin cuentas para votar y con menos fricción.'
     ],
-    storageTitle: 'Almacenamiento y persistencia',
-    storageItems: [
-      'Los eventos y votos se guardan en el servidor para que el mismo enlace funcione en distintos navegadores y dispositivos.',
-      'Toda la disponibilidad se guarda en UTC y solo se convierte para mostrarla.',
-      'Los tokens de edición del organizador y participante se guardan localmente en el navegador.',
-      'Los eventos son de larga duración e incluyen seguimiento del último acceso.'
+    compareTitle: 'Dónde gana',
+    compareItems: [
+      'Cuadrícula visual tipo When2meet, pero con mejor cierre para el organizador.',
+      'Buen flujo de respuesta final en lugar de dejar la decisión para el chat.',
+      'El camino simple sigue siendo corto y los controles avanzados no estorban.'
     ],
-    rolesTitle: 'Organizador vs participante',
-    roleItems: [
-      'Organizador: herramientas para compartir, bloqueo opcional y detalle de votos.',
-      'Participante: vista de votación enfocada con controles mínimos.'
-    ],
-    freeTitle: 'Gratis para siempre',
-    freeBody: 'whenwemeet.io es gratis para siempre.',
-    supportTitle: 'Soporte y contacto',
-    supportPrefix: 'Preguntas, comentarios o propuestas de colaboración:'
-  },
-  hi: {
-    heroTitle: 'whenwemeet.io के बारे में',
-    heroSubtitle: 'एकल और आवर्ती योजनाओं के लिए विज़ुअल शेड्यूलिंग। तेज, स्पष्ट और कम रुकावट वाली।',
-    goalTitle: 'उद्देश्य और उपयोगकर्ता',
-    goalBody:
-      'whenwemeet.io लोगों को एक या कई टाइमज़ोन में जल्दी से उपयुक्त समय खोजने में मदद करता है। यह साझा विज़ुअल दृश्य के साथ आसान और सकारात्मक शेड्यूलिंग के लिए बनाया गया है।',
-    differenceTitle: 'यह आसान क्यों लगता है',
-    differenceItems: [
-      'प्रतिभागी बिना साइन-अप एक टैप में वोट कर सकते हैं।',
-      'टाइमज़ोन रूपांतरण स्वचालित और सटीक है।',
-      'हीटमैप की रंग-तीव्रता सबसे अच्छे स्लॉट तुरंत दिखाती है।'
-    ],
-    howTitle: 'यह कैसे काम करता है',
-    howSteps: [
-      'आयोजक इवेंट बनाता है और प्रस्तावित शुरूआती समय चिह्नित करता है।',
-      'एक लिंक प्रतिभागियों के साथ साझा किया जाता है।',
-      'प्रतिभागी टाइमज़ोन चुनकर स्लॉट पर टैप/ड्रैग करके वोट करते हैं।',
-      'लाइव हीटमैप और काउंट दिखाते हैं कि ओवरलैप कहाँ सबसे अधिक है।',
-      'आयोजक चाहें तो अंतिम स्लॉट लॉक कर सकता है, या पेज के बाहर निर्णय ले सकता है।'
-    ],
-    storageTitle: 'स्टोरेज और स्थायित्व',
-    storageItems: [
-      'इवेंट डेटा और वोट सर्वर पर संग्रहीत होते हैं, इसलिए वही लिंक अलग ब्राउज़र और डिवाइस पर काम करता है।',
-      'सारी उपलब्धता UTC में संग्रहीत होती है और केवल डिस्प्ले के लिए परिवर्तित होती है।',
-      'आयोजक और प्रतिभागी एडिट टोकन तेज़ वापसी के लिए ब्राउज़र में लोकली सेव होते हैं।',
-      'इवेंट लंबे समय तक उपलब्ध रहते हैं और रखरखाव के लिए last-access ट्रैकिंग रखते हैं।'
-    ],
-    rolesTitle: 'आयोजक बनाम प्रतिभागी',
-    roleItems: [
-      'आयोजक: शेयरिंग टूल्स, वैकल्पिक लॉक, और वोट विवरण।',
-      'प्रतिभागी: न्यूनतम नियंत्रण के साथ केंद्रित वोटिंग दृश्य।'
-    ],
-    freeTitle: 'हमेशा मुफ्त',
-    freeBody: 'whenwemeet.io हमेशा मुफ्त है।',
-    supportTitle: 'सहायता और संपर्क',
-    supportPrefix: 'प्रश्न, प्रतिक्रिया या साझेदारी पूछताछ:'
+    useCasesTitle: 'Úsalo para',
+    useCases: ['Reunión de equipo', 'Grupo de estudio', 'Cena', 'Ronda de entrevistas', 'Planificación de voluntarios', 'Coordinación remota'],
+    seoTitle: 'Explora guías y alternativas',
+    seoBody: 'Lee la guía de zonas horarias, la guía de encuestas de disponibilidad y las comparativas para ver dónde encaja mejor whenwemeet.io.',
+    createCta: 'Crear encuesta',
+    compareCta: 'Comparar con When2meet',
+    guideCta: 'Leer guía de zonas horarias'
   },
   fr: {
-    heroTitle: 'À propos de whenwemeet.io',
-    heroSubtitle: 'Planification visuelle pour des événements ponctuels et récurrents. Rapide, claire, sans friction.',
-    goalTitle: 'Objectif et public',
-    goalBody:
-      'whenwemeet.io aide à trouver rapidement un créneau qui convient, dans un seul fuseau horaire ou entre plusieurs. Conçu pour une planification simple et agréable avec une vue visuelle partagée.',
-    differenceTitle: 'Pourquoi c’est plus simple',
-    differenceItems: [
-      'Les participants votent en un geste, sans inscription.',
-      'La conversion des fuseaux horaires est automatique et précise.',
-      'L’intensité de la heatmap rend les meilleurs créneaux évidents.'
+    badge: 'Présentation produit',
+    heroTitle: 'Trouvez vite le meilleur créneau. Partagez un lien. Terminez proprement.',
+    heroBody:
+      'whenwemeet.io est un tableau visuel de planification pour les groupes. Les participants ouvrent un lien, votent dans leur heure locale, puis l’organisateur clôture avec une réponse finale claire.',
+    heroPoints: ['Pas d’inscription pour les votants', 'Heure locale par défaut', 'Mode simple d’abord, mode avancé seulement si nécessaire'],
+    socialProof: 'Adapté aux points d’équipe, groupes d’étude, dîners, entretiens et plannings multi-fuseaux.',
+    simpleTitle: 'Mode simple',
+    simpleBody: 'Configuration rapide, grille claire, lien prêt à partager. Le chemin court est le chemin par défaut.',
+    advancedTitle: 'Mode avancé',
+    advancedBody: 'URL personnalisée, mot de passe, expiration, vote anonyme et contrôle plus fin quand le sondage en a besoin.',
+    proofTitle: 'Ce que le produit fait bien',
+    proofCards: [
+      { title: 'Créer en quelques minutes', body: 'Choisissez les jours, peignez les horaires, partagez le lien. Sans cérémonie inutile.' },
+      { title: 'Voter en heure locale', body: 'Les participants voient la grille dans leur fuseau horaire et ne la changent que si besoin.' },
+      { title: 'Clore avec une réponse finale', body: 'L’organisateur choisit le créneau final, partage la réponse et l’ajoute au calendrier.' }
     ],
-    howTitle: 'Fonctionnement',
-    howSteps: [
-      'L’organisateur crée un événement et marque des heures de départ proposées.',
-      'Un seul lien est partagé avec les participants.',
-      'Les participants choisissent leur fuseau horaire puis votent en touchant ou en glissant.',
-      'La heatmap en direct et les compteurs montrent les meilleurs recouvrements.',
-      'L’organisateur peut verrouiller un créneau final, ou décider en dehors de la page.'
+    whyTitle: 'Pourquoi les groupes l’utilisent',
+    whyItems: [
+      'Mieux que les fils de discussion : une source visuelle partagée.',
+      'Mieux qu’un tableur : plus mobile, plus rapide et sans pièges de fuseaux horaires.',
+      'Mieux que les outils de réservation génériques pour groupes informels : pas de compte pour voter et moins de friction.'
     ],
-    storageTitle: 'Stockage et persistance',
-    storageItems: [
-      'Les événements et les votes sont stockés côté serveur, donc le même lien fonctionne sur plusieurs navigateurs et appareils.',
-      'Toute la disponibilité est stockée en UTC et convertie uniquement à l’affichage.',
-      'Les jetons d’édition organisateur/participant sont stockés localement dans le navigateur.',
-      'Les événements sont durables et incluent un suivi du dernier accès.'
+    compareTitle: 'Là où il gagne',
+    compareItems: [
+      'Une grille visuelle façon When2meet, avec un meilleur suivi côté organisateur.',
+      'Un vrai flux de réponse finale au lieu de laisser le groupe décider ensuite dans le chat.',
+      'Le mode simple reste court et les contrôles avancés restent discrets.'
     ],
-    rolesTitle: 'Organisateur vs participant',
-    roleItems: [
-      'Organisateur : outils de partage, verrouillage optionnel, détails des votes.',
-      'Participant : interface de vote simplifiée avec peu de contrôles.'
-    ],
-    freeTitle: 'Gratuit pour toujours',
-    freeBody: 'whenwemeet.io est gratuit pour toujours.',
-    supportTitle: 'Support et contact',
-    supportPrefix: 'Questions, retours ou propositions de partenariat :'
-  },
-  pl: {
-    heroTitle: 'O whenwemeet.io',
-    heroSubtitle: 'Wizualne planowanie spotkań jednorazowych i cyklicznych. Szybko, jasno i bez zbędnych kroków.',
-    goalTitle: 'Cel i odbiorcy',
-    goalBody:
-      'whenwemeet.io pomaga szybko znaleźć pasujący termin w jednej lub wielu strefach czasowych. Został zaprojektowany do prostego i wygodnego planowania ze wspólnym widokiem wizualnym.',
-    differenceTitle: 'Dlaczego to jest prostsze',
-    differenceItems: [
-      'Uczestnicy głosują jednym kliknięciem, bez rejestracji.',
-      'Konwersja stref czasowych jest automatyczna i dokładna.',
-      'Intensywność kolorów heatmapy od razu pokazuje najlepsze terminy.'
-    ],
-    howTitle: 'Jak to działa',
-    howSteps: [
-      'Organizator tworzy wydarzenie i zaznacza proponowane godziny startu.',
-      'Jeden link jest udostępniany uczestnikom.',
-      'Uczestnicy wybierają strefę czasową i głosują przez kliknięcie lub przeciąganie slotów.',
-      'Heatmapa na żywo i liczniki pokazują największe nakładanie się dostępności.',
-      'Organizator może opcjonalnie zablokować finalny slot lub podjąć decyzję poza stroną.'
-    ],
-    storageTitle: 'Przechowywanie i trwałość',
-    storageItems: [
-      'Dane wydarzeń i głosy są zapisywane po stronie serwera, więc ten sam link działa na różnych przeglądarkach i urządzeniach.',
-      'Cała dostępność jest zapisywana w UTC i konwertowana tylko do wyświetlania.',
-      'Tokeny edycji organizatora i uczestnika są zapisywane lokalnie w przeglądarce.',
-      'Wydarzenia są długowieczne i mają śledzenie ostatniego dostępu do utrzymania.'
-    ],
-    rolesTitle: 'Organizator vs uczestnik',
-    roleItems: [
-      'Organizator: narzędzia udostępniania, opcjonalna blokada i szczegóły głosów.',
-      'Uczestnik: skupiony widok głosowania z minimalną liczbą kontrolek.'
-    ],
-    freeTitle: 'Zawsze za darmo',
-    freeBody: 'whenwemeet.io jest darmowy na zawsze.',
-    supportTitle: 'Wsparcie i kontakt',
-    supportPrefix: 'Pytania, opinie lub zapytania o współpracę:'
+    useCasesTitle: 'À utiliser pour',
+    useCases: ['Point d’équipe', 'Groupe d’étude', 'Dîner', 'Boucle d’entretien', 'Planning de bénévoles', 'Coordination à distance'],
+    seoTitle: 'Explorer les guides et alternatives',
+    seoBody: 'Consultez le guide fuseaux horaires, le guide des sondages de disponibilité et les comparatifs pour voir où whenwemeet.io fonctionne le mieux.',
+    createCta: 'Créer un sondage',
+    compareCta: 'Comparer avec When2meet',
+    guideCta: 'Lire le guide fuseaux horaires'
   },
   de: {
-    heroTitle: 'Über whenwemeet.io',
-    heroSubtitle: 'Visuelle Terminfindung für einmalige und wiederkehrende Termine. Schnell, klar und ohne Reibung.',
-    goalTitle: 'Zielgruppe und Zweck',
-    goalBody:
-      'whenwemeet.io hilft dabei, schnell eine passende Zeit zu finden, in einer Zeitzone oder über mehrere hinweg. Es ist für eine einfache, positive Planung mit einer gemeinsamen visuellen Ansicht gedacht.',
-    differenceTitle: 'Warum es einfacher wirkt',
-    differenceItems: [
-      'Teilnehmer stimmen mit einem Tipp ab, ohne Registrierung.',
-      'Zeitzonen-Umrechnung erfolgt automatisch und korrekt.',
-      'Die Heatmap-Intensität zeigt die besten Zeiten sofort.'
+    badge: 'Produktüberblick',
+    heroTitle: 'Finden Sie schnell die beste Zeit. Teilen Sie einen Link. Schließen Sie sauber ab.',
+    heroBody:
+      'whenwemeet.io ist ein visuelles Planungstool für Gruppen. Teilnehmer öffnen einen Link, stimmen in ihrer lokalen Zeit ab, und der Organisator schließt mit einer klaren finalen Antwort ab.',
+    heroPoints: ['Keine Anmeldung für Abstimmende', 'Lokale Zeit standardmäßig', 'Einfacher Modus zuerst, erweitert nur wenn nötig'],
+    socialProof: 'Geeignet für Team-Syncs, Lerngruppen, Dinner, Interviews und Planungen über mehrere Zeitzonen hinweg.',
+    simpleTitle: 'Einfacher Modus',
+    simpleBody: 'Schnelles Setup, klare Grid-Ansicht, sofort teilbar. Der kurze Weg ist der Standardweg.',
+    advancedTitle: 'Erweiterter Modus',
+    advancedBody: 'Eigene URL, Passwort, Ablaufdatum, anonyme Abstimmung und feinere Steuerung, wenn eine Umfrage mehr Struktur braucht.',
+    proofTitle: 'Was das Produkt gut kann',
+    proofCards: [
+      { title: 'In Minuten erstellen', body: 'Tage wählen, Zeiten markieren, Link teilen. Ohne unnötige Hürden.' },
+      { title: 'In lokaler Zeit abstimmen', body: 'Teilnehmer sehen das Grid in ihrer Zeitzone und ändern sie nur bei Bedarf.' },
+      { title: 'Mit klarer Antwort abschließen', body: 'Organisatoren wählen den finalen Slot, teilen die Antwort und fügen sie dem Kalender hinzu.' }
     ],
-    howTitle: 'So funktioniert es',
-    howSteps: [
-      'Der Organisator erstellt ein Event und markiert vorgeschlagene Startzeiten.',
-      'Ein Link wird mit allen Teilnehmern geteilt.',
-      'Teilnehmer wählen ihre Zeitzone und stimmen per Tippen oder Ziehen ab.',
-      'Live-Heatmap und Zähler zeigen die stärkste Überschneidung.',
-      'Der Organisator kann optional einen finalen Slot sperren oder außerhalb der Seite entscheiden.'
+    whyTitle: 'Warum Gruppen es nutzen',
+    whyItems: [
+      'Besser als Chat-Threads: eine gemeinsame visuelle Quelle der Wahrheit.',
+      'Besser als Tabellen: mobiler, schneller und zeitzonensicher.',
+      'Besser als generische Booking-Tools für lose Gruppen: keine Accounts für Abstimmende und weniger Reibung.'
     ],
-    storageTitle: 'Speicherung und Beständigkeit',
-    storageItems: [
-      'Events und Stimmen werden serverseitig gespeichert, damit derselbe Link auf verschiedenen Browsern und Geräten funktioniert.',
-      'Alle Verfügbarkeiten werden in UTC gespeichert und nur zur Anzeige umgerechnet.',
-      'Organisator- und Teilnehmer-Tokens werden lokal im Browser gespeichert.',
-      'Events sind langlebig und enthalten einen Zeitstempel für den letzten Zugriff.'
+    compareTitle: 'Wo es gewinnt',
+    compareItems: [
+      'When2meet-artiges visuelles Grid, aber mit besserem Organizer-Abschluss.',
+      'Starker Final-Answer-Flow statt späterer Entscheidung im Chat.',
+      'Der einfache Pfad bleibt kurz, während erweiterte Optionen nicht im Weg stehen.'
     ],
-    rolesTitle: 'Organisator vs Teilnehmer',
-    roleItems: [
-      'Organisator: Teilen-Tools, optionale Sperre, Abstimmungsdetails.',
-      'Teilnehmer: fokussierte Abstimmungsansicht mit minimalen Bedienelementen.'
-    ],
-    freeTitle: 'Für immer kostenlos',
-    freeBody: 'whenwemeet.io ist für immer kostenlos.',
-    supportTitle: 'Support und Kontakt',
-    supportPrefix: 'Fragen, Feedback oder Partnerschaftsanfragen:'
+    useCasesTitle: 'Verwendbar für',
+    useCases: ['Team-Sync', 'Lerngruppe', 'Abendessen', 'Interview-Loop', 'Freiwilligenplanung', 'Remote-Gruppenplanung'],
+    seoTitle: 'Guides und Alternativen entdecken',
+    seoBody: 'Lesen Sie den Zeitzonen-Guide, den Verfügbarkeits-Guide und Produktvergleiche, um zu sehen, wo whenwemeet.io am besten passt.',
+    createCta: 'Umfrage erstellen',
+    compareCta: 'Mit When2meet vergleichen',
+    guideCta: 'Zeitzonen-Guide lesen'
   },
   'pt-BR': {
-    heroTitle: 'Sobre whenwemeet.io',
-    heroSubtitle: 'Agendamento visual para eventos únicos e recorrentes. Rápido, claro e sem atrito.',
-    goalTitle: 'Objetivo e público',
-    goalBody:
-      'O whenwemeet.io ajuda as pessoas a encontrar rapidamente um horário que funcione, em um fuso ou entre vários. Foi feito para um planejamento simples e positivo com uma visão visual compartilhada.',
-    differenceTitle: 'Por que é mais simples',
-    differenceItems: [
-      'Participantes votam com um toque, sem cadastro.',
-      'A conversão de fuso horário é automática e precisa.',
-      'A intensidade da cor no mapa de calor destaca os melhores horários.'
+    badge: 'Visão geral do produto',
+    heroTitle: 'Encontre o melhor horário rápido. Compartilhe um link. Feche com clareza.',
+    heroBody:
+      'whenwemeet.io é um quadro visual de agenda para grupos. Os participantes abrem um link, votam no horário local e o organizador fecha com uma resposta final clara.',
+    heroPoints: ['Sem cadastro para votantes', 'Horário local por padrão', 'Modo simples primeiro, avançado só quando necessário'],
+    socialProof: 'Funciona para sincronização de equipe, grupos de estudo, jantares, entrevistas e planos entre fusos.',
+    simpleTitle: 'Modo simples',
+    simpleBody: 'Configuração rápida, grade clara e link pronto para compartilhar. O caminho curto é o padrão.',
+    advancedTitle: 'Modo avançado',
+    advancedBody: 'URL personalizada, senha, expiração, votação anônima e mais controle quando a enquete precisa de estrutura extra.',
+    proofTitle: 'O que o produto faz bem',
+    proofCards: [
+      { title: 'Crie em minutos', body: 'Escolha os dias, pinte os horários e compartilhe o link. Sem cerimônia desnecessária.' },
+      { title: 'Vote no horário local', body: 'Os participantes veem a grade no próprio fuso e só alteram se realmente precisarem.' },
+      { title: 'Feche com resposta final', body: 'O organizador escolhe o horário final, compartilha a resposta e adiciona ao calendário.' }
     ],
-    howTitle: 'Como funciona',
-    howSteps: [
-      'O organizador cria o evento e marca horários de início propostos.',
-      'Um único link é compartilhado com os participantes.',
-      'Participantes escolhem o fuso e votam tocando ou arrastando os slots.',
-      'Mapa de calor ao vivo e contagens mostram onde há maior sobreposição.',
-      'O organizador pode travar um horário final opcionalmente, ou decidir fora da página.'
+    whyTitle: 'Por que grupos usam',
+    whyItems: [
+      'Melhor que threads de chat: uma fonte visual compartilhada da verdade.',
+      'Melhor que planilhas: mais amigável no celular, mais rápido e seguro para fusos.',
+      'Melhor que ferramentas genéricas de booking para grupos informais: sem conta para votar e com menos atrito.'
     ],
-    storageTitle: 'Armazenamento e persistência',
-    storageItems: [
-      'Eventos e votos são armazenados no servidor, então o mesmo link funciona em navegadores e dispositivos diferentes.',
-      'Toda disponibilidade é armazenada em UTC e convertida apenas na exibição.',
-      'Tokens de edição de organizador e participante ficam salvos localmente no navegador.',
-      'Os eventos são duradouros e incluem rastreamento de último acesso.'
+    compareTitle: 'Onde ele vence',
+    compareItems: [
+      'Grade visual no estilo When2meet, mas com melhor fechamento para o organizador.',
+      'Fluxo forte de resposta final em vez de deixar o grupo decidir no chat.',
+      'O caminho simples continua curto enquanto os controles avançados ficam fora do caminho.'
     ],
-    rolesTitle: 'Organizador vs participante',
-    roleItems: [
-      'Organizador: ferramentas de compartilhamento, trava opcional e detalhes dos votos.',
-      'Participante: visão de votação focada, com controles mínimos.'
-    ],
-    freeTitle: 'Grátis para sempre',
-    freeBody: 'O whenwemeet.io é grátis para sempre.',
-    supportTitle: 'Suporte e contato',
-    supportPrefix: 'Dúvidas, feedback ou propostas de parceria:'
+    useCasesTitle: 'Use para',
+    useCases: ['Sincronização de equipe', 'Grupo de estudo', 'Jantar', 'Rodada de entrevistas', 'Planejamento de voluntários', 'Coordenação remota'],
+    seoTitle: 'Explore guias e alternativas',
+    seoBody: 'Leia o guia de fusos, o guia de enquete de disponibilidade e as comparações para entender onde whenwemeet.io se encaixa melhor.',
+    createCta: 'Criar enquete',
+    compareCta: 'Comparar com When2meet',
+    guideCta: 'Ler guia de fusos'
   },
   'zh-Hans': {
-    heroTitle: '关于 whenwemeet.io',
-    heroSubtitle: '面向一次性和周期性安排的可视化排期工具。快速、清晰、低门槛。',
-    goalTitle: '目标与适用人群',
-    goalBody:
-      'whenwemeet.io 帮助大家快速找到合适时间，适用于同一时区或跨时区。它旨在提供简单、积极的排期体验，并配有共享的可视化视图。',
-    differenceTitle: '为什么更简单',
-    differenceItems: [
-      '参与者一键投票，无需注册。',
-      '时区换算自动且准确。',
-      '热力图亮度可直接显示最佳时段。'
+    badge: '产品概览',
+    heroTitle: '快速找到最佳时间。分享一个链接。清晰完成安排。',
+    heroBody:
+      'whenwemeet.io 是一个面向群体的可视化排期板。参与者打开一个链接，按本地时间投票，组织者再用清晰的最终结果完成安排。',
+    heroPoints: ['参与者无需注册', '默认按本地时间投票', '先提供简单模式，需要时再用高级模式'],
+    socialProof: '适合团队同步、学习小组、聚餐、面试安排和跨时区协作。',
+    simpleTitle: '简单模式',
+    simpleBody: '快速设置、清晰网格、立即分享。最短路径就是默认路径。',
+    advancedTitle: '高级模式',
+    advancedBody: '自定义链接、密码、到期时间、匿名投票以及在需要更多结构时使用的细粒度控制。',
+    proofTitle: '这个产品擅长什么',
+    proofCards: [
+      { title: '几分钟内创建', body: '选择日期、标记时间、分享链接。没有多余步骤。' },
+      { title: '按本地时间投票', body: '参与者看到的是自己时区下的时间网格，只有在需要时才修改时区。' },
+      { title: '用最终答案收尾', body: '组织者可以选择最终时间、分享最终结果并添加到日历。' }
     ],
-    howTitle: '工作方式',
-    howSteps: [
-      '组织者创建活动并标记建议开始时间。',
-      '将同一个链接发给所有参与者。',
-      '参与者选择时区后，点击或拖动时段完成投票。',
-      '实时热力图与人数统计显示重叠度最高的时间。',
-      '组织者可选锁定最终时段，也可在线下自行决定。'
+    whyTitle: '团队为什么会用它',
+    whyItems: [
+      '比聊天线程更好：一个共享的可视化事实来源。',
+      '比表格更好：更适合移动端、更快，也更安全地处理时区。',
+      '比通用预约工具更适合临时群组：投票者无需账号，流程阻力更小。'
     ],
-    storageTitle: '存储与持久性',
-    storageItems: [
-      '活动与投票存储在服务端，因此同一链接可在不同浏览器和设备中使用。',
-      '所有可用性数据以 UTC 存储，仅在展示时转换。',
-      '组织者与参与者编辑令牌保存在本地浏览器，便于再次编辑。',
-      '活动为长期链接，并记录最近访问时间用于维护。'
+    compareTitle: '它胜出的地方',
+    compareItems: [
+      '保留了 When2meet 风格的可视化网格，同时让组织者后续操作更清晰。',
+      '提供强的最终结果流程，而不是把决定留到聊天里。',
+      '简单路径保持短小，高级控制则不会挡路。'
     ],
-    rolesTitle: '组织者与参与者',
-    roleItems: ['组织者：分享工具、可选锁定功能、投票详情。', '参与者：更聚焦的投票视图，操作更少。'],
-    freeTitle: '永久免费',
-    freeBody: 'whenwemeet.io 永久免费。',
-    supportTitle: '支持与联系',
-    supportPrefix: '问题、反馈或合作建议：'
+    useCasesTitle: '适用场景',
+    useCases: ['团队同步', '学习小组', '聚餐安排', '面试流程', '志愿者排班', '远程群体协调'],
+    seoTitle: '查看指南和替代方案',
+    seoBody: '阅读时区指南、可用性投票指南和产品对比，看看 whenwemeet.io 最适合哪些场景。',
+    createCta: '创建投票',
+    compareCta: '与 When2meet 对比',
+    guideCta: '阅读时区指南'
+  },
+  hi: {
+    badge: 'उत्पाद परिचय',
+    heroTitle: 'सबसे अच्छा समय जल्दी खोजें। एक लिंक साझा करें। साफ़ तरीके से समाप्त करें।',
+    heroBody:
+      'whenwemeet.io समूहों के लिए एक विज़ुअल शेड्यूलिंग बोर्ड है। प्रतिभागी एक लिंक खोलते हैं, अपनी स्थानीय समय-सारणी में वोट करते हैं, और आयोजक एक साफ़ अंतिम उत्तर के साथ प्रक्रिया पूरी करता है।',
+    heroPoints: ['वोटरों के लिए साइन-अप नहीं', 'डिफ़ॉल्ट रूप से स्थानीय समय', 'पहले सरल मोड, ज़रूरत पर ही उन्नत मोड'],
+    socialProof: 'टीम सिंक, स्टडी ग्रुप, डिनर, इंटरव्यू और अलग-अलग टाइमज़ोन वाले प्लान के लिए उपयुक्त।',
+    simpleTitle: 'सरल मोड',
+    simpleBody: 'तेज़ सेटअप, साफ़ ग्रिड और तुरंत साझा करने योग्य लिंक। छोटा रास्ता ही डिफ़ॉल्ट है।',
+    advancedTitle: 'उन्नत मोड',
+    advancedBody: 'कस्टम URL, पासवर्ड, एक्सपायरी, अनाम वोटिंग और तब अधिक नियंत्रण जब पोल को अतिरिक्त संरचना चाहिए।',
+    proofTitle: 'यह उत्पाद क्या अच्छी तरह करता है',
+    proofCards: [
+      { title: 'कुछ मिनटों में बनाएं', body: 'दिन चुनें, समय पेंट करें, लिंक साझा करें। बिना अनावश्यक चरणों के।' },
+      { title: 'स्थानीय समय में वोट करें', body: 'प्रतिभागी ग्रिड अपनी टाइमज़ोन में देखते हैं और सिर्फ़ ज़रूरत पड़ने पर उसे बदलते हैं।' },
+      { title: 'अंतिम उत्तर के साथ बंद करें', body: 'आयोजक अंतिम स्लॉट चुन सकता है, उत्तर साझा कर सकता है और कैलेंडर में जोड़ सकता है।' }
+    ],
+    whyTitle: 'समूह इसका उपयोग क्यों करते हैं',
+    whyItems: [
+      'चैट थ्रेड से बेहतर: एक साझा विज़ुअल स्रोत।',
+      'स्प्रेडशीट से बेहतर: मोबाइल पर आसान, तेज़ और टाइमज़ोन-सुरक्षित।',
+      'अनौपचारिक समूहों के लिए सामान्य बुकिंग टूल्स से बेहतर: वोटरों के लिए कोई अकाउंट नहीं और कम घर्षण।'
+    ],
+    compareTitle: 'यह कहाँ बेहतर है',
+    compareItems: [
+      'When2meet जैसी विज़ुअल ग्रिड, लेकिन आयोजक के लिए बेहतर समापन।',
+      'मज़बूत अंतिम-उत्तर प्रवाह, ताकि निर्णय चैट पर न छोड़ा जाए।',
+      'सरल रास्ता छोटा रहता है और उन्नत नियंत्रण रास्ते में नहीं आते।'
+    ],
+    useCasesTitle: 'इनके लिए उपयोग करें',
+    useCases: ['टीम सिंक', 'स्टडी ग्रुप', 'डिनर प्लान', 'इंटरव्यू लूप', 'स्वयंसेवक योजना', 'रिमोट समूह समन्वय'],
+    seoTitle: 'गाइड और विकल्प देखें',
+    seoBody: 'टाइमज़ोन गाइड, उपलब्धता पोल गाइड और तुलना पढ़ें ताकि समझ सकें कि whenwemeet.io कहाँ सबसे अच्छा काम करता है।',
+    createCta: 'पोल बनाएं',
+    compareCta: 'When2meet से तुलना करें',
+    guideCta: 'टाइमज़ोन गाइड पढ़ें'
+  },
+  pl: {
+    badge: 'Przegląd produktu',
+    heroTitle: 'Znajdź najlepszy termin szybko. Udostępnij jeden link. Zamknij sprawę jasno.',
+    heroBody:
+      'whenwemeet.io to wizualna tablica planowania dla grup. Uczestnicy otwierają jeden link, głosują w swoim czasie lokalnym, a organizator kończy wszystko czytelną odpowiedzią końcową.',
+    heroPoints: ['Brak rejestracji dla głosujących', 'Domyślnie czas lokalny', 'Najpierw tryb prosty, zaawansowany tylko gdy trzeba'],
+    socialProof: 'Dobre dla synchronizacji zespołu, grup nauki, kolacji, rozmów kwalifikacyjnych i planów między strefami czasowymi.',
+    simpleTitle: 'Tryb prosty',
+    simpleBody: 'Szybka konfiguracja, czytelna siatka, natychmiastowy link do udostępnienia. Krótka ścieżka jest domyślna.',
+    advancedTitle: 'Tryb zaawansowany',
+    advancedBody: 'Własny URL, hasło, wygaśnięcie, anonimowe głosowanie i większa kontrola, gdy ankieta potrzebuje dodatkowej struktury.',
+    proofTitle: 'Co produkt robi dobrze',
+    proofCards: [
+      { title: 'Utwórz w kilka minut', body: 'Wybierz dni, zaznacz godziny, udostępnij link. Bez zbędnej ceremonii.' },
+      { title: 'Głosowanie w czasie lokalnym', body: 'Uczestnicy widzą siatkę w swojej strefie czasowej i zmieniają ją tylko wtedy, gdy potrzebują.' },
+      { title: 'Zamknij z jasną odpowiedzią', body: 'Organizator wybiera finalny termin, udostępnia wynik i dodaje go do kalendarza.' }
+    ],
+    whyTitle: 'Dlaczego grupy tego używają',
+    whyItems: [
+      'Lepsze niż wątki na czacie: jedno wspólne wizualne źródło prawdy.',
+      'Lepsze niż arkusze: bardziej mobilne, szybsze i bezpieczne dla stref czasowych.',
+      'Lepsze niż ogólne narzędzia rezerwacyjne dla luźnych grup: brak kont dla głosujących i mniejsze tarcie.'
+    ],
+    compareTitle: 'Gdzie wygrywa',
+    compareItems: [
+      'Siatka wizualna w stylu When2meet, ale z lepszym domknięciem dla organizatora.',
+      'Mocny przepływ odpowiedzi końcowej zamiast zostawiania decyzji na czacie.',
+      'Prosta ścieżka pozostaje krótka, a zaawansowane kontrolki nie przeszkadzają.'
+    ],
+    useCasesTitle: 'Użyj do',
+    useCases: ['Synchronizacja zespołu', 'Grupa nauki', 'Plan kolacji', 'Pętla rozmów', 'Planowanie wolontariuszy', 'Koordynacja zdalna'],
+    seoTitle: 'Przeglądaj poradniki i alternatywy',
+    seoBody: 'Przeczytaj poradnik o strefach czasowych, poradnik o ankietach dostępności i porównania produktów, aby zobaczyć, gdzie whenwemeet.io działa najlepiej.',
+    createCta: 'Utwórz ankietę',
+    compareCta: 'Porównaj z When2meet',
+    guideCta: 'Czytaj poradnik o strefach'
   }
 };
 
 export function AboutPage() {
-  const { locale, pick } = useI18n();
-  const copy = ABOUT_COPY_BY_LOCALE[locale];
-  const navigate = useNavigate();
+  const { locale } = useI18n();
+  const copy = PRODUCT_COPY[locale];
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-4xl space-y-4">
-        <header className="hero-banner relative overflow-hidden rounded-3xl border p-4 sm:p-5">
-          <div className="hero-glow-a pointer-events-none absolute -right-14 -top-16 h-52 w-52 rounded-full blur-2xl" />
-          <div className="hero-glow-b pointer-events-none absolute -bottom-16 -left-20 h-56 w-56 rounded-full blur-2xl" />
-          <div className="relative grid gap-4 sm:grid-cols-[1fr_auto] sm:items-start">
-            <div>
-              <h1 className="font-display text-[29px] leading-[1.02] tracking-[-0.01em] text-ink sm:text-[34px]">{copy.heroTitle}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-slate-700">{copy.heroSubtitle}</p>
+    <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6">
+      <div className="mx-auto max-w-[1440px] space-y-6">
+        <section className="overflow-hidden rounded-[32px] border border-emerald-200 bg-white shadow-panel">
+          <div className="relative p-6 sm:p-8 lg:p-10">
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(16,185,129,0.16),_transparent_34%),radial-gradient(circle_at_bottom_left,_rgba(20,184,166,0.12),_transparent_28%)]" />
+            <div className="relative flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
+              <div className="min-w-0 max-w-3xl">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">{copy.badge}</p>
+                <h1 className="mt-3 max-w-4xl font-display text-[38px] leading-[0.94] tracking-[-0.04em] text-ink sm:text-[54px] lg:text-[72px]">
+                  {copy.heroTitle}
+                </h1>
+                <p className="mt-4 max-w-2xl text-base leading-7 text-slate-700 sm:text-lg">{copy.heroBody}</p>
+                <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold text-slate-700">
+                  {copy.heroPoints.map((item) => (
+                    <span key={item} className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-5 max-w-2xl text-sm font-medium text-emerald-800">{copy.socialProof}</p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Link to="/" className="inline-flex h-11 items-center rounded-xl bg-accent px-5 text-sm font-semibold text-white">
+                    {copy.createCta}
+                  </Link>
+                  <Link to="/alternatives/when2meet" className="inline-flex h-11 items-center rounded-xl border border-emerald-300 bg-white px-5 text-sm font-semibold text-emerald-800">
+                    {copy.compareCta}
+                  </Link>
+                  <Link to="/guides/timezone" className="inline-flex h-11 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-5 text-sm font-semibold text-slate-700">
+                    {copy.guideCta}
+                  </Link>
+                </div>
+              </div>
+
+              <div className="relative w-full max-w-[380px] shrink-0 rounded-[28px] border border-emerald-200 bg-white/90 p-4 shadow-panel backdrop-blur xl:sticky xl:top-6">
+                <div className="grid gap-3">
+                  <LanguageSwitcher />
+                  <ThemeSwitcher className="justify-self-start" />
+                </div>
+                <div className="mt-4 space-y-3">
+                  <div className="rounded-2xl border border-emerald-100 bg-canvas/60 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.simpleTitle}</p>
+                    <p className="mt-2 text-sm text-slate-700">{copy.simpleBody}</p>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.advancedTitle}</p>
+                    <p className="mt-2 text-sm text-slate-700">{copy.advancedBody}</p>
+                  </div>
+                </div>
+              </div>
             </div>
-            <aside className="hero-aside rounded-2xl border bg-white p-2.5 backdrop-blur sm:min-w-[180px]">
-              <p className="mb-1 text-[11px] font-semibold text-slate-700">{pick('Language', 'Мова')}</p>
-              <LanguageSwitcher />
-              <p className="mb-1 mt-2 text-[11px] font-semibold text-slate-700">{pick('Theme', 'Тема')}</p>
-              <ThemeSwitcher />
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                className="mt-2 inline-flex h-9 w-full items-center justify-center rounded-xl border border-emerald-200 bg-white px-3 text-xs font-semibold text-slate-700"
-              >
-                {pick('Back', 'Назад')}
-              </button>
-              <Link
-                to="/"
-                className="mt-2 inline-flex h-10 w-full items-center justify-center rounded-xl bg-accent px-3 text-sm font-semibold text-white"
-              >
-                {pick('Create event', 'Створити подію')}
-              </Link>
-            </aside>
           </div>
-        </header>
-
-        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
-          <h2 className="font-semibold text-ink">{copy.goalTitle}</h2>
-          <p className="mt-2 text-sm text-slate-700">{copy.goalBody}</p>
         </section>
 
-        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
-          <h2 className="font-semibold text-ink">{copy.differenceTitle}</h2>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
-            {copy.differenceItems.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+        <section className="grid gap-4 lg:grid-cols-3">
+          {copy.proofCards.map((card, index) => (
+            <article key={card.title} className={`rounded-3xl border p-5 shadow-panel ${index === 0 ? 'border-emerald-200 bg-white' : index === 1 ? 'border-cyan-200 bg-cyan-50/50' : 'border-amber-200 bg-amber-50/50'}`}>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.proofTitle}</p>
+              <h2 className="mt-3 font-display text-[28px] leading-tight tracking-[-0.02em] text-ink">{card.title}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-700">{card.body}</p>
+            </article>
+          ))}
         </section>
 
-        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
-          <h2 className="font-semibold text-ink">{copy.howTitle}</h2>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
-            {copy.howSteps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
+        <section className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+          <article className="rounded-3xl border border-emerald-100 bg-white p-6 shadow-panel">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.whyTitle}</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {copy.whyItems.map((item) => (
+                <div key={item} className="rounded-2xl border border-emerald-100 bg-canvas/50 p-4 text-sm leading-6 text-slate-700">
+                  {item}
+                </div>
+              ))}
+            </div>
+          </article>
+          <article className="rounded-3xl border border-slate-200 bg-white p-6 shadow-panel">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.compareTitle}</p>
+            <div className="mt-4 space-y-3">
+              {copy.compareItems.map((item) => (
+                <div key={item} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6 text-slate-700">
+                  {item}
+                </div>
+              ))}
+            </div>
+          </article>
         </section>
 
-        <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
-          <h2 className="font-semibold text-ink">{copy.freeTitle}</h2>
-          <p className="mt-2 text-sm text-slate-700">{copy.freeBody}</p>
+        <section className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
+          <article className="rounded-3xl border border-emerald-100 bg-white p-6 shadow-panel">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.useCasesTitle}</p>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {copy.useCases.map((item) => (
+                <div key={item} className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 text-sm font-medium text-emerald-900">
+                  {item}
+                </div>
+              ))}
+            </div>
+          </article>
+          <article className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-6 shadow-panel">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.seoTitle}</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-700">{copy.seoBody}</p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link to="/alternatives/when2meet" className="inline-flex h-10 items-center rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-800">
+                {copy.compareCta}
+              </Link>
+              <Link to="/guides/timezone" className="inline-flex h-10 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-slate-700">
+                {copy.guideCta}
+              </Link>
+            </div>
+          </article>
         </section>
       </div>
     </main>

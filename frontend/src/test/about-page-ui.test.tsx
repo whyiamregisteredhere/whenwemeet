@@ -19,22 +19,22 @@ function renderAboutPage() {
   );
 }
 
-describe('AboutPage localization behavior', () => {
+describe('AboutPage marketing surface', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
 
-  it('renders localized headings and free-forever copy for all supported locales', () => {
-    const cases: Array<{ locale: Locale; heading: string; freeBody: string }> = [
-      { locale: 'en', heading: 'About whenwemeet.io', freeBody: 'whenwemeet.io is free forever.' },
-      { locale: 'uk', heading: 'Про whenwemeet.io', freeBody: 'whenwemeet.io безкоштовний назавжди.' },
-      { locale: 'zh-Hans', heading: '关于 whenwemeet.io', freeBody: 'whenwemeet.io 永久免费。' },
-      { locale: 'es', heading: 'Acerca de whenwemeet.io', freeBody: 'whenwemeet.io es gratis para siempre.' },
-      { locale: 'hi', heading: 'whenwemeet.io के बारे में', freeBody: 'whenwemeet.io हमेशा मुफ्त है।' },
-      { locale: 'fr', heading: 'À propos de whenwemeet.io', freeBody: 'whenwemeet.io est gratuit pour toujours.' },
-      { locale: 'de', heading: 'Über whenwemeet.io', freeBody: 'whenwemeet.io ist für immer kostenlos.' },
-      { locale: 'pt-BR', heading: 'Sobre whenwemeet.io', freeBody: 'O whenwemeet.io é grátis para sempre.' },
-      { locale: 'pl', heading: 'O whenwemeet.io', freeBody: 'whenwemeet.io jest darmowy na zawsze.' }
+  it('renders localized hero and primary CTA for supported locales', () => {
+    const cases: Array<{ locale: Locale; heading: string; cta: string }> = [
+      { locale: 'en', heading: 'Find the best time fast. Share one link. Finish cleanly.', cta: 'Create a poll' },
+      { locale: 'uk', heading: 'Знайдіть найкращий час швидко. Поділіться одним посиланням. Завершіть без хаосу.', cta: 'Створити опитування' },
+      { locale: 'zh-Hans', heading: '快速找到最佳时间。分享一个链接。清晰完成安排。', cta: '创建投票' },
+      { locale: 'es', heading: 'Encuentra el mejor horario rápido. Comparte un enlace. Cierra con claridad.', cta: 'Crear encuesta' },
+      { locale: 'hi', heading: 'सबसे अच्छा समय जल्दी खोजें। एक लिंक साझा करें। साफ़ तरीके से समाप्त करें।', cta: 'पोल बनाएं' },
+      { locale: 'fr', heading: 'Trouvez vite le meilleur créneau. Partagez un lien. Terminez proprement.', cta: 'Créer un sondage' },
+      { locale: 'de', heading: 'Finden Sie schnell die beste Zeit. Teilen Sie einen Link. Schließen Sie sauber ab.', cta: 'Umfrage erstellen' },
+      { locale: 'pt-BR', heading: 'Encontre o melhor horário rápido. Compartilhe um link. Feche com clareza.', cta: 'Criar enquete' },
+      { locale: 'pl', heading: 'Znajdź najlepszy termin szybko. Udostępnij jeden link. Zamknij sprawę jasno.', cta: 'Utwórz ankietę' }
     ];
 
     for (const entry of cases) {
@@ -42,22 +42,21 @@ describe('AboutPage localization behavior', () => {
       const { unmount } = renderAboutPage();
 
       expect(screen.getByRole('heading', { name: entry.heading })).toBeInTheDocument();
-      expect(screen.getByText(entry.freeBody)).toBeInTheDocument();
-      expect(screen.queryByText(/available to everyone/i)).not.toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: entry.cta })[0]).toBeInTheDocument();
 
       unmount();
       window.localStorage.clear();
     }
   });
 
-  it('updates About page content when language is switched', async () => {
+  it('updates promo content when language is switched', async () => {
     const user = userEvent.setup();
     renderAboutPage();
 
     await user.selectOptions(screen.getByRole('combobox'), 'pl');
-    expect(screen.getByRole('heading', { name: 'O whenwemeet.io' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Znajdź najlepszy termin szybko. Udostępnij jeden link. Zamknij sprawę jasno.' })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole('combobox'), 'de');
-    expect(screen.getByRole('heading', { name: 'Über whenwemeet.io' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Finden Sie schnell die beste Zeit. Teilen Sie einen Link. Schließen Sie sauber ab.' })).toBeInTheDocument();
   });
 });
