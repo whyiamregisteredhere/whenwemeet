@@ -1698,6 +1698,34 @@ func TestResultsImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
 	}
 }
 
+func TestResultsImageLines_UsesFinalAnswerCopyForLockedEvents(t *testing.T) {
+	view := service.EventView{
+		Event: models.Event{
+			Title:                  "Team sync",
+			IsLocked:               true,
+			StartDate:              "2026-01-10",
+			EndDate:                "2026-01-10",
+			EventTimezone:          "UTC",
+			LockedSlotStartUTCList: []string{"2026-01-10T09:00:00Z"},
+		},
+		Participants: []models.Participant{{ID: "p-1"}},
+	}
+
+	statusLine, subtitleLine, summaryLine, chartLabel := resultsImageLines(view, 3)
+	if statusLine != "Final answer ready | 1 responses" {
+		t.Fatalf("unexpected locked status line: %q", statusLine)
+	}
+	if subtitleLine != "Final answer card" {
+		t.Fatalf("unexpected locked subtitle line: %q", subtitleLine)
+	}
+	if !strings.Contains(summaryLine, "Final slot:") {
+		t.Fatalf("expected final slot summary, got %q", summaryLine)
+	}
+	if chartLabel != "Availability snapshot" {
+		t.Fatalf("unexpected locked chart label: %q", chartLabel)
+	}
+}
+
 func TestResultsImage_NotFound(t *testing.T) {
 	r := newHandlersTestRouter()
 	resp := performRequest(r, http.MethodGet, "/api/events/missing/results.png", "")

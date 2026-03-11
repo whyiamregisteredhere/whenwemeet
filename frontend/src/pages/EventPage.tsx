@@ -3932,7 +3932,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share results', 'Поділитися результатами')}</p>
                         <p className="mt-1 text-sm text-slate-700">
                           {view.event.is_locked
-                            ? pick('Export a finalized result card as PNG.', 'Експортуйте фінальну картку результатів у PNG.')
+                            ? pick('Export the final answer card as PNG.', 'Експортуйте картку фінальної відповіді у PNG.')
                             : pick('Export the current response summary as PNG.', 'Експортуйте поточний підсумок відповідей у PNG.')}
                         </p>
                         <p className="mt-1 text-xs text-slate-500">
@@ -3945,10 +3945,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         disabled={exportingResultsImage}
                         className="inline-flex h-10 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
                       >
-                        {exportingResultsImage ? pick('Exporting...', 'Експорт...') : pick('Share results PNG', 'Поділитися PNG')}
+                        {exportingResultsImage
+                          ? pick('Exporting...', 'Експорт...')
+                          : view.event.is_locked
+                            ? pick('Share final answer PNG', 'Поділитися фінальною відповіддю у PNG')
+                            : pick('Share results PNG', 'Поділитися PNG')}
                       </button>
                     </div>
-                    {resultsExportStatus === 'done' && <p className="mt-2 text-xs text-emerald-700">{pick('PNG downloaded.', 'PNG завантажено.')}</p>}
+                    {resultsExportStatus === 'done' && (
+                      <p className="mt-2 text-xs text-emerald-700">
+                        {view.event.is_locked
+                          ? pick('Final answer PNG downloaded.', 'PNG фінальної відповіді завантажено.')
+                          : pick('PNG downloaded.', 'PNG завантажено.')}
+                      </p>
+                    )}
                     {resultsExportStatus === 'error' && (
                       <p className="mt-2 text-xs text-rose-700">{pick('Failed to export PNG.', 'Не вдалося експортувати PNG.')}</p>
                     )}
@@ -4135,7 +4145,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share results', 'Поділитися результатами')}</p>
                 <p className="mt-1 text-sm text-slate-700">
                   {view.event.is_locked
-                    ? pick('Export a finalized result card as PNG.', 'Експортуйте фінальну картку результатів у PNG.')
+                    ? pick('Export the final answer card as PNG.', 'Експортуйте картку фінальної відповіді у PNG.')
                     : pick('Export the current response summary as PNG.', 'Експортуйте поточний підсумок відповідей у PNG.')}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
@@ -4148,10 +4158,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 disabled={exportingResultsImage}
                 className="inline-flex h-10 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
               >
-                {exportingResultsImage ? pick('Exporting...', 'Експорт...') : pick('Share results PNG', 'Поділитися PNG')}
+                {exportingResultsImage
+                  ? pick('Exporting...', 'Експорт...')
+                  : view.event.is_locked
+                    ? pick('Share final answer PNG', 'Поділитися фінальною відповіддю у PNG')
+                    : pick('Share results PNG', 'Поділитися PNG')}
               </button>
             </div>
-            {resultsExportStatus === 'done' && <p className="mt-2 text-xs text-emerald-700">{pick('PNG downloaded.', 'PNG завантажено.')}</p>}
+            {resultsExportStatus === 'done' && (
+              <p className="mt-2 text-xs text-emerald-700">
+                {view.event.is_locked
+                  ? pick('Final answer PNG downloaded.', 'PNG фінальної відповіді завантажено.')
+                  : pick('PNG downloaded.', 'PNG завантажено.')}
+              </p>
+            )}
             {resultsExportStatus === 'error' && (
               <p className="mt-2 text-xs text-rose-700">{pick('Failed to export PNG.', 'Не вдалося експортувати PNG.')}</p>
             )}

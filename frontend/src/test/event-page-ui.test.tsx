@@ -1452,12 +1452,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    expect(await screen.findByRole('button', { name: 'Share results PNG' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Share results PNG' }));
+    expect(await screen.findByRole('button', { name: 'Share final answer PNG' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share final answer PNG' }));
 
     expect(mockedFetchResultsImage).toHaveBeenCalledWith('abc');
     expect(anchorClick).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('PNG downloaded.')).toBeInTheDocument();
+    expect(await screen.findByText('Final answer PNG downloaded.')).toBeInTheDocument();
   });
 
   it('shows export error state when results image request fails', async () => {
@@ -1477,8 +1477,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    expect(await screen.findByRole('button', { name: 'Share results PNG' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Share results PNG' }));
+    expect(await screen.findByRole('button', { name: 'Share final answer PNG' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share final answer PNG' }));
 
     expect(await screen.findByText('Failed to export PNG.')).toBeInTheDocument();
   });

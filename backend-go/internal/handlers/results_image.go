@@ -53,14 +53,13 @@ func buildResultsImage(view service.EventView) image.Image {
 
 	title := strings.TrimSpace(view.Event.Title)
 	if title == "" {
-		title = "whenwemeet.io results"
+		if view.Event.IsLocked {
+			title = "whenwemeet.io final answer"
+		} else {
+			title = "whenwemeet.io results"
+		}
 	}
 	title = truncateForOG(title, 80)
-
-	status := "Voting open"
-	if view.Event.IsLocked {
-		status = "Event finalized"
-	}
 
 	maxOverlap := 0
 	for _, slot := range view.Heatmap {
@@ -69,23 +68,35 @@ func buildResultsImage(view service.EventView) image.Image {
 		}
 	}
 
-	statsLine := fmt.Sprintf("%s | %d responses | max overlap %d",
-		status,
-		len(view.Participants),
-		maxOverlap,
-	)
+	statusLine, subtitleLine, summaryLine, chartLabel := resultsImageLines(view, maxOverlap)
 
 	drawText(img, 64, 110, 2, color.RGBA{15, 23, 42, 255}, title)
-	drawText(img, 64, 170, 1, color.RGBA{14, 116, 144, 255}, statsLine)
+	drawText(img, 64, 170, 1, color.RGBA{14, 116, 144, 255}, statusLine)
 	drawText(img, 64, 205, 1, color.RGBA{71, 85, 105, 255}, formatDateRange(view.Event.StartDate, view.Event.EndDate))
-	drawText(img, 64, 240, 1, color.RGBA{5, 150, 105, 255}, "Participation: "+participationBucket(len(view.Participants)))
-	drawText(img, 64, 275, 1, color.RGBA{5, 150, 105, 255}, lockedSummary(view))
-	drawText(img, 64, 315, 1, color.RGBA{2, 132, 199, 255}, "Result heatmap")
+	drawText(img, 64, 240, 1, color.RGBA{5, 150, 105, 255}, subtitleLine)
+	drawText(img, 64, 275, 1, color.RGBA{5, 150, 105, 255}, summaryLine)
+	drawText(img, 64, 315, 1, color.RGBA{2, 132, 199, 255}, chartLabel)
 
 	drawHeatPreview(img, view, image.Rect(64, 340, width-64, 560))
 	drawText(img, 64, 590, 1, color.RGBA{2, 132, 199, 255}, "whenwemeet.io")
 
 	return img
+}
+
+func resultsImageLines(view service.EventView, maxOverlap int) (statusLine string, subtitleLine string, summaryLine string, chartLabel string) {
+	if view.Event.IsLocked {
+		statusLine = fmt.Sprintf("Final answer ready | %d responses", len(view.Participants))
+		subtitleLine = "Final answer card"
+		summaryLine = lockedSummary(view)
+		chartLabel = "Availability snapshot"
+		return
+	}
+
+	statusLine = fmt.Sprintf("Voting open | %d responses | max overlap %d", len(view.Participants), maxOverlap)
+	subtitleLine = "Participation: " + participationBucket(len(view.Participants))
+	summaryLine = lockedSummary(view)
+	chartLabel = "Result heatmap"
+	return
 }
 
 func participationBucket(participants int) string {
