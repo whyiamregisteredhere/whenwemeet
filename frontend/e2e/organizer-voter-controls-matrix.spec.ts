@@ -221,10 +221,9 @@ test.describe('Organizer/voter enabled controls matrix', () => {
         await organizerPanelSummary.click();
       }
 
-      const chooseBest = organizer.page.getByRole('button', { name: 'Choose this time' }).first();
-      await expect(chooseBest).toBeVisible();
-      await chooseBest.click();
-      await expect(organizer.page.getByText(/Final times locked|Event finalized/i)).toBeVisible();
+      await expect(organizer.page.getByText('Best time spots')).toBeVisible();
+      await expect(organizer.page.getByText(/Recommendations unlock after 6 votes/i)).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Choose this time' })).toHaveCount(0);
 
       const languageSelect = organizer.page.locator('select').first();
       for (const locale of ['uk', 'zh-Hans', 'es', 'hi', 'fr', 'de', 'pt-BR', 'pl', 'en']) {
@@ -257,6 +256,7 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       await expect(participant.page.getByText('Name is required before selecting a time.')).toBeVisible();
 
       const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
+      await joinSection.getByRole('button', { name: 'Change timezone' }).click();
       await joinSection.locator('button[aria-haspopup="dialog"]').first().click();
       await participant.page.getByPlaceholder('Search city, country, or timezone').fill('berlin');
       await participant.page.getByText('Berlin, Germany').locator('xpath=ancestor::button[1]').click();

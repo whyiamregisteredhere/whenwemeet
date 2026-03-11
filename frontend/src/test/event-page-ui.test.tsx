@@ -1289,7 +1289,9 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    expect(await screen.findByText('Final times locked')).toBeInTheDocument();
+    const finalAnswerCard = await screen.findByTestId('final-answer-card');
+    expect(within(finalAnswerCard).getByText('Final answer')).toBeInTheDocument();
+    expect(within(finalAnswerCard).getByText('Shown in your selected timezone. America/Toronto')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add to Google' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
@@ -1309,7 +1311,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    expect(await screen.findByText('Final times locked')).toBeInTheDocument();
+    expect(await screen.findByTestId('final-answer-card')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add to Google' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
@@ -1438,10 +1440,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.getByText('Vote in your local time by default.')).toBeInTheDocument();
 
-    const timezoneTrigger =
-      (document.getElementById('participant-timezone-header') as HTMLButtonElement | null) ||
-      (document.getElementById('participant-timezone-join') as HTMLButtonElement | null);
+    await user.click(screen.getByRole('button', { name: 'Change timezone' }));
+
+    const timezoneTrigger = document.getElementById('participant-timezone-join') as HTMLButtonElement | null;
     if (!timezoneTrigger) {
       throw new Error('Expected participant timezone trigger');
     }
@@ -1456,9 +1459,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(tokyoOptionButton);
 
-    const updatedTrigger =
-      (document.getElementById('participant-timezone-header') as HTMLButtonElement | null) ||
-      (document.getElementById('participant-timezone-join') as HTMLButtonElement | null);
+    const updatedTrigger = document.getElementById('participant-timezone-join') as HTMLButtonElement | null;
     expect(updatedTrigger).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
   });

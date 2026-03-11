@@ -407,6 +407,7 @@ export function EventPage() {
   const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [showFinalizeMode, setShowFinalizeMode] = useState(false);
+  const [showParticipantTimezoneOptions, setShowParticipantTimezoneOptions] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const shareDialogRef = useRef<HTMLDivElement | null>(null);
@@ -2189,6 +2190,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         ? [view.event.locked_slot_start_utc]
         : [];
   const primaryLockedSlotStartUTC = lockedSlotStartUTCList[0] || null;
+  const finalSlotLabels = lockedSlotStartUTCList.map((slotStartUTC) =>
+    `${formatSlotRange(slotStartUTC, view.event.slot_duration_minutes, participantTimezone, locale)} (${participantTimezone})`
+  );
   const googleAddCalendarURL = primaryLockedSlotStartUTC
     ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone)
     : null;
@@ -2593,30 +2597,38 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         </div>
       )}
       {view.event.is_locked && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-          <p className="font-semibold">
-            {lockedSlotStartUTCList.length > 0 ? pick('Final times locked', 'Фінальні часи зафіксовано') : pick('Event finalized', 'Подію завершено')}
+        <div data-testid="final-answer-card" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-4 text-sm text-amber-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-900/80">
+            {pick('Final answer', 'Остаточна відповідь')}
           </p>
           {lockedSlotStartUTCList.length > 0 ? (
-            <div className="mt-1 space-y-1">
-              {lockedSlotStartUTCList.map((slotStartUTC) => (
-                <p key={slotStartUTC}>
-                  {formatSlotRange(slotStartUTC, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
-                </p>
-              ))}
+            <div className="mt-2 space-y-2">
+              <p className="text-lg font-semibold text-amber-950">{finalSlotLabels[0]}</p>
+              {finalSlotLabels.length > 1 && (
+                <div className="space-y-1">
+                  {finalSlotLabels.slice(1).map((label) => (
+                    <p key={label} className="text-sm text-amber-900/90">
+                      {label}
+                    </p>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-amber-900/80">
+                {pick('Shown in your selected timezone.', 'Показано у вибраному часовому поясі.')} {participantTimezone}
+              </p>
+              <p className="text-xs text-amber-900/80">
+                {pick('Share this final answer and add it to calendar.', 'Поділіться цією фінальною відповіддю й додайте її в календар.')}
+              </p>
             </div>
           ) : (
-            <p className="mt-1">{pick('No final slot was selected.', 'Фінальний слот не був обраний.')}</p>
+            <div className="mt-2 space-y-1">
+              <p className="font-semibold">{pick('Event finalized', 'Подію завершено')}</p>
+              <p>{pick('No final slot was selected.', 'Фінальний слот не був обраний.')}</p>
+            </div>
           )}
           {lockedSlotStartUTCList.length > 0 && (
             <>
-              <p className="mt-1 text-xs text-amber-900/80">
-                {pick(
-                  'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
-                  'Завантажте ICS або додайте цей фінальний час прямо в Google Calendar / Outlook.'
-                )}
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <a
                   href={icsUrl(slug)}
                   onClick={() =>
@@ -2649,6 +2661,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   </a>
                 )}
               </div>
+              <p className="mt-2 text-xs text-amber-900/80">
+                {pick(
+                  'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
+                  'Завантажте ICS або додайте цей фінальний час прямо в Google Calendar / Outlook.'
+                )}
+              </p>
             </>
           )}
         </div>
@@ -3310,18 +3328,29 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Language', 'Мова')}</span>
                     <LanguageSwitcher />
                   </label>
-                  <label htmlFor="participant-timezone-join" className="mt-3 grid gap-1 text-xs">
-                    <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-                    <TimezoneSelect
-                      id="participant-timezone-join"
-                      value={participantTimezone}
-                      onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
-                    />
-                  </label>
                   <div className="mt-3 grid gap-1 text-xs text-slate-700">
-                    <p>{pick('Event length', 'Тривалість події')}: {eventLengthText}</p>
+                    <p className="font-medium text-slate-800">{pick('Vote in your local time by default.', 'За замовчуванням голосуйте у своєму місцевому часі.')}</p>
                     <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
+                    <p>{pick('Event length', 'Тривалість події')}: {eventLengthText}</p>
                   </div>
+                  <button
+                    id="participant-timezone-toggle"
+                    type="button"
+                    onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+                    className="mt-3 inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
+                  >
+                    {showParticipantTimezoneOptions ? pick('Hide timezone options', 'Приховати параметри часового поясу') : pick('Change timezone', 'Змінити часовий пояс')}
+                  </button>
+                  {showParticipantTimezoneOptions && (
+                    <label htmlFor="participant-timezone-join" className="mt-3 grid gap-1 text-xs">
+                      <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
+                      <TimezoneSelect
+                        id="participant-timezone-join"
+                        value={participantTimezone}
+                        onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+                      />
+                    </label>
+                  )}
                 </div>
 	                <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
 	                  {shouldHideJoinNameField ? (
@@ -3704,17 +3733,32 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 	                    </div>
 	                  )}
 	                  {showJoinSectionTimezone && (
-	                    <div className="mt-3 w-full max-w-[320px]">
-                      <label htmlFor="participant-timezone-join" className="grid gap-1 text-xs">
-                        <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-                        <TimezoneSelect
-                          id="participant-timezone-join"
-                          value={participantTimezone}
-                          onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
-                        />
-                      </label>
-                    </div>
-                  )}
+	                    <div className="mt-3 w-full max-w-[320px] rounded-xl border border-emerald-100 bg-canvas/30 p-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</p>
+                        <p className="mt-1 text-xs text-slate-700">
+                          {pick('Vote in your local time by default.', 'За замовчуванням голосуйте у своєму місцевому часі.')}
+                        </p>
+                        <p className="mt-1 text-sm font-medium text-slate-800">{participantTimezone}</p>
+                        <button
+                          id="participant-timezone-toggle"
+                          type="button"
+                          onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+                          className="mt-3 inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
+                        >
+                          {showParticipantTimezoneOptions ? pick('Hide timezone options', 'Приховати параметри часового поясу') : pick('Change timezone', 'Змінити часовий пояс')}
+                        </button>
+                        {showParticipantTimezoneOptions && (
+                          <label htmlFor="participant-timezone-join" className="mt-3 grid gap-1 text-xs">
+                            <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
+                            <TimezoneSelect
+                              id="participant-timezone-join"
+                              value={participantTimezone}
+                              onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    )}
 	                  {(joinNameError || joinNotificationError || joinPasscodeError || nameSaveError) && (
 	                    <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
 	                      {joinNameError
