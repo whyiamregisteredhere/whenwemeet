@@ -1498,17 +1498,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }
 
-  const eventShareUrl = new URL(`/s/${slug}`, window.location.origin).toString();
-  const inviteText = buildInviteText(view?.event.title, eventShareUrl, {
-    inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
-    eventLabel: pick('Event', 'Подія'),
-    linkLabel: pick('Link', 'Посилання'),
-    noAccount: pick('No account needed.', 'Без облікового запису.')
-  });
-  const emailSubject = view ? `${pick('Availability poll', 'Опитування доступності')}: ${view.event.title}` : pick('Availability poll', 'Опитування доступності');
-  const emailBody = inviteText;
-  const organizerEmailHref = `mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
-
   function trackShareByEmail() {
     trackEvent('poll_shared', {
       poll_id: slug,
@@ -2193,6 +2182,22 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const finalSlotLabels = lockedSlotStartUTCList.map((slotStartUTC) =>
     `${formatSlotRange(slotStartUTC, view.event.slot_duration_minutes, participantTimezone, locale)} (${participantTimezone})`
   );
+  const eventShareUrl = new URL(`/s/${slug}`, window.location.origin).toString();
+  const inviteText = buildInviteText(view.event.title, eventShareUrl, {
+    inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
+    eventLabel: pick('Event', 'Подія'),
+    linkLabel: pick('Link', 'Посилання'),
+    noAccount: pick('No account needed.', 'Без облікового запису.'),
+    summaryLabel: view.event.is_locked ? pick('Final answer', 'Остаточна відповідь') : undefined,
+    summaryItems: view.event.is_locked && finalSlotLabels.length > 0 ? finalSlotLabels : undefined,
+    summaryEmpty:
+      view.event.is_locked && finalSlotLabels.length === 0
+        ? pick('Event finalized without a single locked time.', 'Подію завершено без зафіксованого фінального часу.')
+        : undefined
+  });
+  const emailSubject = `${pick('Availability poll', 'Опитування доступності')}: ${view.event.title}`;
+  const emailBody = inviteText;
+  const organizerEmailHref = `mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
   const googleAddCalendarURL = primaryLockedSlotStartUTC
     ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone)
     : null;
@@ -2695,6 +2700,23 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             ? pick(`${participantCount} responses so far`, `${participantCount} відповідей наразі`)
             : pick('0 responses so far', '0 відповідей наразі')}
         </p>
+        {view.event.is_locked && (
+          <div className="mb-3 rounded-xl border border-emerald-200 bg-white p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Final answer', 'Остаточна відповідь')}</p>
+            <p className="mt-1 text-sm font-semibold text-ink">
+              {finalSlotLabels[0] || pick('Event finalized without a single locked time.', 'Подію завершено без зафіксованого фінального часу.')}
+            </p>
+            {finalSlotLabels.length > 1 && (
+              <div className="mt-2 space-y-1">
+                {finalSlotLabels.slice(1).map((label) => (
+                  <p key={label} className="text-xs text-slate-600">
+                    {label}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <button
           type="button"
           onClick={() => void onOrganizerPrimaryShareAction()}

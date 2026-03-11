@@ -10,6 +10,9 @@ type InviteLabels = {
   eventLabel: string;
   linkLabel: string;
   noAccount: string;
+  summaryLabel?: string;
+  summaryItems?: string[];
+  summaryEmpty?: string;
 };
 
 const DEFAULT_LABELS: InviteLabels = {
@@ -22,9 +25,22 @@ const DEFAULT_LABELS: InviteLabels = {
 export function buildInviteText(title: string | null | undefined, shareUrl: string, labels: InviteLabels = DEFAULT_LABELS): string {
   const cleanTitle = normalizeTitle(title);
   const cleanUrl = shareUrl.trim();
+  const lines = [labels.inviteTitle];
 
   if (cleanTitle) {
-    return `${labels.inviteTitle}\n${labels.eventLabel}: ${cleanTitle}\n${labels.linkLabel}: ${cleanUrl}\n${labels.noAccount}`;
+    lines.push(`${labels.eventLabel}: ${cleanTitle}`);
   }
-  return `${labels.inviteTitle}\n${labels.linkLabel}: ${cleanUrl}\n${labels.noAccount}`;
+  lines.push(`${labels.linkLabel}: ${cleanUrl}`);
+  lines.push(labels.noAccount);
+
+  if (labels.summaryLabel && labels.summaryItems && labels.summaryItems.length > 0) {
+    lines.push(`${labels.summaryLabel}:`);
+    for (const item of labels.summaryItems) {
+      lines.push(`- ${item}`);
+    }
+  } else if (labels.summaryEmpty) {
+    lines.push(labels.summaryEmpty);
+  }
+
+  return lines.join('\n');
 }
