@@ -2308,10 +2308,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               'This poll expires today. Share it again or close voting before it disappears.',
               'Це опитування спливає сьогодні. Поділіться ним ще раз або закрийте голосування, перш ніж воно зникне.'
             )
-          : pick(
-              `This poll expires in ${daysUntilExpiry} day${daysUntilExpiry === 1 ? '' : 's'}. Share it again or close voting soon.`,
-              `Це опитування спливає через ${daysUntilExpiry} дн. Поділіться ним ще раз або скоро закрийте голосування.`
-            )
+          : daysUntilExpiry === 1
+            ? pick(
+                'This poll expires in 1 day. Share it again or close voting soon.',
+                'Це опитування спливає через 1 день. Поділіться ним ще раз або скоро закрийте голосування.'
+              )
+            : `${daysUntilExpiry} ${pick(
+                'days left before deletion. Share it again or close voting soon.',
+                'дн. до видалення. Поділіться ним ще раз або скоро закрийте голосування.'
+              )}`
       : participantCount === 0
         ? pick(
             'Share the poll now to collect the first response.',

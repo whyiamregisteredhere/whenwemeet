@@ -1110,7 +1110,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
       const nudgeCard = await screen.findByTestId('organizer-next-step-card');
       expect(within(nudgeCard).getByText('Poll expires soon')).toBeInTheDocument();
-      expect(within(nudgeCard).getByText('This poll expires in 2 days. Share it again or close voting soon.')).toBeInTheDocument();
+      expect(within(nudgeCard).getByText('2 days left before deletion. Share it again or close voting soon.')).toBeInTheDocument();
       expect(within(nudgeCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
     } finally {
       nowSpy.mockRestore();
