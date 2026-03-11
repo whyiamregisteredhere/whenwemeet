@@ -2635,6 +2635,82 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     </section>
   ) : null;
 
+  const finalAnswerSummaryCard = view.event.is_locked ? (
+    <div data-testid="final-answer-card" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-4 text-sm text-amber-900">
+      <p className="text-xs font-semibold uppercase tracking-wide text-amber-900/80">
+        {pick('Final answer', 'Остаточна відповідь')}
+      </p>
+      {lockedSlotStartUTCList.length > 0 ? (
+        <div className="mt-2 space-y-2">
+          <p className="text-lg font-semibold text-amber-950">{finalSlotLabels[0]}</p>
+          {finalSlotLabels.length > 1 && (
+            <div className="space-y-1">
+              {finalSlotLabels.slice(1).map((label) => (
+                <p key={label} className="text-sm text-amber-900/90">
+                  {label}
+                </p>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-amber-900/80">
+            {pick('Shown in your selected timezone.', 'Показано у вибраному часовому поясі.')} {participantTimezone}
+          </p>
+          <p className="text-xs text-amber-900/80">
+            {pick('Share this final answer and add it to calendar.', 'Поділіться цією фінальною відповіддю й додайте її в календар.')}
+          </p>
+        </div>
+      ) : (
+        <div className="mt-2 space-y-1">
+          <p className="font-semibold">{pick('Event finalized', 'Подію завершено')}</p>
+          <p>{pick('No final slot was selected.', 'Фінальний слот не був обраний.')}</p>
+        </div>
+      )}
+      {lockedSlotStartUTCList.length > 0 && (
+        <>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a
+              href={icsUrl(slug)}
+              onClick={() =>
+                trackEvent('ics_downloaded', {
+                  event_slug: slug
+                })
+              }
+              className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+            >
+              {pick('Download ICS', 'Завантажити ICS')}
+            </a>
+            {googleAddCalendarURL && (
+              <a
+                href={googleAddCalendarURL}
+                target="_blank"
+                rel="noreferrer"
+                className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+              >
+                {pick('Add to Google', 'Додати в Google')}
+              </a>
+            )}
+            {outlookAddCalendarURL && (
+              <a
+                href={outlookAddCalendarURL}
+                target="_blank"
+                rel="noreferrer"
+                className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+              >
+                {pick('Add to Outlook', 'Додати в Outlook')}
+              </a>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-amber-900/80">
+            {pick(
+              'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
+              'Завантажте ICS або додайте цей фінальний час прямо в Google Calendar / Outlook.'
+            )}
+          </p>
+        </>
+      )}
+    </div>
+  ) : null;
+
   const organizerStatusPanel = isOrganizerView ? (
     <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
       {!view.event.is_locked && (
@@ -2707,81 +2783,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           )}
         </div>
       )}
-      {view.event.is_locked && (
-        <div data-testid="final-answer-card" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-4 text-sm text-amber-900">
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber-900/80">
-            {pick('Final answer', 'Остаточна відповідь')}
-          </p>
-          {lockedSlotStartUTCList.length > 0 ? (
-            <div className="mt-2 space-y-2">
-              <p className="text-lg font-semibold text-amber-950">{finalSlotLabels[0]}</p>
-              {finalSlotLabels.length > 1 && (
-                <div className="space-y-1">
-                  {finalSlotLabels.slice(1).map((label) => (
-                    <p key={label} className="text-sm text-amber-900/90">
-                      {label}
-                    </p>
-                  ))}
-                </div>
-              )}
-              <p className="text-xs text-amber-900/80">
-                {pick('Shown in your selected timezone.', 'Показано у вибраному часовому поясі.')} {participantTimezone}
-              </p>
-              <p className="text-xs text-amber-900/80">
-                {pick('Share this final answer and add it to calendar.', 'Поділіться цією фінальною відповіддю й додайте її в календар.')}
-              </p>
-            </div>
-          ) : (
-            <div className="mt-2 space-y-1">
-              <p className="font-semibold">{pick('Event finalized', 'Подію завершено')}</p>
-              <p>{pick('No final slot was selected.', 'Фінальний слот не був обраний.')}</p>
-            </div>
-          )}
-          {lockedSlotStartUTCList.length > 0 && (
-            <>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <a
-                  href={icsUrl(slug)}
-                  onClick={() =>
-                    trackEvent('ics_downloaded', {
-                      event_slug: slug
-                    })
-                  }
-                  className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
-                >
-                  {pick('Download ICS', 'Завантажити ICS')}
-                </a>
-                {googleAddCalendarURL && (
-                  <a
-                    href={googleAddCalendarURL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
-                  >
-                    {pick('Add to Google', 'Додати в Google')}
-                  </a>
-                )}
-                {outlookAddCalendarURL && (
-                  <a
-                    href={outlookAddCalendarURL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
-                  >
-                    {pick('Add to Outlook', 'Додати в Outlook')}
-                  </a>
-                )}
-              </div>
-              <p className="mt-2 text-xs text-amber-900/80">
-                {pick(
-                  'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
-                  'Завантажте ICS або додайте цей фінальний час прямо в Google Calendar / Outlook.'
-                )}
-              </p>
-            </>
-          )}
-        </div>
-      )}
+      {finalAnswerSummaryCard}
       <section data-testid="organizer-share-panel" className="mt-3 rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share event', 'Поділитися подією')}</p>
         <p className="mb-2 text-xs text-slate-500">
@@ -3480,6 +3482,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </label>
                   )}
                 </div>
+                {finalAnswerSummaryCard}
 	                <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
 	                  {shouldHideJoinNameField ? (
 	                    <>
@@ -3649,6 +3652,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   {saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}
                 </p>
               )}
+              {(!isParticipantDesktopLayout || isOrganizerView) && finalAnswerSummaryCard}
               <AvailabilityGrid
                 event={view.event}
                 eventSlots={view.event_slots}

@@ -1405,6 +1405,27 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
   });
 
+  it('shows the final answer card for participant view once voting is locked', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: false,
+        isLocked: true,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START],
+        participantTimezone: 'America/Toronto'
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const finalAnswerCard = await screen.findByTestId('final-answer-card');
+    expect(within(finalAnswerCard).getByText('Final answer')).toBeInTheDocument();
+    expect(within(finalAnswerCard).getByText('Shown in your selected timezone. America/Toronto')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+  });
+
   it('exports results png from locked organizer view', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
