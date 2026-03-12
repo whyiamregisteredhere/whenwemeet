@@ -3743,7 +3743,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               }`}
             >
               <div className="space-y-3">
-                {isOrganizerDesktopLayout && organizerOverviewPanel}
+                {isOrganizerDesktopLayout && !view.event.is_locked && organizerOverviewPanel}
                 {isOrganizerDesktopLayout && !view.event.is_locked && (
                   <section data-testid="organizer-consensus-card" className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3837,7 +3837,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     )}
                   </section>
                 )}
-                {isOrganizerDesktopLayout && organizerToolsPanel}
+                {isOrganizerDesktopLayout && !view.event.is_locked && organizerToolsPanel}
                 {!isOrganizerView && (
 	                <>
                   {isParticipantMobileLayout && showParticipantModeToggle && (
@@ -4315,6 +4315,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </div>
             </DeferredMount>
           </details>
+        )}
+
+        {isOrganizerView && isOrganizerDesktopLayout && view.event.is_locked && (
+          <section className="space-y-3">
+            {organizerOverviewPanel}
+            {organizerToolsPanel}
+          </section>
         )}
 
         {showShareSheet && (
