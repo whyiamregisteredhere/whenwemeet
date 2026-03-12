@@ -13,6 +13,7 @@ type Config struct {
 	StorageBackend            string
 	DatabaseURL               string
 	FileRepoPath              string
+	FeedbackStorePath         string
 	FileRepoMaxEvents         int
 	FileRepoWALPath           string
 	FileRepoWALMaxBytes       int64
@@ -51,6 +52,7 @@ func Load() (Config, error) {
 		StorageBackend:            strings.ToLower(strings.TrimSpace(getEnv("STORAGE_BACKEND", "postgres"))),
 		DatabaseURL:               os.Getenv("DATABASE_URL"),
 		FileRepoPath:              strings.TrimSpace(getEnv("FILE_REPO_PATH", "data/events-store.json")),
+		FeedbackStorePath:         strings.TrimSpace(getEnv("FEEDBACK_STORE_PATH", "data/feedback.jsonl")),
 		FileRepoMaxEvents:         getEnvInt("FILE_REPO_MAX_EVENTS", 1000),
 		FileRepoWALPath:           strings.TrimSpace(getEnv("FILE_REPO_WAL_PATH", "")),
 		FileRepoWALMaxBytes:       int64(getEnvInt("FILE_REPO_WAL_MAX_BYTES", 8*1024*1024)),

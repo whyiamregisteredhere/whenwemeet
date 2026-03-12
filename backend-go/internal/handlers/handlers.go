@@ -27,6 +27,7 @@ type HandlerOptions struct {
 	StreamDegradedTimeout  time.Duration
 	StreamDegradedRetry    time.Duration
 	LockIdempotencyTTL     time.Duration
+	FeedbackRepo           repository.FeedbackRepository
 }
 
 type Handler struct {
@@ -41,6 +42,7 @@ type Handler struct {
 	calendarOAuth   *calendarOAuthService
 	webhookHTTP     *http.Client
 	lockIdempotency *idempotencyStore
+	feedback        repository.FeedbackRepository
 }
 
 func New(svc *service.Service) *Handler {
@@ -71,6 +73,7 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 		calendarOAuth:   newCalendarOAuthServiceFromEnv(),
 		webhookHTTP:     &http.Client{},
 		lockIdempotency: newIdempotencyStore(opts.LockIdempotencyTTL),
+		feedback:        opts.FeedbackRepo,
 	}
 }
 
@@ -86,6 +89,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/calendar/overlay/providers", h.calendarOverlayProviders)
 		api.POST("/calendar/overlay/oauth/:provider/start", h.calendarOverlayOAuthStart)
 		api.GET("/calendar/overlay/oauth/:provider/callback", h.calendarOverlayOAuthCallback)
+		api.POST("/feedback", h.submitFeedback)
 		api.GET("/templates", h.listTemplates)
 		api.GET("/admin/traffic/rolling-30d", h.getRollingTraffic30d)
 		api.GET("/events/slug-availability", h.eventSlugAvailability)

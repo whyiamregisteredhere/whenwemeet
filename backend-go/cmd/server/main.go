@@ -39,6 +39,11 @@ func main() {
 
 	var repo repository.EventRepository
 	var fileRepo *repository.FileRepo
+	feedbackRepo, err := repository.NewFileFeedbackRepo(cfg.FeedbackStorePath)
+	if err != nil {
+		logger.Error("failed to initialize feedback repository", "error", err, "path", cfg.FeedbackStorePath)
+		os.Exit(1)
+	}
 	if cfg.StorageBackend == "postgres" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -124,6 +129,7 @@ func main() {
 		StreamDegradedTimeout:  cfg.StreamDegradedTimeout,
 		StreamDegradedRetry:    cfg.StreamDegradedRetry,
 		LockIdempotencyTTL:     cfg.LockIdempotencyTTL,
+		FeedbackRepo:           feedbackRepo,
 	})
 
 	binding.EnableDecoderDisallowUnknownFields = true

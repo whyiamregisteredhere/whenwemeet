@@ -105,6 +105,9 @@ func TestLoad_RouteRateLimitDefaults(t *testing.T) {
 	if cfg.RateLimitStreamRPS <= 0 || cfg.RateLimitStreamBurst <= 0 {
 		t.Fatalf("expected positive stream limiter defaults, got rps=%f burst=%d", cfg.RateLimitStreamRPS, cfg.RateLimitStreamBurst)
 	}
+	if cfg.FeedbackStorePath != "data/feedback.jsonl" {
+		t.Fatalf("expected default feedback store path, got %q", cfg.FeedbackStorePath)
+	}
 }
 
 func TestLoad_RouteRateLimitEnvOverrides(t *testing.T) {
