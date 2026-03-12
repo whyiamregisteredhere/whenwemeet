@@ -99,7 +99,7 @@ const LONG_POLL_IDLE_DELAY_MS = 500;
 const LONG_POLL_RETRY_BASE_DELAY_MS = 2500;
 const LONG_POLL_RETRY_MAX_DELAY_MS = 15000;
 const LONG_POLL_JITTER_RATIO = 0.2;
-const MIN_RECOMMENDATION_VOTES = 6;
+const MIN_RECOMMENDATION_VOTES = 5;
 const EXPIRY_URGENCY_DAYS = 3;
 
 function getDaysUntilExpiry(expiresAt: string | null | undefined): number | null {
@@ -2499,6 +2499,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           const tier = organizerConsensusTier(available, ifNeeded, participantCount);
           const fitPercent = Math.round(((available + ifNeeded * 0.5) / participantCount) * 100);
           const riskPercent = Math.round((cannotMake / participantCount) * 100);
+          const confidenceLabel =
+            tier === 3
+              ? pick('High confidence', 'Висока впевненість')
+              : tier === 2
+                ? pick('Medium confidence', 'Середня впевненість')
+                : pick('Low confidence', 'Низька впевненість');
           return {
             slotStartUTC: slot.slot_start_utc,
             slotLabel: formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale),
@@ -2508,7 +2514,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             willing,
             tier,
             fitPercent,
-            riskPercent
+            riskPercent,
+            confidenceLabel
           };
         })
         .filter((slot) => slot.willing > 0 || slot.cannotMake > 0)
@@ -4341,9 +4348,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                       : pick('Partial overlap', 'Частковий перетин')}
                                 </p>
                               </div>
-                              <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                {pick('Fit', 'Підходить')}: {slot.fitPercent}%
-                              </span>
+                              <div className="flex flex-col items-end gap-1">
+                                <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                  {pick('Fit', 'Підходить')}: {slot.fitPercent}%
+                                </span>
+                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                  {slot.confidenceLabel}
+                                </span>
+                              </div>
                             </div>
                             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
                               <div

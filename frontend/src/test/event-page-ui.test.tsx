@@ -1172,9 +1172,27 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const card = await screen.findByTestId('organizer-consensus-card');
     expect(within(card).getByText('Best time spots')).toBeInTheDocument();
-    expect(within(card).getByText('Recommendations unlock after 6 votes. Current responses: 4.')).toBeInTheDocument();
+    expect(within(card).getByText('Recommendations unlock after 5 votes. Current responses: 4.')).toBeInTheDocument();
     expect(within(card).getByText('Share the link a bit more before locking a final time.')).toBeInTheDocument();
     expect(within(card).queryByTestId('organizer-consensus-slot-0')).not.toBeInTheDocument();
+  });
+
+  it('shows ranked organizer recommendations once response count reaches the threshold', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 5,
+        allowIfNeeded: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const card = await screen.findByTestId('organizer-consensus-card');
+    expect(within(card).queryByText('Recommendations unlock after 5 votes. Current responses: 5.')).not.toBeInTheDocument();
+    expect(within(card).getByTestId('organizer-consensus-slot-0')).toBeInTheDocument();
+    expect(within(card).getByText(/confidence$/i)).toBeInTheDocument();
   });
 
   it('shows organizer readiness nudges before and after recommendation threshold', async () => {
@@ -1190,7 +1208,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const nudgeCard = await screen.findByTestId('organizer-next-step-card');
     expect(within(nudgeCard).getByText('Next step')).toBeInTheDocument();
     expect(within(nudgeCard).getByText('Keep collecting responses')).toBeInTheDocument();
-    expect(within(nudgeCard).getByText('Need more responses to unlock best time spots. 3')).toBeInTheDocument();
+    expect(within(nudgeCard).getByText('Need more responses to unlock best time spots. 2')).toBeInTheDocument();
     expect(within(nudgeCard).getByRole('button', { name: 'Open share tools' })).toBeInTheDocument();
 
     unmount();
