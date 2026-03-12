@@ -857,6 +857,26 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByRole('button', { name: 'Simple' })).toBeInTheDocument();
   });
 
+  it('prioritizes the grid above identity controls on mobile simple mode when voting can start immediately', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmapCount: 1,
+        participantCount: 1,
+        anonymousMode: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const gridColumn = screen.getByTestId('participant-grid-column');
+    const identityPanel = screen.getByTestId('participant-identity-panel');
+    expect(gridColumn).toHaveClass('order-1');
+    expect(identityPanel).toHaveClass('order-2');
+  });
+
   it('renders participant compact view when optional compact arrays are null', async () => {
     stubMatchMedia(true);
     vi.stubGlobal('EventSource', undefined);

@@ -2413,6 +2413,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const isOrganizerDesktopLayout = isOrganizerView && !isCompactLayout;
   const isParticipantDesktopLayout = isParticipantView && !isOrganizerView && !isCompactLayout;
   const isParticipantMobileLayout = isParticipantView && !isOrganizerView && isCompactLayout;
+  const mobileSimplePrioritizeGrid =
+    isParticipantMobileLayout &&
+    participantQuickMode &&
+    !view.event.is_locked &&
+    (shouldHideJoinNameField || Boolean(credentials));
   const showParticipantModeToggle = isParticipantView && !hasOrganizerAccess && votingOpen;
   const showHeaderLanguageControl = !isParticipantDesktopLayout;
   const showJoinSectionTimezone = !isOrganizerView && !isParticipantDesktopLayout && !participantQuickMode;
@@ -4288,8 +4293,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           >
             <section
               ref={joinSectionRef}
+              data-testid={!isOrganizerView ? 'participant-identity-panel' : undefined}
               className={`rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel ${
                 isOrganizerDesktopLayout ? 'xl:col-start-1 xl:row-start-1' : ''
+              } ${
+                mobileSimplePrioritizeGrid ? 'order-2' : 'order-1'
               }`}
             >
               <div className="space-y-3">
@@ -4622,7 +4630,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </div>
             </section>
 
-            <div className={`space-y-3 ${isOrganizerDesktopLayout ? 'xl:col-start-2 xl:row-span-2 xl:row-start-1' : ''}`}>
+            <div
+              data-testid={!isOrganizerView ? 'participant-grid-column' : undefined}
+              className={`space-y-3 ${
+                isOrganizerDesktopLayout ? 'xl:col-start-2 xl:row-span-2 xl:row-start-1' : ''
+              } ${
+                mobileSimplePrioritizeGrid ? 'order-1' : 'order-2'
+              }`}
+            >
               {credentials && (
                 <p className="text-center text-xs font-medium text-emerald-700">
                   {saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}
