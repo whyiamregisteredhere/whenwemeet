@@ -1461,6 +1461,30 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(within(finalAnswerCard).getByText('Final answer')).toBeInTheDocument();
     expect(within(finalAnswerCard).getByText('Shown in your selected timezone. America/Toronto')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+    expect(screen.getByText('Original voting grid')).toBeInTheDocument();
+    expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
+  });
+
+  it('keeps locked organizer grid collapsed behind original voting grid disclosure', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        participantCount: 3,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByTestId('final-answer-card')).toBeInTheDocument();
+    expect(screen.getByText('Original voting grid')).toBeInTheDocument();
+    expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
+    expect(screen.queryByText('Response heatmap')).not.toBeInTheDocument();
   });
 
   it('keeps organizer desktop side rail focused on organizer controls instead of participant join fields', async () => {

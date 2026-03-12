@@ -405,6 +405,7 @@ export function EventPage() {
   const [sendingWebhookTest, setSendingWebhookTest] = useState(false);
   const [eventTitleDraft, setEventTitleDraft] = useState('');
   const [participantSurfaceMode, setParticipantSurfaceMode] = useState<'simple' | 'advanced'>('simple');
+  const [lockedGridExpanded, setLockedGridExpanded] = useState(false);
 
   const metadataTitle = `${(view?.event.title || 'whenwemeet.io poll').trim() || 'whenwemeet.io poll'} | whenwemeet.io`;
   const metadataImage = slug ? `/og/events/${slug}.png` : undefined;
@@ -2722,6 +2723,53 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     </div>
   ) : null;
 
+  const gridPanelHeading = view.event.is_locked
+    ? pick('Original voting grid', 'Початкова сітка голосування')
+    : pick('Availability grid', 'Сітка доступності');
+  const gridPanelBody = view.event.is_locked
+    ? pick(
+        'Review the original slot-by-slot responses only if you need the full voting history.',
+        'Переглядайте початкові голоси по слотах лише якщо вам потрібна повна історія голосування.'
+      )
+    : '';
+
+  const renderAvailabilityGrid = (showContextMeta: boolean) => (
+    <AvailabilityGrid
+      event={view.event}
+      eventSlots={view.event_slots}
+      participantTimezone={participantTimezone}
+      eventLengthLabel={eventLengthText}
+      showContextMeta={showContextMeta}
+      selectedSlots={selectedSlots}
+      ifNeededSlots={ifNeededSlots}
+      cannotMakeSlots={cannotMakeSlots}
+      heatmap={heatmap}
+      participantCount={participantCount}
+      isEventLocked={view.event.is_locked}
+      isReadOnly={!votingOpen}
+      stickyVoteBrush={!isOrganizerView && isCompactLayout}
+      onSetSlot={(slotStartUTC, nextState) => {
+        void onSetSlot(slotStartUTC, nextState);
+      }}
+      lockedSlotStartUTCList={lockedSlotStartUTCList}
+    />
+  );
+
+  const gridSurface = view.event.is_locked ? (
+    <details
+      data-testid="locked-grid-panel"
+      className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+      open={lockedGridExpanded}
+      onToggle={(event) => setLockedGridExpanded((event.currentTarget as HTMLDetailsElement).open)}
+    >
+      <summary className="cursor-pointer text-sm font-semibold text-ink">{gridPanelHeading}</summary>
+      <p className="mt-2 text-xs text-slate-600">{gridPanelBody}</p>
+      {lockedGridExpanded ? <div className="mt-3">{renderAvailabilityGrid(false)}</div> : null}
+    </details>
+  ) : (
+    renderAvailabilityGrid(!isOrganizerDesktopLayout)
+  );
+
   const organizerStatusPanel = isOrganizerView ? (
     <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
       {!view.event.is_locked && (
@@ -3664,25 +3712,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </p>
               )}
               {(!isParticipantDesktopLayout || isOrganizerView) && finalAnswerSummaryCard}
-              <AvailabilityGrid
-                event={view.event}
-                eventSlots={view.event_slots}
-                participantTimezone={participantTimezone}
-                eventLengthLabel={eventLengthText}
-                showContextMeta={false}
-                selectedSlots={selectedSlots}
-                ifNeededSlots={ifNeededSlots}
-                cannotMakeSlots={cannotMakeSlots}
-                heatmap={heatmap}
-                participantCount={participantCount}
-                isEventLocked={view.event.is_locked}
-                isReadOnly={!votingOpen}
-                stickyVoteBrush={!isOrganizerView && isCompactLayout}
-                onSetSlot={(slotStartUTC, nextState) => {
-                  void onSetSlot(slotStartUTC, nextState);
-                }}
-                lockedSlotStartUTCList={lockedSlotStartUTCList}
-              />
+              {view.event.is_locked ? (
+                <details
+                  data-testid="locked-grid-panel"
+                  className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+                  open={lockedGridExpanded}
+                  onToggle={(event) => setLockedGridExpanded((event.currentTarget as HTMLDetailsElement).open)}
+                >
+                  <summary className="cursor-pointer text-sm font-semibold text-ink">{gridPanelHeading}</summary>
+                  <p className="mt-2 text-xs text-slate-600">{gridPanelBody}</p>
+                  {lockedGridExpanded ? <div className="mt-3">{renderAvailabilityGrid(false)}</div> : null}
+                </details>
+              ) : (
+                renderAvailabilityGrid(false)
+              )}
             </div>
           </section>
         ) : (
@@ -4044,25 +4087,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </div>
               )}
 
-              <AvailabilityGrid
-                event={view.event}
-                eventSlots={view.event_slots}
-                participantTimezone={participantTimezone}
-                eventLengthLabel={eventLengthText}
-                showContextMeta={!isOrganizerDesktopLayout}
-                selectedSlots={selectedSlots}
-                ifNeededSlots={ifNeededSlots}
-                cannotMakeSlots={cannotMakeSlots}
-                heatmap={heatmap}
-                participantCount={participantCount}
-                isEventLocked={view.event.is_locked}
-                isReadOnly={!votingOpen}
-                stickyVoteBrush={!isOrganizerView && isCompactLayout}
-                onSetSlot={(slotStartUTC, nextState) => {
-                  void onSetSlot(slotStartUTC, nextState);
-                }}
-                lockedSlotStartUTCList={lockedSlotStartUTCList}
-              />
+              {gridSurface}
             </div>
 
           </section>
