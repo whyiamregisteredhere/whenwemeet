@@ -2900,3 +2900,174 @@ func TestTrafficGateStatus_UsesOverrideForAdGate(t *testing.T) {
 		t.Fatalf("expected ads enabled from override value, body=%s", resp.Body.String())
 	}
 }
+
+func TestEventViewEndpoint_CompactAndOrganizerModes(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	compactResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/view?v=compact", slug), "")
+	if compactResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for compact event view, got %d body=%s", compactResp.Code, compactResp.Body.String())
+	}
+	if !strings.Contains(compactResp.Body.String(), `"is_organizer_view":false`) {
+		t.Fatalf("expected non-organizer compact view, body=%s", compactResp.Body.String())
+	}
+
+	unauthorizedOrganizerResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/view?v=organizer", slug), "")
+	if unauthorizedOrganizerResp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for organizer view without token, got %d body=%s", unauthorizedOrganizerResp.Code, unauthorizedOrganizerResp.Body.String())
+	}
+
+	organizerResp := performRequestWithHeaders(
+		r,
+		http.MethodGet,
+		fmt.Sprintf("/api/events/%s/view?v=organizer", slug),
+		"",
+		map[string]string{"X-Organizer-Token": organizerToken},
+	)
+	if organizerResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for organizer event view, got %d body=%s", organizerResp.Code, organizerResp.Body.String())
+	}
+	if !strings.Contains(organizerResp.Body.String(), `"is_organizer_view":true`) {
+		t.Fatalf("expected organizer view to be true, body=%s", organizerResp.Body.String())
+	}
+}
+
+func TestTopSlotsEndpoint_ReturnsRankedSlotsWithConfidence(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	slotViewResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s", slug), "")
+	if slotViewResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for event view, got %d body=%s", slotViewResp.Code, slotViewResp.Body.String())
+	}
+	var slotViewBody struct {
+		EventSlots []struct {
+			SlotStartUTC string `json:"slot_start_utc"`
+		} `json:"event_slots"`
+	}
+	if err := json.Unmarshal(slotViewResp.Body.Bytes(), &slotViewBody); err != nil {
+		t.Fatalf("decode event slots: %v", err)
+	}
+	if len(slotViewBody.EventSlots) < 2 {
+		t.Fatalf("expected at least 2 slots, body=%s", slotViewResp.Body.String())
+	}
+	firstSlot := slotViewBody.EventSlots[0].SlotStartUTC
+	secondSlot := slotViewBody.EventSlots[1].SlotStartUTC
+
+	p1ID, p1Token := createParticipantForHandlersTest(t, r, slug, "A", "UTC")
+	p2ID, p2Token := createParticipantForHandlersTest(t, r, slug, "B", "UTC")
+
+	firstAvailability := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":[%q],"if_needed_slot_start_utc":[],"cannot_make_slot_start_utc":[]}`, p1Token, firstSlot)
+	firstAvailabilityResp := performRequest(r, http.MethodPut, fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, p1ID), firstAvailability)
+	if firstAvailabilityResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for first availability, got %d body=%s", firstAvailabilityResp.Code, firstAvailabilityResp.Body.String())
+	}
+
+	secondAvailability := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":[%q],"if_needed_slot_start_utc":[%q],"cannot_make_slot_start_utc":[]}`, p2Token, secondSlot, firstSlot)
+	secondAvailabilityResp := performRequest(r, http.MethodPut, fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, p2ID), secondAvailability)
+	if secondAvailabilityResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for second availability, got %d body=%s", secondAvailabilityResp.Code, secondAvailabilityResp.Body.String())
+	}
+
+	topSlotsResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/top-slots?min_votes=2&limit=2", slug), "")
+	if topSlotsResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for top slots, got %d body=%s", topSlotsResp.Code, topSlotsResp.Body.String())
+	}
+
+	var parsed struct {
+		Ready            bool `json:"ready"`
+		ParticipantCount int  `json:"participant_count"`
+		TopSlots         []struct {
+			SlotStartUTC   string `json:"slot_start_utc"`
+			Confidence     string `json:"confidence"`
+			AvailableCount int    `json:"available_count"`
+		} `json:"top_slots"`
+	}
+	if err := json.Unmarshal(topSlotsResp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode top slots: %v", err)
+	}
+	if !parsed.Ready {
+		t.Fatalf("expected ready top slots response, body=%s", topSlotsResp.Body.String())
+	}
+	if parsed.ParticipantCount != 2 {
+		t.Fatalf("expected participant_count=2, got %d", parsed.ParticipantCount)
+	}
+	if len(parsed.TopSlots) != 2 {
+		t.Fatalf("expected two top slots, got %d body=%s", len(parsed.TopSlots), topSlotsResp.Body.String())
+	}
+	if parsed.TopSlots[0].SlotStartUTC != firstSlot {
+		t.Fatalf("expected first ranked slot to be %s, got %s", firstSlot, parsed.TopSlots[0].SlotStartUTC)
+	}
+	if parsed.TopSlots[0].Confidence == "" {
+		t.Fatalf("expected confidence metadata on top slot, body=%s", topSlotsResp.Body.String())
+	}
+}
+
+func TestFinalAnswerCardEndpoint_ReturnsLockedSummary(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+	slotStart := firstSlotStartForHandlersTest(t, r, slug, organizerToken)
+
+	beforeLockResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/final-answer-card", slug), "")
+	if beforeLockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 final answer before lock, got %d body=%s", beforeLockResp.Code, beforeLockResp.Body.String())
+	}
+	if !strings.Contains(beforeLockResp.Body.String(), `"is_locked":false`) {
+		t.Fatalf("expected unlocked state before lock, body=%s", beforeLockResp.Body.String())
+	}
+
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":[%q]}`, organizerToken, slotStart)
+	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
+	if lockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 lock response, got %d body=%s", lockResp.Code, lockResp.Body.String())
+	}
+
+	afterLockResp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/final-answer-card", slug), "")
+	if afterLockResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 final answer after lock, got %d body=%s", afterLockResp.Code, afterLockResp.Body.String())
+	}
+	if !strings.Contains(afterLockResp.Body.String(), `"is_locked":true`) {
+		t.Fatalf("expected locked state in final answer response, body=%s", afterLockResp.Body.String())
+	}
+	if !strings.Contains(afterLockResp.Body.String(), `"has_final_slot":true`) {
+		t.Fatalf("expected has_final_slot=true in final answer response, body=%s", afterLockResp.Body.String())
+	}
+	if !strings.Contains(afterLockResp.Body.String(), slotStart) {
+		t.Fatalf("expected locked slot start in final answer response, body=%s", afterLockResp.Body.String())
+	}
+}
+
+func TestShareMessageEndpoint_ReturnsVariantPayload(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, _ := createEventForHandlersTest(t, r)
+
+	invalidVariantResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/share-message", slug),
+		`{"locale":"en","variant":"invalid"}`,
+	)
+	if invalidVariantResp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 invalid variant, got %d body=%s", invalidVariantResp.Code, invalidVariantResp.Body.String())
+	}
+
+	validResp := performRequest(
+		r,
+		http.MethodPost,
+		fmt.Sprintf("/api/events/%s/share-message", slug),
+		`{"locale":"uk","variant":"invite"}`,
+	)
+	if validResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 share message response, got %d body=%s", validResp.Code, validResp.Body.String())
+	}
+	if !strings.Contains(validResp.Body.String(), `"variant":"invite"`) {
+		t.Fatalf("expected invite variant in response, body=%s", validResp.Body.String())
+	}
+	if !strings.Contains(validResp.Body.String(), `"locale":"uk"`) {
+		t.Fatalf("expected normalized locale in response, body=%s", validResp.Body.String())
+	}
+	if !strings.Contains(validResp.Body.String(), `/s/`) {
+		t.Fatalf("expected share URL in response, body=%s", validResp.Body.String())
+	}
+}

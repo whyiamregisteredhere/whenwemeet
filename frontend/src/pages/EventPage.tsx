@@ -29,6 +29,7 @@ import {
   getCalendarOverlayProviders,
   getCalendarWritebackStatus,
   getEvent,
+  getEventView,
   getReminderStatus,
   getWebhookIntegrationStatus,
   hideParticipantEvent,
@@ -452,6 +453,10 @@ export function EventPage() {
   const longPollRevisionRef = useRef(0);
   const organizerShareExposureRef = useRef<string | null>(null);
   const participantLoopExposureRef = useRef<string | null>(null);
+  const voteStartedTrackedRef = useRef(false);
+  const firstVoteSavedTrackedRef = useRef(false);
+  const voteCompletedTrackedRef = useRef(false);
+  const topSlotsViewedTrackedRef = useRef(false);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
   const currentParticipant = useMemo(
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
@@ -558,6 +563,10 @@ export function EventPage() {
 
   useEffect(() => {
     indexedOrganizerEventRef.current = false;
+    voteStartedTrackedRef.current = false;
+    firstVoteSavedTrackedRef.current = false;
+    voteCompletedTrackedRef.current = false;
+    topSlotsViewedTrackedRef.current = false;
   }, [slug]);
 
   useEffect(() => {
@@ -677,12 +686,16 @@ export function EventPage() {
       setError(null);
     }
     try {
-      const data = await getEvent(slug, {
-        participantId: currentCreds?.participantId,
-        editToken: currentCreds?.editToken,
-        organizerToken: organizerToken || undefined,
-        viewMode: organizerToken ? 'expanded' : 'compact'
-      });
+      const data = organizerToken
+        ? await getEventView(slug, 'organizer', {
+            participantId: currentCreds?.participantId,
+            editToken: currentCreds?.editToken,
+            organizerToken: organizerToken || undefined
+          })
+        : await getEventView(slug, 'compact', {
+            participantId: currentCreds?.participantId,
+            editToken: currentCreds?.editToken
+          });
       const heatmapData = data.heatmap ?? [];
       const myAvailability = data.my_availability ?? [];
       const myIfNeededAvailability = data.my_if_needed_availability ?? [];
@@ -1228,6 +1241,20 @@ export function EventPage() {
           slots_selected: totalVotes,
           is_first_vote: isFirstVote
         });
+        if (isFirstVote && !firstVoteSavedTrackedRef.current) {
+          firstVoteSavedTrackedRef.current = true;
+          trackEvent('first_vote_saved', {
+            poll_id: slug,
+            slots_selected: totalVotes,
+          });
+        }
+        if (totalVotes > 0 && !voteCompletedTrackedRef.current) {
+          voteCompletedTrackedRef.current = true;
+          trackEvent('vote_completed', {
+            poll_id: slug,
+            slots_selected: totalVotes,
+          });
+        }
         if (isFirstVote) {
           const timeFromShareSec = Math.max(0, Math.round((Date.now() - new Date(view.event.created_at).getTime()) / 1000));
           trackEvent('first_response', {
@@ -1390,6 +1417,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         window.scrollTo({ top: scrollBeforeVote });
       }
     }
+    if (!isOrganizerView && !voteStartedTrackedRef.current) {
+      voteStartedTrackedRef.current = true;
+      trackEvent('vote_started', {
+        poll_id: slug,
+        mode: view?.event.event_type || 'unknown',
+      });
+    }
     if (nextState === 'available') {
       setSelectedSlots((prev) => {
         const next = new Set(prev);
@@ -1513,6 +1547,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     if (!votingOpen || locking) {
       return;
     }
+    trackEvent('choose_top_slot_clicked', {
+      poll_id: slug,
+      slot_start_utc: slotStartUTC,
+    });
     setLockSlots([slotStartUTC]);
     await onLock([slotStartUTC]);
   }
@@ -1564,6 +1602,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       result: 'success',
       variant: organizerSharePrimaryVariant
     });
+    if (view?.event.is_locked) {
+      trackEvent('final_answer_shared', {
+        poll_id: slug,
+        share_method: 'email',
+      });
+    }
   }
 
   function onShareByEmail() {
@@ -1581,6 +1625,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       result: ok ? 'success' : 'error',
       variant: organizerSharePrimaryVariant
     });
+    if (ok && view?.event.is_locked) {
+      trackEvent('final_answer_shared', {
+        poll_id: slug,
+        share_method: 'copy_link',
+      });
+    }
     window.setTimeout(() => setShareStatus('idle'), 1800);
   }
 
@@ -1599,6 +1649,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           result: 'success',
           variant: organizerSharePrimaryVariant
         });
+        if (view?.event.is_locked) {
+          trackEvent('final_answer_shared', {
+            poll_id: slug,
+            share_method: 'native_share',
+          });
+        }
         return;
       } catch {
         // user cancelled or share failed
@@ -2162,6 +2218,55 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
   }, [credentials, eventPasscodeRequired, isParticipantView, shouldHideJoinNameField]);
 
+  useEffect(() => {
+    if (!isOrganizerView || !view || view.event.is_locked) {
+      return;
+    }
+    const participantCount = view.participant_count ?? view.participants.length;
+    if (participantCount < MIN_RECOMMENDATION_VOTES) {
+      return;
+    }
+    const countMap = new Map(heatmap.map((slot) => [slot.slot_start_utc, slot]));
+    const topSlots = view.event_slots
+      .map((slot) => {
+        const counts = countMap.get(slot.slot_start_utc);
+        const ifNeeded = counts?.if_needed_count ?? 0;
+        const available = counts?.available_count ?? Math.max(0, (counts?.count ?? 0) - ifNeeded);
+        const cannotMake = counts?.cannot_make_count ?? 0;
+        const willing = available + ifNeeded;
+        return {
+          slotStartUTC: slot.slot_start_utc,
+          available,
+          ifNeeded,
+          cannotMake,
+          willing
+        };
+      })
+      .filter((slot) => slot.willing > 0 || slot.cannotMake > 0)
+      .sort((a, b) => {
+        if (b.available !== a.available) {
+          return b.available - a.available;
+        }
+        if (b.ifNeeded !== a.ifNeeded) {
+          return b.ifNeeded - a.ifNeeded;
+        }
+        if (a.cannotMake !== b.cannotMake) {
+          return a.cannotMake - b.cannotMake;
+        }
+        return a.slotStartUTC.localeCompare(b.slotStartUTC);
+      })
+      .slice(0, 3);
+    if (topSlots.length === 0 || topSlotsViewedTrackedRef.current) {
+      return;
+    }
+    topSlotsViewedTrackedRef.current = true;
+    trackEvent('top_slots_viewed', {
+      poll_id: slug,
+      slot_count: topSlots.length,
+      participant_count: participantCount
+    });
+  }, [heatmap, isOrganizerView, slug, view]);
+
   if (loading) {
     return (
       <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
@@ -2713,11 +2818,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <a
               href={icsUrl(slug)}
-              onClick={() =>
+              onClick={() => {
                 trackEvent('ics_downloaded', {
                   event_slug: slug
-                })
-              }
+                });
+                trackEvent('calendar_add_clicked', {
+                  poll_id: slug,
+                  provider: 'ics',
+                  surface: 'participant_locked_card',
+                });
+              }}
               className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
             >
               {pick('Download ICS', 'Завантажити ICS')}
@@ -2727,6 +2837,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 href={googleAddCalendarURL}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() =>
+                  trackEvent('calendar_add_clicked', {
+                    poll_id: slug,
+                    provider: 'google',
+                    surface: 'participant_locked_card',
+                  })
+                }
                 className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
               >
                 {pick('Add to Google', 'Додати в Google')}
@@ -2737,6 +2854,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 href={outlookAddCalendarURL}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() =>
+                  trackEvent('calendar_add_clicked', {
+                    poll_id: slug,
+                    provider: 'outlook',
+                    surface: 'participant_locked_card',
+                  })
+                }
                 className="touch-target inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
               >
                 {pick('Add to Outlook', 'Додати в Outlook')}
@@ -3172,11 +3296,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </button>
                 <a
                   href={icsUrl(slug)}
-                  onClick={() =>
+                  onClick={() => {
                     trackEvent('ics_downloaded', {
                       event_slug: slug
-                    })
-                  }
+                    });
+                    trackEvent('calendar_add_clicked', {
+                      poll_id: slug,
+                      provider: 'ics',
+                      surface: 'organizer_share_block',
+                    });
+                  }}
                   className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
                 >
                   {pick('Download ICS', 'Завантажити ICS')}
@@ -3186,6 +3315,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     href={googleAddCalendarURL}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={() =>
+                      trackEvent('calendar_add_clicked', {
+                        poll_id: slug,
+                        provider: 'google',
+                        surface: 'organizer_share_block',
+                      })
+                    }
                     className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
                   >
                     {pick('Add to Google', 'Додати в Google')}
@@ -3196,6 +3332,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     href={outlookAddCalendarURL}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={() =>
+                      trackEvent('calendar_add_clicked', {
+                        poll_id: slug,
+                        provider: 'outlook',
+                        surface: 'organizer_share_block',
+                      })
+                    }
                     className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
                   >
                     {pick('Add to Outlook', 'Додати в Outlook')}
@@ -4084,13 +4227,17 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           )}
                           <Link
                             to="/"
-                            onClick={() =>
+                            onClick={() => {
                               trackEvent('participant_to_organizer_cta_clicked', {
                                 poll_id: slug,
                                 source: 'post_vote',
                                 variant: participantLoopCtaVariant
-                              })
-                            }
+                              });
+                              trackEvent('new_poll_from_participant', {
+                                poll_id: slug,
+                                source: 'post_vote',
+                              });
+                            }}
                             className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
                           >
                             {participantLoopPrimaryLabel}
@@ -4524,13 +4671,17 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               )}
               <Link
                 to="/"
-                onClick={() =>
+                onClick={() => {
                   trackEvent('participant_to_organizer_cta_clicked', {
                     poll_id: slug,
                     source: 'post_vote',
                     variant: participantLoopCtaVariant
-                  })
-                }
+                  });
+                  trackEvent('new_poll_from_participant', {
+                    poll_id: slug,
+                    source: 'post_vote',
+                  });
+                }}
                 className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
               >
                 {participantLoopPrimaryLabel}

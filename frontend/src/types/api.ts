@@ -71,6 +71,79 @@ export type EventView = {
   is_organizer_view?: boolean;
 };
 
+export type CompactEventView = EventView & {
+  is_organizer_view?: false;
+};
+
+export type OrganizerEventView = EventView & {
+  is_organizer_view: true;
+};
+
+export type TopSlotSummary = {
+  slot_start_utc: string;
+  slot_end_utc: string;
+  day_label: string;
+  time_label: string;
+  available_count: number;
+  if_needed_count: number;
+  cannot_make_count: number;
+  fit_percent: number;
+  risk_percent: number;
+  score: number;
+  confidence: 'high' | 'medium' | 'low';
+};
+
+export type TopSlotsResponse = {
+  event_slug: string;
+  participant_count: number;
+  min_votes: number;
+  ready: boolean;
+  responses_needed: number;
+  limit: number;
+  top_slots: TopSlotSummary[];
+};
+
+export type ShareMessageVariant = 'invite' | 'reminder' | 'final_answer';
+
+export type ShareMessageRequest = {
+  locale?: string;
+  variant?: ShareMessageVariant;
+};
+
+export type ShareMessageResponse = {
+  event_slug: string;
+  event_title: string;
+  variant: ShareMessageVariant;
+  locale: string;
+  share_url: string;
+  participant_count: number;
+  is_locked: boolean;
+  text: string;
+};
+
+export type FinalAnswerSlotModel = {
+  slot_start_utc: string;
+  slot_end_utc: string;
+  day_label: string;
+  time_label: string;
+  available_count: number;
+  if_needed_count: number;
+  cannot_make_count: number;
+  total_votes: number;
+};
+
+export type FinalAnswerCardModel = {
+  event_slug: string;
+  event_title: string;
+  event_timezone: string;
+  participant_count: number;
+  is_locked: boolean;
+  has_final_slot: boolean;
+  locked_without_slot: boolean;
+  share_url: string;
+  final_slots: FinalAnswerSlotModel[];
+};
+
 export type EventLongPollResponse = {
   updated: boolean;
   reason: 'event_updated' | 'timeout';

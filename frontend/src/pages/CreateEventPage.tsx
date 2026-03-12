@@ -249,6 +249,7 @@ export function CreateEventPage() {
   const copyLinkButtonRef = useRef<HTMLButtonElement | null>(null);
   const createdQrDialogRef = useRef<HTMLDivElement | null>(null);
   const createdQrCloseRef = useRef<HTMLButtonElement | null>(null);
+  const createStartedTrackedRef = useRef(false);
   const initialTimezoneDetection = useMemo(() => detectTimezone(), []);
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
@@ -1317,6 +1318,14 @@ export function CreateEventPage() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    if (!createStartedTrackedRef.current) {
+      createStartedTrackedRef.current = true;
+      trackEvent('create_started', {
+        mode: eventType,
+        planning_mode: planningMode,
+        timezone: eventTimezone,
+      });
+    }
 
     const detailsValidationError = validateDetailsStep();
     if (detailsValidationError) {
@@ -1416,6 +1425,12 @@ export function CreateEventPage() {
         all_day_duration: allDayDuration,
         template_id: selectedTemplateId || 'none',
         has_custom_slug: Boolean(customSlug),
+      });
+      trackEvent('create_completed', {
+        poll_id: response.slug,
+        mode: eventType,
+        planning_mode: planningMode,
+        slots_count: proposedSlots.length,
       });
     } catch (err) {
       trackApiError('/api/events', err);

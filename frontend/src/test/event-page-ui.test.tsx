@@ -33,6 +33,7 @@ import {
   getCalendarOverlayProviders,
   getCalendarWritebackStatus,
   getEvent,
+  getEventView,
   waitForEventUpdate,
   getReminderStatus,
   getWebhookIntegrationStatus,
@@ -74,6 +75,7 @@ vi.mock('../api/client', () => ({
   getCalendarOverlayProviders: vi.fn(),
   getCalendarWritebackStatus: vi.fn(),
   getEvent: vi.fn(),
+  getEventView: vi.fn(),
   getReminderStatus: vi.fn(),
   getWebhookIntegrationStatus: vi.fn(),
   icsUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/ics`),
@@ -104,6 +106,7 @@ const mockedGetCalendarConnectionCalendars = vi.mocked(getCalendarConnectionCale
 const mockedGetCalendarConnections = vi.mocked(getCalendarConnections);
 const mockedGetCalendarOverlayProviders = vi.mocked(getCalendarOverlayProviders);
 const mockedGetCalendarWritebackStatus = vi.mocked(getCalendarWritebackStatus);
+const mockedGetEventView = vi.mocked(getEventView);
 const mockedGetReminderStatus = vi.mocked(getReminderStatus);
 const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
 const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
@@ -318,6 +321,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     vi.stubEnv('VITE_ENABLE_ORGANIZER_TOOLS', 'true');
     stubMatchMedia(false);
     mockedGetEvent.mockReset();
+    mockedGetEventView.mockReset();
     mockedWaitForEventUpdate.mockReset();
     mockedGetCalendarOverlayProviders.mockReset();
     mockedGetCalendarConnections.mockReset();
@@ -336,6 +340,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
       value: 'visible'
+    });
+    mockedGetEventView.mockImplementation(async (slugArg, viewMode, options) => {
+      const mappedViewMode = viewMode === 'organizer' ? 'expanded' : 'compact';
+      return mockedGetEvent(slugArg, {
+        ...(options || {}),
+        viewMode: mappedViewMode
+      });
     });
 
     mockedCreateParticipant.mockResolvedValue({

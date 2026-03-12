@@ -12,6 +12,10 @@ import {
   getCalendarConnectionCalendars,
   getCalendarConnections,
   getEvent,
+  getEventView,
+  getFinalAnswerCard,
+  getTopSlots,
+  shareMessage,
   waitForEventUpdate,
   getEventSlugAvailability,
   getGroup,
@@ -96,6 +100,60 @@ describe('api client getEvent auth transport', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc?view=compact');
+  });
+});
+
+describe('api client getEventView contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('requests compact event view endpoint with compact query mode', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event: {},
+          event_slots: [],
+          participants: [],
+          participant_count: 0,
+          heatmap: [],
+          my_availability: [],
+          is_organizer_view: false
+        }),
+        { status: 200 }
+      )
+    );
+
+    await getEventView('abc', 'compact');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/view?v=compact');
+  });
+
+  it('requests organizer event view endpoint with organizer token in header', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event: {},
+          event_slots: [],
+          participants: [],
+          participant_count: 0,
+          heatmap: [],
+          my_availability: [],
+          is_organizer_view: true
+        }),
+        { status: 200 }
+      )
+    );
+
+    await getEventView('abc', 'organizer', {
+      organizerToken: 'org-token-1'
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('/api/events/abc/view?v=organizer');
+    expect((init?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token-1');
   });
 });
 
@@ -202,6 +260,84 @@ describe('api client slug availability contract', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/slug-availability?slug=team-sync');
     expect(response.available).toBe(true);
+  });
+});
+
+describe('api client event insights contracts', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('requests ranked top slots endpoint with min_votes and limit query', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event_slug: 'abc',
+          participant_count: 8,
+          min_votes: 5,
+          ready: true,
+          responses_needed: 0,
+          limit: 3,
+          top_slots: []
+        }),
+        { status: 200 }
+      )
+    );
+
+    await getTopSlots('abc', { minVotes: 5, limit: 3 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/top-slots?min_votes=5&limit=3');
+  });
+
+  it('posts share message payload to event share-message endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event_slug: 'abc',
+          event_title: 'Team sync',
+          variant: 'invite',
+          locale: 'en',
+          share_url: '/s/abc',
+          participant_count: 0,
+          is_locked: false,
+          text: 'Help us pick a time.'
+        }),
+        { status: 200 }
+      )
+    );
+
+    await shareMessage('abc', { locale: 'en', variant: 'invite' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/share-message');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body || '{}'));
+    expect(body.locale).toBe('en');
+    expect(body.variant).toBe('invite');
+  });
+
+  it('gets final-answer card payload from dedicated endpoint', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          event_slug: 'abc',
+          event_title: 'Team sync',
+          event_timezone: 'UTC',
+          participant_count: 6,
+          is_locked: true,
+          has_final_slot: true,
+          locked_without_slot: false,
+          share_url: '/s/abc',
+          final_slots: []
+        }),
+        { status: 200 }
+      )
+    );
+
+    await getFinalAnswerCard('abc');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/final-answer-card');
   });
 });
 

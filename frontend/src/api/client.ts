@@ -1,4 +1,5 @@
 import type {
+  CompactEventView,
   CalendarWritebackStatus,
   TriggerCalendarWritebackRequest,
   TriggerCalendarWritebackResponse,
@@ -24,12 +25,17 @@ import type {
   DuplicateEventResponse,
   EventLongPollResponse,
   EventView,
+  FinalAnswerCardModel,
   FeedbackSubmissionRequest,
   FeedbackSubmissionResponse,
   GroupHistoryEvent,
   GroupSummary,
+  OrganizerEventView,
   ReminderConfig,
   ReminderStatus,
+  ShareMessageRequest,
+  ShareMessageResponse,
+  TopSlotsResponse,
   UpdateEventRequest,
   UpdateEventResponse,
   ReplaceAvailabilityPayload,
@@ -166,6 +172,64 @@ export function getEvent(slug: string, options?: GetEventOptions): Promise<Event
   return request(`/api/events/${slug}${query ? `?${query}` : ''}`, {
     headers
   });
+}
+
+type GetEventViewOptions = {
+  participantId?: string;
+  editToken?: string;
+  organizerToken?: string;
+};
+
+export function getEventView(
+  slug: string,
+  view: 'compact',
+  options?: GetEventViewOptions
+): Promise<CompactEventView>;
+export function getEventView(
+  slug: string,
+  view: 'organizer',
+  options?: GetEventViewOptions
+): Promise<OrganizerEventView>;
+export function getEventView(
+  slug: string,
+  view: 'compact' | 'organizer',
+  options?: GetEventViewOptions
+): Promise<CompactEventView | OrganizerEventView> {
+  const headers: Record<string, string> = {};
+  if (options?.participantId && options?.editToken) {
+    headers['X-Participant-Id'] = options.participantId;
+    headers['X-Edit-Token'] = options.editToken;
+  }
+  if (view === 'organizer' && options?.organizerToken) {
+    headers['X-Organizer-Token'] = options.organizerToken;
+  }
+  const params = new URLSearchParams({ v: view });
+  return request(`/api/events/${slug}/view?${params.toString()}`, {
+    headers
+  });
+}
+
+export function getTopSlots(slug: string, options?: { minVotes?: number; limit?: number }): Promise<TopSlotsResponse> {
+  const params = new URLSearchParams();
+  if (typeof options?.minVotes === 'number' && Number.isFinite(options.minVotes) && options.minVotes > 0) {
+    params.set('min_votes', String(Math.floor(options.minVotes)));
+  }
+  if (typeof options?.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0) {
+    params.set('limit', String(Math.floor(options.limit)));
+  }
+  const query = params.toString();
+  return request(`/api/events/${slug}/top-slots${query ? `?${query}` : ''}`);
+}
+
+export function shareMessage(slug: string, payload: ShareMessageRequest): Promise<ShareMessageResponse> {
+  return request(`/api/events/${slug}/share-message`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function getFinalAnswerCard(slug: string): Promise<FinalAnswerCardModel> {
+  return request(`/api/events/${slug}/final-answer-card`);
 }
 
 type WaitForEventUpdateOptions = {

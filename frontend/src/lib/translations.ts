@@ -3614,8 +3614,20 @@ const FALLBACK_TRANSLATION_KEYS = [
   'Email me when final time is selected',
   'Optional email (you@example.com)',
   'Enter an email to receive the final schedule notification.',
-  'You will receive finalized time details with Google/Outlook/ICS links.'
-  ,'Full controls: exact slot painting.'
+  'You will receive finalized time details with Google/Outlook/ICS links.',
+  'Feedback',
+  'Anything confusing or missing?',
+  'Send feedback',
+  'Close feedback',
+  'How did it feel?',
+  'What should we know?',
+  'Optional details',
+  'What happened or what would have helped?',
+  'Plain text only. Do not include sensitive information.',
+  'Could not send feedback',
+  'Live updates paused to protect availability. Refresh for latest.',
+  'Refresh now',
+  'Full controls: exact slot painting.'
 ] as const;
 
 for (const dictionary of Object.values(TRANSLATIONS_BY_LOCALE)) {
