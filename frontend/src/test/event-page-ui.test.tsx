@@ -1487,6 +1487,57 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText('Response heatmap')).not.toBeInTheDocument();
   });
 
+  it('keeps locked participant mobile focused on the final answer and compact context only', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isLocked: true,
+        participantTimezone: 'America/Toronto',
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByTestId('final-answer-card')).toBeInTheDocument();
+    expect(screen.getByText('Original voting grid')).toBeInTheDocument();
+    expect(screen.getByText('Your timezone')).toBeInTheDocument();
+    expect(screen.queryByText('Plan your own')).not.toBeInTheDocument();
+    expect(screen.queryByText('My votes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Advanced options')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('participant-memory-card')).not.toBeInTheDocument();
+  });
+
+  it('switches locked organizer sharing to final-answer distribution copy', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        participantCount: 2,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    const panel = await screen.findByTestId('organizer-share-panel');
+    expect(within(panel).getByText('Final answer distribution')).toBeInTheDocument();
+    expect(within(panel).getByText('Voting is closed. Share the final answer so everyone can add it to calendar.')).toBeInTheDocument();
+    expect(within(panel).getByText('Send the chosen time, calendar links, or QR from one place.')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Share the final answer' })).toBeInTheDocument();
+  });
+
   it('keeps organizer desktop side rail focused on organizer controls instead of participant join fields', async () => {
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
