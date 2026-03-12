@@ -1663,7 +1663,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText('Share results')).not.toBeInTheDocument();
   });
 
-  it('collapses locked organizer status into the compact summary row instead of the open poll shell', async () => {
+  it('keeps locked organizer status focused on final answer and share actions without a duplicate summary row', async () => {
     vi.stubGlobal('EventSource', undefined);
     saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValue(
@@ -1679,7 +1679,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    expect(await screen.findByTestId('locked-organizer-summary-row')).toBeInTheDocument();
+    expect(await screen.findByTestId('final-answer-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('locked-organizer-summary-row')).not.toBeInTheDocument();
     expect(screen.queryByText('Poll status')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close voting' })).not.toBeInTheDocument();
     expect(screen.getByTestId('organizer-share-panel')).toBeInTheDocument();

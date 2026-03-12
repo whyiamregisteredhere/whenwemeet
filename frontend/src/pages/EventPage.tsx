@@ -3132,26 +3132,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     </section>
   ) : null;
 
-  const lockedOrganizerCompactSummary = isOrganizerView && Boolean(view?.event.is_locked) ? (
-    <div
-      data-testid="locked-organizer-summary-row"
-      className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-[11px] text-slate-700 shadow-panel"
-    >
-      <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-900">
-        {pick('Time selected', 'Час обрано')}
-      </span>
-      <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
-        {pick('Responses', 'Відповідей')}: <span className="font-semibold">{participantCount}</span>
-      </span>
-      <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
-        {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
-      </span>
-      <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
-        {pick('Event length', 'Тривалість події')}: <span className="font-semibold">{eventLengthText}</span>
-      </span>
-    </div>
-  ) : null;
-
   const organizerStatusPanel = isOrganizerView ? (
     <section
       className={`border border-emerald-100 bg-white shadow-panel ${
@@ -4280,7 +4260,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         ) : isOrganizerDesktopLayout && view.event.is_locked ? (
           <section className="space-y-3">
-            {lockedOrganizerCompactSummary}
             {gridSurface}
           </section>
         ) : !isLockedParticipantMobile ? (
@@ -4644,16 +4623,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </p>
               )}
 
-              {isOrganizerView && (
-                view.event.is_locked ? (
-                  lockedOrganizerCompactSummary
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-[11px] text-slate-700 shadow-panel">
-                    <span className="max-w-full truncate rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
-                      {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
-                    </span>
-                  </div>
-                )
+              {isOrganizerView && !view.event.is_locked && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-[11px] text-slate-700 shadow-panel">
+                  <span className="max-w-full truncate rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
+                    {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
+                  </span>
+                </div>
               )}
 
               {gridSurface}
