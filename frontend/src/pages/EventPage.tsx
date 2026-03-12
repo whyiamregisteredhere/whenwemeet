@@ -2865,8 +2865,141 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     </section>
   ) : null;
 
+  const isLockedParticipantDesktop = Boolean(view?.event.is_locked) && !isOrganizerView && isParticipantDesktopLayout;
+
+  const lockedParticipantDesktopContextCard = isLockedParticipantDesktop ? (
+    <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+      <div className="space-y-3">
+        <div className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
+          <label className="grid gap-1 text-xs">
+            <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Language', 'Мова')}</span>
+            <LanguageSwitcher />
+          </label>
+          <div className="mt-3 grid gap-1 text-xs text-slate-700">
+            <p className="font-medium text-slate-800">{pick('Final answer shown in your selected timezone.', 'Фінальну відповідь показано у вибраному часовому поясі.')}</p>
+            <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
+            <p>{pick('Event length', 'Тривалість події')}: {eventLengthText}</p>
+          </div>
+          <button
+            id="participant-timezone-toggle"
+            type="button"
+            onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+            className="mt-3 inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
+          >
+            {showParticipantTimezoneOptions ? pick('Hide timezone options', 'Приховати параметри часового поясу') : pick('Change timezone', 'Змінити часовий пояс')}
+          </button>
+          {showParticipantTimezoneOptions && (
+            <label htmlFor="participant-timezone-locked-desktop" className="mt-3 grid gap-1 text-xs">
+              <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
+              <TimezoneSelect
+                id="participant-timezone-locked-desktop"
+                value={participantTimezone}
+                onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+              />
+            </label>
+          )}
+        </div>
+        <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
+          {shouldHideJoinNameField ? (
+            <>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                {pick('Anonymous voting', 'Анонімне голосування')}
+              </p>
+              <p className="mt-1 text-xs text-slate-700">
+                {pick(
+                  'This finalized event did not require names.',
+                  'Для цієї завершеної події ім’я не вимагалося.'
+                )}
+              </p>
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-xs font-medium text-slate-600">{pick('Your name', "Ваше ім'я")}:</span>
+              {!editingName ? (
+                <>
+                  <span className="text-sm text-slate-800">{currentParticipantName}</span>
+                  {credentials && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNameDraft(currentParticipant?.name || '');
+                        setNameSaveError(null);
+                        setEditingName(true);
+                      }}
+                      className="text-xs font-semibold text-accent underline"
+                    >
+                      {pick('Edit', 'Змінити')}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <input
+                    value={nameDraft}
+                    onChange={(e) => {
+                      setNameDraft(e.target.value);
+                      if (nameSaveError) {
+                        setNameSaveError(null);
+                      }
+                    }}
+                    className="h-9 w-full rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
+                    placeholder={pick('Your name', "Ваше ім'я")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void onSaveName()}
+                    disabled={savingName}
+                    className="text-xs font-semibold text-accent underline disabled:opacity-50"
+                  >
+                    {savingName ? pick('Saving...', 'Збереження...') : pick('Save', 'Зберегти')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingName(false);
+                      setNameSaveError(null);
+                      setNameDraft(currentParticipant?.name || '');
+                    }}
+                    className="text-xs text-slate-600 underline"
+                  >
+                    {pick('Cancel', 'Скасувати')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {nameSaveError && <p className="mt-2 text-xs text-rose-700">{nameSaveError}</p>}
+        </div>
+      </div>
+    </section>
+  ) : null;
+
+  const lockedOrganizerCompactSummary = isOrganizerView && Boolean(view?.event.is_locked) ? (
+    <div
+      data-testid="locked-organizer-summary-row"
+      className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-[11px] text-slate-700 shadow-panel"
+    >
+      <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-900">
+        {pick('Time selected', 'Час обрано')}
+      </span>
+      <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
+        {pick('Responses', 'Відповідей')}: <span className="font-semibold">{participantCount}</span>
+      </span>
+      <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
+        {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
+      </span>
+      <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
+        {pick('Event length', 'Тривалість події')}: <span className="font-semibold">{eventLengthText}</span>
+      </span>
+    </div>
+  ) : null;
+
   const organizerStatusPanel = isOrganizerView ? (
-    <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel">
+    <section
+      className={`border border-emerald-100 bg-white shadow-panel ${
+        view.event.is_locked ? 'rounded-2xl p-3' : 'rounded-3xl p-4'
+      }`}
+    >
       {!view.event.is_locked && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2938,7 +3071,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         </div>
       )}
       {finalAnswerSummaryCard}
-      <section data-testid="organizer-share-panel" className="mt-3 rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
+      <section
+        data-testid="organizer-share-panel"
+        className={`${view.event.is_locked ? 'mt-2' : 'mt-3'} rounded-2xl border border-emerald-100 bg-canvas/40 p-3`}
+      >
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
           {view.event.is_locked ? pick('Final answer distribution', 'Поширення фінальної відповіді') : pick('Share event', 'Поділитися подією')}
         </p>
@@ -2997,7 +3133,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             </button>
           </div>
         )}
-        {duplicatePollEnabled && (
+        {!view.event.is_locked && duplicatePollEnabled && (
           <div className="mt-2">
             <button
               type="button"
@@ -3602,208 +3738,213 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         {!isLockedParticipantMobile && isParticipantDesktopLayout ? (
           <section className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start">
-            <aside ref={joinSectionRef} className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-              <div className="space-y-3">
-                <div className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
-                  <label className="grid gap-1 text-xs">
-                    <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Language', 'Мова')}</span>
-                    <LanguageSwitcher />
-                  </label>
-                  <div className="mt-3 grid gap-1 text-xs text-slate-700">
-                    <p className="font-medium text-slate-800">{pick('Vote in your local time by default.', 'За замовчуванням голосуйте у своєму місцевому часі.')}</p>
-                    <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
-                    <p>{pick('Event length', 'Тривалість події')}: {eventLengthText}</p>
-                  </div>
-                  <button
-                    id="participant-timezone-toggle"
-                    type="button"
-                    onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
-                    className="mt-3 inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
-                  >
-                    {showParticipantTimezoneOptions ? pick('Hide timezone options', 'Приховати параметри часового поясу') : pick('Change timezone', 'Змінити часовий пояс')}
-                  </button>
-                  {showParticipantTimezoneOptions && (
-                    <label htmlFor="participant-timezone-join" className="mt-3 grid gap-1 text-xs">
-                      <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-                      <TimezoneSelect
-                        id="participant-timezone-join"
-                        value={participantTimezone}
-                        onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
-                      />
-                    </label>
-                  )}
-                </div>
-                {finalAnswerSummaryCard}
-	                <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
-	                  {shouldHideJoinNameField ? (
-	                    <>
-	                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-	                        {pick('Anonymous voting', 'Анонімне голосування')}
-	                      </p>
-	                      <p className="mt-1 text-xs text-slate-700">
-	                        {pick(
-	                          'This event does not require names. We remember one voter identity per browser profile.',
-	                          'Для цієї події ім’я не потрібне. Ми запам’ятовуємо один голос на профіль браузера.'
-	                        )}
-	                      </p>
-	                      {!credentials && !joinNotificationError && (
-	                        <p id="join-name-help" className="mt-2 text-xs text-slate-600">
-	                          {pick('Tap any slot to start voting.', 'Оберіть будь-який слот, щоб почати голосування.')}
-	                        </p>
-	                      )}
-	                    </>
-	                  ) : (
-	                    <>
-	                      <div className="flex flex-wrap items-center gap-2 text-sm">
-	                        <span className="text-xs font-medium text-slate-600">{pick('Your name', "Ваше ім'я")}:</span>
-	                        {!credentials ? (
-	                          <input
-	                            required
-	                            value={joinName}
-	                            onChange={(e) => {
-	                              setJoinName(e.target.value);
-	                              if (joinNameError && e.target.value.trim()) {
-	                                setJoinNameError(false);
-	                              }
-	                              if (error === joinNameRequiredMessage && e.target.value.trim()) {
-	                                setError(null);
-	                              }
-	                            }}
-	                            ref={joinNameRef}
-	                            aria-required="true"
-	                            aria-invalid={joinNameError}
-	                            aria-describedby={joinNameFieldMessageId}
-	                            className={`h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-accent ${
-	                              joinNameError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
-	                            }`}
-	                            placeholder={pick('Your name', "Ваше ім'я")}
-	                          />
-	                        ) : !editingName ? (
-	                          <>
-	                            <span className="text-sm text-slate-800">{currentParticipantName}</span>
-	                            <button
-	                              type="button"
-	                              onClick={() => {
-	                                setNameDraft(currentParticipant?.name || '');
-	                                setNameSaveError(null);
-	                                setEditingName(true);
-	                              }}
-	                              className="text-xs font-semibold text-accent underline"
-	                            >
-	                              {pick('Edit', 'Змінити')}
-	                            </button>
-	                          </>
-	                        ) : (
-	                          <>
-	                            <input
-	                              value={nameDraft}
-	                              onChange={(e) => {
-	                                setNameDraft(e.target.value);
-	                                if (nameSaveError) {
-	                                  setNameSaveError(null);
-	                                }
-	                              }}
-	                              className="h-9 w-full rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
-	                              placeholder={pick('Your name', "Ваше ім'я")}
-	                            />
-	                            <button
-	                              type="button"
-	                              onClick={() => void onSaveName()}
-	                              disabled={savingName}
-	                              className="text-xs font-semibold text-accent underline disabled:opacity-50"
-	                            >
-	                              {savingName ? pick('Saving...', 'Збереження...') : pick('Save', 'Зберегти')}
-	                            </button>
-	                            <button
-	                              type="button"
-	                              onClick={() => {
-	                                setEditingName(false);
-	                                setNameSaveError(null);
-	                                setNameDraft(currentParticipant?.name || '');
-	                              }}
-	                              className="text-xs text-slate-600 underline"
-	                            >
-	                              {pick('Cancel', 'Скасувати')}
-	                            </button>
-	                          </>
-	                        )}
-	                      </div>
-	                      {(joinNameError || joinNotificationError || joinPasscodeError || nameSaveError) && (
-	                        <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
-	                          {joinNameError
-	                            ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-	                            : joinNotificationError || joinPasscodeError || nameSaveError}
-	                        </p>
-	                      )}
-	                      {!credentials && !isOrganizerView && !joinNameError && !joinNotificationError && !joinPasscodeError && !nameSaveError && (
-	                        <p id="join-name-help" className="mt-2 text-xs text-slate-600">
-	                          {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
-	                        </p>
-	                      )}
-	                    </>
-	                  )}
-	                  {shouldHideJoinNameField && joinNotificationError && (
-	                    <p className="mt-2 text-xs text-rose-700">{joinNotificationError}</p>
-	                  )}
-                </div>
-                {joinPasscodeCard}
-                {joinNotificationCard}
-                {credentials && restoredParticipantAccess && !isOrganizerView && (
-                  <section data-testid="participant-memory-card" className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick("You're back", 'Ви знову тут')}</p>
-                    <p className="mt-1 text-sm text-slate-700">
-                      {pick('We restored your previous vote on this device.', 'Ми відновили ваш попередній голос на цьому пристрої.')}
-                    </p>
-                  </section>
-                )}
-                {credentials && !isOrganizerView && (
-                  <section className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                      {pick('Plan your own', 'Створіть власне опитування')}
-                    </p>
-                    <p className="mt-1 text-sm text-slate-700">
-                      {pick(
-                        'Need to coordinate another group? Launch your own poll in one tap.',
-                        'Потрібно узгодити іншу групу? Запустіть власне опитування в один дотик.'
-                      )}
-                    </p>
-                    <div className="mt-2">
-                      {duplicatePollEnabled && !participantQuickMode && (
-                        <button
-                          type="button"
-                          onClick={() => void onDuplicate('participant')}
-                          disabled={duplicatingFrom !== 'idle'}
-                          className="mr-2 inline-flex h-9 items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
-                        >
-                          {duplicatingFrom === 'participant' ? pick('Duplicating...', 'Дублюємо...') : pick('Create your own like this', 'Створити власне схоже')}
-                        </button>
-                      )}
-                      <Link
-                        to="/"
-                        onClick={() =>
-                          trackEvent('participant_to_organizer_cta_clicked', {
-                            poll_id: slug,
-                            source: 'post_vote',
-                            variant: participantLoopCtaVariant
-                          })
-                        }
-                        className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+            <aside ref={joinSectionRef}>
+              {isLockedParticipantDesktop ? (
+                lockedParticipantDesktopContextCard
+              ) : (
+                <div className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+                  <div className="space-y-3">
+                    <div className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
+                      <label className="grid gap-1 text-xs">
+                        <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Language', 'Мова')}</span>
+                        <LanguageSwitcher />
+                      </label>
+                      <div className="mt-3 grid gap-1 text-xs text-slate-700">
+                        <p className="font-medium text-slate-800">{pick('Vote in your local time by default.', 'За замовчуванням голосуйте у своєму місцевому часі.')}</p>
+                        <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
+                        <p>{pick('Event length', 'Тривалість події')}: {eventLengthText}</p>
+                      </div>
+                      <button
+                        id="participant-timezone-toggle"
+                        type="button"
+                        onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+                        className="mt-3 inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
                       >
-                        {participantLoopPrimaryLabel}
-                      </Link>
+                        {showParticipantTimezoneOptions ? pick('Hide timezone options', 'Приховати параметри часового поясу') : pick('Change timezone', 'Змінити часовий пояс')}
+                      </button>
+                      {showParticipantTimezoneOptions && (
+                        <label htmlFor="participant-timezone-join" className="mt-3 grid gap-1 text-xs">
+                          <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
+                          <TimezoneSelect
+                            id="participant-timezone-join"
+                            value={participantTimezone}
+                            onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+                          />
+                        </label>
+                      )}
                     </div>
-                  </section>
-                )}
-              </div>
+                    <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
+                      {shouldHideJoinNameField ? (
+                        <>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            {pick('Anonymous voting', 'Анонімне голосування')}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-700">
+                            {pick(
+                              'This event does not require names. We remember one voter identity per browser profile.',
+                              'Для цієї події ім’я не потрібне. Ми запам’ятовуємо один голос на профіль браузера.'
+                            )}
+                          </p>
+                          {!credentials && !joinNotificationError && (
+                            <p id="join-name-help" className="mt-2 text-xs text-slate-600">
+                              {pick('Tap any slot to start voting.', 'Оберіть будь-який слот, щоб почати голосування.')}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-xs font-medium text-slate-600">{pick('Your name', "Ваше ім'я")}:</span>
+                            {!credentials ? (
+                              <input
+                                required
+                                value={joinName}
+                                onChange={(e) => {
+                                  setJoinName(e.target.value);
+                                  if (joinNameError && e.target.value.trim()) {
+                                    setJoinNameError(false);
+                                  }
+                                  if (error === joinNameRequiredMessage && e.target.value.trim()) {
+                                    setError(null);
+                                  }
+                                }}
+                                ref={joinNameRef}
+                                aria-required="true"
+                                aria-invalid={joinNameError}
+                                aria-describedby={joinNameFieldMessageId}
+                                className={`h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-accent ${
+                                  joinNameError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
+                                }`}
+                                placeholder={pick('Your name', "Ваше ім'я")}
+                              />
+                            ) : !editingName ? (
+                              <>
+                                <span className="text-sm text-slate-800">{currentParticipantName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setNameDraft(currentParticipant?.name || '');
+                                    setNameSaveError(null);
+                                    setEditingName(true);
+                                  }}
+                                  className="text-xs font-semibold text-accent underline"
+                                >
+                                  {pick('Edit', 'Змінити')}
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <input
+                                  value={nameDraft}
+                                  onChange={(e) => {
+                                    setNameDraft(e.target.value);
+                                    if (nameSaveError) {
+                                      setNameSaveError(null);
+                                    }
+                                  }}
+                                  className="h-9 w-full rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
+                                  placeholder={pick('Your name', "Ваше ім'я")}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => void onSaveName()}
+                                  disabled={savingName}
+                                  className="text-xs font-semibold text-accent underline disabled:opacity-50"
+                                >
+                                  {savingName ? pick('Saving...', 'Збереження...') : pick('Save', 'Зберегти')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingName(false);
+                                    setNameSaveError(null);
+                                    setNameDraft(currentParticipant?.name || '');
+                                  }}
+                                  className="text-xs text-slate-600 underline"
+                                >
+                                  {pick('Cancel', 'Скасувати')}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                          {(joinNameError || joinNotificationError || joinPasscodeError || nameSaveError) && (
+                            <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
+                              {joinNameError
+                                ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
+                                : joinNotificationError || joinPasscodeError || nameSaveError}
+                            </p>
+                          )}
+                          {!credentials && !isOrganizerView && !joinNameError && !joinNotificationError && !joinPasscodeError && !nameSaveError && (
+                            <p id="join-name-help" className="mt-2 text-xs text-slate-600">
+                              {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
+                            </p>
+                          )}
+                        </>
+                      )}
+                      {shouldHideJoinNameField && joinNotificationError && (
+                        <p className="mt-2 text-xs text-rose-700">{joinNotificationError}</p>
+                      )}
+                    </div>
+                    {joinPasscodeCard}
+                    {joinNotificationCard}
+                    {credentials && restoredParticipantAccess && !isOrganizerView && (
+                      <section data-testid="participant-memory-card" className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick("You're back", 'Ви знову тут')}</p>
+                        <p className="mt-1 text-sm text-slate-700">
+                          {pick('We restored your previous vote on this device.', 'Ми відновили ваш попередній голос на цьому пристрої.')}
+                        </p>
+                      </section>
+                    )}
+                    {credentials && !isOrganizerView && (
+                      <section className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                          {pick('Plan your own', 'Створіть власне опитування')}
+                        </p>
+                        <p className="mt-1 text-sm text-slate-700">
+                          {pick(
+                            'Need to coordinate another group? Launch your own poll in one tap.',
+                            'Потрібно узгодити іншу групу? Запустіть власне опитування в один дотик.'
+                          )}
+                        </p>
+                        <div className="mt-2">
+                          {duplicatePollEnabled && !participantQuickMode && (
+                            <button
+                              type="button"
+                              onClick={() => void onDuplicate('participant')}
+                              disabled={duplicatingFrom !== 'idle'}
+                              className="mr-2 inline-flex h-9 items-center rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                            >
+                              {duplicatingFrom === 'participant' ? pick('Duplicating...', 'Дублюємо...') : pick('Create your own like this', 'Створити власне схоже')}
+                            </button>
+                          )}
+                          <Link
+                            to="/"
+                            onClick={() =>
+                              trackEvent('participant_to_organizer_cta_clicked', {
+                                poll_id: slug,
+                                source: 'post_vote',
+                                variant: participantLoopCtaVariant
+                              })
+                            }
+                            className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+                          >
+                            {participantLoopPrimaryLabel}
+                          </Link>
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                </div>
+              )}
             </aside>
 
             <div className="space-y-3">
-              {credentials && (
+              {credentials && !isLockedParticipantDesktop && (
                 <p className="text-center text-xs font-medium text-emerald-700">
                   {saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}
                 </p>
               )}
-              {(!isParticipantDesktopLayout || isOrganizerView) && finalAnswerSummaryCard}
+              {isLockedParticipantDesktop ? finalAnswerSummaryCard : null}
               {view.event.is_locked ? (
                 <details
                   data-testid="locked-grid-panel"
@@ -4172,11 +4313,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               )}
 
               {isOrganizerView && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-[11px] text-slate-700 shadow-panel">
-                  <span className="max-w-full truncate rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
-                    {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
-                  </span>
-                </div>
+                view.event.is_locked ? (
+                  lockedOrganizerCompactSummary
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-[11px] text-slate-700 shadow-panel">
+                    <span className="max-w-full truncate rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
+                      {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
+                    </span>
+                  </div>
+                )
               )}
 
               {gridSurface}
