@@ -9,78 +9,86 @@ import (
 )
 
 type Config struct {
-	ServerPort                string
-	StorageBackend            string
-	DatabaseURL               string
-	FileRepoPath              string
-	FeedbackStorePath         string
-	FileRepoMaxEvents         int
-	FileRepoWALPath           string
-	FileRepoWALMaxBytes       int64
-	FileRepoSyncEnabled       bool
-	FileRepoSyncTarget        string
-	FileRepoSnapshotSyncEvery time.Duration
-	FileRepoWALSyncEvery      time.Duration
-	CORSOrigins               []string
-	TrustedProxies            []string
-	RateLimitRPS              float64
-	RateLimitBurst            int
-	RateLimitReadRPS          float64
-	RateLimitReadBurst        int
-	RateLimitWriteRPS         float64
-	RateLimitWriteBurst       int
-	RateLimitStreamRPS        float64
-	RateLimitStreamBurst      int
-	MaxBodyBytes              int64
-	StreamSoftPerEvent        int
-	StreamSoftGlobal          int
-	StreamDegradedPerEvent    int
-	StreamDegradedGlobal      int
-	StreamMaxPerEvent         int
-	StreamMaxGlobal           int
-	StreamRetryAfter          time.Duration
-	StreamDegradedTimeout     time.Duration
-	StreamDegradedRetry       time.Duration
-	LockIdempotencyTTL        time.Duration
+	ServerPort                 string
+	StorageBackend             string
+	DatabaseURL                string
+	FileRepoPath               string
+	FeedbackStorePath          string
+	FileRepoMaxEvents          int
+	FileRepoWALPath            string
+	FileRepoWALMaxBytes        int64
+	FileRepoSyncEnabled        bool
+	FileRepoSyncTarget         string
+	FileRepoSnapshotSyncEvery  time.Duration
+	FileRepoWALSyncEvery       time.Duration
+	CORSOrigins                []string
+	TrustedProxies             []string
+	RateLimitRPS               float64
+	RateLimitBurst             int
+	RateLimitReadRPS           float64
+	RateLimitReadBurst         int
+	RateLimitWriteRPS          float64
+	RateLimitWriteBurst        int
+	RateLimitStreamRPS         float64
+	RateLimitStreamBurst       int
+	MaxBodyBytes               int64
+	StreamSoftPerEvent         int
+	StreamSoftGlobal           int
+	StreamDegradedPerEvent     int
+	StreamDegradedGlobal       int
+	StreamMaxPerEvent          int
+	StreamMaxGlobal            int
+	StreamRetryAfter           time.Duration
+	StreamDegradedTimeout      time.Duration
+	StreamDegradedRetry        time.Duration
+	StreamLiveUpdatesEnabled   bool
+	StreamAutoDisable429Count  int
+	StreamAutoDisable429Window time.Duration
+	StreamAutoDisableDuration  time.Duration
+	LockIdempotencyTTL         time.Duration
 }
 
 func Load() (Config, error) {
 	baseRateLimitRPS := getEnvFloat("RATE_LIMIT_RPS", 5)
 	baseRateLimitBurst := getEnvInt("RATE_LIMIT_BURST", 20)
 	cfg := Config{
-		ServerPort:                getEnv("SERVER_PORT", "8080"),
-		StorageBackend:            strings.ToLower(strings.TrimSpace(getEnv("STORAGE_BACKEND", "postgres"))),
-		DatabaseURL:               os.Getenv("DATABASE_URL"),
-		FileRepoPath:              strings.TrimSpace(getEnv("FILE_REPO_PATH", "data/events-store.json")),
-		FeedbackStorePath:         strings.TrimSpace(getEnv("FEEDBACK_STORE_PATH", "data/feedback.jsonl")),
-		FileRepoMaxEvents:         getEnvInt("FILE_REPO_MAX_EVENTS", 1000),
-		FileRepoWALPath:           strings.TrimSpace(getEnv("FILE_REPO_WAL_PATH", "")),
-		FileRepoWALMaxBytes:       int64(getEnvInt("FILE_REPO_WAL_MAX_BYTES", 8*1024*1024)),
-		FileRepoSyncEnabled:       getEnvBool("FILE_REPO_SYNC_ENABLED", false),
-		FileRepoSyncTarget:        strings.TrimSpace(getEnv("FILE_REPO_SYNC_TARGET", "")),
-		FileRepoSnapshotSyncEvery: getEnvDuration("FILE_REPO_SNAPSHOT_SYNC_EVERY", 10*time.Minute),
-		FileRepoWALSyncEvery:      getEnvDuration("FILE_REPO_WAL_SYNC_EVERY", 1*time.Minute),
-		CORSOrigins:               splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173")),
-		TrustedProxies:            splitCSV(getEnv("TRUSTED_PROXIES", "")),
-		RateLimitRPS:              baseRateLimitRPS,
-		RateLimitBurst:            baseRateLimitBurst,
-		RateLimitReadRPS:          getEnvFloat("RATE_LIMIT_READ_RPS", baseRateLimitRPS),
-		RateLimitReadBurst:        getEnvInt("RATE_LIMIT_READ_BURST", baseRateLimitBurst),
-		RateLimitWriteRPS:         getEnvFloat("RATE_LIMIT_WRITE_RPS", 3),
-		RateLimitWriteBurst:       getEnvInt("RATE_LIMIT_WRITE_BURST", 12),
-		RateLimitStreamRPS:        getEnvFloat("RATE_LIMIT_STREAM_RPS", 3),
-		RateLimitStreamBurst:      getEnvInt("RATE_LIMIT_STREAM_BURST", 12),
-		MaxBodyBytes:              int64(getEnvInt("MAX_BODY_BYTES", 1048576)),
-		StreamSoftPerEvent:        getEnvInt("STREAM_SOFT_PER_EVENT", 150),
-		StreamSoftGlobal:          getEnvInt("STREAM_SOFT_GLOBAL", 3000),
-		StreamDegradedPerEvent:    getEnvInt("STREAM_DEGRADED_PER_EVENT", 150),
-		StreamDegradedGlobal:      getEnvInt("STREAM_DEGRADED_GLOBAL", 3000),
-		StreamMaxPerEvent:         getEnvInt("STREAM_MAX_PER_EVENT", 200),
-		StreamMaxGlobal:           getEnvInt("STREAM_MAX_GLOBAL", 5000),
-		StreamRetryAfter:          getEnvDuration("STREAM_RETRY_AFTER", 2*time.Second),
-		StreamDegradedTimeout:     getEnvDuration("STREAM_DEGRADED_TIMEOUT", 40*time.Second),
-		StreamDegradedRetry:       getEnvDuration("STREAM_DEGRADED_RETRY", 3*time.Second),
-		LockIdempotencyTTL:        getEnvDuration("LOCK_IDEMPOTENCY_TTL", 10*time.Minute),
+		ServerPort:                 getEnv("SERVER_PORT", "8080"),
+		StorageBackend:             strings.ToLower(strings.TrimSpace(getEnv("STORAGE_BACKEND", "postgres"))),
+		DatabaseURL:                os.Getenv("DATABASE_URL"),
+		FileRepoPath:               strings.TrimSpace(getEnv("FILE_REPO_PATH", "data/events-store.json")),
+		FeedbackStorePath:          strings.TrimSpace(getEnv("FEEDBACK_STORE_PATH", "data/feedback.jsonl")),
+		FileRepoMaxEvents:          getEnvInt("FILE_REPO_MAX_EVENTS", 1000),
+		FileRepoWALPath:            strings.TrimSpace(getEnv("FILE_REPO_WAL_PATH", "")),
+		FileRepoWALMaxBytes:        int64(getEnvInt("FILE_REPO_WAL_MAX_BYTES", 8*1024*1024)),
+		FileRepoSyncEnabled:        getEnvBool("FILE_REPO_SYNC_ENABLED", false),
+		FileRepoSyncTarget:         strings.TrimSpace(getEnv("FILE_REPO_SYNC_TARGET", "")),
+		FileRepoSnapshotSyncEvery:  getEnvDuration("FILE_REPO_SNAPSHOT_SYNC_EVERY", 10*time.Minute),
+		FileRepoWALSyncEvery:       getEnvDuration("FILE_REPO_WAL_SYNC_EVERY", 1*time.Minute),
+		CORSOrigins:                splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173")),
+		TrustedProxies:             splitCSV(getEnv("TRUSTED_PROXIES", "")),
+		RateLimitRPS:               baseRateLimitRPS,
+		RateLimitBurst:             baseRateLimitBurst,
+		RateLimitReadRPS:           getEnvFloat("RATE_LIMIT_READ_RPS", baseRateLimitRPS),
+		RateLimitReadBurst:         getEnvInt("RATE_LIMIT_READ_BURST", baseRateLimitBurst),
+		RateLimitWriteRPS:          getEnvFloat("RATE_LIMIT_WRITE_RPS", 3),
+		RateLimitWriteBurst:        getEnvInt("RATE_LIMIT_WRITE_BURST", 12),
+		RateLimitStreamRPS:         getEnvFloat("RATE_LIMIT_STREAM_RPS", 3),
+		RateLimitStreamBurst:       getEnvInt("RATE_LIMIT_STREAM_BURST", 12),
+		MaxBodyBytes:               int64(getEnvInt("MAX_BODY_BYTES", 1048576)),
+		StreamSoftPerEvent:         getEnvInt("STREAM_SOFT_PER_EVENT", 150),
+		StreamSoftGlobal:           getEnvInt("STREAM_SOFT_GLOBAL", 3000),
+		StreamDegradedPerEvent:     getEnvInt("STREAM_DEGRADED_PER_EVENT", 150),
+		StreamDegradedGlobal:       getEnvInt("STREAM_DEGRADED_GLOBAL", 3000),
+		StreamMaxPerEvent:          getEnvInt("STREAM_MAX_PER_EVENT", 200),
+		StreamMaxGlobal:            getEnvInt("STREAM_MAX_GLOBAL", 5000),
+		StreamRetryAfter:           getEnvDuration("STREAM_RETRY_AFTER", 2*time.Second),
+		StreamDegradedTimeout:      getEnvDuration("STREAM_DEGRADED_TIMEOUT", 40*time.Second),
+		StreamDegradedRetry:        getEnvDuration("STREAM_DEGRADED_RETRY", 3*time.Second),
+		StreamLiveUpdatesEnabled:   getEnvBool("STREAM_LIVE_UPDATES_ENABLED", true),
+		StreamAutoDisable429Count:  getEnvInt("STREAM_AUTO_DISABLE_429_COUNT", 120),
+		StreamAutoDisable429Window: getEnvDuration("STREAM_AUTO_DISABLE_429_WINDOW", 1*time.Minute),
+		StreamAutoDisableDuration:  getEnvDuration("STREAM_AUTO_DISABLE_DURATION", 5*time.Minute),
+		LockIdempotencyTTL:         getEnvDuration("LOCK_IDEMPOTENCY_TTL", 10*time.Minute),
 	}
 
 	switch cfg.StorageBackend {
@@ -139,6 +147,17 @@ func Load() (Config, error) {
 	}
 	if cfg.StreamDegradedRetry <= 0 {
 		return Config{}, fmt.Errorf("STREAM_DEGRADED_RETRY must be > 0")
+	}
+	if cfg.StreamAutoDisable429Count < 0 {
+		return Config{}, fmt.Errorf("STREAM_AUTO_DISABLE_429_COUNT must be >= 0")
+	}
+	if cfg.StreamAutoDisable429Count > 0 {
+		if cfg.StreamAutoDisable429Window <= 0 {
+			return Config{}, fmt.Errorf("STREAM_AUTO_DISABLE_429_WINDOW must be > 0")
+		}
+		if cfg.StreamAutoDisableDuration <= 0 {
+			return Config{}, fmt.Errorf("STREAM_AUTO_DISABLE_DURATION must be > 0")
+		}
 	}
 	if cfg.LockIdempotencyTTL <= 0 {
 		return Config{}, fmt.Errorf("LOCK_IDEMPOTENCY_TTL must be > 0")

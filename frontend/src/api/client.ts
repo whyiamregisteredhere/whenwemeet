@@ -73,11 +73,13 @@ export const __testing = {
 export class ApiError extends Error {
   status: number;
   retryAfterMs?: number;
-  constructor(message: string, status: number, retryAfterMs?: number) {
+  details?: Record<string, unknown>;
+  constructor(message: string, status: number, retryAfterMs?: number, details?: Record<string, unknown>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.retryAfterMs = retryAfterMs;
+    this.details = details;
   }
 }
 
@@ -101,13 +103,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       }
     }
     let message = body || `HTTP ${res.status}`;
+    let details: Record<string, unknown> | undefined;
     try {
       const parsed = JSON.parse(body);
       message = parsed.error || parsed.detail || message;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        details = parsed as Record<string, unknown>;
+      }
     } catch {
       // Leave message as raw response text.
     }
-    throw new ApiError(message, res.status, retryAfterMs);
+    throw new ApiError(message, res.status, retryAfterMs, details);
   }
 
   const text = await res.text();

@@ -108,6 +108,12 @@ func TestLoad_RouteRateLimitDefaults(t *testing.T) {
 	if cfg.FeedbackStorePath != "data/feedback.jsonl" {
 		t.Fatalf("expected default feedback store path, got %q", cfg.FeedbackStorePath)
 	}
+	if !cfg.StreamLiveUpdatesEnabled {
+		t.Fatalf("expected live updates enabled by default")
+	}
+	if cfg.StreamAutoDisable429Count <= 0 {
+		t.Fatalf("expected positive auto-disable threshold by default, got %d", cfg.StreamAutoDisable429Count)
+	}
 }
 
 func TestLoad_RouteRateLimitEnvOverrides(t *testing.T) {
@@ -132,5 +138,20 @@ func TestLoad_RouteRateLimitEnvOverrides(t *testing.T) {
 	}
 	if cfg.RateLimitStreamRPS != 2 || cfg.RateLimitStreamBurst != 20 {
 		t.Fatalf("unexpected stream limiter values: rps=%f burst=%d", cfg.RateLimitStreamRPS, cfg.RateLimitStreamBurst)
+	}
+}
+
+func TestLoad_StreamAutoDisableConfigValidation(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("STREAM_AUTO_DISABLE_429_COUNT", "10")
+	t.Setenv("STREAM_AUTO_DISABLE_429_WINDOW", "0s")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatalf("expected validation error for zero STREAM_AUTO_DISABLE_429_WINDOW")
+	}
+	if err.Error() != "STREAM_AUTO_DISABLE_429_WINDOW must be > 0" {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

@@ -81,7 +81,7 @@ type Credentials = {
 };
 
 type SlotVoteState = 'none' | 'available' | 'if_needed' | 'cannot_make';
-type LiveSyncTransport = 'sse' | 'long_poll' | 'polling';
+type LiveSyncTransport = 'sse' | 'long_poll' | 'polling' | 'manual';
 type OrganizerSharePrimaryVariant = 'share_event' | 'copy_link' | 'share';
 type ParticipantLoopCtaVariant = 'create_poll' | 'create_like_this' | 'plan_own';
 type CalendarOAuthMessage = {
@@ -422,6 +422,7 @@ export function EventPage() {
   const [savingEventTitle, setSavingEventTitle] = useState(false);
   const [eventTitleError, setEventTitleError] = useState<string | null>(null);
   const [eventTitleSaved, setEventTitleSaved] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [showFinalizeMode, setShowFinalizeMode] = useState(false);
@@ -751,6 +752,23 @@ export function EventPage() {
       if (setBusy) {
         setLoading(false);
       }
+    }
+  }
+
+  async function refreshManually() {
+    if (manualRefreshing) {
+      return;
+    }
+    setManualRefreshing(true);
+    try {
+      await refresh(credentialsRef.current, {
+        setBusy: false,
+        syncMine: Boolean(credentialsRef.current),
+        suppressErrors: false
+      });
+      setError(null);
+    } finally {
+      setManualRefreshing(false);
     }
   }
 
@@ -1097,7 +1115,7 @@ export function EventPage() {
     const runLongPollLoop = async () => {
       while (!disposed) {
         try {
-          if (liveTransportRef.current === 'sse') {
+          if (liveTransportRef.current === 'sse' || liveTransportRef.current === 'manual') {
             return;
           }
           if (document.visibilityState !== 'visible') {
@@ -1140,6 +1158,14 @@ export function EventPage() {
             return;
           }
           if (err instanceof DOMException && err.name === 'AbortError') {
+            return;
+          }
+          if (
+            err instanceof ApiError &&
+            err.status === 503 &&
+            (err.details?.manual_refresh_required === true || err.message.toLowerCase().includes('temporarily disabled'))
+          ) {
+            setTransport('manual');
             return;
           }
           setTransport('polling');
@@ -3715,10 +3741,24 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     ? pick('Live updates instantly.', 'Оновлення наживо миттєво.')
                     : liveTransport === 'long_poll'
                       ? pick('Live updates as changes happen.', 'Оновлення наживо при змінах.')
-                      : pick('Live updates in retry mode.', 'Оновлення в режимі повторних спроб.')
+                      : liveTransport === 'manual'
+                        ? pick('Live updates paused to protect availability. Refresh for latest.', 'Оновлення призупинено для стабільності. Оновіть сторінку вручну.')
+                        : pick('Live updates in retry mode.', 'Оновлення в режимі повторних спроб.')
                   : pick('Final slot locked.', 'Фінальний слот зафіксовано.')}
               </p>
             </div>
+            {votingOpen && liveTransport === 'manual' && (
+              <button
+                type="button"
+                onClick={() => {
+                  refreshManually().catch(() => undefined);
+                }}
+                disabled={manualRefreshing}
+                className="inline-flex h-8 items-center rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-70"
+              >
+                {manualRefreshing ? pick('Refreshing...', 'Оновлюємо...') : pick('Refresh now', 'Оновити')}
+              </button>
+            )}
           </div>
           <div className="mt-1">
             <div className={isParticipantDesktopLayout || isOrganizerDesktopLayout ? 'flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between' : ''}>

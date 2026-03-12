@@ -171,3 +171,62 @@ func TestEventStreamBroker_SubscribeEmitsSoftAndDegradedHints(t *testing.T) {
 		t.Fatalf("unexpected retry hint: %d", hintTwo.SuggestedRetryDelayMS)
 	}
 }
+
+func TestEventStreamBroker_AutoDisablesLiveUpdatesAfter429Burst(t *testing.T) {
+	b := newEventStreamBroker(eventStreamBrokerOptions{
+		MinInterval:          50 * time.Millisecond,
+		MaxPerEvent:          1,
+		AutoDisable429Count:  2,
+		AutoDisable429Window: 1 * time.Minute,
+		AutoDisableDuration:  2 * time.Minute,
+	})
+	_, cancel, _, err := b.Subscribe("evt")
+	if err != nil {
+		t.Fatalf("first subscribe failed: %v", err)
+	}
+	defer cancel()
+
+	_, _, _, err = b.Subscribe("evt")
+	if err == nil {
+		t.Fatalf("expected first cap error")
+	}
+	_, _, _, err = b.Subscribe("evt")
+	if err == nil {
+		t.Fatalf("expected second cap error")
+	}
+
+	stats := b.Stats()
+	if !stats.LiveUpdatesDisabled {
+		t.Fatalf("expected live updates disabled after repeated 429s")
+	}
+	if stats.LiveUpdatesReason != "event_waiter_cap" {
+		t.Fatalf("unexpected disable reason %q", stats.LiveUpdatesReason)
+	}
+
+	_, _, _, err = b.Subscribe("another")
+	if err == nil {
+		t.Fatalf("expected live-updates disabled error")
+	}
+	var disabledErr errLiveUpdatesDisabled
+	if !errors.As(err, &disabledErr) {
+		t.Fatalf("expected disabled error type, got %T", err)
+	}
+}
+
+func TestEventStreamBroker_ForceDisableAlwaysReturnsManualModeError(t *testing.T) {
+	b := newEventStreamBroker(eventStreamBrokerOptions{
+		MinInterval:  50 * time.Millisecond,
+		ForceDisable: true,
+	})
+	_, _, _, err := b.Subscribe("evt")
+	if err == nil {
+		t.Fatalf("expected force-disable error")
+	}
+	var disabledErr errLiveUpdatesDisabled
+	if !errors.As(err, &disabledErr) {
+		t.Fatalf("expected disabled error type, got %T", err)
+	}
+	if disabledErr.Reason() != "forced_off" {
+		t.Fatalf("expected forced_off reason, got %q", disabledErr.Reason())
+	}
+}

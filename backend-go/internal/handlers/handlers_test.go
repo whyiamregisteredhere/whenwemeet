@@ -663,6 +663,17 @@ func newHandlersTestRouterWithHandler() (*gin.Engine, *handlersFakeRepo, *Handle
 	return r, repo, h
 }
 
+func newHandlersTestRouterWithOptions(opts HandlerOptions) (*gin.Engine, *handlersFakeRepo, *Handler) {
+	binding.EnableDecoderDisallowUnknownFields = true
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, opts)
+	r := gin.New()
+	h.Register(r)
+	return r, repo, h
+}
+
 func performRequest(r *gin.Engine, method string, path string, body string) *httptest.ResponseRecorder {
 	return performRequestWithHeaders(r, method, path, body, nil)
 }
@@ -1538,6 +1549,54 @@ func TestLongPollEvent_ReturnsUpdatedWhenPublished(t *testing.T) {
 	}
 }
 
+func TestLongPollEvent_ReturnsManualRefreshWhenLiveUpdatesDisabled(t *testing.T) {
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		StreamForceDisableLive: true,
+	})
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/long-poll?timeout_ms=20", slug), "")
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if retryAfter := resp.Header().Get("Retry-After"); retryAfter == "" {
+		t.Fatalf("expected Retry-After header, got empty")
+	}
+
+	var parsed struct {
+		Error                 string `json:"error"`
+		ManualRefreshRequired bool   `json:"manual_refresh_required"`
+		RetryAfterMS          int    `json:"retry_after_ms"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode response: %v body=%s", err, resp.Body.String())
+	}
+	if !parsed.ManualRefreshRequired {
+		t.Fatalf("expected manual_refresh_required=true, body=%s", resp.Body.String())
+	}
+	if parsed.RetryAfterMS <= 0 {
+		t.Fatalf("expected positive retry_after_ms, body=%s", resp.Body.String())
+	}
+	if !strings.Contains(parsed.Error, "disabled") {
+		t.Fatalf("expected disabled error message, got %q", parsed.Error)
+	}
+}
+
+func TestStreamEvent_ReturnsManualRefreshWhenLiveUpdatesDisabled(t *testing.T) {
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		StreamForceDisableLive: true,
+	})
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/stream", slug), "")
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if retryAfter := resp.Header().Get("Retry-After"); retryAfter == "" {
+		t.Fatalf("expected Retry-After header, got empty")
+	}
+}
+
 func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
 	r := newHandlersTestRouter()
 	slug, _ := createEventForHandlersTest(t, r)
@@ -1563,12 +1622,12 @@ func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
 	if !strings.Contains(body, `property="og:image"`) || !strings.Contains(body, "/og/events/") {
 		t.Fatalf("expected og:image metadata, body=%s", body)
 	}
-    if !strings.Contains(body, `window.setTimeout`) || !strings.Contains(body, expectedRedirect) {
-        t.Fatalf("expected delayed redirect to %s, body=%s", expectedRedirect, body)
-    }
-    if !strings.Contains(body, "Opening poll now") {
-        t.Fatalf("expected share landing copy in body=%s", body)
-    }
+	if !strings.Contains(body, `window.setTimeout`) || !strings.Contains(body, expectedRedirect) {
+		t.Fatalf("expected delayed redirect to %s, body=%s", expectedRedirect, body)
+	}
+	if !strings.Contains(body, "Opening poll now") {
+		t.Fatalf("expected share landing copy in body=%s", body)
+	}
 	if !strings.Contains(body, "Open poll and vote") {
 		t.Fatalf("expected share CTA copy in body=%s", body)
 	}

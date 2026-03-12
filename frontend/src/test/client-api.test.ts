@@ -159,6 +159,32 @@ describe('api client long-poll transport', () => {
     expect(response.reason).toBe('timeout');
     expect(response.revision).toBe(7);
   });
+
+  it('parses manual-refresh-required details on 503 responses', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: 'live updates are temporarily disabled to protect availability',
+          manual_refresh_required: true
+        }),
+        {
+          status: 503,
+          headers: {
+            'Content-Type': 'application/json',
+            'Retry-After': '5'
+          }
+        }
+      )
+    );
+
+    await expect(waitForEventUpdate('abc')).rejects.toMatchObject({
+      status: 503,
+      retryAfterMs: 5000,
+      details: {
+        manual_refresh_required: true
+      }
+    });
+  });
 });
 
 describe('api client slug availability contract', () => {

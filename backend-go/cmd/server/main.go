@@ -119,17 +119,21 @@ func main() {
 
 	svc := service.New(repo)
 	h := handlers.NewWithOptions(svc, handlers.HandlerOptions{
-		StreamSoftPerEvent:     cfg.StreamSoftPerEvent,
-		StreamSoftGlobal:       cfg.StreamSoftGlobal,
-		StreamDegradedPerEvent: cfg.StreamDegradedPerEvent,
-		StreamDegradedGlobal:   cfg.StreamDegradedGlobal,
-		StreamMaxPerEvent:      cfg.StreamMaxPerEvent,
-		StreamMaxGlobal:        cfg.StreamMaxGlobal,
-		StreamRetryAfter:       cfg.StreamRetryAfter,
-		StreamDegradedTimeout:  cfg.StreamDegradedTimeout,
-		StreamDegradedRetry:    cfg.StreamDegradedRetry,
-		LockIdempotencyTTL:     cfg.LockIdempotencyTTL,
-		FeedbackRepo:           feedbackRepo,
+		StreamSoftPerEvent:         cfg.StreamSoftPerEvent,
+		StreamSoftGlobal:           cfg.StreamSoftGlobal,
+		StreamDegradedPerEvent:     cfg.StreamDegradedPerEvent,
+		StreamDegradedGlobal:       cfg.StreamDegradedGlobal,
+		StreamMaxPerEvent:          cfg.StreamMaxPerEvent,
+		StreamMaxGlobal:            cfg.StreamMaxGlobal,
+		StreamRetryAfter:           cfg.StreamRetryAfter,
+		StreamDegradedTimeout:      cfg.StreamDegradedTimeout,
+		StreamDegradedRetry:        cfg.StreamDegradedRetry,
+		StreamForceDisableLive:     !cfg.StreamLiveUpdatesEnabled,
+		StreamAutoDisable429Count:  cfg.StreamAutoDisable429Count,
+		StreamAutoDisable429Window: cfg.StreamAutoDisable429Window,
+		StreamAutoDisableDuration:  cfg.StreamAutoDisableDuration,
+		LockIdempotencyTTL:         cfg.LockIdempotencyTTL,
+		FeedbackRepo:               feedbackRepo,
 	})
 
 	binding.EnableDecoderDisallowUnknownFields = true

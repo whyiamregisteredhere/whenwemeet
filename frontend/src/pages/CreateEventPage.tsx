@@ -2742,31 +2742,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         {pick('Selected starts', 'Вибрані старти')}: {selectedSlots.size}
                       </p>
                       {availabilityBlockNotice && <p className="mt-1 text-xs text-emerald-700">{availabilityBlockNotice}</p>}
-                      {planningMode === 'simple' ? (
+                      {isMobileWizard && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setPlanningMode('advanced');
-                            if (isMobileWizard) {
-                              setShowAdvancedGridEditorMobile(true);
-                            }
-                          }}
+                          onClick={() => setShowAdvancedGridEditorMobile((current) => !current)}
                           className="touch-target mt-2 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
                         >
-                          {pick('Switch to advanced mode', 'Перейти в розширений режим')}
+                          {showAdvancedGridEditorMobile
+                            ? pick('Hide advanced grid editor', 'Сховати розширену сітку')
+                            : pick('Switch to advanced grid editor', 'Перейти до розширеної сітки')}
                         </button>
-                      ) : (
-                        isMobileWizard && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAdvancedGridEditorMobile((current) => !current)}
-                            className="touch-target mt-2 rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800"
-                          >
-                            {showAdvancedGridEditorMobile
-                              ? pick('Hide advanced grid editor', 'Сховати розширену сітку')
-                              : pick('Switch to advanced grid editor', 'Перейти до розширеної сітки')}
-                          </button>
-                        )
                       )}
                     </section>
                   )}

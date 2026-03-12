@@ -17,17 +17,21 @@ import (
 const defaultStreamPublishMinInterval = 3 * time.Second
 
 type HandlerOptions struct {
-	StreamSoftPerEvent     int
-	StreamSoftGlobal       int
-	StreamDegradedPerEvent int
-	StreamDegradedGlobal   int
-	StreamMaxPerEvent      int
-	StreamMaxGlobal        int
-	StreamRetryAfter       time.Duration
-	StreamDegradedTimeout  time.Duration
-	StreamDegradedRetry    time.Duration
-	LockIdempotencyTTL     time.Duration
-	FeedbackRepo           repository.FeedbackRepository
+	StreamSoftPerEvent         int
+	StreamSoftGlobal           int
+	StreamDegradedPerEvent     int
+	StreamDegradedGlobal       int
+	StreamMaxPerEvent          int
+	StreamMaxGlobal            int
+	StreamRetryAfter           time.Duration
+	StreamDegradedTimeout      time.Duration
+	StreamDegradedRetry        time.Duration
+	StreamForceDisableLive     bool
+	StreamAutoDisable429Count  int
+	StreamAutoDisable429Window time.Duration
+	StreamAutoDisableDuration  time.Duration
+	LockIdempotencyTTL         time.Duration
+	FeedbackRepo               repository.FeedbackRepository
 }
 
 type Handler struct {
@@ -53,16 +57,20 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 	return &Handler{
 		svc: svc,
 		streams: newEventStreamBroker(eventStreamBrokerOptions{
-			MinInterval:         defaultStreamPublishMinInterval,
-			SoftPerEvent:        opts.StreamSoftPerEvent,
-			SoftGlobal:          opts.StreamSoftGlobal,
-			DegradedPerEvent:    opts.StreamDegradedPerEvent,
-			DegradedGlobal:      opts.StreamDegradedGlobal,
-			MaxPerEvent:         opts.StreamMaxPerEvent,
-			MaxGlobal:           opts.StreamMaxGlobal,
-			RetryAfter:          opts.StreamRetryAfter,
-			DegradedTimeoutHint: opts.StreamDegradedTimeout,
-			DegradedRetryHint:   opts.StreamDegradedRetry,
+			MinInterval:          defaultStreamPublishMinInterval,
+			SoftPerEvent:         opts.StreamSoftPerEvent,
+			SoftGlobal:           opts.StreamSoftGlobal,
+			DegradedPerEvent:     opts.StreamDegradedPerEvent,
+			DegradedGlobal:       opts.StreamDegradedGlobal,
+			MaxPerEvent:          opts.StreamMaxPerEvent,
+			MaxGlobal:            opts.StreamMaxGlobal,
+			RetryAfter:           opts.StreamRetryAfter,
+			DegradedTimeoutHint:  opts.StreamDegradedTimeout,
+			DegradedRetryHint:    opts.StreamDegradedRetry,
+			ForceDisable:         opts.StreamForceDisableLive,
+			AutoDisable429Count:  opts.StreamAutoDisable429Count,
+			AutoDisable429Window: opts.StreamAutoDisable429Window,
+			AutoDisableDuration:  opts.StreamAutoDisableDuration,
 		}),
 		reminders:       newReminderStore(),
 		webhooks:        newWebhookStore(),

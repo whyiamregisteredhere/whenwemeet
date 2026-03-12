@@ -22,6 +22,7 @@ import { ThemeProvider } from '../lib/theme';
 import { EventPage } from '../pages/EventPage';
 import type { EventView } from '../types/api';
 import {
+  ApiError,
   createParticipant,
   deleteCalendarConnection,
   duplicateEvent,
@@ -50,6 +51,18 @@ import {
 } from '../api/client';
 
 vi.mock('../api/client', () => ({
+  ApiError: class ApiError extends Error {
+    status: number;
+    retryAfterMs?: number;
+    details?: Record<string, unknown>;
+    constructor(message: string, status: number, retryAfterMs?: number, details?: Record<string, unknown>) {
+      super(message);
+      this.name = 'ApiError';
+      this.status = status;
+      this.retryAfterMs = retryAfterMs;
+      this.details = details;
+    }
+  },
   createParticipant: vi.fn(),
   deleteCalendarConnection: vi.fn(),
   duplicateEvent: vi.fn(),
@@ -595,6 +608,23 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await new Promise((resolve) => window.setTimeout(resolve, 700));
     expect(mockedWaitForEventUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches to manual refresh mode when backend disables live updates under pressure', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 3 }));
+    mockedWaitForEventUpdate.mockRejectedValue(
+      new ApiError('live updates are temporarily disabled to protect availability', 503, 5000, {
+        manual_refresh_required: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedWaitForEventUpdate).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('button', { name: 'Refresh now' })).toBeInTheDocument();
+    expect(screen.getByText('Live updates paused to protect availability. Refresh for latest.')).toBeInTheDocument();
   });
 
   it('syncs renamed organizer event title into saved organizer events after live refresh', async () => {

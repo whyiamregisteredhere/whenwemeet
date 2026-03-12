@@ -46,6 +46,21 @@ func (h *Handler) streamEvent(c *gin.Context) {
 
 	updates, unsubscribe, pressureHint, subscribeErr := h.streams.Subscribe(slug)
 	if subscribeErr != nil {
+		var disabledErr errLiveUpdatesDisabled
+		if errors.As(subscribeErr, &disabledErr) {
+			retryAfterSeconds := int(disabledErr.RetryAfter().Seconds())
+			if retryAfterSeconds < 1 {
+				retryAfterSeconds = 1
+			}
+			c.Header("Retry-After", strconv.Itoa(retryAfterSeconds))
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error":                   "live updates are temporarily disabled to protect availability",
+				"manual_refresh_required": true,
+				"retry_after_ms":          int(disabledErr.RetryAfter() / time.Millisecond),
+				"degraded_reason":         disabledErr.Reason(),
+			})
+			return
+		}
 		var limitErr errTooManyLongPollWaiters
 		if errors.As(subscribeErr, &limitErr) {
 			retryAfterSeconds := int(limitErr.RetryAfter().Seconds())
@@ -133,6 +148,21 @@ func (h *Handler) longPollEvent(c *gin.Context) {
 	sinceRevision, _ := strconv.ParseUint(strings.TrimSpace(c.Query("since_revision")), 10, 64)
 	updates, unsubscribe, pressureHint, subscribeErr := h.streams.Subscribe(slug)
 	if subscribeErr != nil {
+		var disabledErr errLiveUpdatesDisabled
+		if errors.As(subscribeErr, &disabledErr) {
+			retryAfterSeconds := int(disabledErr.RetryAfter().Seconds())
+			if retryAfterSeconds < 1 {
+				retryAfterSeconds = 1
+			}
+			c.Header("Retry-After", strconv.Itoa(retryAfterSeconds))
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error":                   "live updates are temporarily disabled to protect availability",
+				"manual_refresh_required": true,
+				"retry_after_ms":          int(disabledErr.RetryAfter() / time.Millisecond),
+				"degraded_reason":         disabledErr.Reason(),
+			})
+			return
+		}
 		var limitErr errTooManyLongPollWaiters
 		if errors.As(subscribeErr, &limitErr) {
 			retryAfterSeconds := int(limitErr.RetryAfter().Seconds())

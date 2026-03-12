@@ -96,6 +96,11 @@ Edit `deploy/.env.prod`:
 - `GO_CORS_ORIGINS=https://<your-domain>`
 - `VITE_API_BASE_URL=https://<your-domain>`
 - `VITE_APP_BASE_URL=https://<your-domain>`
+- live-update fail-safe (recommended):
+  - `GO_STREAM_LIVE_UPDATES_ENABLED=true`
+  - `GO_STREAM_AUTO_DISABLE_429_COUNT=120`
+  - `GO_STREAM_AUTO_DISABLE_429_WINDOW=1m`
+  - `GO_STREAM_AUTO_DISABLE_DURATION=5m`
 - optional admin panel auth:
   - `PY_ADMIN_USERNAME=<admin-user>`
   - `PY_ADMIN_PASSWORD=<strong-password>`
@@ -213,6 +218,11 @@ Edit `.env` (minimum production values):
 - `GO_CORS_ORIGINS=https://your-domain.com`
 - `PY_CORS_ORIGINS=https://your-domain.com`
 - `GO_TRUSTED_PROXIES=<your reverse proxy CIDR list>` (if using proxy/CDN)
+- live-update fail-safe (recommended):
+  - `GO_STREAM_LIVE_UPDATES_ENABLED=true`
+  - `GO_STREAM_AUTO_DISABLE_429_COUNT=120`
+  - `GO_STREAM_AUTO_DISABLE_429_WINDOW=1m`
+  - `GO_STREAM_AUTO_DISABLE_DURATION=5m`
 - optional calendar connect (advanced overlay):
   - `GO_CALENDAR_GOOGLE_CLIENT_ID`, `GO_CALENDAR_GOOGLE_CLIENT_SECRET`, `GO_CALENDAR_GOOGLE_REDIRECT_URI`
   - `GO_CALENDAR_OUTLOOK_CLIENT_ID`, `GO_CALENDAR_OUTLOOK_CLIENT_SECRET`, `GO_CALENDAR_OUTLOOK_REDIRECT_URI`
@@ -245,6 +255,18 @@ Reload Caddy:
 
 ```bash
 sudo systemctl reload caddy
+```
+
+## Cloudflare hardening + monitoring
+
+Production checklist:
+
+- [docs/CLOUDFLARE_HARDENING_CHECKLIST.md](docs/CLOUDFLARE_HARDENING_CHECKLIST.md)
+
+Quick monitor command:
+
+```bash
+./tools/monitor_live_sync.sh https://your-domain.com
 ```
 
 ## 5. Enable Analytics (GA4, optional)
