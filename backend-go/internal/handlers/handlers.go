@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"commontime-go/internal/middleware"
 	"commontime-go/internal/repository"
 	"commontime-go/internal/service"
 
@@ -30,6 +31,8 @@ type HandlerOptions struct {
 	StreamAutoDisable429Count  int
 	StreamAutoDisable429Window time.Duration
 	StreamAutoDisableDuration  time.Duration
+	RuntimeMetrics             *middleware.RuntimeMetrics
+	RuntimeStreamShedRetry     time.Duration
 	LockIdempotencyTTL         time.Duration
 	FeedbackRepo               repository.FeedbackRepository
 }
@@ -47,6 +50,8 @@ type Handler struct {
 	webhookHTTP     *http.Client
 	lockIdempotency *idempotencyStore
 	feedback        repository.FeedbackRepository
+	runtimeMetrics  *middleware.RuntimeMetrics
+	streamShedRetry time.Duration
 }
 
 func New(svc *service.Service) *Handler {
@@ -54,6 +59,10 @@ func New(svc *service.Service) *Handler {
 }
 
 func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
+	streamShedRetry := opts.RuntimeStreamShedRetry
+	if streamShedRetry <= 0 {
+		streamShedRetry = 5 * time.Second
+	}
 	return &Handler{
 		svc: svc,
 		streams: newEventStreamBroker(eventStreamBrokerOptions{
@@ -82,6 +91,8 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 		webhookHTTP:     &http.Client{},
 		lockIdempotency: newIdempotencyStore(opts.LockIdempotencyTTL),
 		feedback:        opts.FeedbackRepo,
+		runtimeMetrics:  opts.RuntimeMetrics,
+		streamShedRetry: streamShedRetry,
 	}
 }
 
@@ -136,10 +147,14 @@ func (h *Handler) Register(r *gin.Engine) {
 }
 
 func (h *Handler) healthz(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
+	response := gin.H{
 		"status": "ok",
 		"stream": h.streams.Stats(),
-	})
+	}
+	if h.runtimeMetrics != nil {
+		response["runtime"] = h.runtimeMetrics.Snapshot()
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *Handler) createEvent(c *gin.Context) {

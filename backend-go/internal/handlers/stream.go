@@ -19,7 +19,32 @@ const (
 	longPollMaxTimeout      = 45 * time.Second
 )
 
+func (h *Handler) maybeShedLiveUpdateRequest(c *gin.Context) bool {
+	if h.runtimeMetrics == nil || !h.runtimeMetrics.ShouldShedStream() {
+		return false
+	}
+	retryAfter := h.streamShedRetry
+	if retryAfter <= 0 {
+		retryAfter = 5 * time.Second
+	}
+	retryAfterSeconds := int(retryAfter.Seconds())
+	if retryAfterSeconds < 1 {
+		retryAfterSeconds = 1
+	}
+	c.Header("Retry-After", strconv.Itoa(retryAfterSeconds))
+	c.JSON(http.StatusServiceUnavailable, gin.H{
+		"error":                   "live updates are temporarily disabled to protect availability",
+		"manual_refresh_required": true,
+		"retry_after_ms":          int(retryAfter / time.Millisecond),
+		"degraded_reason":         "inflight_shed",
+	})
+	return true
+}
+
 func (h *Handler) streamEvent(c *gin.Context) {
+	if h.maybeShedLiveUpdateRequest(c) {
+		return
+	}
 	slug := strings.TrimSpace(c.Param("slug"))
 	if slug == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid slug"})
@@ -129,6 +154,9 @@ func parseLongPollTimeout(raw string) time.Duration {
 }
 
 func (h *Handler) longPollEvent(c *gin.Context) {
+	if h.maybeShedLiveUpdateRequest(c) {
+		return
+	}
 	startedAt := time.Now()
 	defer func() {
 		h.streams.ObserveLongPollDuration(time.Since(startedAt))

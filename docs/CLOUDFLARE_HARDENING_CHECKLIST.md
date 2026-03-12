@@ -82,6 +82,9 @@ Use `/healthz` as primary live-sync monitor:
 - `stream.active_waiters_global`
 - `stream.long_poll_429_recent`
 - `stream.long_poll_p95_ms`
+- `runtime.stream_shed_mode`
+- `runtime.in_flight`
+- `runtime.total_5xx` and `runtime.last_5xx`
 
 Included helper:
 

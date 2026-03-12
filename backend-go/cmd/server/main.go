@@ -118,6 +118,9 @@ func main() {
 	}
 
 	svc := service.New(repo)
+	runtimeMetrics := middleware.NewRuntimeMetrics(middleware.RuntimeMetricsOptions{
+		StreamShedInFlightThreshold: cfg.RuntimeStreamShedInFlight,
+	})
 	h := handlers.NewWithOptions(svc, handlers.HandlerOptions{
 		StreamSoftPerEvent:         cfg.StreamSoftPerEvent,
 		StreamSoftGlobal:           cfg.StreamSoftGlobal,
@@ -132,6 +135,8 @@ func main() {
 		StreamAutoDisable429Count:  cfg.StreamAutoDisable429Count,
 		StreamAutoDisable429Window: cfg.StreamAutoDisable429Window,
 		StreamAutoDisableDuration:  cfg.StreamAutoDisableDuration,
+		RuntimeMetrics:             runtimeMetrics,
+		RuntimeStreamShedRetry:     cfg.RuntimeStreamShedRetry,
 		LockIdempotencyTTL:         cfg.LockIdempotencyTTL,
 		FeedbackRepo:               feedbackRepo,
 	})
@@ -141,6 +146,7 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(middleware.RequestLog(logger))
+	r.Use(runtimeMetrics.Middleware())
 	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		logger.Error("invalid TRUSTED_PROXIES value", "error", err)
 		os.Exit(1)

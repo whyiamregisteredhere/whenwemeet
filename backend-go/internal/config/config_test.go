@@ -114,6 +114,12 @@ func TestLoad_RouteRateLimitDefaults(t *testing.T) {
 	if cfg.StreamAutoDisable429Count <= 0 {
 		t.Fatalf("expected positive auto-disable threshold by default, got %d", cfg.StreamAutoDisable429Count)
 	}
+	if cfg.RuntimeStreamShedInFlight <= 0 {
+		t.Fatalf("expected positive runtime stream shed threshold by default, got %d", cfg.RuntimeStreamShedInFlight)
+	}
+	if cfg.RuntimeStreamShedRetry <= 0 {
+		t.Fatalf("expected positive runtime stream shed retry, got %s", cfg.RuntimeStreamShedRetry)
+	}
 }
 
 func TestLoad_RouteRateLimitEnvOverrides(t *testing.T) {
@@ -152,6 +158,20 @@ func TestLoad_StreamAutoDisableConfigValidation(t *testing.T) {
 		t.Fatalf("expected validation error for zero STREAM_AUTO_DISABLE_429_WINDOW")
 	}
 	if err.Error() != "STREAM_AUTO_DISABLE_429_WINDOW must be > 0" {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestLoad_RuntimeStreamShedConfigValidation(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("RUNTIME_STREAM_SHED_INFLIGHT", "-1")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatalf("expected validation error for negative RUNTIME_STREAM_SHED_INFLIGHT")
+	}
+	if err.Error() != "RUNTIME_STREAM_SHED_INFLIGHT must be >= 0" {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

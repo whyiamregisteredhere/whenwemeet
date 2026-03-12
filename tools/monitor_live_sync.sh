@@ -4,6 +4,7 @@ set -euo pipefail
 BASE_URL="${1:-${BASE_URL:-http://localhost:8080}}"
 WARN_WAITERS_GLOBAL="${WARN_WAITERS_GLOBAL:-2000}"
 WARN_LONG_POLL_429_RECENT="${WARN_LONG_POLL_429_RECENT:-40}"
+WARN_IN_FLIGHT="${WARN_IN_FLIGHT:-600}"
 
 health_json="$(curl -fsS "${BASE_URL%/}/healthz")"
 
@@ -15,11 +16,22 @@ if command -v jq >/dev/null 2>&1; then
   waiters_global="$(jq -r '.stream.active_waiters_global // 0' <<<"${health_json}")"
   long_poll_429_recent="$(jq -r '.stream.long_poll_429_recent // 0' <<<"${health_json}")"
   long_poll_p95_ms="$(jq -r '.stream.long_poll_p95_ms // 0' <<<"${health_json}")"
+  stream_shed_mode="$(jq -r '.runtime.stream_shed_mode // false' <<<"${health_json}")"
+  in_flight="$(jq -r '.runtime.in_flight // 0' <<<"${health_json}")"
+  total_5xx="$(jq -r '.runtime.total_5xx // 0' <<<"${health_json}")"
 
-  echo "status=${status} live_updates_disabled=${disabled} waiters_global=${waiters_global} long_poll_429_recent=${long_poll_429_recent} long_poll_p95_ms=${long_poll_p95_ms}"
+  echo "status=${status} live_updates_disabled=${disabled} stream_shed_mode=${stream_shed_mode} in_flight=${in_flight} waiters_global=${waiters_global} long_poll_429_recent=${long_poll_429_recent} long_poll_p95_ms=${long_poll_p95_ms} total_5xx=${total_5xx}"
   if [[ "${disabled}" == "true" ]]; then
     echo "ALERT: live updates disabled (reason=${reason} until=${disabled_until})"
     exit 2
+  fi
+  if [[ "${stream_shed_mode}" == "true" ]]; then
+    echo "ALERT: runtime stream shed mode is active"
+    exit 5
+  fi
+  if (( in_flight >= WARN_IN_FLIGHT )); then
+    echo "ALERT: in_flight=${in_flight} >= ${WARN_IN_FLIGHT}"
+    exit 6
   fi
   if (( waiters_global >= WARN_WAITERS_GLOBAL )); then
     echo "ALERT: active_waiters_global=${waiters_global} >= ${WARN_WAITERS_GLOBAL}"

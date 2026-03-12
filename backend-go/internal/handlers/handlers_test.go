@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"commontime-go/internal/middleware"
 	"commontime-go/internal/models"
 	"commontime-go/internal/repository"
 	"commontime-go/internal/service"
@@ -670,6 +671,9 @@ func newHandlersTestRouterWithOptions(opts HandlerOptions) (*gin.Engine, *handle
 	svc := service.New(repo)
 	h := NewWithOptions(svc, opts)
 	r := gin.New()
+	if opts.RuntimeMetrics != nil {
+		r.Use(opts.RuntimeMetrics.Middleware())
+	}
 	h.Register(r)
 	return r, repo, h
 }
@@ -1276,6 +1280,25 @@ func TestDownloadICS_InteroperabilityFieldsAndMultipleEvents(t *testing.T) {
 	}
 }
 
+func TestHealthz_IncludesRuntimeMetricsWhenConfigured(t *testing.T) {
+	metrics := middleware.NewRuntimeMetrics(middleware.RuntimeMetricsOptions{})
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		RuntimeMetrics: metrics,
+	})
+
+	resp := performRequest(r, http.MethodGet, "/healthz", "")
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode healthz: %v body=%s", err, resp.Body.String())
+	}
+	if _, ok := parsed["runtime"]; !ok {
+		t.Fatalf("expected runtime section in healthz, body=%s", resp.Body.String())
+	}
+}
+
 func TestGetEvent_PublicViewRedactsParticipantNames(t *testing.T) {
 	r := newHandlersTestRouter()
 	slug, _ := createEventForHandlersTest(t, r)
@@ -1594,6 +1617,38 @@ func TestStreamEvent_ReturnsManualRefreshWhenLiveUpdatesDisabled(t *testing.T) {
 	}
 	if retryAfter := resp.Header().Get("Retry-After"); retryAfter == "" {
 		t.Fatalf("expected Retry-After header, got empty")
+	}
+}
+
+func TestLongPollEvent_ReturnsManualRefreshWhenShedModeEnabled(t *testing.T) {
+	metrics := middleware.NewRuntimeMetrics(middleware.RuntimeMetricsOptions{
+		StreamShedInFlightThreshold: 1,
+	})
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		RuntimeMetrics:         metrics,
+		RuntimeStreamShedRetry: 6 * time.Second,
+	})
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodGet, fmt.Sprintf("/api/events/%s/long-poll?timeout_ms=20", slug), "")
+	if resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if retryAfter := resp.Header().Get("Retry-After"); retryAfter != "6" {
+		t.Fatalf("expected Retry-After=6, got %q", retryAfter)
+	}
+	var parsed struct {
+		ManualRefreshRequired bool   `json:"manual_refresh_required"`
+		DegradedReason        string `json:"degraded_reason"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode response: %v body=%s", err, resp.Body.String())
+	}
+	if !parsed.ManualRefreshRequired {
+		t.Fatalf("expected manual_refresh_required=true, body=%s", resp.Body.String())
+	}
+	if parsed.DegradedReason != "inflight_shed" {
+		t.Fatalf("expected inflight_shed reason, got %q", parsed.DegradedReason)
 	}
 }
 

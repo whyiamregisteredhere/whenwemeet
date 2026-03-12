@@ -45,6 +45,8 @@ type Config struct {
 	StreamAutoDisable429Count  int
 	StreamAutoDisable429Window time.Duration
 	StreamAutoDisableDuration  time.Duration
+	RuntimeStreamShedInFlight  int
+	RuntimeStreamShedRetry     time.Duration
 	LockIdempotencyTTL         time.Duration
 }
 
@@ -88,6 +90,8 @@ func Load() (Config, error) {
 		StreamAutoDisable429Count:  getEnvInt("STREAM_AUTO_DISABLE_429_COUNT", 120),
 		StreamAutoDisable429Window: getEnvDuration("STREAM_AUTO_DISABLE_429_WINDOW", 1*time.Minute),
 		StreamAutoDisableDuration:  getEnvDuration("STREAM_AUTO_DISABLE_DURATION", 5*time.Minute),
+		RuntimeStreamShedInFlight:  getEnvInt("RUNTIME_STREAM_SHED_INFLIGHT", 300),
+		RuntimeStreamShedRetry:     getEnvDuration("RUNTIME_STREAM_SHED_RETRY", 5*time.Second),
 		LockIdempotencyTTL:         getEnvDuration("LOCK_IDEMPOTENCY_TTL", 10*time.Minute),
 	}
 
@@ -158,6 +162,12 @@ func Load() (Config, error) {
 		if cfg.StreamAutoDisableDuration <= 0 {
 			return Config{}, fmt.Errorf("STREAM_AUTO_DISABLE_DURATION must be > 0")
 		}
+	}
+	if cfg.RuntimeStreamShedInFlight < 0 {
+		return Config{}, fmt.Errorf("RUNTIME_STREAM_SHED_INFLIGHT must be >= 0")
+	}
+	if cfg.RuntimeStreamShedRetry <= 0 {
+		return Config{}, fmt.Errorf("RUNTIME_STREAM_SHED_RETRY must be > 0")
 	}
 	if cfg.LockIdempotencyTTL <= 0 {
 		return Config{}, fmt.Errorf("LOCK_IDEMPOTENCY_TTL must be > 0")
