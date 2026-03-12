@@ -2679,7 +2679,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <p>{pick('No final slot was selected.', 'Фінальний слот не був обраний.')}</p>
         </div>
       )}
-      {lockedSlotStartUTCList.length > 0 && (
+      {lockedSlotStartUTCList.length > 0 && !isOrganizerView && (
         <>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <a
@@ -3094,7 +3094,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         </button>
         <p className="mt-2 text-xs text-slate-600">
           {view.event.is_locked
-            ? pick('Send the chosen time, calendar links, or QR from one place.', 'Надішліть обраний час, календарні посилання або QR з одного місця.')
+            ? pick('Send the chosen time, calendar links, or final answer image from one place.', 'Надішліть обраний час, календарні посилання або зображення фінальної відповіді з одного місця.')
             : pick('Copy link, share, email invite, or QR from one place.', 'Копіюйте посилання, діліться, надсилайте email або QR з одного місця.')}
         </p>
         {!showShareSheet && (
@@ -3131,6 +3131,49 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             >
               {pick('QR code', 'QR-код')}
             </button>
+            {view.event.is_locked && lockedSlotStartUTCList.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void onExportResultsImage()}
+                  disabled={exportingResultsImage}
+                  className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink disabled:opacity-50"
+                >
+                  {exportingResultsImage ? pick('Exporting...', 'Експорт...') : pick('Share final answer PNG', 'Поділитися фінальною відповіддю у PNG')}
+                </button>
+                <a
+                  href={icsUrl(slug)}
+                  onClick={() =>
+                    trackEvent('ics_downloaded', {
+                      event_slug: slug
+                    })
+                  }
+                  className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+                >
+                  {pick('Download ICS', 'Завантажити ICS')}
+                </a>
+                {googleAddCalendarURL && (
+                  <a
+                    href={googleAddCalendarURL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+                  >
+                    {pick('Add to Google', 'Додати в Google')}
+                  </a>
+                )}
+                {outlookAddCalendarURL && (
+                  <a
+                    href={outlookAddCalendarURL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+                  >
+                    {pick('Add to Outlook', 'Додати в Outlook')}
+                  </a>
+                )}
+              </>
+            )}
           </div>
         )}
         {!view.event.is_locked && duplicatePollEnabled && (
@@ -3147,6 +3190,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
         {shareStatus === 'error' && (
           <p className="mt-2 text-xs text-rose-700">{pick('Copy failed in this browser.', 'Копіювання не вдалося у цьому браузері.')}</p>
+        )}
+        {view.event.is_locked && resultsExportStatus === 'done' && (
+          <p className="mt-2 text-xs text-emerald-700">
+            {pick('Final answer PNG downloaded.', 'PNG фінальної відповіді завантажено.')}
+          </p>
+        )}
+        {view.event.is_locked && resultsExportStatus === 'error' && (
+          <p className="mt-2 text-xs text-rose-700">{pick('Failed to export PNG.', 'Не вдалося експортувати PNG.')}</p>
         )}
       </section>
     </section>
@@ -3567,6 +3618,77 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     </details>
   ) : null;
 
+  const slotVotersPanel = isOrganizerView ? (
+    <details data-testid="slot-voters-panel" className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
+        {pick('Slot voters', 'Голоси по слотах')}
+      </summary>
+      <p className="mt-2 text-[11px] text-slate-500">
+        {pick('Names update live as people vote.', 'Імена оновлюються наживо, коли люди голосують.')}
+      </p>
+      <DeferredMount
+        testId="slot-voters-lazy-section"
+        className="defer-render mt-3"
+        rootMargin="340px 0px"
+        minHeight={280}
+        placeholder={
+          <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-emerald-100 bg-canvas/40 text-xs text-slate-600">
+            {pick('Loading slot voter details...', 'Завантаження деталей голосів...')}
+          </div>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {slotChoices.map((slot) => {
+            const voters = slotVotes[slot.slot_start_utc] || [];
+            return (
+              <div key={slot.slot_start_utc} className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
+                <p className="text-[11px] font-semibold text-slate-700">
+                  {formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {pick('Voters', 'Голосів')}: {voters.length}
+                </p>
+                {voters.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {voters.map((voter) => (
+                      <span
+                        key={`${slot.slot_start_utc}-${voter.participant_id}`}
+                        className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-800"
+                      >
+                        {voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-[11px] text-slate-400">{pick('No votes yet', 'Ще немає голосів')}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </DeferredMount>
+    </details>
+  ) : null;
+
+  const lockedOrganizerHistoryPanel = isOrganizerView && view.event.is_locked ? (
+    <details data-testid="locked-organizer-history-panel" className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
+        {pick('History & management', 'Історія та керування')}
+      </summary>
+      <p className="mt-2 text-[11px] text-slate-500">
+        {pick(
+          'Review the original poll details only if you need to inspect the voting history or rename this event.',
+          'Переглядайте початкові деталі опитування лише якщо потрібно перевірити історію голосування або перейменувати цю подію.'
+        )}
+      </p>
+      <div className="mt-3 space-y-3">
+        {organizerOverviewPanel}
+        {slotVotersPanel}
+        {organizerToolsPanel}
+      </div>
+    </details>
+  ) : null;
+
   return (
     <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
       <div className="mx-auto max-w-[1920px] space-y-4">
@@ -3725,8 +3847,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </details>
         )}
 
-        {!isOrganizerDesktopLayout && organizerOverviewPanel}
-        {!isOrganizerDesktopLayout && organizerToolsPanel}
+        {!isOrganizerDesktopLayout && !view.event.is_locked && organizerOverviewPanel}
+        {!isOrganizerDesktopLayout && !view.event.is_locked && organizerToolsPanel}
 
         {isLockedParticipantMobile && (
           <section className="space-y-3">
@@ -3960,6 +4082,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 renderAvailabilityGrid(false)
               )}
             </div>
+          </section>
+        ) : isOrganizerDesktopLayout && view.event.is_locked ? (
+          <section className="space-y-3">
+            {lockedOrganizerCompactSummary}
+            {gridSurface}
           </section>
         ) : !isLockedParticipantMobile ? (
           <section
@@ -4263,7 +4390,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 {joinNotificationCard}
                 </>
                 )}
-                {isOrganizerDesktopLayout && shareResultsEnabled && (
+                {isOrganizerDesktopLayout && shareResultsEnabled && !view.event.is_locked && (
                   <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -4462,7 +4589,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        {shareResultsEnabled && (((isOrganizerView && !isOrganizerDesktopLayout) || (!isOrganizerView && (credentials || view.event.is_locked)))) && (
+        {shareResultsEnabled && ((((isOrganizerView && !isOrganizerDesktopLayout) && !view.event.is_locked) || (!isOrganizerView && (credentials || view.event.is_locked)))) && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -4502,64 +4629,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        {isOrganizerView && (
-          <details data-testid="slot-voters-panel" className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
-            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
-              {pick('Slot voters', 'Голоси по слотах')}
-            </summary>
-            <p className="mt-2 text-[11px] text-slate-500">
-              {pick('Names update live as people vote.', 'Імена оновлюються наживо, коли люди голосують.')}
-            </p>
-            <DeferredMount
-              testId="slot-voters-lazy-section"
-              className="defer-render mt-3"
-              rootMargin="340px 0px"
-              minHeight={280}
-              placeholder={
-                <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-emerald-100 bg-canvas/40 text-xs text-slate-600">
-                  {pick('Loading slot voter details...', 'Завантаження деталей голосів...')}
-                </div>
-              }
-            >
-              <div className="grid gap-3 sm:grid-cols-2">
-                {slotChoices.map((slot) => {
-                  const voters = slotVotes[slot.slot_start_utc] || [];
-                  return (
-                    <div key={slot.slot_start_utc} className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
-                      <p className="text-[11px] font-semibold text-slate-700">
-                        {formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
-                      </p>
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        {pick('Voters', 'Голосів')}: {voters.length}
-                      </p>
-                      {voters.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {voters.map((voter) => (
-                            <span
-                              key={`${slot.slot_start_utc}-${voter.participant_id}`}
-                              className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-800"
-                            >
-                              {voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="mt-2 text-[11px] text-slate-400">{pick('No votes yet', 'Ще немає голосів')}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </DeferredMount>
-          </details>
-        )}
-
-        {isOrganizerView && isOrganizerDesktopLayout && view.event.is_locked && (
-          <section className="space-y-3">
-            {organizerOverviewPanel}
-            {organizerToolsPanel}
-          </section>
-        )}
+        {isOrganizerView && !view.event.is_locked && slotVotersPanel}
+        {lockedOrganizerHistoryPanel}
 
         {showShareSheet && (
           <>

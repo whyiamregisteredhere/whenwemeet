@@ -31,6 +31,12 @@ const projects = useDeviceMatrix
         }
       },
       {
+        name: 'tablet-safari',
+        use: {
+          ...devices['iPad Pro 11 landscape']
+        }
+      },
+      {
         name: 'mobile-safari',
         use: {
           ...devices['iPhone 14']

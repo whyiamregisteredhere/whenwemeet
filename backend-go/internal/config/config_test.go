@@ -2,6 +2,35 @@ package config
 
 import "testing"
 
+func TestLoad_DefaultCORSOriginsCoverLocalDevHosts(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("CORS_ORIGINS", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+
+	expected := map[string]bool{
+		"http://localhost:5173": true,
+		"http://127.0.0.1:5173": true,
+		"http://localhost:4173": true,
+		"http://127.0.0.1:4173": true,
+	}
+
+	if len(cfg.CORSOrigins) < len(expected) {
+		t.Fatalf("expected at least %d default origins, got %d: %v", len(expected), len(cfg.CORSOrigins), cfg.CORSOrigins)
+	}
+
+	for _, origin := range cfg.CORSOrigins {
+		delete(expected, origin)
+	}
+	if len(expected) > 0 {
+		t.Fatalf("missing expected default CORS origins: %v", expected)
+	}
+}
+
 func TestLoad_FileRepoSyncRequiresTarget(t *testing.T) {
 	t.Setenv("STORAGE_BACKEND", "file")
 	t.Setenv("FILE_REPO_PATH", "data/events-store.json")

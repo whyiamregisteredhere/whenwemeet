@@ -58,7 +58,7 @@ func Load() (Config, error) {
 		FileRepoSyncTarget:        strings.TrimSpace(getEnv("FILE_REPO_SYNC_TARGET", "")),
 		FileRepoSnapshotSyncEvery: getEnvDuration("FILE_REPO_SNAPSHOT_SYNC_EVERY", 10*time.Minute),
 		FileRepoWALSyncEvery:      getEnvDuration("FILE_REPO_WAL_SYNC_EVERY", 1*time.Minute),
-		CORSOrigins:               splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173")),
+		CORSOrigins:               splitCSV(getEnv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173")),
 		TrustedProxies:            splitCSV(getEnv("TRUSTED_PROXIES", "")),
 		RateLimitRPS:              baseRateLimitRPS,
 		RateLimitBurst:            baseRateLimitBurst,

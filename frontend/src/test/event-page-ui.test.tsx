@@ -1561,8 +1561,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const panel = await screen.findByTestId('organizer-share-panel');
     expect(within(panel).getByText('Final answer distribution')).toBeInTheDocument();
     expect(within(panel).getByText('Voting is closed. Share the final answer so everyone can add it to calendar.')).toBeInTheDocument();
-    expect(within(panel).getByText('Send the chosen time, calendar links, or QR from one place.')).toBeInTheDocument();
+    expect(within(panel).getByText('Send the chosen time, calendar links, or final answer image from one place.')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Share the final answer' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Share final answer PNG' })).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: 'Download ICS' })).toBeInTheDocument();
+    expect(screen.queryByText('Share results')).not.toBeInTheDocument();
   });
 
   it('collapses locked organizer status into the compact summary row instead of the open poll shell', async () => {
@@ -1585,6 +1588,29 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText('Poll status')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close voting' })).not.toBeInTheDocument();
     expect(screen.getByTestId('organizer-share-panel')).toBeInTheDocument();
+  });
+
+  it('moves locked organizer history and management behind a collapsed disclosure', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        isLocked: true,
+        participantCount: 2,
+        lockedSlotStartUTC: SLOT_START,
+        lockedSlotEndUTC: SLOT_END,
+        lockedSlotStartUTCList: [SLOT_START]
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByTestId('locked-organizer-history-panel')).toBeInTheDocument();
+    expect(screen.getByText('History & management')).toBeInTheDocument();
+    expect(screen.getByText('Event overview')).not.toBeVisible();
+    expect(screen.getByText('Slot voters')).not.toBeVisible();
+    expect(screen.getByText('Tools & integrations')).not.toBeVisible();
   });
 
   it('keeps organizer desktop side rail focused on organizer controls instead of participant join fields', async () => {

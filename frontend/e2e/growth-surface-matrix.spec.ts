@@ -40,7 +40,21 @@ async function stabilize(page: Page): Promise<void> {
       document.activeElement.blur();
     }
   }).catch(() => undefined);
-  await page.waitForLoadState('networkidle');
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForTimeout(80);
+}
+
+async function clearClientState(page: Page): Promise<void> {
+  await page.context().clearCookies();
+  await page.goto(FRONTEND_BASE, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    try {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+    } catch {
+      // ignore storage failures
+    }
+  });
 }
 
 async function waitForParticipantSurface(page: Page, title: string): Promise<void> {
@@ -66,6 +80,13 @@ async function waitForParticipantSurface(page: Page, title: string): Promise<voi
       })
     )
   );
+}
+
+async function waitForLockedOrganizerSurface(page: Page, title: string): Promise<void> {
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(page.getByTestId('final-answer-card')).toBeVisible();
+  await expect(page.getByTestId('organizer-share-panel')).toBeVisible();
+  await expect(page.getByText('Failed to fetch')).toHaveCount(0);
 }
 
 async function shot(page: Page, testInfo: TestInfo, fileName: string): Promise<void> {
@@ -285,15 +306,12 @@ test.describe('growth surface screenshot matrix', () => {
 
     await saveOrganizerToken(page, lockedEvent.slug, lockedEvent.organizerToken);
     await page.goto(`${FRONTEND_BASE}/e/${lockedEvent.slug}`);
+    await waitForLockedOrganizerSurface(page, 'Final answer demo');
     await shot(page, testInfo, '04-organizer-locked-final-answer.png');
 
+    await clearClientState(page);
     await page.goto(`${FRONTEND_BASE}/e/${lockedEvent.slug}`);
-    await page.evaluate((slug) => {
-      const key = `commontime:org:${slug}`;
-      window.localStorage.removeItem(key);
-      document.cookie = `ct_${encodeURIComponent(key)}=; Max-Age=0; Path=/; SameSite=Lax`;
-    }, lockedEvent.slug);
-    await page.reload();
+    await expect(page.getByTestId('final-answer-card')).toBeVisible();
     await shot(page, testInfo, '05-participant-locked-final-answer.png');
   });
 
