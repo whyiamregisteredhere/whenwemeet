@@ -373,8 +373,8 @@ export function AboutPage() {
         <section className="overflow-hidden rounded-[32px] border border-emerald-200 bg-white shadow-panel">
           <div className="relative p-6 sm:p-8 lg:p-10">
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(16,185,129,0.16),_transparent_34%),radial-gradient(circle_at_bottom_left,_rgba(20,184,166,0.12),_transparent_28%)]" />
-            <div className="relative flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
-              <div className="min-w-0 max-w-3xl">
+            <div className="relative grid gap-8 xl:grid-cols-[minmax(0,1.25fr)_390px] xl:items-start">
+              <div className="min-w-0 max-w-4xl">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">{copy.badge}</p>
                 <h1 className="mt-3 max-w-4xl font-display text-[38px] leading-[0.94] tracking-[-0.04em] text-ink sm:text-[54px] lg:text-[72px]">
                   {copy.heroTitle}
@@ -399,36 +399,100 @@ export function AboutPage() {
                     {copy.guideCta}
                   </Link>
                 </div>
+                <div className="mt-8 grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-3xl border border-emerald-100 bg-white/85 p-4 shadow-panel">
+                    <div className="rounded-2xl border border-emerald-100 bg-canvas/70 p-4">
+                      <div className="flex gap-2">
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800">Mon</span>
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800">Tue</span>
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800">Wed</span>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <div className="h-9 rounded-xl border border-emerald-100 bg-white" />
+                        <div className="h-9 rounded-xl border border-emerald-100 bg-white" />
+                        <div className="h-9 rounded-xl border border-emerald-100 bg-white" />
+                        <div className="h-9 rounded-xl border border-emerald-100 bg-emerald-100" />
+                      </div>
+                    </div>
+                    <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.simpleTitle}</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-700">{copy.simpleBody}</p>
+                  </div>
+                  <div className="rounded-3xl border border-cyan-200 bg-cyan-50/70 p-4 shadow-panel">
+                    <div className="rounded-2xl border border-cyan-100 bg-white/80 p-4">
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                        <span>UTC</span>
+                        <span>Local</span>
+                      </div>
+                      <div className="mt-3 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <div className="h-3 w-14 rounded-full bg-cyan-200" />
+                          <div className="h-3 flex-1 rounded-full bg-cyan-100" />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="h-3 w-14 rounded-full bg-cyan-200" />
+                          <div className="h-3 flex-1 rounded-full bg-emerald-200" />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="h-3 w-14 rounded-full bg-cyan-200" />
+                          <div className="h-3 flex-1 rounded-full bg-cyan-100" />
+                        </div>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.proofCards[1].title}</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-700">{copy.proofCards[1].body}</p>
+                  </div>
+                  <div className="rounded-3xl border border-amber-200 bg-amber-50/70 p-4 shadow-panel">
+                    <div className="rounded-2xl border border-amber-100 bg-white/80 p-4">
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">Final answer</div>
+                        <div className="mt-2 h-4 w-3/4 rounded-full bg-emerald-200" />
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <div className="h-9 rounded-xl bg-accent/90" />
+                          <div className="h-9 rounded-xl border border-emerald-200 bg-white" />
+                        </div>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.proofCards[2].title}</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-700">{copy.proofCards[2].body}</p>
+                  </div>
+                </div>
               </div>
 
-              <div className="relative w-full max-w-[380px] shrink-0 rounded-[28px] border border-emerald-200 bg-white/90 p-4 shadow-panel backdrop-blur xl:sticky xl:top-6">
-                <div className="grid gap-3">
+              <div className="relative w-full rounded-[28px] border border-emerald-200 bg-white/90 p-4 shadow-panel backdrop-blur xl:sticky xl:top-6">
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start xl:grid-cols-1">
                   <LanguageSwitcher />
                   <ThemeSwitcher className="justify-self-start" />
                 </div>
-                <div className="mt-4 space-y-3">
-                  <div className="rounded-2xl border border-emerald-100 bg-canvas/60 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.simpleTitle}</p>
-                    <p className="mt-2 text-sm text-slate-700">{copy.simpleBody}</p>
+                <div className="mt-4 rounded-3xl border border-emerald-100 bg-canvas/65 p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.proofTitle}</p>
+                  <div className="mt-4 space-y-3">
+                    {copy.proofCards.map((card, index) => (
+                      <div key={card.title} className={`rounded-2xl border p-4 ${index === 0 ? 'border-emerald-100 bg-white' : index === 1 ? 'border-cyan-100 bg-cyan-50/70' : 'border-amber-100 bg-amber-50/70'}`}>
+                        <p className="text-sm font-semibold text-ink">{card.title}</p>
+                        <p className="mt-1 text-sm leading-6 text-slate-700">{card.body}</p>
+                      </div>
+                    ))}
                   </div>
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.advancedTitle}</p>
-                    <p className="mt-2 text-sm text-slate-700">{copy.advancedBody}</p>
+                  <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                    <p className="text-sm font-medium leading-6 text-emerald-900">{copy.socialProof}</p>
+                  </div>
+                  <div className="mt-5 flex flex-col gap-3">
+                    <Link to="/" className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-5 text-sm font-semibold text-white">
+                      {copy.createCta}
+                    </Link>
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                      <Link to="/alternatives/when2meet" className="inline-flex h-11 items-center justify-center rounded-xl border border-emerald-300 bg-white px-5 text-sm font-semibold text-emerald-800">
+                        {copy.compareCta}
+                      </Link>
+                      <Link to="/guides/timezone" className="inline-flex h-11 items-center justify-center rounded-xl border border-emerald-200 bg-white px-5 text-sm font-semibold text-slate-700">
+                        {copy.guideCta}
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </section>
-
-        <section className="grid gap-4 lg:grid-cols-3">
-          {copy.proofCards.map((card, index) => (
-            <article key={card.title} className={`rounded-3xl border p-5 shadow-panel ${index === 0 ? 'border-emerald-200 bg-white' : index === 1 ? 'border-cyan-200 bg-cyan-50/50' : 'border-amber-200 bg-amber-50/50'}`}>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.proofTitle}</p>
-              <h2 className="mt-3 font-display text-[28px] leading-tight tracking-[-0.02em] text-ink">{card.title}</h2>
-              <p className="mt-2 text-sm leading-6 text-slate-700">{card.body}</p>
-            </article>
-          ))}
         </section>
 
         <section className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
@@ -477,6 +541,24 @@ export function AboutPage() {
               </Link>
             </div>
           </article>
+        </section>
+
+        <section className="rounded-[32px] border border-emerald-200 bg-gradient-to-r from-emerald-900 via-teal-900 to-emerald-800 p-6 text-white shadow-panel sm:p-8">
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-200">{copy.badge}</p>
+              <h2 className="mt-3 font-display text-[34px] leading-[0.95] tracking-[-0.04em] sm:text-[48px]">{copy.proofTitle}</h2>
+              <p className="mt-4 max-w-3xl text-sm leading-7 text-emerald-50/90 sm:text-base">{copy.socialProof}</p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row xl:flex-col">
+              <Link to="/" className="inline-flex h-12 items-center justify-center rounded-xl bg-white px-5 text-sm font-semibold text-emerald-900">
+                {copy.createCta}
+              </Link>
+              <Link to="/guides/timezone" className="inline-flex h-12 items-center justify-center rounded-xl border border-white/30 bg-white/10 px-5 text-sm font-semibold text-white">
+                {copy.guideCta}
+              </Link>
+            </div>
+          </div>
         </section>
       </div>
     </main>
