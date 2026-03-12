@@ -1,8 +1,11 @@
 import { Link } from 'react-router-dom';
 
+import { FeedbackDialog } from '../components/FeedbackDialog';
+import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { type Locale, useI18n } from '../lib/i18n';
+import { useState } from 'react';
 
 const PRODUCT_COPY: Record<Locale, {
   badge: string;
@@ -366,6 +369,7 @@ const PRODUCT_COPY: Record<Locale, {
 export function AboutPage() {
   const { locale } = useI18n();
   const copy = PRODUCT_COPY[locale];
+  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6">
@@ -560,6 +564,14 @@ export function AboutPage() {
             </div>
           </div>
         </section>
+
+        <FooterMetaLinks className="pb-4" onOpenFeedback={() => setShowFeedbackDialog(true)} />
+
+        <FeedbackDialog
+          open={showFeedbackDialog}
+          onClose={() => setShowFeedbackDialog(false)}
+          sourceSurface="promo_page"
+        />
       </div>
     </main>
   );

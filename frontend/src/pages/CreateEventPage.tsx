@@ -16,6 +16,8 @@ import {
 } from '../api/client';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { DeferredMount } from '../components/DeferredMount';
+import { FeedbackDialog } from '../components/FeedbackDialog';
+import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { TimezoneSelect } from '../components/TimezoneSelect';
@@ -307,6 +309,7 @@ export function CreateEventPage() {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [showCreatedQR, setShowCreatedQR] = useState(false);
   const [createdQrDataUrl, setCreatedQrDataUrl] = useState<string | null>(null);
+  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [recoveryStatus, setRecoveryStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [trafficGateStatus, setTrafficGateStatus] = useState<TrafficGateStatus | null>(null);
@@ -3151,24 +3154,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        <div className="mt-4 space-y-1 text-center text-xs text-slate-600">
-          <p>
-            {pick(
-              'whenwemeet.io is free forever. If it helps, sharing it with friends is highly appreciated.',
-              'whenwemeet.io безкоштовний назавжди. Якщо сервіс вам допоміг, будемо дуже вдячні за поширення серед друзів.'
-            )}
-          </p>
-          <p>
-            {pick('Questions, feedback, or partnership inquiries?', 'Питання, відгуки чи пропозиції співпраці?')}{' '}
-            <a href="mailto:000yube@gmail.com" className="font-semibold text-accent underline">
-              {pick('Contact', 'Контакт')}
-            </a>
-            {' · '}
-            <Link to="/about" className="font-semibold text-accent underline">
-              {pick('About', 'Про сервіс')}
-            </Link>
-          </p>
-        </div>
+        <FooterMetaLinks className="mt-4" onOpenFeedback={() => setShowFeedbackDialog(true)} />
+
+        <FeedbackDialog
+          open={showFeedbackDialog}
+          onClose={() => setShowFeedbackDialog(false)}
+          sourceSurface="create_page"
+        />
 
       </div>
     </main>

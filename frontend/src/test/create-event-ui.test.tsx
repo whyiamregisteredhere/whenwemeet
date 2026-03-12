@@ -132,6 +132,12 @@ describe('CreateEventPage UI behavior', () => {
           headers: { 'Content-Type': 'application/json' }
         });
       }
+      if (requestUrl.includes('/api/feedback') && init?.method === 'POST') {
+        return new Response(JSON.stringify({ status: 'recorded' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
       if (String(input).includes('/api/events') && !String(input).includes('/api/events/slug-availability')) {
         if (init?.method === 'POST') {
           try {
@@ -615,8 +621,30 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     expect(screen.getByText(/whenwemeet\.io is free forever/i)).toBeInTheDocument();
-    expect(screen.getByText(/Questions, feedback, or partnership inquiries\?/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Feedback' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
+    expect(screen.getByRole('link', { name: 'About' })).toBeInTheDocument();
+  });
+
+  it('opens and submits footer feedback on create page', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Feedback' }));
+    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Something was confusing' }));
+    await user.click(screen.getByRole('button', { name: 'Send feedback' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Send feedback' })).not.toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/feedback'),
+      expect.objectContaining({ method: 'POST' })
+    );
   });
 
   it('keeps ad slot hidden while traffic gate is below threshold', async () => {

@@ -180,6 +180,31 @@ export type UpdateEventResponse = {
   event: EventRecord;
 };
 
+export type FeedbackCategory = 'confusing' | 'feature_request' | 'broken';
+export type FeedbackSentiment = 'easy' | 'confusing' | 'broken';
+export type FeedbackSourceSurface = 'create_page' | 'event_page' | 'promo_page';
+export type FeedbackSourceMoment = 'manual_footer' | 'create_success' | 'vote_success' | 'finalize_success';
+export type FeedbackViewportClass = 'mobile' | 'tablet' | 'desktop';
+export type FeedbackEventState = 'open' | 'locked';
+
+export type FeedbackSubmissionRequest = {
+  category?: FeedbackCategory;
+  sentiment?: FeedbackSentiment;
+  message?: string;
+  source_surface: FeedbackSourceSurface;
+  source_moment: FeedbackSourceMoment;
+  event_slug?: string;
+  is_organizer_view: boolean;
+  locale: string;
+  theme: string;
+  viewport_class: FeedbackViewportClass;
+  event_state?: FeedbackEventState;
+};
+
+export type FeedbackSubmissionResponse = {
+  status: 'recorded';
+};
+
 export type ReminderConfig = {
   organizer_token: string;
   deadline_utc: string;

@@ -37,6 +37,7 @@ import {
   getWebhookIntegrationStatus,
   lockEvent,
   replaceAvailability,
+  submitFeedback,
   sendReminderNudge,
   sendWebhookIntegrationTest,
   startCalendarOverlayOAuth,
@@ -66,6 +67,7 @@ vi.mock('../api/client', () => ({
   lockEvent: vi.fn(),
   sendReminderNudge: vi.fn(),
   sendWebhookIntegrationTest: vi.fn(),
+  submitFeedback: vi.fn(),
   startCalendarOverlayOAuth: vi.fn(),
   triggerCalendarWriteback: vi.fn(),
   updateEvent: vi.fn(),
@@ -100,6 +102,7 @@ const mockedUpdateEvent = vi.mocked(updateEvent);
 const mockedGetWebhookStatus = vi.mocked(getWebhookIntegrationStatus);
 const mockedUpdateWebhookIntegration = vi.mocked(updateWebhookIntegration);
 const mockedSendWebhookIntegrationTest = vi.mocked(sendWebhookIntegrationTest);
+const mockedSubmitFeedback = vi.mocked(submitFeedback);
 const mockedTrackEvent = vi.mocked(trackEvent);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
@@ -313,6 +316,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedUpdateEvent.mockReset();
     mockedDeleteCalendarConnection.mockReset();
     mockedStartCalendarOverlayOAuth.mockReset();
+    mockedSubmitFeedback.mockReset();
     localStorage.clear();
     clearCookies();
     HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -513,6 +517,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       last_error: '',
       last_delivered_at: '2026-01-01T10:00:00Z'
     });
+    mockedSubmitFeedback.mockResolvedValue({ status: 'recorded' });
   });
 
   afterEach(() => {
@@ -854,6 +859,35 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByText('Voters: 2')).toBeInTheDocument();
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
+  });
+
+  it('opens and submits footer feedback on the event page', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1 }));
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Feedback' }));
+    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /Feature I['’]d like/i }));
+    await user.type(screen.getByLabelText('Optional details'), 'Need a cleaner mobile summary.');
+    await user.click(screen.getByRole('button', { name: 'Send feedback' }));
+
+    await waitFor(() =>
+      expect(mockedSubmitFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category: 'feature_request',
+          message: 'Need a cleaner mobile summary.',
+          source_surface: 'event_page',
+          source_moment: 'manual_footer',
+          event_slug: 'abc',
+          event_state: 'open'
+        })
+      )
+    );
   });
 
   it('prioritizes organizer overlap as all-can, then all-willing, then partial', async () => {

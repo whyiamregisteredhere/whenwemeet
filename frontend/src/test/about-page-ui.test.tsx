@@ -59,4 +59,12 @@ describe('AboutPage marketing surface', () => {
     await user.selectOptions(screen.getByRole('combobox'), 'de');
     expect(screen.getByRole('heading', { name: 'Finden Sie schnell die beste Zeit. Teilen Sie einen Link. Schließen Sie sauber ab.' })).toBeInTheDocument();
   });
+
+  it('opens footer feedback dialog on promo page', async () => {
+    const user = userEvent.setup();
+    renderAboutPage();
+
+    await user.click(screen.getByRole('button', { name: 'Feedback' }));
+    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument();
+  });
 });

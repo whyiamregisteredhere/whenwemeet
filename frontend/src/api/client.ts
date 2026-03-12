@@ -24,6 +24,8 @@ import type {
   DuplicateEventResponse,
   EventLongPollResponse,
   EventView,
+  FeedbackSubmissionRequest,
+  FeedbackSubmissionResponse,
   GroupHistoryEvent,
   GroupSummary,
   ReminderConfig,
@@ -117,6 +119,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function createEvent(payload: CreateEventPayload): Promise<CreateEventResponse> {
   return request('/api/events', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function submitFeedback(payload: FeedbackSubmissionRequest): Promise<FeedbackSubmissionResponse> {
+  return request('/api/feedback', {
     method: 'POST',
     body: JSON.stringify(payload)
   });

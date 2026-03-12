@@ -49,6 +49,8 @@ import {
 } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { DeferredMount } from '../components/DeferredMount';
+import { FeedbackDialog } from '../components/FeedbackDialog';
+import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { trackApiError, trackEvent } from '../lib/analytics';
@@ -406,6 +408,7 @@ export function EventPage() {
   const [eventTitleDraft, setEventTitleDraft] = useState('');
   const [participantSurfaceMode, setParticipantSurfaceMode] = useState<'simple' | 'advanced'>('simple');
   const [lockedGridExpanded, setLockedGridExpanded] = useState(false);
+  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
 
   const metadataTitle = `${(view?.event.title || 'whenwemeet.io poll').trim() || 'whenwemeet.io poll'} | whenwemeet.io`;
   const metadataImage = slug ? `/og/events/${slug}.png` : undefined;
@@ -4631,6 +4634,17 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         {isOrganizerView && !view.event.is_locked && slotVotersPanel}
         {lockedOrganizerHistoryPanel}
+
+        <FooterMetaLinks className="pb-4" onOpenFeedback={() => setShowFeedbackDialog(true)} />
+
+        <FeedbackDialog
+          open={showFeedbackDialog}
+          onClose={() => setShowFeedbackDialog(false)}
+          sourceSurface="event_page"
+          eventSlug={view?.event.slug}
+          isOrganizerView={Boolean(isOrganizerView)}
+          eventState={view?.event.is_locked ? 'locked' : 'open'}
+        />
 
         {showShareSheet && (
           <>
