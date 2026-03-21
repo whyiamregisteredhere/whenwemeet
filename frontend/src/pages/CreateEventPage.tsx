@@ -2079,39 +2079,46 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </details>
         )}
 
-        <section className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-          <h3 className="text-sm font-semibold text-ink">{pick('Permanent organizer link', 'Постійне посилання організатора')}</h3>
-          <p className="mt-2 text-xs text-slate-600">
-            {pick(
-              'Save this permanent organizer link in a safe place. If you lose access later, paste it here to recover your events.',
-              'Збережіть це постійне посилання організатора у безпечному місці. Якщо пізніше втратите доступ, просто відкрийте його, щоб відновити свої події.'
+        <details
+          className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+          open={planningMode === 'advanced' || created || Boolean(recoveryStatus)}
+        >
+          <summary className="cursor-pointer text-sm font-semibold text-ink">
+            {pick('Permanent organizer link', 'Постійне посилання організатора')}
+          </summary>
+          <div className="mt-3">
+            <p className="mt-2 text-xs text-slate-600">
+              {pick(
+                'Save this permanent organizer link in a safe place. If you lose access later, paste it here to recover your events.',
+                'Збережіть це постійне посилання організатора у безпечному місці. Якщо пізніше втратите доступ, відкрийте його, щоб відновити свої події.'
+              )}
+            </p>
+            <p className="mt-1 text-xs text-amber-700">
+              {pick(
+                'Do not share this link. Anyone with it can manage your events and edit votes.',
+                'Не діліться цим посиланням. Будь-хто з ним зможе керувати вашими подіями та змінювати голоси.'
+              )}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onCopyRecoveryCode}
+                className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
+              >
+                {pick('Copy permanent organizer link', 'Скопіювати постійне посилання організатора')}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-slate-600">
+              {pick(
+                'Opening this link on a browser restores organizer and voter access automatically.',
+                'Відкриття цього посилання у браузері автоматично відновлює доступ організатора та голосуючого.'
+              )}
+            </p>
+            {recoveryStatus && (
+              <p className={`mt-2 text-xs ${recoveryStatus.tone === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>{recoveryStatus.message}</p>
             )}
-          </p>
-          <p className="mt-1 text-xs text-amber-700">
-            {pick(
-              'Do not share this link. Anyone with it can manage your events and edit votes.',
-              'Не діліться цим посиланням. Будь-хто з ним зможе керувати вашими подіями та змінювати голоси.'
-            )}
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onCopyRecoveryCode}
-              className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-accent"
-            >
-              {pick('Copy permanent organizer link', 'Скопіювати постійне посилання організатора')}
-            </button>
           </div>
-          <p className="mt-2 text-xs text-slate-600">
-            {pick(
-              'Opening this link on a browser restores organizer and voter access automatically.',
-              'Відкриття цього посилання у браузері автоматично відновлює доступ організатора та голосуючого.'
-            )}
-          </p>
-          {recoveryStatus && (
-            <p className={`mt-2 text-xs ${recoveryStatus.tone === 'success' ? 'text-emerald-700' : 'text-rose-700'}`}>{recoveryStatus.message}</p>
-          )}
-        </section>
+        </details>
 
         {!created && (
           <section

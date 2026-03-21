@@ -2418,6 +2418,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     participantQuickMode &&
     !view.event.is_locked &&
     (shouldHideJoinNameField || Boolean(credentials));
+  const prioritizeOrganizerMobileGrid = isOrganizerView && !isOrganizerDesktopLayout && !view.event.is_locked;
   const showParticipantModeToggle = isParticipantView && !hasOrganizerAccess && votingOpen;
   const showHeaderLanguageControl = !isParticipantDesktopLayout;
   const showJoinSectionTimezone = !isOrganizerView && !isParticipantDesktopLayout && !participantQuickMode;
@@ -3944,8 +3945,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           {error && <p className="relative mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
         </header>
 
-        {organizerStatusPanel}
-        {organizerEventsPanel}
+        {!prioritizeOrganizerMobileGrid && organizerStatusPanel}
+        {!prioritizeOrganizerMobileGrid && organizerEventsPanel}
 
         {showParticipantModeToggle && !isParticipantMobileLayout && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
@@ -4025,8 +4026,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </details>
         )}
 
-        {!isOrganizerDesktopLayout && !view.event.is_locked && organizerOverviewPanel}
-        {!isOrganizerDesktopLayout && !view.event.is_locked && organizerToolsPanel}
+        {!prioritizeOrganizerMobileGrid && !isOrganizerDesktopLayout && !view.event.is_locked && organizerOverviewPanel}
+        {!prioritizeOrganizerMobileGrid && !isOrganizerDesktopLayout && !view.event.is_locked && organizerToolsPanel}
 
         {isLockedParticipantMobile && (
           <section className="space-y-3">
@@ -4185,18 +4186,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         <p className="mt-2 text-xs text-rose-700">{joinNotificationError}</p>
                       )}
                     </div>
-                    {joinPasscodeCard}
-                    {joinNotificationCard}
-                    {credentials && restoredParticipantAccess && !isOrganizerView && (
-                      <section data-testid="participant-memory-card" className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick("You're back", 'Ви знову тут')}</p>
-                        <p className="mt-1 text-sm text-slate-700">
-                          {pick('We restored your previous vote on this device.', 'Ми відновили ваш попередній голос на цьому пристрої.')}
-                        </p>
-                      </section>
-                    )}
                     {credentials && !isOrganizerView && (
-                      <section className="rounded-xl border border-emerald-100 bg-white p-3 shadow-panel">
+                      <section className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                           {pick('Plan your own', 'Створіть власне опитування')}
                         </p>
@@ -4237,6 +4228,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         </div>
                       </section>
                     )}
+                    {credentials && restoredParticipantAccess && !isOrganizerView && (
+                      <section data-testid="participant-memory-card" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">{pick("You're back", 'Ви знову тут')}</p>
+                        <p className="mt-1 text-sm text-emerald-900">
+                          {pick('We restored your previous vote on this device.', 'Ми відновили ваш попередній голос на цьому пристрої.')}
+                        </p>
+                      </section>
+                    )}
+                    {joinPasscodeCard}
+                    {joinNotificationCard}
                   </div>
                 </div>
               )}
@@ -4648,6 +4649,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
           </section>
         ) : null}
+
+        {prioritizeOrganizerMobileGrid && organizerOverviewPanel}
+        {prioritizeOrganizerMobileGrid && organizerStatusPanel}
+        {prioritizeOrganizerMobileGrid && organizerToolsPanel}
+        {prioritizeOrganizerMobileGrid && organizerEventsPanel}
 
         {credentials && !isOrganizerView && !isParticipantDesktopLayout && !participantQuickMode && !isLockedParticipantMobile && (
           <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">

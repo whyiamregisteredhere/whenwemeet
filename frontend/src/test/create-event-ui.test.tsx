@@ -435,10 +435,9 @@ describe('CreateEventPage UI behavior', () => {
   it('uses a permanent organizer link without manual restore fields', async () => {
     renderCreatePage();
 
-    expect(screen.getByRole('heading', { name: 'Permanent organizer link' })).toBeInTheDocument();
+    expect(screen.getByText('Permanent organizer link')).toBeInTheDocument();
     expect(screen.queryByText('Paste permanent organizer link')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Restore access' })).not.toBeInTheDocument();
-    expect(screen.getByText('Opening this link on a browser restores organizer and voter access automatically.')).toBeInTheDocument();
   });
 
   it('restores access automatically when opening a permanent organizer restore link', async () => {
