@@ -20,7 +20,7 @@ import {
 } from '../lib/sessionStore';
 import { ThemeProvider } from '../lib/theme';
 import { EventPage } from '../pages/EventPage';
-import type { EventView } from '../types/api';
+import type { CompactEventView, EventView, OrganizerEventView } from '../types/api';
 import {
   ApiError,
   createParticipant,
@@ -341,13 +341,25 @@ describe('EventPage multi-user + multitasking behavior', () => {
       configurable: true,
       value: 'visible'
     });
-    mockedGetEventView.mockImplementation(async (slugArg, viewMode, options) => {
-      const mappedViewMode = viewMode === 'organizer' ? 'expanded' : 'compact';
-      return mockedGetEvent(slugArg, {
-        ...(options || {}),
-        viewMode: mappedViewMode
-      });
-    });
+    mockedGetEventView.mockImplementation(
+      (async (slugArg: string, viewMode: 'compact' | 'organizer', options) => {
+        const mappedViewMode = viewMode === 'organizer' ? 'expanded' : 'compact';
+        const eventView = await mockedGetEvent(slugArg, {
+          ...(options || {}),
+          viewMode: mappedViewMode
+        });
+        if (viewMode === 'organizer') {
+          return {
+            ...eventView,
+            is_organizer_view: true
+          } as OrganizerEventView;
+        }
+        return {
+          ...eventView,
+          is_organizer_view: false
+        } as CompactEventView;
+      }) as typeof getEventView
+    );
 
     mockedCreateParticipant.mockResolvedValue({
       participant: {
@@ -899,6 +911,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
   it('shows slot voter names for organizers', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         heatmapCount: 2,
@@ -953,6 +966,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('prioritizes organizer overlap as all-can, then all-willing, then partial', async () => {
     vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
     const slotBStart = '2026-01-12T09:30:00Z';
     const slotBEnd = '2026-01-12T10:00:00Z';
     const slotCStart = '2026-01-12T10:00:00Z';
@@ -1049,6 +1063,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('prioritizes hard can-make overlap before if-needed overlap', async () => {
     vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
     const slotBStart = '2026-01-12T09:30:00Z';
     const slotBEnd = '2026-01-12T10:00:00Z';
     const slotCStart = '2026-01-12T10:00:00Z';
@@ -1160,6 +1175,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('waits for enough votes before showing ranked organizer recommendations', async () => {
     vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         isOrganizerView: true,
@@ -1179,6 +1195,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('shows ranked organizer recommendations once response count reaches the threshold', async () => {
     vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         isOrganizerView: true,
@@ -1197,6 +1214,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('shows organizer readiness nudges before and after recommendation threshold', async () => {
     vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValueOnce(
       makeEventView({
         isOrganizerView: true,
@@ -1229,6 +1247,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('prompts organizers to get the first vote before any responses arrive', async () => {
     vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         isOrganizerView: true,
@@ -1248,6 +1267,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-01-10T12:00:00Z').getTime());
     try {
       vi.stubGlobal('EventSource', undefined);
+      saveOrganizerToken('abc', 'org-token');
       mockedGetEvent.mockResolvedValue(
         makeEventView({
           isOrganizerView: true,

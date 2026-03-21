@@ -8,12 +8,18 @@ This README is intentionally short and focused on production deploy + analytics.
 
 ```bash
 cp .env.example .env
-docker compose up -d --build
+./tools/start.sh --build
 ```
 
 Open:
 - Frontend: `http://localhost:5173`
 - API health: `http://localhost:8080/healthz`
+
+Default local mode is file-backed storage. If you want to test Postgres locally:
+
+```bash
+./tools/start.sh --storage postgres --build
+```
 
 Run backend smoke E2E:
 
@@ -46,12 +52,14 @@ Run all test suites with one command:
 Useful local/dev shortcuts:
 
 ```bash
-./tools/start.sh            # stop local services, then start local stack
-./tools/build.sh            # rebuild frontend + backend images
-./tools/deploy.sh ...       # apply GCP infra (forwards args to infra_gcp_apply.sh)
+./tools/start.sh                     # start local file-backed stack
+./tools/start.sh --storage postgres  # start local stack with postgres
+./tools/build.sh                     # rebuild frontend + backend-go images
+./tools/deploy_infra.sh ...          # apply GCP infra
+./tools/deploy_app.sh                # deploy app to the GCP VM from Terraform output
 ```
 
-## Automated production (GCP free tier + Terraform)
+## Automated production (GCP + Terraform)
 
 This repo includes automation for:
 - infrastructure provisioning (Compute Engine VM + static IP + firewall rules)
@@ -70,7 +78,7 @@ This repo includes automation for:
 
 ```bash
 cd /path/to/when2plan
-./scripts/infra_gcp_apply.sh --project <gcp-project-id> --ssh-key ~/.ssh/id_ed25519.pub --region us-central1 --zone us-central1-a
+./tools/deploy_infra.sh --project <gcp-project-id> --ssh-key ~/.ssh/id_ed25519.pub --region us-central1 --zone us-central1-a
 ```
 
 The script outputs `public_ip` and `ssh_command`.
@@ -90,12 +98,13 @@ cp deploy/.env.prod.example deploy/.env.prod
 Edit `deploy/.env.prod`:
 - `APP_DOMAIN=whenwemeet.io` (or your real domain)
 - Choose storage mode:
-  - Postgres (default): `GO_STORAGE_BACKEND=postgres` plus `POSTGRES_PASSWORD` and `GO_DATABASE_URL`
-  - File-only: `GO_STORAGE_BACKEND=file`, `GO_FILE_REPO_PATH=/data/events-store.json`, `GO_FILE_REPO_MAX_EVENTS=10000`
+  - File-only (recommended default): `GO_STORAGE_BACKEND=file`, `GO_FILE_REPO_PATH=/data/events-store.json`, `GO_FEEDBACK_STORE_PATH=/data/feedback.jsonl`, `GO_FILE_REPO_MAX_EVENTS=10000`
     - optional low-cost durability sync: `GO_FILE_REPO_SYNC_ENABLED=true`, `GO_FILE_REPO_SYNC_TARGET=file:///data/backups` (or `s3://...` / `gs://...` with `aws`/`gsutil` available), `GO_FILE_REPO_SNAPSHOT_SYNC_EVERY=10m`, `GO_FILE_REPO_WAL_SYNC_EVERY=1m`
+  - Postgres: `GO_STORAGE_BACKEND=postgres` plus `POSTGRES_PASSWORD` and `GO_DATABASE_URL`
 - `GO_CORS_ORIGINS=https://<your-domain>`
 - `VITE_API_BASE_URL=https://<your-domain>`
 - `VITE_APP_BASE_URL=https://<your-domain>`
+- `ENABLE_PYTHON_BACKEND=false` unless you explicitly need the Python admin backend
 - live-update fail-safe (recommended):
   - `GO_STREAM_LIVE_UPDATES_ENABLED=true`
   - `GO_STREAM_AUTO_DISABLE_429_COUNT=120`
@@ -110,7 +119,13 @@ Edit `deploy/.env.prod`:
 ### 5. Deploy release from local machine
 
 ```bash
-DEPLOY_HOST=<server-ip> ./scripts/release_prod.sh
+./tools/deploy_app.sh
+```
+
+`tools/deploy_app.sh` resolves the VM IP from Terraform automatically. You can override host if needed:
+
+```bash
+./tools/deploy_app.sh --host <server-ip>
 ```
 
 ### Optional: Use Artifact Registry images (faster deploys + easy rollback)
@@ -121,22 +136,32 @@ DEPLOY_HOST=<server-ip> ./scripts/release_prod.sh
 ./scripts/registry_gcp_setup.sh --project <gcp-project-id> --region us-central1 --repo whenwemeet
 ```
 
-2) Build + push images locally (updates deploy/.env.prod with image tags):
+2) Build + push images locally (updates `deploy/.env.prod` with image tags):
 
 ```bash
 ./scripts/build_push_images.sh --project <gcp-project-id> --region us-central1 --repo whenwemeet
 ```
 
+If you also need the Python backend image:
+
+```bash
+./scripts/build_push_images.sh --project <gcp-project-id> --region us-central1 --repo whenwemeet --with-python
+```
+
 3) Deploy using registry images:
 
 ```bash
-DEPLOY_HOST=<server-ip> ./scripts/release_prod.sh
+./tools/deploy_app.sh
 ```
 
-This script:
-- copies the repository to `/opt/timematch/releases/<release_id>` on the server
-- updates `/opt/timematch/current` symlink
-- runs `docker compose -f docker-compose.prod.yml up -d --build`
+If `BACKEND_GO_IMAGE` and `FRONTEND_IMAGE` are set in `deploy/.env.prod`, deploy pulls those images on the VM. Otherwise it copies the repo and builds from source on the VM.
+
+Deploy flow:
+- copies the repository to `/opt/whenwemeet/releases/<release_id>` on the server
+- updates `/opt/whenwemeet/current` symlink
+- chooses compose profiles automatically:
+  - `postgres` when `GO_STORAGE_BACKEND=postgres`
+  - `python` when `ENABLE_PYTHON_BACKEND=true`
 - checks health endpoint and keeps only recent releases
 
 ### 6. Rollback

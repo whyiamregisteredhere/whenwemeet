@@ -7,14 +7,14 @@ TF_DIR="$ROOT_DIR/infra/gcp-free-tier"
 PROJECT_ID="${PROJECT_ID:-${GOOGLE_CLOUD_PROJECT:-}}"
 REGION="${REGION:-us-central1}"
 ZONE="${ZONE:-us-central1-a}"
-PROJECT_NAME="${PROJECT_NAME:-timematch}"
+PROJECT_NAME="${PROJECT_NAME:-whenwemeet}"
 MACHINE_TYPE="${MACHINE_TYPE:-e2-micro}"
 ROOT_DISK_GB="${ROOT_DISK_GB:-20}"
 NETWORK_NAME="${NETWORK_NAME:-default}"
 SSH_PUBLIC_KEY_PATH="${SSH_PUBLIC_KEY_PATH:-}"
 SSH_USERNAME="${SSH_USERNAME:-ubuntu}"
 SSH_CIDR="${SSH_CIDR:-0.0.0.0/0}"
-APP_ROOT="${APP_ROOT:-/opt/timematch}"
+APP_ROOT="${APP_ROOT:-/opt/whenwemeet}"
 CREDENTIALS_PATH="${CREDENTIALS_PATH:-}"
 
 usage() {
@@ -25,14 +25,14 @@ Options:
   --project PROJECT_ID   GCP project id (default: $PROJECT_ID or gcloud config)
   --region REGION        GCP region used in apply (default: us-central1)
   --zone ZONE            GCP zone used in apply (default: us-central1-a)
-  --project-name NAME    Resource prefix used in apply (default: timematch)
+  --project-name NAME    Resource prefix used in apply (default: whenwemeet)
   --machine-type TYPE    VM type used in apply (default: e2-micro)
   --disk-gb SIZE         Disk size used in apply (default: 20)
   --network NAME         VPC network used in apply (default: default)
   --ssh-key PATH         SSH public key path (default: ~/.ssh/id_ed25519.pub)
   --ssh-user USER        SSH username used in apply (default: ubuntu)
   --ssh-cidr CIDR        SSH CIDR used in apply (default: 0.0.0.0/0)
-  --app-root PATH        App root path used in apply (default: /opt/timematch)
+  --app-root PATH        App root path used in apply (default: /opt/whenwemeet)
   --credentials PATH     GOOGLE_APPLICATION_CREDENTIALS path
   -h, --help             Show this help
 EOF

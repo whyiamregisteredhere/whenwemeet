@@ -18,7 +18,7 @@ variable "zone" {
 variable "project_name" {
   description = "Short project name used in resource names and labels."
   type        = string
-  default     = "timematch"
+  default     = "whenwemeet"
 }
 
 variable "machine_type" {
@@ -58,7 +58,7 @@ variable "ssh_public_key" {
 variable "app_root" {
   description = "Application root directory on VM."
   type        = string
-  default     = "/opt/timematch"
+  default     = "/opt/whenwemeet"
 }
 
 variable "extra_labels" {

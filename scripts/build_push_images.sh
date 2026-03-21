@@ -7,6 +7,7 @@ REGION="${REGION:-us-central1}"
 REPO="${REPO:-whenwemeet}"
 TAG="${TAG:-}"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/deploy/.env.prod}"
+INCLUDE_PYTHON=0
 
 usage() {
   cat <<'EOF'
@@ -17,6 +18,7 @@ Options:
   --region REGION        Artifact Registry region (default: us-central1)
   --repo NAME            Repository name (default: whenwemeet)
   --tag TAG              Image tag (default: git short SHA or timestamp)
+  --with-python          Also build/push backend-python image
   --env-file PATH        Prod env file (default: deploy/.env.prod)
   -h, --help             Show this help
 EOF
@@ -39,6 +41,10 @@ while [[ $# -gt 0 ]]; do
     --tag)
       TAG="${2:-}"
       shift 2
+      ;;
+    --with-python)
+      INCLUDE_PYTHON=1
+      shift
       ;;
     --env-file)
       ENV_FILE="${2:-}"
@@ -89,6 +95,7 @@ set +a
 REGISTRY_HOST="${REGION}-docker.pkg.dev"
 REPO_PATH="${REGISTRY_HOST}/${PROJECT_ID}/${REPO}"
 BACKEND_GO_IMAGE="${REPO_PATH}/backend-go:${TAG}"
+BACKEND_PYTHON_IMAGE="${REPO_PATH}/backend-python:${TAG}"
 FRONTEND_IMAGE="${REPO_PATH}/frontend:${TAG}"
 
 printf "Building backend image: %s\n" "$BACKEND_GO_IMAGE"
@@ -104,9 +111,17 @@ docker build \
   --build-arg VITE_ANALYTICS_RESPECT_DNT="${VITE_ANALYTICS_RESPECT_DNT:-true}" \
   "$ROOT_DIR/frontend"
 
+if [[ "$INCLUDE_PYTHON" -eq 1 ]]; then
+  printf "Building python backend image: %s\n" "$BACKEND_PYTHON_IMAGE"
+  docker build -t "$BACKEND_PYTHON_IMAGE" "$ROOT_DIR/backend-python"
+fi
+
 printf "Pushing images...\n"
 docker push "$BACKEND_GO_IMAGE"
 docker push "$FRONTEND_IMAGE"
+if [[ "$INCLUDE_PYTHON" -eq 1 ]]; then
+  docker push "$BACKEND_PYTHON_IMAGE"
+fi
 
 update_env() {
   local key="$1"
@@ -123,8 +138,14 @@ update_env() {
 }
 
 update_env "BACKEND_GO_IMAGE" "$BACKEND_GO_IMAGE" "$ENV_FILE"
+if [[ "$INCLUDE_PYTHON" -eq 1 ]]; then
+  update_env "BACKEND_PYTHON_IMAGE" "$BACKEND_PYTHON_IMAGE" "$ENV_FILE"
+fi
 update_env "FRONTEND_IMAGE" "$FRONTEND_IMAGE" "$ENV_FILE"
 
 printf "Updated %s with image tags.\n" "$ENV_FILE"
 printf "BACKEND_GO_IMAGE=%s\n" "$BACKEND_GO_IMAGE"
+if [[ "$INCLUDE_PYTHON" -eq 1 ]]; then
+  printf "BACKEND_PYTHON_IMAGE=%s\n" "$BACKEND_PYTHON_IMAGE"
+fi
 printf "FRONTEND_IMAGE=%s\n" "$FRONTEND_IMAGE"

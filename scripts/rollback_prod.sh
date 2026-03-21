@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_ROOT="${APP_ROOT:-/opt/timematch}"
+APP_ROOT="${APP_ROOT:-/opt/whenwemeet}"
 DEPLOY_USER="${DEPLOY_USER:-ubuntu}"
 DEPLOY_PORT="${DEPLOY_PORT:-22}"
 DEPLOY_SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/id_ed25519}"
@@ -19,7 +19,7 @@ Optional env vars:
   DEPLOY_USER         SSH user (default: ubuntu)
   DEPLOY_PORT         SSH port (default: 22)
   DEPLOY_SSH_KEY      SSH private key path (default: ~/.ssh/id_ed25519)
-  APP_ROOT            Remote app root (default: /opt/timematch)
+  APP_ROOT            Remote app root (default: /opt/whenwemeet)
   HEALTH_URL          Health URL override
 EOF
 }

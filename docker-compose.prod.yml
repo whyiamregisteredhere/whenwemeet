@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    profiles: ["postgres"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -15,14 +16,16 @@ services:
       retries: 20
 
   backend-go:
+    image: ${BACKEND_GO_IMAGE:-whenwemeet/backend-go:local}
     build:
       context: ./backend-go
     restart: unless-stopped
     environment:
       SERVER_PORT: 8080
-      STORAGE_BACKEND: ${GO_STORAGE_BACKEND:-postgres}
+      STORAGE_BACKEND: ${GO_STORAGE_BACKEND:-file}
       DATABASE_URL: ${GO_DATABASE_URL}
       FILE_REPO_PATH: ${GO_FILE_REPO_PATH:-/data/events-store.json}
+      FEEDBACK_STORE_PATH: ${GO_FEEDBACK_STORE_PATH:-/data/feedback.jsonl}
       FILE_REPO_MAX_EVENTS: ${GO_FILE_REPO_MAX_EVENTS:-10000}
       FILE_REPO_WAL_PATH: ${GO_FILE_REPO_WAL_PATH:-/data/events-store.wal}
       FILE_REPO_WAL_MAX_BYTES: ${GO_FILE_REPO_WAL_MAX_BYTES:-8388608}
@@ -53,9 +56,11 @@ services:
       - "8080"
 
   backend-python:
+    image: ${BACKEND_PYTHON_IMAGE:-whenwemeet/backend-python:local}
     build:
       context: ./backend-python
     restart: unless-stopped
+    profiles: ["python"]
     environment:
       SERVER_PORT: 8081
       DATABASE_URL: ${PY_DATABASE_URL}
@@ -71,6 +76,7 @@ services:
       - "8081"
 
   frontend:
+    image: ${FRONTEND_IMAGE:-whenwemeet/frontend:local}
     build:
       context: ./frontend
       args:
@@ -90,7 +96,6 @@ services:
     restart: unless-stopped
     depends_on:
       - backend-go
-      - backend-python
       - frontend
     environment:
       APP_DOMAIN: ${APP_DOMAIN}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_ROOT="${APP_ROOT:-/opt/timematch}"
+APP_ROOT="${APP_ROOT:-/opt/whenwemeet}"
 DEPLOY_USER="${DEPLOY_USER:-ubuntu}"
 DEPLOY_PORT="${DEPLOY_PORT:-22}"
 DEPLOY_SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/id_ed25519}"

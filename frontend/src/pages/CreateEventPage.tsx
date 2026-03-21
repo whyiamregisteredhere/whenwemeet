@@ -2081,7 +2081,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         <details
           className="mb-4 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
-          open={planningMode === 'advanced' || created || Boolean(recoveryStatus)}
+          open={planningMode === 'advanced' || Boolean(created) || Boolean(recoveryStatus)}
         >
           <summary className="cursor-pointer text-sm font-semibold text-ink">
             {pick('Permanent organizer link', 'Постійне посилання організатора')}
