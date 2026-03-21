@@ -767,6 +767,16 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/view$/.test(path)) {
+      await this.handleGetEvent(route);
+      return;
+    }
+
+    if (method === 'GET' && /^\/api\/events\/[^/]+\/long-poll$/.test(path)) {
+      await this.handleLongPoll(route);
+      return;
+    }
+
     if (method === 'POST' && /^\/api\/events\/[^/]+\/duplicate$/.test(path)) {
       await this.handleDuplicateEvent(route);
       return;
@@ -896,6 +906,11 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'POST' && path === '/api/feedback') {
+      await this.json(route, 200, { accepted: true, submitted_at: this.nowISO() });
+      return;
+    }
+
     await this.error(route, 404, `Unhandled route: ${method} ${path}`);
   }
 
@@ -1002,6 +1017,27 @@ export class MockApiServer {
     };
 
     await this.json(route, 200, payload);
+  }
+
+  private async handleLongPoll(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    if (!this.events.has(slug)) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const sinceRevision = Number.parseInt(requestUrl.searchParams.get('since_revision') || '0', 10);
+    await this.json(route, 200, {
+      updated: false,
+      revision: Number.isFinite(sinceRevision) && sinceRevision >= 0 ? sinceRevision : 0,
+      client_hint_timeout_ms: 25000,
+      client_hint_retry_ms: 2500,
+      degraded_mode_recommended: false
+    });
   }
 
   private async handleTrafficGate(route: Route): Promise<void> {

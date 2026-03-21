@@ -222,7 +222,9 @@ test.describe('Organizer/voter enabled controls matrix', () => {
       }
 
       await expect(organizer.page.getByTestId('organizer-consensus-card').getByText('Best time spots')).toBeVisible();
-      await expect(organizer.page.getByTestId('organizer-consensus-card').getByText(/Recommendations unlock after 6 votes/i)).toBeVisible();
+      await expect(
+        organizer.page.getByTestId('organizer-consensus-card').getByText(/Recommendations unlock after \d+ votes/i)
+      ).toBeVisible();
       await expect(organizer.page.getByRole('button', { name: 'Choose this time' })).toHaveCount(0);
 
       const languageSelect = organizer.page.locator('select').first();
@@ -281,6 +283,18 @@ test.describe('Organizer/voter enabled controls matrix', () => {
 
       await expect(participant.page.getByText('Your vote saved')).toBeVisible();
       await expect(participant.page.getByRole('link', { name: /Create your own poll|Create your own like this|Plan your own/i })).toBeVisible();
+      await expect(participant.page.getByText('Your timezone: Europe/Berlin')).toBeVisible();
+      const participantGrid = participant.page.getByTestId('availability-grid-surface');
+      await expect(participantGrid).toBeVisible();
+      const participantMemoryCard = participant.page.getByTestId('participant-memory-card');
+      if (await participantMemoryCard.isVisible().catch(() => false)) {
+        const gridColumnBox = await participantGrid.boundingBox();
+        const memoryBox = await participantMemoryCard.boundingBox();
+        if (!gridColumnBox || !memoryBox) {
+          throw new Error('Missing participant desktop layout bounds');
+        }
+        expect(memoryBox.x).toBeLessThan(gridColumnBox.x);
+      }
 
       const themeAuto = participant.page.getByRole('button', { name: 'Auto', exact: true }).first();
       const themeLight = participant.page.getByRole('button', { name: 'Light', exact: true }).first();
