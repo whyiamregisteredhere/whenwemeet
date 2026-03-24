@@ -57,6 +57,7 @@ Useful local/dev shortcuts:
 ./tools/build.sh                     # rebuild frontend + backend-go images
 ./tools/deploy_infra.sh ...          # apply GCP infra
 ./tools/deploy_app.sh                # deploy app to the GCP VM from Terraform output
+./tools/deploy.sh                   # legacy wrapper; prefer deploy_infra/deploy_app
 ```
 
 ## Automated production (GCP + Terraform)

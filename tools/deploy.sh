@@ -12,10 +12,11 @@ usage() {
   cat <<'EOF'
 Usage: ./tools/deploy.sh [options]
 
-Deploys cloud infrastructure using Terraform.
+Legacy compatibility wrapper for infrastructure/app deploy.
 
-All unknown options are forwarded to the provider infra script.
-Default provider: gcp.
+Prefer:
+  ./tools/deploy_infra.sh
+  ./tools/deploy_app.sh
 
 Examples:
   ./tools/deploy.sh --project my-gcp-project --ssh-key ~/.ssh/id_ed25519.pub
@@ -73,13 +74,17 @@ done
 
 if [[ "$PROVIDER" == "gcp" ]]; then
   TF_DIR="$ROOT_DIR/infra/gcp-free-tier"
-  INFRA_APPLY_SCRIPT="$ROOT_DIR/scripts/infra_gcp_apply.sh"
+  INFRA_APPLY_SCRIPT="$ROOT_DIR/tools/deploy_infra.sh"
 else
   TF_DIR="$ROOT_DIR/infra/aws-free-tier"
   INFRA_APPLY_SCRIPT="$ROOT_DIR/scripts/infra_aws_apply.sh"
 fi
 
-"$INFRA_APPLY_SCRIPT" "${INFRA_ARGS[@]}"
+if [[ "$PROVIDER" == "gcp" ]]; then
+  "$INFRA_APPLY_SCRIPT" "${INFRA_ARGS[@]}"
+else
+  "$INFRA_APPLY_SCRIPT" "${INFRA_ARGS[@]}"
+fi
 
 if [[ "$WITH_APP" -eq 1 ]]; then
   if ! command -v terraform >/dev/null 2>&1; then
@@ -107,5 +112,5 @@ if [[ "$WITH_APP" -eq 1 ]]; then
 
   echo
   echo "Deploying app release to $DEPLOY_HOST_VALUE with user $DEPLOY_USER_VALUE ..."
-  DEPLOY_HOST="$DEPLOY_HOST_VALUE" DEPLOY_USER="$DEPLOY_USER_VALUE" "$ROOT_DIR/scripts/release_prod.sh"
+  DEPLOY_HOST="$DEPLOY_HOST_VALUE" DEPLOY_USER="$DEPLOY_USER_VALUE" "$ROOT_DIR/tools/deploy_app.sh" --host "$DEPLOY_HOST_VALUE" --user "$DEPLOY_USER_VALUE"
 fi
