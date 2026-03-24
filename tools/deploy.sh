@@ -2,7 +2,6 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROVIDER="${PROVIDER:-gcp}"
 WITH_APP=0
 DEPLOY_HOST_OVERRIDE=""
 DEPLOY_USER_OVERRIDE=""
@@ -12,7 +11,7 @@ usage() {
   cat <<'EOF'
 Usage: ./tools/deploy.sh [options]
 
-Legacy compatibility wrapper for infrastructure/app deploy.
+Legacy GCP compatibility wrapper for infrastructure/app deploy.
 
 Prefer:
   ./tools/deploy_infra.sh
@@ -20,10 +19,9 @@ Prefer:
 
 Examples:
   ./tools/deploy.sh --project my-gcp-project --ssh-key ~/.ssh/id_ed25519.pub
-  ./tools/deploy.sh --provider aws --ssh-key ~/.ssh/id_ed25519.pub --region us-east-1
+  ./tools/deploy.sh --with-app
 
 Optional:
-  --provider NAME  gcp | aws (default: gcp)
   --with-app      After infra apply, deploy app release to provisioned host
   --host HOST     Override DEPLOY_HOST when used with --with-app
   --user USER     Override DEPLOY_USER when used with --with-app
@@ -33,14 +31,6 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --provider)
-      PROVIDER="${2:-}"
-      if [[ "$PROVIDER" != "gcp" && "$PROVIDER" != "aws" ]]; then
-        echo "--provider must be 'gcp' or 'aws'" >&2
-        exit 2
-      fi
-      shift 2
-      ;;
     --with-app)
       WITH_APP=1
       shift
@@ -72,29 +62,16 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ "$PROVIDER" == "gcp" ]]; then
-  TF_DIR="$ROOT_DIR/infra/gcp-free-tier"
-  INFRA_APPLY_SCRIPT="$ROOT_DIR/tools/deploy_infra.sh"
-else
-  TF_DIR="$ROOT_DIR/infra/aws-free-tier"
-  INFRA_APPLY_SCRIPT="$ROOT_DIR/scripts/infra_aws_apply.sh"
-fi
-
-if [[ "$PROVIDER" == "gcp" ]]; then
-  "$INFRA_APPLY_SCRIPT" "${INFRA_ARGS[@]}"
-else
-  "$INFRA_APPLY_SCRIPT" "${INFRA_ARGS[@]}"
-fi
+"$ROOT_DIR/tools/deploy_infra.sh" "${INFRA_ARGS[@]}"
 
 if [[ "$WITH_APP" -eq 1 ]]; then
-  if ! command -v terraform >/dev/null 2>&1; then
-    echo "terraform is required to resolve provisioned host for --with-app" >&2
-    exit 2
-  fi
-
   DEPLOY_HOST_VALUE="$DEPLOY_HOST_OVERRIDE"
   if [[ -z "$DEPLOY_HOST_VALUE" ]]; then
-    DEPLOY_HOST_VALUE="$(terraform -chdir="$TF_DIR" output -raw public_ip)"
+    if ! command -v terraform >/dev/null 2>&1; then
+      echo "terraform is required to resolve provisioned host for --with-app" >&2
+      exit 2
+    fi
+    DEPLOY_HOST_VALUE="$(terraform -chdir="$ROOT_DIR/infra/gcp-free-tier" output -raw public_ip)"
   fi
 
   if [[ -z "$DEPLOY_HOST_VALUE" ]]; then
