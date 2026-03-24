@@ -2,7 +2,6 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROD_HOST="35.222.88.228"
 DEFAULT_SSH_KEY="$HOME/.ssh/when2plan_ed25519"
 
 ALLOW_DIRTY=0
@@ -14,16 +13,15 @@ usage() {
   cat <<'EOF'
 Usage: ./tools/release.sh [options]
 
-Deploys main branch to production host using scripts/release_prod.sh.
+Legacy wrapper for app deployment. Prefer ./tools/deploy_app.sh directly.
 
 Defaults:
-  Host: 35.222.88.228
   SSH key: ~/.ssh/when2plan_ed25519 (override with DEPLOY_SSH_KEY env var)
 
 Options:
   --allow-dirty  Allow deploying with uncommitted local changes
   --no-sync      Skip git fetch/pull check with origin/main
-  --host HOST    Override production host (default is hardcoded)
+  --host HOST    Override production host
   -y, --yes      Skip confirmation prompt
   -h, --help     Show this help
 EOF
@@ -84,14 +82,12 @@ if [[ "$SYNC_WITH_ORIGIN" -eq 1 ]]; then
   git -C "$ROOT_DIR" pull --ff-only origin main
 fi
 
-DEPLOY_HOST="${DEPLOY_HOST_OVERRIDE:-$PROD_HOST}"
 DEPLOY_SSH_KEY="${DEPLOY_SSH_KEY:-$DEFAULT_SSH_KEY}"
 DEPLOY_USER="${DEPLOY_USER:-ubuntu}"
 
 COMMIT_SHA="$(git -C "$ROOT_DIR" rev-parse --short HEAD)"
 COMMIT_SUBJECT="$(git -C "$ROOT_DIR" log -1 --pretty=%s)"
 
-echo "Deploy target: $DEPLOY_HOST"
 echo "Branch: main"
 echo "Commit: $COMMIT_SHA - $COMMIT_SUBJECT"
 echo "SSH user: $DEPLOY_USER"
@@ -109,7 +105,9 @@ if [[ "$SKIP_CONFIRM" -ne 1 ]]; then
   esac
 fi
 
-DEPLOY_HOST="$DEPLOY_HOST" \
 DEPLOY_SSH_KEY="$DEPLOY_SSH_KEY" \
 DEPLOY_USER="$DEPLOY_USER" \
-"$ROOT_DIR/scripts/release_prod.sh"
+"$ROOT_DIR/tools/deploy_app.sh" \
+  ${DEPLOY_HOST_OVERRIDE:+--host "$DEPLOY_HOST_OVERRIDE"} \
+  --user "$DEPLOY_USER" \
+  --ssh-key "$DEPLOY_SSH_KEY"
