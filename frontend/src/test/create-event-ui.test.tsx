@@ -54,10 +54,6 @@ function stubMatchMedia(matches: boolean) {
 }
 
 describe('CreateEventPage UI behavior', () => {
-  let overlayProvidersResponse: {
-    google: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
-    outlook: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
-  };
   let slugAvailabilityResponse: {
     available: boolean;
   };
@@ -66,7 +62,6 @@ describe('CreateEventPage UI behavior', () => {
 
   beforeEach(() => {
     window.localStorage.clear();
-    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'false');
     stubMatchMedia(false);
     vi.spyOn(timezoneLib, 'detectTimezone').mockReturnValue({
       timezone: 'America/Toronto',
@@ -78,20 +73,6 @@ describe('CreateEventPage UI behavior', () => {
       detected: true,
       source: 'browser'
     });
-    overlayProvidersResponse = {
-      google: {
-        enabled: true,
-        status: 'ready',
-        display_name: 'Google Calendar',
-        setup_hint: 'OAuth configured. Connect to import busy/free blocks.'
-      },
-      outlook: {
-        enabled: true,
-        status: 'ready',
-        display_name: 'Outlook Calendar',
-        setup_hint: 'OAuth configured. Connect to import busy/free blocks.'
-      }
-    };
     slugAvailabilityResponse = {
       available: true
     };
@@ -196,57 +177,6 @@ describe('CreateEventPage UI behavior', () => {
                 ]
               }
             ]
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (String(input).includes('/api/calendar/overlay/ics')) {
-        return new Response(
-          JSON.stringify({
-            privacy_mode: 'busy_free_only',
-            parsed_events: 1,
-            busy_blocks: [
-              {
-                day_key: '1',
-                time_key: '09:00',
-                slot_start_utc: '2026-01-05T09:00:00Z',
-                slot_end_utc: '2026-01-05T09:30:00Z'
-              }
-            ],
-            suggested_slots: [
-              {
-                day_key: '1',
-                time_key: '10:00',
-                slot_start_utc: '2026-01-05T10:00:00Z',
-                slot_end_utc: '2026-01-05T10:30:00Z'
-              }
-            ]
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (String(input).includes('/api/calendar/overlay/providers')) {
-        return new Response(
-          JSON.stringify({
-            providers: overlayProvidersResponse
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (String(input).includes('/api/calendar/overlay/oauth/google/start')) {
-        return new Response(
-          JSON.stringify({
-            provider: 'google',
-            authorization_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=test-google'
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (String(input).includes('/api/calendar/overlay/oauth/outlook/start')) {
-        return new Response(
-          JSON.stringify({
-            provider: 'outlook',
-            authorization_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?state=test-outlook'
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
@@ -908,122 +838,6 @@ describe('CreateEventPage UI behavior', () => {
     expect(startSelect).toHaveValue('08:00');
     expect(startLabels).toContain('08:00');
     expect(startLabels).not.toContain('08:30');
-  });
-
-  it('imports calendar overlay and applies suggested free slots', async () => {
-    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
-    const user = userEvent.setup();
-    renderCreatePage();
-    await user.click(screen.getByRole('button', { name: 'Advanced' }));
-
-    const icsInput = screen.getByLabelText('Import ICS file');
-    const file = new File(
-      [
-        ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'DTSTART:20260105T090000Z', 'DTEND:20260105T093000Z', 'END:VEVENT', 'END:VCALENDAR'].join(
-          '\r\n'
-        )
-      ],
-      'busy.ics',
-      { type: 'text/calendar' }
-    );
-    await user.upload(icsInput, file);
-
-    expect(await screen.findByText(/Source: busy\.ics/)).toBeInTheDocument();
-    const busySlot = screen.getByRole('button', { name: /Mon 09:00/ });
-    expect(busySlot.className).toContain('bg-rose-50');
-
-    await user.click(screen.getByRole('button', { name: 'Apply suggested free slots' }));
-    const suggestedSlot = screen.getByRole('button', { name: /Mon 10:00/ });
-    expect(suggestedSlot.className).toContain('bg-teal-600');
-  });
-
-  it('connects Google calendar in advanced mode and applies oauth overlay result', async () => {
-    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
-    const user = userEvent.setup();
-    const popupWindow = {
-      closed: false,
-      close: vi.fn(),
-      location: { href: '' }
-    } as unknown as Window;
-    vi.spyOn(window, 'open').mockReturnValue(popupWindow);
-
-    renderCreatePage();
-    await user.click(screen.getByRole('button', { name: 'Advanced' }));
-
-    await user.click(screen.getByRole('button', { name: 'Connect Google Calendar' }));
-    const fetchSpy = vi.mocked(globalThis.fetch);
-    await waitFor(() => {
-      expect(fetchSpy.mock.calls.some((call) => String(call[0]).includes('/api/calendar/overlay/oauth/google/start'))).toBe(true);
-    });
-
-    act(() => {
-      window.dispatchEvent(
-        new MessageEvent('message', {
-          data: {
-            type: 'when2plan_calendar_overlay_oauth',
-            provider: 'google',
-            status: 'success',
-            overlay: {
-              privacy_mode: 'busy_free_only',
-              parsed_events: 2,
-              busy_blocks: [
-                {
-                  day_key: '1',
-                  time_key: '09:00',
-                  slot_start_utc: '2026-01-05T09:00:00Z',
-                  slot_end_utc: '2026-01-05T09:30:00Z'
-                }
-              ],
-              suggested_slots: [
-                {
-                  day_key: '1',
-                  time_key: '10:00',
-                  slot_start_utc: '2026-01-05T10:00:00Z',
-                  slot_end_utc: '2026-01-05T10:30:00Z'
-                }
-              ]
-            }
-          }
-        })
-      );
-    });
-
-    expect(await screen.findByText(/Source: Google calendar/)).toBeInTheDocument();
-    const busySlot = screen.getByRole('button', { name: /Mon 09:00/ });
-    expect(busySlot.className).toContain('bg-rose-50');
-  });
-
-  it('shows setup guidance when Google/Outlook OAuth is unavailable', async () => {
-    vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'true');
-    overlayProvidersResponse = {
-      google: {
-        enabled: false,
-        status: 'not_configured',
-        display_name: 'Google Calendar',
-        setup_hint: 'Set required server environment variables before enabling OAuth.',
-        missing_required_env: ['GO_CALENDAR_GOOGLE_CLIENT_ID', 'GO_CALENDAR_GOOGLE_CLIENT_SECRET', 'GO_CALENDAR_GOOGLE_REDIRECT_URI']
-      },
-      outlook: {
-        enabled: false,
-        status: 'not_configured',
-        display_name: 'Outlook Calendar',
-        setup_hint: 'Set required server environment variables before enabling OAuth.',
-        missing_required_env: ['GO_CALENDAR_OUTLOOK_CLIENT_ID', 'GO_CALENDAR_OUTLOOK_CLIENT_SECRET', 'GO_CALENDAR_OUTLOOK_REDIRECT_URI']
-      }
-    };
-
-    const user = userEvent.setup();
-    renderCreatePage();
-    await user.click(screen.getByRole('button', { name: 'Advanced' }));
-
-    expect(await screen.findByText('Google and Outlook OAuth are not configured on this server yet. You can still import an ICS file below.')).toBeInTheDocument();
-    const googleButton = screen.getByRole('button', { name: 'Google setup required' });
-    const outlookButton = screen.getByRole('button', { name: 'Outlook setup required' });
-    expect(googleButton).toBeDisabled();
-    expect(outlookButton).toBeDisabled();
-    expect(screen.getAllByText('Set required server environment variables before enabling OAuth.').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/GO_CALENDAR_GOOGLE_CLIENT_ID/)).toBeInTheDocument();
-    expect(screen.getByText(/GO_CALENDAR_OUTLOOK_CLIENT_ID/)).toBeInTheDocument();
   });
 
   it('uses mobile wizard steps before enabling final create action', async () => {

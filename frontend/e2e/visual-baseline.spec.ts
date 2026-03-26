@@ -164,21 +164,6 @@ test.describe('Visual baseline @feature-1', () => {
         await expect(adHidden).toBeVisible();
       }
       await shot(session.page, 'pricing-experiment-hidden.png');
-      await shot(session.page, 'calendar-overlay-off.png');
-      const importIcs = session.page.getByLabel('Import ICS file');
-      if (await importIcs.isVisible().catch(() => false)) {
-        await importIcs.setInputFiles({
-          name: 'calendar.ics',
-          mimeType: 'text/calendar',
-          buffer: Buffer.from(
-            ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'DTSTART:20260105T090000Z', 'DTEND:20260105T100000Z', 'END:VEVENT', 'END:VCALENDAR'].join(
-              '\r\n'
-            )
-          )
-        });
-        await expect(session.page.getByText(/Source: calendar\.ics/)).toBeVisible();
-        await shot(session.page, 'calendar-overlay-on.png');
-      }
 
       const templateLibrary = session.page.getByText('Template library');
       if (await templateLibrary.isVisible().catch(() => false)) {
@@ -336,11 +321,6 @@ test.describe('Visual baseline @feature-1', () => {
           await sendNudgeButton.click();
           await shot(organizer.page, 'reminders-sent-confirmation.png');
         }
-      }
-
-      const integrationsHeader = organizer.page.getByText('Integrations').first();
-      if (await integrationsHeader.isVisible().catch(() => false)) {
-        await shot(organizer.page, 'integration-settings-organizer.png');
       }
 
       const lockPanelSummary = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();

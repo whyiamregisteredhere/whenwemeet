@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -42,13 +41,9 @@ type Handler struct {
 	svc             *service.Service
 	streams         *eventStreamBroker
 	reminders       *reminderStore
-	webhooks        *webhookStore
-	calendarWB      *calendarWritebackStore
 	finalizeMailer  finalizeEmailSender
 	groups          *groupStore
 	traffic         *trafficGateStore
-	calendarOAuth   *calendarOAuthService
-	webhookHTTP     *http.Client
 	lockIdempotency *idempotencyStore
 	feedback        repository.FeedbackRepository
 	runtimeMetrics  *middleware.RuntimeMetrics
@@ -83,13 +78,9 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 			AutoDisableDuration:  opts.StreamAutoDisableDuration,
 		}),
 		reminders:       newReminderStore(),
-		webhooks:        newWebhookStore(),
-		calendarWB:      newCalendarWritebackStore(),
 		finalizeMailer:  newFinalizeEmailSenderFromEnv(),
 		groups:          newGroupStore(),
 		traffic:         newTrafficGateStore(),
-		calendarOAuth:   newCalendarOAuthServiceFromEnv(),
-		webhookHTTP:     &http.Client{},
 		lockIdempotency: newIdempotencyStore(opts.LockIdempotencyTTL),
 		feedback:        opts.FeedbackRepo,
 		runtimeMetrics:  opts.RuntimeMetrics,
@@ -105,12 +96,6 @@ func (h *Handler) Register(r *gin.Engine) {
 
 	api := r.Group("/api")
 	{
-		if calendarOverlayRuntimeEnabled() {
-			api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
-			api.GET("/calendar/overlay/providers", h.calendarOverlayProviders)
-			api.POST("/calendar/overlay/oauth/:provider/start", h.calendarOverlayOAuthStart)
-			api.GET("/calendar/overlay/oauth/:provider/callback", h.calendarOverlayOAuthCallback)
-		}
 		api.POST("/feedback", h.submitFeedback)
 		api.GET("/templates", h.listTemplates)
 		api.GET("/events/slug-availability", h.eventSlugAvailability)
@@ -118,20 +103,6 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/groups/:group_slug", h.getGroup)
 		api.POST("/groups/:group_slug/events", h.createGroupEvent)
 		api.GET("/groups/:group_slug/history", h.getGroupHistory)
-		if webhookIntegrationsRuntimeEnabled() {
-			api.PATCH("/events/:slug/integrations/webhook", h.updateWebhookIntegration)
-			api.GET("/events/:slug/integrations/webhook/status", h.getWebhookStatus)
-			api.POST("/events/:slug/integrations/webhook/test", h.sendWebhookTest)
-		}
-		if calendarOverlayRuntimeEnabled() {
-			api.PATCH("/events/:slug/integrations/calendar", h.updateCalendarWritebackIntegration)
-			api.GET("/events/:slug/integrations/calendar/connections", h.getCalendarConnections)
-			api.GET("/events/:slug/integrations/calendar/connections/:provider/calendars", h.getCalendarConnectionCalendars)
-			api.PATCH("/events/:slug/integrations/calendar/connections/:provider/config", h.updateCalendarConnectionConfig)
-			api.DELETE("/events/:slug/integrations/calendar/connections/:provider", h.deleteCalendarConnection)
-		}
-		api.GET("/events/:slug/calendar/writeback/status", h.getCalendarWritebackStatus)
-		api.POST("/events/:slug/calendar/writeback", h.triggerCalendarWriteback)
 		api.POST("/events", h.createEvent)
 		api.GET("/events/:slug/view", h.getEventView)
 		api.GET("/events/:slug", h.getEvent)
@@ -181,13 +152,13 @@ func (h *Handler) createEvent(c *gin.Context) {
 	}
 
 	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/s/" + out.Slug
+	writeOrganizerAuthCookie(c, out.Slug, out.OrganizerToken)
 	c.JSON(http.StatusCreated, gin.H{
 		"slug":            out.Slug,
 		"organizer_token": out.OrganizerToken,
 		"share_url":       shareURL,
 		"event":           out.Event,
 	})
-	writeOrganizerAuthCookie(c, out.Slug, out.OrganizerToken)
 }
 
 func (h *Handler) eventSlugAvailability(c *gin.Context) {
@@ -231,9 +202,6 @@ func (h *Handler) deleteEvent(c *gin.Context) {
 		h.handleErr(c, err)
 		return
 	}
-	h.emitWebhook(slug, "poll.deleted", gin.H{
-		"deleted": true,
-	})
 	c.Status(http.StatusNoContent)
 }
 
@@ -250,9 +218,6 @@ func (h *Handler) updateEvent(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
-	h.emitWebhook(slug, "poll.updated", gin.H{
-		"title": out.Event.Title,
-	})
 	c.JSON(http.StatusOK, out)
 }
 
@@ -269,10 +234,6 @@ func (h *Handler) createParticipant(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
-	h.emitWebhook(slug, "participant.created", gin.H{
-		"participant_id": out.Participant.ID,
-		"timezone":       out.Participant.Timezone,
-	})
 	writeParticipantAuthCookie(c, slug, out.Participant.ID, out.EditToken)
 	c.JSON(http.StatusCreated, out)
 }
@@ -291,10 +252,6 @@ func (h *Handler) replaceAvailability(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
-	h.emitWebhook(slug, "availability.updated", gin.H{
-		"participant_id": participantID,
-		"updated_slots":  out.UpdatedSlots,
-	})
 	c.JSON(http.StatusOK, out)
 }
 
@@ -371,10 +328,6 @@ func (h *Handler) lockEvent(c *gin.Context) {
 			return
 		}
 		h.streams.Publish(slug)
-		h.emitWebhook(slug, "poll.completed", gin.H{
-			"locked_slots": len(out.Event.LockedSlotStartUTCList),
-		})
-		h.tryAutoCalendarWriteback(slug, req.OrganizerToken)
 		origin := strings.TrimSpace(c.GetHeader("Origin"))
 		if origin == "" {
 			origin = baseURL(c)
@@ -397,10 +350,6 @@ func (h *Handler) lockEvent(c *gin.Context) {
 		return
 	}
 	h.streams.Publish(slug)
-	h.emitWebhook(slug, "poll.completed", gin.H{
-		"locked_slots": len(out.Event.LockedSlotStartUTCList),
-	})
-	h.tryAutoCalendarWriteback(slug, req.OrganizerToken)
 	origin := strings.TrimSpace(c.GetHeader("Origin"))
 	if origin == "" {
 		origin = baseURL(c)
@@ -467,12 +416,4 @@ func baseURL(c *gin.Context) string {
 		host = c.Request.Host
 	}
 	return proto + "://" + host
-}
-
-func calendarOverlayRuntimeEnabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("GO_CALENDAR_OVERLAY_ENABLED")), "true")
-}
-
-func webhookIntegrationsRuntimeEnabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("GO_WEBHOOK_INTEGRATIONS_ENABLED")), "true")
 }

@@ -1,17 +1,5 @@
 import type {
   CompactEventView,
-  CalendarWritebackStatus,
-  TriggerCalendarWritebackRequest,
-  TriggerCalendarWritebackResponse,
-  UpdateCalendarWritebackIntegrationRequest,
-  CalendarConnectionCalendarsResponse,
-  CalendarConnectionsResponse,
-  CalendarOverlayRequest,
-  CalendarOverlayResponse,
-  CalendarOverlayOAuthStartRequest,
-  CalendarOverlayOAuthStartResponse,
-  CalendarOverlayProvider,
-  CalendarOverlayProvidersResponse,
   CreateGroupEventRequest,
   CreateGroupEventResponse,
   CreateGroupRequest,
@@ -41,11 +29,8 @@ import type {
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
   TemplateSummary,
-  WebhookConfigRequest,
-  WebhookStatus,
   UpdateParticipantPayload,
-  UpdateParticipantResponse,
-  UpdateCalendarConnectionConfigRequest
+  UpdateParticipantResponse
 } from '../types/api';
 
 function detectLocalDevApiBase(): string {
@@ -257,93 +242,6 @@ export function getTemplates(): Promise<{ templates: TemplateSummary[] }> {
   return request('/api/templates');
 }
 
-export function parseCalendarOverlayICS(payload: CalendarOverlayRequest): Promise<CalendarOverlayResponse> {
-  return request('/api/calendar/overlay/ics', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function getCalendarOverlayProviders(): Promise<CalendarOverlayProvidersResponse> {
-  return request('/api/calendar/overlay/providers');
-}
-
-export function startCalendarOverlayOAuth(
-  provider: CalendarOverlayProvider,
-  payload: CalendarOverlayOAuthStartRequest
-): Promise<CalendarOverlayOAuthStartResponse> {
-  return request(`/api/calendar/overlay/oauth/${provider}/start`, {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function getCalendarConnections(slug: string, organizerToken: string): Promise<CalendarConnectionsResponse> {
-  return request(`/api/events/${slug}/integrations/calendar/connections`, {
-    headers: {
-      'X-Organizer-Token': organizerToken
-    }
-  });
-}
-
-export function getCalendarConnectionCalendars(
-  slug: string,
-  provider: CalendarOverlayProvider,
-  organizerToken: string
-): Promise<CalendarConnectionCalendarsResponse> {
-  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}/calendars`, {
-    headers: {
-      'X-Organizer-Token': organizerToken
-    }
-  });
-}
-
-export function updateCalendarConnectionConfig(
-  slug: string,
-  provider: CalendarOverlayProvider,
-  payload: UpdateCalendarConnectionConfigRequest
-): Promise<CalendarConnectionCalendarsResponse> {
-  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}/config`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function deleteCalendarConnection(slug: string, provider: CalendarOverlayProvider, organizerToken: string): Promise<void> {
-  return request(`/api/events/${slug}/integrations/calendar/connections/${provider}`, {
-    method: 'DELETE',
-    body: JSON.stringify({ organizer_token: organizerToken })
-  });
-}
-
-export function updateCalendarWritebackIntegration(
-  slug: string,
-  payload: UpdateCalendarWritebackIntegrationRequest
-): Promise<CalendarWritebackStatus> {
-  return request(`/api/events/${slug}/integrations/calendar`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function getCalendarWritebackStatus(slug: string, organizerToken: string): Promise<CalendarWritebackStatus> {
-  return request(`/api/events/${slug}/calendar/writeback/status`, {
-    headers: {
-      'X-Organizer-Token': organizerToken
-    }
-  });
-}
-
-export function triggerCalendarWriteback(
-  slug: string,
-  payload: TriggerCalendarWritebackRequest
-): Promise<TriggerCalendarWritebackResponse> {
-  return request(`/api/events/${slug}/calendar/writeback`, {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
 export function createGroup(payload: CreateGroupRequest): Promise<CreateGroupResponse> {
   return request('/api/groups', {
     method: 'POST',
@@ -461,28 +359,6 @@ export function getReminderStatus(slug: string, organizerToken: string): Promise
     headers: {
       'X-Organizer-Token': organizerToken
     }
-  });
-}
-
-export function updateWebhookIntegration(slug: string, payload: WebhookConfigRequest): Promise<WebhookStatus> {
-  return request(`/api/events/${slug}/integrations/webhook`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function getWebhookIntegrationStatus(slug: string, organizerToken: string): Promise<WebhookStatus> {
-  return request(`/api/events/${slug}/integrations/webhook/status`, {
-    headers: {
-      'X-Organizer-Token': organizerToken
-    }
-  });
-}
-
-export function sendWebhookIntegrationTest(slug: string, organizerToken: string): Promise<WebhookStatus> {
-  return request(`/api/events/${slug}/integrations/webhook/test`, {
-    method: 'POST',
-    body: JSON.stringify({ organizer_token: organizerToken })
   });
 }
 

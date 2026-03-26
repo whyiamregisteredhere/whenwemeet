@@ -65,8 +65,6 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Share results',
   'Share results PNG',
   'Share final answer PNG',
-  'Tools & integrations',
-  'Calendar sync (beta)',
   "You're back",
   'We restored your previous vote on this device.',
   'Next step',
@@ -77,7 +75,6 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Best time spots are ready. Review them, then close voting when you are comfortable.',
   'Open share tools',
   'After create, you will get one share link plus organizer controls for reminders and finalization.',
-  'Connect Google or Outlook, choose conflict calendars, and set one write-back calendar for finalized slots.',
   'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
   'Export a finalized result card as PNG.',
   'Export the final answer card as PNG.',
@@ -85,7 +82,7 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Failed to save reminders.',
   'Failed to send reminder.',
   'No slot selected. Finalizing now will close voting without a locked time.',
-  'Optional reminders and integrations.',
+  'Optional reminder tools.',
   'Reminder deadline is required.',
   'Save deadline'
 ];
