@@ -135,6 +135,7 @@ func main() {
 		StreamAutoDisable429Count:  cfg.StreamAutoDisable429Count,
 		StreamAutoDisable429Window: cfg.StreamAutoDisable429Window,
 		StreamAutoDisableDuration:  cfg.StreamAutoDisableDuration,
+		HealthRuntimeToken:         cfg.HealthRuntimeToken,
 		RuntimeMetrics:             runtimeMetrics,
 		RuntimeStreamShedRetry:     cfg.RuntimeStreamShedRetry,
 		LockIdempotencyTTL:         cfg.LockIdempotencyTTL,
@@ -165,7 +166,7 @@ func main() {
 		AllowOrigins:     cfg.CORSOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Content-Type", "X-Participant-Id", "X-Edit-Token", "X-Organizer-Token", "X-Idempotency-Key"},
-		AllowCredentials: false,
+		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
 

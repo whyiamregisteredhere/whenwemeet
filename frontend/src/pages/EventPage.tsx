@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  clearOrganizerToken,
+  hasOrganizerAccessHint,
   loadOrganizerEvents,
-  loadOrganizerToken,
   loadParticipantCredentials,
   loadParticipantEvents,
   clearParticipantCredentials,
   purgeStoredEvent,
   removeOrganizerEvent,
   removeParticipantEvent,
+  saveOrganizerAccessHint,
   saveOrganizerEvent,
-  saveOrganizerToken,
   saveParticipantCredentials,
   saveParticipantEvent
 } from '../lib/sessionStore';
@@ -60,7 +61,7 @@ import type {
 
 type Credentials = {
   participantId: string;
-  editToken: string;
+  editToken?: string;
 };
 
 type SlotVoteState = 'none' | 'available' | 'if_needed' | 'cannot_make';
@@ -300,6 +301,7 @@ export function EventPage() {
   const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
   const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
+  const [hasOrganizerAccess, setHasOrganizerAccess] = useState<boolean>(slug ? hasOrganizerAccessHint(slug) : false);
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
   const [participantEventsRaw, setParticipantEvents] = useState(() => loadParticipantEvents());
 
@@ -382,7 +384,6 @@ export function EventPage() {
   const firstVoteSavedTrackedRef = useRef(false);
   const voteCompletedTrackedRef = useRef(false);
   const topSlotsViewedTrackedRef = useRef(false);
-  const organizerToken = slug ? loadOrganizerToken(slug) : null;
   const currentParticipant = useMemo(
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
     [credentials, view]
@@ -497,7 +498,23 @@ export function EventPage() {
     const storedCredentials = slug ? loadParticipantCredentials(slug) : null;
     setCredentials(storedCredentials);
     setRestoredParticipantAccess(Boolean(storedCredentials));
+    setHasOrganizerAccess(slug ? hasOrganizerAccessHint(slug) : false);
   }, [slug]);
+
+  useEffect(() => {
+    if (!slug || typeof window === 'undefined') {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('organizer') !== '1') {
+      return;
+    }
+    saveOrganizerAccessHint(slug);
+    setHasOrganizerAccess(true);
+    params.delete('organizer');
+    const nextSearch = params.toString();
+    navigate(`${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
+  }, [navigate, slug]);
 
   useEffect(() => {
     const syncEventLists = () => {
@@ -530,11 +547,8 @@ export function EventPage() {
       for (const savedSlug of savedSlugs) {
         try {
           const savedCreds = loadParticipantCredentials(savedSlug);
-          const savedOrganizerToken = loadOrganizerToken(savedSlug) || undefined;
           await getEvent(savedSlug, {
-            organizerToken: savedOrganizerToken,
-            participantId: savedCreds?.participantId,
-            editToken: savedCreds?.editToken
+            participantId: savedCreds?.participantId
           });
         } catch (err) {
           const message = err instanceof Error ? err.message : '';
@@ -610,16 +624,30 @@ export function EventPage() {
       setError(null);
     }
     try {
-      const data = organizerToken
-        ? await getEventView(slug, 'organizer', {
-            participantId: currentCreds?.participantId,
-            editToken: currentCreds?.editToken,
-            organizerToken: organizerToken || undefined
-          })
-        : await getEventView(slug, 'compact', {
+      let data: EventView;
+      if (hasOrganizerAccess) {
+        try {
+          data = (await getEventView(slug, 'organizer', {
             participantId: currentCreds?.participantId,
             editToken: currentCreds?.editToken
-          });
+          })) as EventView;
+        } catch (err) {
+          if (!(err instanceof ApiError) || err.status !== 401) {
+            throw err;
+          }
+          clearOrganizerToken(slug);
+          setHasOrganizerAccess(false);
+          data = (await getEventView(slug, 'compact', {
+            participantId: currentCreds?.participantId,
+            editToken: currentCreds?.editToken
+          })) as EventView;
+        }
+      } else {
+        data = (await getEventView(slug, 'compact', {
+          participantId: currentCreds?.participantId,
+          editToken: currentCreds?.editToken
+        })) as EventView;
+      }
       const heatmapData = data.heatmap ?? [];
       const myAvailability = data.my_availability ?? [];
       const myIfNeededAvailability = data.my_if_needed_availability ?? [];
@@ -628,11 +656,11 @@ export function EventPage() {
       setHeatmap(heatmapData);
       setLastUpdatedAt(new Date());
 
-      if (organizerToken && data.is_organizer_view) {
+      if (hasOrganizerAccess && data.is_organizer_view) {
         syncOrganizerEventSummary(data.event);
       }
 
-      if (currentCreds && !data.is_organizer_view && !organizerToken) {
+      if (currentCreds && !data.is_organizer_view && !hasOrganizerAccess) {
         syncParticipantEventSummary(
           data.event,
           data.participants.find((p) => p.id === currentCreds.participantId)?.created_at
@@ -663,6 +691,10 @@ export function EventPage() {
           slotsKey: toSelectionKey([...mine], [...ifNeededMine], [...cannotMine]),
           timezone: syncedTimezone
         };
+      }
+      if (data.is_organizer_view) {
+        saveOrganizerAccessHint(slug);
+        setHasOrganizerAccess(true);
       }
       setLockSlots((current) => {
         const lockedList = data.event.locked_slot_start_utc_list || [];
@@ -777,12 +809,12 @@ export function EventPage() {
   }, [reminderDeadlineInput]);
 
   useEffect(() => {
-    if (!slug || !organizerToken || !view?.is_organizer_view) {
+    if (!slug || !hasOrganizerAccess || !view?.is_organizer_view) {
       setReminderStatus(null);
       return;
     }
     let active = true;
-    getReminderStatus(slug, organizerToken)
+    getReminderStatus(slug)
       .then((status) => {
         if (!active) {
           return;
@@ -803,7 +835,7 @@ export function EventPage() {
     return () => {
       active = false;
     };
-  }, [slug, organizerToken, view?.is_organizer_view]);
+  }, [hasOrganizerAccess, slug, view?.is_organizer_view]);
 
   useEffect(() => {
     liveTransportRef.current = liveTransport;
@@ -1037,7 +1069,7 @@ export function EventPage() {
         const wasPreviouslyEmpty = lastSynced.current.slotsKey === '';
         const payload = {
           timezone: participantTimezone,
-          edit_token: credentials.editToken,
+          ...(credentials.editToken ? { edit_token: credentials.editToken } : {}),
           slot_start_utc: [...selectedSlots].sort(),
           if_needed_slot_start_utc: [...ifNeededSlots].sort(),
           cannot_make_slot_start_utc: [...cannotMakeSlots].sort()
@@ -1333,14 +1365,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   async function onLock(finalSlots: string[] = lockSlots) {
-    if (!slug || !organizerToken) {
+    if (!slug || !hasOrganizerAccess) {
       return;
     }
     setError(null);
     setLocking(true);
     try {
       const idempotencyKey = buildFinalizeIdempotencyKey(slug, finalSlots);
-      await lockEvent(slug, organizerToken, finalSlots, { idempotencyKey });
+      await lockEvent(slug, undefined, finalSlots, { idempotencyKey });
       await refresh(credentials, { setBusy: true, syncMine: true });
       trackEvent('poll_completed', {
         poll_id: slug,
@@ -1517,7 +1549,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   async function onSaveEventTitle() {
-    if (!slug || !view || !organizerToken || savingEventTitle) {
+    if (!slug || !view || !hasOrganizerAccess || savingEventTitle) {
       return;
     }
     const nextTitle = eventTitleDraft.trim();
@@ -1535,7 +1567,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     setEventTitleSaved(false);
     try {
       const updated = await updateEvent(slug, {
-        organizer_token: organizerToken,
         title: nextTitle
       });
       setView((prev) => (prev ? { ...prev, event: updated.event } : prev));
@@ -1561,15 +1592,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       return;
     }
     setError(null);
-    if (!organizerToken) {
+    if (!hasOrganizerAccess) {
       setError(pick('Failed to delete event', 'Не вдалося видалити подію'));
       return;
     }
     setLoading(true);
     try {
-      await deleteEvent(slugToRemove, organizerToken);
+      await deleteEvent(slugToRemove);
       removeOrganizerEvent(slugToRemove);
       removeParticipantEvent(slugToRemove);
+      clearOrganizerToken(slugToRemove);
       trackEvent('event_deleted', { event_slug: slugToRemove });
       setOrganizerEvents(loadOrganizerEvents());
       setParticipantEvents(loadParticipantEvents());
@@ -1591,10 +1623,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     setDuplicatingFrom(source);
     setError(null);
     try {
-      const duplicated = await duplicateEvent(slug, {
-        organizer_token: organizerToken || undefined
-      });
-      saveOrganizerToken(duplicated.slug, duplicated.organizer_token);
+      const duplicated = await duplicateEvent(slug);
+      saveOrganizerAccessHint(duplicated.slug);
       const shareUrl = `${window.location.origin}/s/${duplicated.slug}`;
       saveOrganizerEvent({
         slug: duplicated.slug,
@@ -1619,7 +1649,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   async function onSaveReminderConfig() {
-    if (!slug || !organizerToken) {
+    if (!slug || !hasOrganizerAccess) {
       return;
     }
     const parsedDeadline = new Date(reminderDeadlineInput);
@@ -1631,7 +1661,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     setError(null);
     try {
       const status = await updateReminderConfig(slug, {
-        organizer_token: organizerToken,
         deadline_utc: parsedDeadline.toISOString(),
         cadence: 'daily',
         enabled: true
@@ -1646,18 +1675,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   async function onSendReminder() {
-    if (!slug || !organizerToken) {
+    if (!slug || !hasOrganizerAccess) {
       return;
     }
     setSendingReminderNudge(true);
     setError(null);
     try {
-      const sendResult = await sendReminderNudge(slug, organizerToken);
+      const sendResult = await sendReminderNudge(slug);
       trackEvent('reminder_sent', {
         poll_id: slug,
         non_respondents_notified: sendResult.non_respondents_notified
       });
-      const status = await getReminderStatus(slug, organizerToken);
+      const status = await getReminderStatus(slug);
       setReminderStatus(status);
     } catch (err) {
       trackApiError('/api/events/:slug/reminders/send', err);
@@ -1759,7 +1788,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
   if (error && !view) {
     if (isMissingEventError(error)) {
-      const isOrganizerAttempt = Boolean(organizerToken) && organizerEvents.some((eventItem) => eventItem.slug === slug);
+      const isOrganizerAttempt = hasOrganizerAccess && organizerEvents.some((eventItem) => eventItem.slug === slug);
       return (
         <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
           <div className="mx-auto max-w-4xl rounded-2xl border border-amber-200 bg-white p-6 shadow-panel">
@@ -1812,7 +1841,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const participationTier = participantCount >= 1 ? pick('High participation', 'Висока участь') : pick('Low participation', 'Низька участь');
   const votingOpen = !view.event.is_locked;
   const countMap = new Map(heatmap.map((slot) => [slot.slot_start_utc, slot]));
-  const hasOrganizerAccess = Boolean(organizerToken);
   const participantQuickMode = isParticipantView && !hasOrganizerAccess && participantSurfaceMode === 'simple';
   const slotVotes = view.slot_votes || {};
   const lockedSlotStartUTCList =
@@ -2078,7 +2106,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
       setNameSaveError(null);
       const updated = await updateParticipant(slug, credentials.participantId, {
         name: trimmed,
-        edit_token: credentials.editToken
+        ...(credentials.editToken ? { edit_token: credentials.editToken } : {})
       });
       setView((prev) => {
         if (!prev) {

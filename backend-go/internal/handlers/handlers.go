@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,7 @@ type HandlerOptions struct {
 	StreamAutoDisable429Count  int
 	StreamAutoDisable429Window time.Duration
 	StreamAutoDisableDuration  time.Duration
+	HealthRuntimeToken         string
 	RuntimeMetrics             *middleware.RuntimeMetrics
 	RuntimeStreamShedRetry     time.Duration
 	LockIdempotencyTTL         time.Duration
@@ -46,6 +48,7 @@ type Handler struct {
 	traffic         *trafficGateStore
 	lockIdempotency *idempotencyStore
 	feedback        repository.FeedbackRepository
+	healthToken     string
 	runtimeMetrics  *middleware.RuntimeMetrics
 	streamShedRetry time.Duration
 }
@@ -83,6 +86,7 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 		traffic:         newTrafficGateStore(),
 		lockIdempotency: newIdempotencyStore(opts.LockIdempotencyTTL),
 		feedback:        opts.FeedbackRepo,
+		healthToken:     strings.TrimSpace(opts.HealthRuntimeToken),
 		runtimeMetrics:  opts.RuntimeMetrics,
 		streamShedRetry: streamShedRetry,
 	}
@@ -91,6 +95,7 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 func (h *Handler) Register(r *gin.Engine) {
 	r.Use(h.trafficTrackingMiddleware)
 	r.GET("/healthz", h.healthz)
+	r.GET("/healthz/runtime", h.runtimeHealthz)
 	r.GET("/s/:slug", h.sharePage)
 	r.GET("/og/events/:slug", h.ogEventImage)
 
@@ -109,6 +114,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/events/:slug/top-slots", h.getTopSlots)
 		api.POST("/events/:slug/share-message", h.buildShareMessage)
 		api.GET("/events/:slug/final-answer-card", h.getFinalAnswerCard)
+		api.GET("/events/:slug/restore-organizer", h.restoreOrganizerAccess)
 		api.PATCH("/events/:slug", h.updateEvent)
 		api.POST("/events/:slug/duplicate", h.duplicateEvent)
 		api.PATCH("/events/:slug/reminders", h.updateReminders)
@@ -128,6 +134,18 @@ func (h *Handler) Register(r *gin.Engine) {
 }
 
 func (h *Handler) healthz(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+func (h *Handler) runtimeHealthz(c *gin.Context) {
+	if h.healthToken == "" {
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(c.GetHeader("X-Health-Token"))), []byte(h.healthToken)) != 1 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
 	response := gin.H{
 		"status": "ok",
 		"stream": h.streams.Stats(),
@@ -178,7 +196,7 @@ func (h *Handler) getEvent(c *gin.Context) {
 	slug := c.Param("slug")
 	participantID := strings.TrimSpace(c.GetHeader("X-Participant-Id"))
 	editToken := strings.TrimSpace(c.GetHeader("X-Edit-Token"))
-	organizerToken := organizerTokenFromRequest(c, slug)
+	organizerToken := organizerTokenFromRequest(c, slug, "")
 	participantID, editToken = participantAuthFromRequest(c, slug, participantID, editToken)
 	viewMode := strings.TrimSpace(c.DefaultQuery("view", "auto"))
 
@@ -198,6 +216,7 @@ func (h *Handler) deleteEvent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	if err := h.svc.DeleteEvent(c.Request.Context(), slug, req); err != nil {
 		h.handleErr(c, err)
 		return
@@ -212,6 +231,7 @@ func (h *Handler) updateEvent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	out, err := h.svc.UpdateEvent(c.Request.Context(), slug, req)
 	if err != nil {
 		h.handleErr(c, err)
@@ -246,6 +266,7 @@ func (h *Handler) replaceAvailability(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	_, req.EditToken = participantAuthFromRequest(c, slug, participantID, req.EditToken)
 	out, err := h.svc.ReplaceAvailability(c.Request.Context(), slug, participantID, req)
 	if err != nil {
 		h.handleErr(c, err)
@@ -263,6 +284,7 @@ func (h *Handler) updateParticipant(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	_, req.EditToken = participantAuthFromRequest(c, slug, participantID, req.EditToken)
 	out, err := h.svc.UpdateParticipant(c.Request.Context(), slug, participantID, req)
 	if err != nil {
 		h.handleErr(c, err)
@@ -280,6 +302,7 @@ func (h *Handler) hideParticipantEvent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	_, req.EditToken = participantAuthFromRequest(c, slug, participantID, req.EditToken)
 	if err := h.svc.HideParticipantEvent(c.Request.Context(), slug, participantID, req); err != nil {
 		h.handleErr(c, err)
 		return
@@ -294,6 +317,7 @@ func (h *Handler) lockEvent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	idempotencyHeader := strings.TrimSpace(c.GetHeader("X-Idempotency-Key"))
 	storeKey := ""
 	if idempotencyHeader != "" {
@@ -356,6 +380,27 @@ func (h *Handler) lockEvent(c *gin.Context) {
 	}
 	go h.sendFinalizeNotificationEmails(slug, req.OrganizerToken, origin)
 	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) restoreOrganizerAccess(c *gin.Context) {
+	slug := c.Param("slug")
+	token := strings.TrimSpace(c.Query("token"))
+	if token == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "token is required"})
+		return
+	}
+	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", token, "expanded")
+	if err != nil {
+		h.handleErr(c, err)
+		return
+	}
+	if !view.IsOrganizerView {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	writeOrganizerAuthCookie(c, slug, token)
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"status": "restored", "slug": slug})
 }
 
 func (h *Handler) downloadICS(c *gin.Context) {

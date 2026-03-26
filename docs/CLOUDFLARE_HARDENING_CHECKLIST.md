@@ -74,7 +74,7 @@ Emergency kill-switch:
 
 ## 7) Monitoring
 
-Use `/healthz` as primary live-sync monitor:
+Use `/healthz` for public liveness only. Use `/healthz/runtime` with `X-Health-Token` for live-sync monitoring:
 
 - `stream.live_updates_disabled`
 - `stream.live_updates_reason`
@@ -89,7 +89,7 @@ Use `/healthz` as primary live-sync monitor:
 Included helper:
 
 ```bash
-./tools/monitor_live_sync.sh https://whenwemeet.io
+HEALTH_RUNTIME_TOKEN=replace-me ./tools/monitor_live_sync.sh https://whenwemeet.io
 ```
 
 Set this in cron / uptime monitor and alert when non-zero exit code.
@@ -101,4 +101,4 @@ Set this in cron / uptime monitor and alert when non-zero exit code.
 3. Enable WAF managed rules + bot mode.
 4. Add edge rate limits in challenge mode.
 5. Validate origin lockdown.
-6. Add alerts on `live_updates_disabled=true` and `long_poll_429_recent` spikes.
+6. Add alerts on `live_updates_disabled=true` and `long_poll_429_recent` spikes from `/healthz/runtime`.

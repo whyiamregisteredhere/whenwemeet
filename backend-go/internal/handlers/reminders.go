@@ -82,6 +82,7 @@ func (h *Handler) updateReminders(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, req.OrganizerToken)
 	if err != nil {
 		h.handleErr(c, err)
@@ -117,7 +118,7 @@ func (h *Handler) updateReminders(c *gin.Context) {
 
 func (h *Handler) getReminderStatus(c *gin.Context) {
 	slug := c.Param("slug")
-	organizerToken := organizerTokenFromRequest(c, slug)
+	organizerToken := organizerTokenFromRequest(c, slug, "")
 	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, organizerToken)
 	if err != nil {
 		h.handleErr(c, err)
@@ -149,6 +150,7 @@ func (h *Handler) sendReminders(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	view, err := h.loadOrganizerEventView(c.Request.Context(), slug, req.OrganizerToken)
 	if err != nil {
 		h.handleErr(c, err)

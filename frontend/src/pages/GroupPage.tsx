@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { createGroupEvent, getGroup, getGroupHistory } from '../api/client';
 import type { CreateGroupEventResponse, GroupHistoryEvent, GroupSummary } from '../types/api';
-import { saveOrganizerEvent, saveOrganizerToken } from '../lib/sessionStore';
+import { saveOrganizerAccessHint, saveOrganizerEvent } from '../lib/sessionStore';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 
@@ -93,7 +93,7 @@ export function GroupPage() {
         title: titleInput.trim() || undefined,
         event_type: createType
       });
-      saveOrganizerToken(response.slug, response.organizer_token);
+      saveOrganizerAccessHint(response.slug);
       saveOrganizerEvent({
         slug: response.slug,
         title: response.event.title,
@@ -125,7 +125,7 @@ export function GroupPage() {
         title: preset.title,
         event_type: preset.type
       });
-      saveOrganizerToken(response.slug, response.organizer_token);
+      saveOrganizerAccessHint(response.slug);
       saveOrganizerEvent({
         slug: response.slug,
         title: response.event.title,

@@ -142,8 +142,10 @@ type GetEventOptions = {
 
 export function getEvent(slug: string, options?: GetEventOptions): Promise<EventView> {
   const headers: Record<string, string> = {};
-  if (options?.participantId && options?.editToken) {
+  if (options?.participantId) {
     headers['X-Participant-Id'] = options.participantId;
+  }
+  if (options?.editToken) {
     headers['X-Edit-Token'] = options.editToken;
   }
   if (options?.organizerToken) {
@@ -181,8 +183,10 @@ export function getEventView(
   options?: GetEventViewOptions
 ): Promise<CompactEventView | OrganizerEventView> {
   const headers: Record<string, string> = {};
-  if (options?.participantId && options?.editToken) {
+  if (options?.participantId) {
     headers['X-Participant-Id'] = options.participantId;
+  }
+  if (options?.editToken) {
     headers['X-Edit-Token'] = options.editToken;
   }
   if (view === 'organizer' && options?.organizerToken) {
@@ -300,17 +304,17 @@ export function replaceAvailability(
 export function hideParticipantEvent(
   slug: string,
   participantId: string,
-  editToken: string
+  editToken?: string
 ): Promise<{ status: string }> {
   return request(`/api/events/${slug}/participants/${participantId}/hide`, {
     method: 'POST',
-    body: JSON.stringify({ edit_token: editToken })
+    body: JSON.stringify(editToken ? { edit_token: editToken } : {})
   });
 }
 
 export function lockEvent(
   slug: string,
-  organizerToken: string,
+  organizerToken: string | undefined,
   slotStartsUTC: string[],
   options?: { idempotencyKey?: string }
 ): Promise<{ event: { locked_slot_start_utc: string | null; locked_slot_end_utc: string | null; locked_slot_start_utc_list?: string[]; is_locked: boolean } }> {
@@ -322,7 +326,10 @@ export function lockEvent(
   return request(`/api/events/${slug}/lock`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ organizer_token: organizerToken, slot_start_utc_list: slotStartsUTC })
+    body: JSON.stringify({
+      ...(organizerToken ? { organizer_token: organizerToken } : {}),
+      slot_start_utc_list: slotStartsUTC
+    })
   });
 }
 
@@ -347,26 +354,32 @@ export function updateReminderConfig(slug: string, payload: ReminderConfig): Pro
   });
 }
 
-export function sendReminderNudge(slug: string, organizerToken: string): Promise<{ status: string; sent_count: number; non_respondents_notified: number }> {
+export function sendReminderNudge(slug: string, organizerToken?: string): Promise<{ status: string; sent_count: number; non_respondents_notified: number }> {
   return request(`/api/events/${slug}/reminders/send`, {
     method: 'POST',
-    body: JSON.stringify({ organizer_token: organizerToken })
+    body: JSON.stringify(organizerToken ? { organizer_token: organizerToken } : {})
   });
 }
 
-export function getReminderStatus(slug: string, organizerToken: string): Promise<ReminderStatus> {
+export function getReminderStatus(slug: string, organizerToken?: string): Promise<ReminderStatus> {
   return request(`/api/events/${slug}/reminders/status`, {
-    headers: {
-      'X-Organizer-Token': organizerToken
-    }
+    headers: organizerToken
+      ? {
+          'X-Organizer-Token': organizerToken
+        }
+      : undefined
   });
 }
 
-export function deleteEvent(slug: string, organizerToken: string): Promise<void> {
+export function deleteEvent(slug: string, organizerToken?: string): Promise<void> {
   return request(`/api/events/${slug}`, {
     method: 'DELETE',
-    body: JSON.stringify({ organizer_token: organizerToken })
+    body: JSON.stringify(organizerToken ? { organizer_token: organizerToken } : {})
   });
+}
+
+export function restoreOrganizerAccess(slug: string, token: string): Promise<{ status: string; slug: string }> {
+  return request(`/api/events/${encodeURIComponent(slug)}/restore-organizer?token=${encodeURIComponent(token)}`);
 }
 
 export function resultsImageUrl(slug: string): string {

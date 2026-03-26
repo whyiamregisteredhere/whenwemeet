@@ -1290,7 +1290,7 @@ func TestDownloadICS_InteroperabilityFieldsAndMultipleEvents(t *testing.T) {
 	}
 }
 
-func TestHealthz_IncludesRuntimeMetricsWhenConfigured(t *testing.T) {
+func TestHealthz_PublicReturnsLivenessOnly(t *testing.T) {
 	metrics := middleware.NewRuntimeMetrics(middleware.RuntimeMetricsOptions{})
 	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
 		RuntimeMetrics: metrics,
@@ -1304,8 +1304,39 @@ func TestHealthz_IncludesRuntimeMetricsWhenConfigured(t *testing.T) {
 	if err := json.Unmarshal(resp.Body.Bytes(), &parsed); err != nil {
 		t.Fatalf("decode healthz: %v body=%s", err, resp.Body.String())
 	}
+	if parsed["status"] != "ok" {
+		t.Fatalf("expected status ok, body=%s", resp.Body.String())
+	}
+	if _, ok := parsed["runtime"]; ok {
+		t.Fatalf("did not expect runtime section in public healthz, body=%s", resp.Body.String())
+	}
+}
+
+func TestHealthzRuntime_RequiresConfiguredToken(t *testing.T) {
+	metrics := middleware.NewRuntimeMetrics(middleware.RuntimeMetricsOptions{})
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		RuntimeMetrics:      metrics,
+		HealthRuntimeToken: "secret-runtime-token",
+	})
+
+	unauthorized := performRequest(r, http.MethodGet, "/healthz/runtime", "")
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d body=%s", unauthorized.Code, unauthorized.Body.String())
+	}
+
+	authorized := performRequestWithHeaders(r, http.MethodGet, "/healthz/runtime", "", map[string]string{
+		"X-Health-Token": "secret-runtime-token",
+	})
+	if authorized.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", authorized.Code, authorized.Body.String())
+	}
+
+	var parsed map[string]any
+	if err := json.Unmarshal(authorized.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("decode runtime healthz: %v body=%s", err, authorized.Body.String())
+	}
 	if _, ok := parsed["runtime"]; !ok {
-		t.Fatalf("expected runtime section in healthz, body=%s", resp.Body.String())
+		t.Fatalf("expected runtime section in private healthz, body=%s", authorized.Body.String())
 	}
 }
 

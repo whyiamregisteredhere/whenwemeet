@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 
 import {
@@ -23,16 +23,13 @@ import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i1
 import { buildInviteText } from '../lib/invite';
 import {
   loadOrganizerEvents,
-  loadOrganizerToken,
   loadParticipantCredentials,
   loadParticipantEvents,
-  exportParticipantRecoveryCode,
-  importParticipantRecoveryCode,
   purgeStoredEvent,
   removeOrganizerEvent,
   removeParticipantEvent,
+  saveOrganizerAccessHint,
   saveOrganizerEvent,
-  saveOrganizerToken
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -199,7 +196,6 @@ function isValidCustomSlug(value: string): boolean {
 
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
-  const location = useLocation();
   const navigate = useNavigate();
   const createdSectionRef = useRef<HTMLElement | null>(null);
   const copyLinkButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -337,11 +333,8 @@ export function CreateEventPage() {
       for (const savedSlug of savedSlugs) {
         try {
           const savedCreds = loadParticipantCredentials(savedSlug);
-          const savedOrganizerToken = loadOrganizerToken(savedSlug) || undefined;
           await getEvent(savedSlug, {
-            organizerToken: savedOrganizerToken,
-            participantId: savedCreds?.participantId,
-            editToken: savedCreds?.editToken
+            participantId: savedCreds?.participantId
           });
         } catch (err) {
           const message = err instanceof Error ? err.message : '';
@@ -1079,7 +1072,7 @@ export function CreateEventPage() {
       setCopyStatus('idle');
       setShowCreatedQR(false);
       setCreatedQrDataUrl(null);
-      saveOrganizerToken(response.slug, response.organizer_token);
+      saveOrganizerAccessHint(response.slug);
       saveOrganizerEvent({
         slug: response.slug,
         title: response.event.title,
@@ -1154,18 +1147,17 @@ export function CreateEventPage() {
 
   async function onCopyRecoveryCode() {
     setRecoveryStatus(null);
-    const code = exportParticipantRecoveryCode();
-    if (!code) {
+    if (!created) {
       setRecoveryStatus({
         tone: 'error',
-        message: pick('No organizer or participant access found yet.', 'Поки що немає доступу організатора або учасника для відновлення.')
+        message: pick('Create an event first to copy its permanent organizer link.', 'Спочатку створіть подію, щоб скопіювати її постійне посилання організатора.')
       });
       return;
     }
     try {
       const restoreUrl = new URL(window.location.origin);
-      restoreUrl.pathname = '/';
-      restoreUrl.searchParams.set('restore', code);
+      restoreUrl.pathname = `/restore/${created.slug}`;
+      restoreUrl.searchParams.set('token', created.organizer_token);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(restoreUrl.toString());
       } else {
@@ -1191,31 +1183,6 @@ export function CreateEventPage() {
       });
     }
   }
-
-  useEffect(() => {
-    const restoreCode = new URLSearchParams(location.search).get('restore');
-    if (!restoreCode) {
-      return;
-    }
-    setRecoveryStatus(null);
-    try {
-      const restored = importParticipantRecoveryCode(restoreCode);
-      setOrganizerEvents(loadOrganizerEvents());
-      setParticipantEvents(loadParticipantEvents());
-      setRecoveryStatus({
-        tone: 'success',
-        message: `${pick('Permanent organizer link restored.', 'Постійне посилання організатора відновлено.')} ${pick('Events restored', 'Відновлено подій')}: ${restored.restored}.`
-      });
-    } catch {
-      setRecoveryStatus({
-        tone: 'error',
-        message: pick('Invalid recovery code.', 'Недійсний код відновлення.')
-      });
-    } finally {
-      const cleanTarget = `${location.pathname}${location.hash || ''}`;
-      navigate(cleanTarget, { replace: true });
-    }
-  }, [location.hash, location.pathname, location.search, navigate, pick]);
 
   async function onNativeShare() {
     if (!created) {
@@ -1336,11 +1303,6 @@ export function CreateEventPage() {
       return;
     }
     setError(null);
-    const organizerToken = loadOrganizerToken(slug);
-    if (!organizerToken) {
-      setError(pick('Failed to delete event', 'Не вдалося видалити подію'));
-      return;
-    }
     const previousOrganizerEvents = loadOrganizerEvents();
     const previousParticipantEvents = loadParticipantEvents();
     removeOrganizerEvent(slug);
@@ -1348,7 +1310,7 @@ export function CreateEventPage() {
     setOrganizerEvents(loadOrganizerEvents());
     setParticipantEvents(loadParticipantEvents());
     try {
-      await deleteEvent(slug, organizerToken);
+      await deleteEvent(slug);
       trackEvent('event_deleted', { event_slug: slug });
     } catch (err) {
       trackApiError('/api/events/:slug', err);
@@ -1377,7 +1339,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     if (!creds) {
       return;
     }
-    hideParticipantEvent(slug, creds.participantId, creds.editToken).catch((err) => {
+    hideParticipantEvent(slug, creds.participantId).catch((err) => {
       trackApiError('/api/events/:slug/participants/:participant_id/hide', err);
     });
   }
@@ -1763,8 +1725,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <div className="mt-3">
             <p className="mt-2 text-xs text-slate-600">
               {pick(
-                'Save this permanent organizer link in a safe place. If you lose access later, paste it here to recover your events.',
-                'Збережіть це постійне посилання організатора у безпечному місці. Якщо пізніше втратите доступ, відкрийте його, щоб відновити свої події.'
+                'Save this permanent organizer link in a safe place. If you lose access later, open it to restore organizer access automatically.',
+                'Збережіть це постійне посилання організатора у безпечному місці. Якщо пізніше втратите доступ, відкрийте його, щоб автоматично відновити доступ організатора.'
               )}
             </p>
             <p className="mt-1 text-xs text-amber-700">
@@ -1784,8 +1746,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             </div>
             <p className="mt-2 text-xs text-slate-600">
               {pick(
-                'Opening this link on a browser restores organizer and voter access automatically.',
-                'Відкриття цього посилання у браузері автоматично відновлює доступ організатора та голосуючого.'
+                'Opening this link on a browser restores organizer access automatically.',
+                'Відкриття цього посилання у браузері автоматично відновлює доступ організатора.'
               )}
             </p>
             {recoveryStatus && (

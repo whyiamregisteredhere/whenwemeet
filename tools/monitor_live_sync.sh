@@ -5,11 +5,21 @@ BASE_URL="${1:-${BASE_URL:-http://localhost:8080}}"
 WARN_WAITERS_GLOBAL="${WARN_WAITERS_GLOBAL:-2000}"
 WARN_LONG_POLL_429_RECENT="${WARN_LONG_POLL_429_RECENT:-40}"
 WARN_IN_FLIGHT="${WARN_IN_FLIGHT:-600}"
+HEALTH_RUNTIME_TOKEN="${HEALTH_RUNTIME_TOKEN:-}"
 
-health_json="$(curl -fsS "${BASE_URL%/}/healthz")"
+if [[ -n "${HEALTH_RUNTIME_TOKEN}" ]]; then
+  health_json="$(curl -fsS -H "X-Health-Token: ${HEALTH_RUNTIME_TOKEN}" "${BASE_URL%/}/healthz/runtime")"
+else
+  health_json="$(curl -fsS "${BASE_URL%/}/healthz")"
+fi
 
 if command -v jq >/dev/null 2>&1; then
   status="$(jq -r '.status // "unknown"' <<<"${health_json}")"
+  if [[ -z "${HEALTH_RUNTIME_TOKEN}" ]]; then
+    echo "status=${status}"
+    echo "HEALTH_RUNTIME_TOKEN not set; only public liveness was checked." >&2
+    exit 0
+  fi
   disabled="$(jq -r '.stream.live_updates_disabled // false' <<<"${health_json}")"
   reason="$(jq -r '.stream.live_updates_reason // ""' <<<"${health_json}")"
   disabled_until="$(jq -r '.stream.live_updates_until_utc // ""' <<<"${health_json}")"

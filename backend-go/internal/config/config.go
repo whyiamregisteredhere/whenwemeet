@@ -48,6 +48,7 @@ type Config struct {
 	RuntimeStreamShedInFlight  int
 	RuntimeStreamShedRetry     time.Duration
 	LockIdempotencyTTL         time.Duration
+	HealthRuntimeToken         string
 }
 
 func Load() (Config, error) {
@@ -93,6 +94,7 @@ func Load() (Config, error) {
 		RuntimeStreamShedInFlight:  getEnvInt("RUNTIME_STREAM_SHED_INFLIGHT", 300),
 		RuntimeStreamShedRetry:     getEnvDuration("RUNTIME_STREAM_SHED_RETRY", 5*time.Second),
 		LockIdempotencyTTL:         getEnvDuration("LOCK_IDEMPOTENCY_TTL", 10*time.Minute),
+		HealthRuntimeToken:         strings.TrimSpace(os.Getenv("HEALTH_RUNTIME_TOKEN")),
 	}
 
 	switch cfg.StorageBackend {

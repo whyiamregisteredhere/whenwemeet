@@ -1,16 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  exportParticipantRecoveryCode,
-  importParticipantRecoveryCode,
-  loadOrganizerEvents,
-  loadOrganizerToken,
+  clearOrganizerToken,
+  clearParticipantCredentials,
+  hasOrganizerAccessHint,
   loadParticipantCredentials,
-  loadParticipantEvents,
-  saveOrganizerEvent,
+  saveOrganizerAccessHint,
   saveOrganizerToken,
-  saveParticipantCredentials,
-  saveParticipantEvent
+  saveParticipantCredentials
 } from '../lib/sessionStore';
 
 function clearAllClientState(): void {
@@ -25,70 +22,59 @@ function clearAllClientState(): void {
   }
 }
 
-describe('participant recovery code', () => {
+describe('session-store auth hardening', () => {
   beforeEach(() => {
     clearAllClientState();
   });
 
-  it('exports and restores participant and organizer access', () => {
-    saveOrganizerEvent({
-      slug: 'event-org',
-      title: 'Organizer Event',
-      eventType: 'recurring',
-      shareUrl: 'https://whenwemeet.io/s/event-org'
-    });
-    saveOrganizerToken('event-org', 'organizer-token-a');
+  it('stores organizer access as a non-secret browser hint', () => {
+    saveOrganizerAccessHint('event-org');
 
-    saveParticipantEvent({
-      slug: 'event-a',
-      title: 'Event A',
-      eventType: 'recurring',
-      shareUrl: 'https://whenwemeet.io/s/event-a'
-    });
-    saveParticipantCredentials('event-a', {
-      participantId: 'p-event-a',
-      editToken: 'token-a'
-    });
-    saveParticipantEvent({
-      slug: 'event-b',
-      title: 'Event B',
-      eventType: 'one_time',
-      shareUrl: 'https://whenwemeet.io/s/event-b'
-    });
-    saveParticipantCredentials('event-b', {
-      participantId: 'p-event-b',
-      editToken: 'token-b'
-    });
-
-    const recoveryCode = exportParticipantRecoveryCode();
-    expect(recoveryCode).toBeTruthy();
-    expect(recoveryCode?.startsWith('wwm1_')).toBe(true);
-
-    clearAllClientState();
-    const restored = importParticipantRecoveryCode(recoveryCode || '');
-    expect(restored.restored).toBe(3);
-    expect(restored.skipped).toBe(0);
-
-    const organizerEvents = loadOrganizerEvents();
-    expect(organizerEvents.length).toBe(1);
-    expect(organizerEvents.some((eventItem) => eventItem.slug === 'event-org')).toBe(true);
-    expect(loadOrganizerToken('event-org')).toBe('organizer-token-a');
-
-    const events = loadParticipantEvents();
-    expect(events.length).toBe(2);
-    expect(events.some((eventItem) => eventItem.slug === 'event-a')).toBe(true);
-    expect(events.some((eventItem) => eventItem.slug === 'event-b')).toBe(true);
-    expect(loadParticipantCredentials('event-a')).toEqual({
-      participantId: 'p-event-a',
-      editToken: 'token-a'
-    });
-    expect(loadParticipantCredentials('event-b')).toEqual({
-      participantId: 'p-event-b',
-      editToken: 'token-b'
-    });
+    expect(hasOrganizerAccessHint('event-org')).toBe(true);
+    expect(window.localStorage.getItem('commontime:org:event-org')).toBe('1');
+    expect(document.cookie).not.toContain('organizer-token');
   });
 
-  it('rejects invalid recovery code input', () => {
-    expect(() => importParticipantRecoveryCode('invalid')).toThrow(/invalid recovery code/i);
+  it('legacy saveOrganizerToken no longer persists the raw token', () => {
+    saveOrganizerToken('event-org', 'organizer-token-a');
+
+    expect(hasOrganizerAccessHint('event-org')).toBe(true);
+    expect(window.localStorage.getItem('commontime:org:event-org')).toBe('1');
+    expect(document.cookie).not.toContain('organizer-token-a');
+  });
+
+  it('stores participant credentials without persisting edit tokens', () => {
+    saveParticipantCredentials('event-a', {
+      participantId: 'p-event-a'
+    });
+
+    expect(loadParticipantCredentials('event-a')).toEqual({
+      participantId: 'p-event-a'
+    });
+    expect(String(window.localStorage.getItem('commontime:participant:event-a') || '')).not.toContain('editToken');
+    expect(document.cookie).not.toContain('editToken');
+  });
+
+  it('migrates legacy participant storage down to participant id only', () => {
+    window.localStorage.setItem(
+      'commontime:participant:event-a',
+      JSON.stringify({ participantId: 'p-event-a', editToken: 'secret-token' })
+    );
+
+    expect(loadParticipantCredentials('event-a')).toEqual({
+      participantId: 'p-event-a'
+    });
+    expect(window.localStorage.getItem('commontime:participant:event-a')).toBe(JSON.stringify({ participantId: 'p-event-a' }));
+  });
+
+  it('clears organizer and participant browser hints', () => {
+    saveOrganizerAccessHint('event-org');
+    saveParticipantCredentials('event-a', { participantId: 'p-event-a' });
+
+    clearOrganizerToken('event-org');
+    clearParticipantCredentials('event-a');
+
+    expect(hasOrganizerAccessHint('event-org')).toBe(false);
+    expect(loadParticipantCredentials('event-a')).toBeNull();
   });
 });

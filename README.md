@@ -20,7 +20,8 @@ cp .env.example .env
 Open:
 
 - Frontend: `http://localhost:5173`
-- API health: `http://localhost:8080/healthz`
+- API liveness: `http://localhost:8080/healthz`
+- Runtime metrics: `http://localhost:8080/healthz/runtime` with header `X-Health-Token: $HEALTH_RUNTIME_TOKEN`
 
 ## Tests
 
@@ -57,7 +58,12 @@ Legacy compatibility wrapper:
 - [docs/SECURITY_NOTES.md](docs/SECURITY_NOTES.md)
 - [docs/CLOUDFLARE_HARDENING_CHECKLIST.md](docs/CLOUDFLARE_HARDENING_CHECKLIST.md)
 
+## Auth model
+
+- No user accounts.
+- Organizer and participant access are carried by opaque browser cookies (`HttpOnly`) plus recovery links.
+- The permanent organizer link restores organizer access automatically when opened in a browser.
+
 ## UI screenshots
 
 Fresh screenshot catalogs live under `frontend/uiux-catalog/`.
-

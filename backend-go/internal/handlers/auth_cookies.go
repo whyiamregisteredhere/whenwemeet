@@ -94,7 +94,10 @@ func writeParticipantAuthCookie(c *gin.Context, slug string, participantID strin
 	setAuthCookie(c, participantAuthCookieName(slug), encodeAuthCookieValue(string(payload)))
 }
 
-func organizerTokenFromRequest(c *gin.Context, slug string) string {
+func organizerTokenFromRequest(c *gin.Context, slug string, explicitToken string) string {
+	if token := strings.TrimSpace(explicitToken); token != "" {
+		return token
+	}
 	if token := decodeAuthCookieValue(readCookie(c, organizerAuthCookieName(slug))); token != "" {
 		return token
 	}
@@ -102,6 +105,11 @@ func organizerTokenFromRequest(c *gin.Context, slug string) string {
 }
 
 func participantAuthFromRequest(c *gin.Context, slug string, participantID string, editToken string) (string, string) {
+	trimmedParticipantID := strings.TrimSpace(participantID)
+	trimmedEditToken := strings.TrimSpace(editToken)
+	if trimmedParticipantID != "" && trimmedEditToken != "" {
+		return trimmedParticipantID, trimmedEditToken
+	}
 	if raw := decodeAuthCookieValue(readCookie(c, participantAuthCookieName(slug))); raw != "" {
 		var parsed participantAuthCookieValue
 		if err := json.Unmarshal([]byte(raw), &parsed); err == nil {
@@ -110,5 +118,5 @@ func participantAuthFromRequest(c *gin.Context, slug string, participantID strin
 			}
 		}
 	}
-	return strings.TrimSpace(participantID), strings.TrimSpace(editToken)
+	return trimmedParticipantID, trimmedEditToken
 }

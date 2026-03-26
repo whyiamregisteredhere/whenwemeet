@@ -302,6 +302,7 @@ func (h *Handler) createGroupEvent(c *gin.Context) {
 	h.groups.appendEvent(groupSlug, createOut.Slug)
 
 	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/s/" + createOut.Slug
+	writeOrganizerAuthCookie(c, createOut.Slug, createOut.OrganizerToken)
 	c.JSON(http.StatusCreated, gin.H{
 		"group_slug":      groupSlug,
 		"slug":            createOut.Slug,

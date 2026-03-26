@@ -52,7 +52,7 @@ func (h *Handler) getEventView(c *gin.Context) {
 	slug := c.Param("slug")
 	participantID := strings.TrimSpace(c.GetHeader("X-Participant-Id"))
 	editToken := strings.TrimSpace(c.GetHeader("X-Edit-Token"))
-	organizerToken := organizerTokenFromRequest(c, slug)
+	organizerToken := organizerTokenFromRequest(c, slug, "")
 	participantID, editToken = participantAuthFromRequest(c, slug, participantID, editToken)
 	viewMode := strings.ToLower(strings.TrimSpace(c.DefaultQuery("v", "compact")))
 

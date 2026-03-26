@@ -28,6 +28,9 @@ This page is a short operator-focused summary of where the main risks are and wh
 - Escapes share-page HTML through server-side templates.
 - Treats user text as text, not HTML.
 - Limits anonymous participant storage and event counts.
+- Exposes `/healthz` as public liveness only.
+- Requires `X-Health-Token` for `/healthz/runtime`.
+- Uses `HttpOnly` cookies for organizer and participant edit access.
 
 ## What to watch in production
 
@@ -63,6 +66,6 @@ The safest pattern is:
 
 - Put Cloudflare in front of the origin.
 - Keep `/api/*` uncached.
+- Keep `/healthz/runtime` blocked from the public internet or protect it with Cloudflare Access / IP allowlists.
 - Use rate limits and bot/WAF rules for long-poll and write endpoints.
 - Prefer file-backed storage for cheap startup, with snapshot sync if you need durability later.
-

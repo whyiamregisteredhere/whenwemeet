@@ -13,11 +13,9 @@ import { I18nProvider } from '../lib/i18n';
 import { trackEvent } from '../lib/analytics';
 import { CreateEventPage } from '../pages/CreateEventPage';
 import {
-  exportParticipantRecoveryCode,
   loadOrganizerEvents,
   loadParticipantEvents,
   saveOrganizerEvent,
-  saveOrganizerToken,
   saveParticipantEvent
 } from '../lib/sessionStore';
 import * as timezoneLib from '../lib/timezone';
@@ -352,22 +350,41 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByRole('button', { name: 'Restore access' })).not.toBeInTheDocument();
   });
 
-  it('restores access automatically when opening a permanent organizer restore link', async () => {
+  it('copies a permanent organizer restore link after event creation', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText
+      }
+    });
+
+    renderCreatePage();
+
+    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    expect(await screen.findByRole('link', { name: 'Open event' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy permanent organizer link' }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/restore/new-event?token=org-token');
+  });
+
+  it('keeps saved organizer events available locally without query-string restore flow', async () => {
     saveOrganizerEvent({
       slug: 'restored-event',
       title: 'Recovered Event',
       eventType: 'recurring',
       shareUrl: 'http://localhost:5173/s/restored-event'
     });
-    saveOrganizerToken('restored-event', 'org-token-restored');
-    const recoveryCode = exportParticipantRecoveryCode();
-    expect(recoveryCode).toBeTruthy();
 
-    window.localStorage.clear();
-    renderCreatePage(`/?restore=${encodeURIComponent(recoveryCode || '')}`);
+    renderCreatePage();
 
-    expect(await screen.findByText(/Permanent organizer link restored\./)).toBeInTheDocument();
     expect(loadOrganizerEvents().some((eventItem) => eventItem.slug === 'restored-event')).toBe(true);
+    expect(screen.queryByText(/restored\./i)).not.toBeInTheDocument();
   });
 
   it('limits event length hour options to current visible range in advanced mode', async () => {

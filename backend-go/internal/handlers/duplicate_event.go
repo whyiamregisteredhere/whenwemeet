@@ -26,6 +26,7 @@ func (h *Handler) duplicateEvent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 
 	sourceView, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", strings.TrimSpace(req.OrganizerToken), "expanded")
 	if err != nil {
@@ -88,6 +89,7 @@ func (h *Handler) duplicateEvent(c *gin.Context) {
 	}
 
 	shareURL := strings.TrimSuffix(baseURL(c), "/") + "/s/" + out.Slug
+	writeOrganizerAuthCookie(c, out.Slug, out.OrganizerToken)
 	c.JSON(http.StatusCreated, gin.H{
 		"slug":            out.Slug,
 		"organizer_token": out.OrganizerToken,

@@ -996,7 +996,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(chooseButtons.length).toBeGreaterThan(0);
 
     await user.click(chooseButtons[0]);
-    expect(mockedLockEvent).toHaveBeenCalledWith('abc', 'org-token', [SLOT_START], {
+    expect(mockedLockEvent).toHaveBeenCalledWith('abc', undefined, [SLOT_START], {
       idempotencyKey: `lock:abc:${SLOT_START}`
     });
   });
@@ -1186,7 +1186,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
       'p1',
       expect.objectContaining({
         timezone: 'UTC',
-        edit_token: 'edit-1',
         slot_start_utc: [SLOT_START]
       })
     );
@@ -1252,7 +1251,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
       'abc',
       'p1',
       expect.objectContaining({
-        edit_token: 'edit-1',
         slot_start_utc: [],
         cannot_make_slot_start_utc: [SLOT_START]
       })
@@ -1309,7 +1307,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
       'abc',
       'p1',
       expect.objectContaining({
-        edit_token: 'edit-1',
         slot_start_utc: [],
         if_needed_slot_start_utc: [SLOT_START],
         cannot_make_slot_start_utc: []
@@ -2103,7 +2100,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Save name' }));
 
     expect(mockedUpdateEvent).toHaveBeenCalledWith('abc', {
-      organizer_token: 'org-token',
       title: 'Renamed event'
     });
     expect(await screen.findByRole('heading', { name: 'Renamed event' })).toBeInTheDocument();
@@ -2152,14 +2148,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(mockedUpdateReminderConfig).toHaveBeenCalledWith(
       'abc',
       expect.objectContaining({
-        organizer_token: 'org-token',
         cadence: 'daily',
         enabled: true
       })
     );
 
     await user.click(screen.getByRole('button', { name: 'Send nudge' }));
-    expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc', 'org-token');
+    expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc');
     expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
   });
 

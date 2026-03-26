@@ -200,7 +200,7 @@ export type CreateParticipantResponse = {
 
 export type UpdateParticipantPayload = {
   name: string;
-  edit_token: string;
+  edit_token?: string;
 };
 
 export type UpdateParticipantResponse = {
@@ -209,7 +209,7 @@ export type UpdateParticipantResponse = {
 
 export type ReplaceAvailabilityPayload = {
   timezone: string;
-  edit_token: string;
+  edit_token?: string;
   slot_start_utc: string[];
   if_needed_slot_start_utc?: string[];
   cannot_make_slot_start_utc?: string[];
@@ -245,7 +245,7 @@ export type DuplicateEventResponse = CreateEventResponse & {
 };
 
 export type UpdateEventRequest = {
-  organizer_token: string;
+  organizer_token?: string;
   title: string;
 };
 
@@ -279,7 +279,7 @@ export type FeedbackSubmissionResponse = {
 };
 
 export type ReminderConfig = {
-  organizer_token: string;
+  organizer_token?: string;
   deadline_utc: string;
   cadence?: string;
   enabled?: boolean;
