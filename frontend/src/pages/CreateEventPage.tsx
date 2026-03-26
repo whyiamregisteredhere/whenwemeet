@@ -9,7 +9,6 @@ import {
   getEvent,
   getEventSlugAvailability,
   getTemplates,
-  getTrafficGateStatus,
   hideParticipantEvent,
   parseCalendarOverlayICS,
   startCalendarOverlayOAuth
@@ -46,8 +45,7 @@ import type {
   CalendarOverlayProvider,
   CalendarOverlayProviderStatus,
   CalendarOverlayResponse,
-  TemplateSummary,
-  TrafficGateStatus
+  TemplateSummary
 } from '../types/api';
 
 function todayISO(): string {
@@ -296,7 +294,6 @@ export function CreateEventPage() {
   const [blockStartInput, setBlockStartInput] = useState('09:00');
   const [blockEndInput, setBlockEndInput] = useState('17:00');
   const [availabilityBlockNotice, setAvailabilityBlockNotice] = useState<string | null>(null);
-  const showPricingExperiment = import.meta.env.VITE_SHOW_PRICING_EXPERIMENT === 'true';
   const calendarOverlayBetaEnabled = import.meta.env.VITE_ENABLE_CALENDAR_OVERLAY_BETA === 'true';
   const showTemplateLibrary = false;
 
@@ -313,7 +310,6 @@ export function CreateEventPage() {
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [recoveryStatus, setRecoveryStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
-  const [trafficGateStatus, setTrafficGateStatus] = useState<TrafficGateStatus | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [createdFromTemplateName, setCreatedFromTemplateName] = useState<string | null>(null);
   const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
@@ -556,30 +552,6 @@ export function CreateEventPage() {
       active = false;
     };
   }, [showTemplateLibrary]);
-
-  useEffect(() => {
-    if (!showPricingExperiment) {
-      setTrafficGateStatus(null);
-      return;
-    }
-    let active = true;
-    getTrafficGateStatus()
-      .then((status) => {
-        if (!active) {
-          return;
-        }
-        setTrafficGateStatus(status);
-      })
-      .catch((err) => {
-        trackApiError('/api/admin/traffic/rolling-30d', err);
-        if (active) {
-          setTrafficGateStatus(null);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [showPricingExperiment]);
 
   useEffect(() => {
     const next = customSlugInput.trim();
@@ -3130,35 +3102,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <p className="mt-2 break-all text-[11px] text-slate-500">{created.share_url}</p>
             </div>
           </>
-        )}
-
-        {showPricingExperiment && (
-          <section aria-label="Pricing experiment" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-panel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Pricing experiment</p>
-              <span className="rounded-full border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold text-amber-900">
-                Variant: {trafficGateStatus?.pricing_experiment_variant || 'control'}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-slate-700">
-              Testing price framing while keeping the core scheduling flow free.
-            </p>
-            <p className="mt-2 text-xs text-slate-600">
-              Rolling 30d unique visitors: {trafficGateStatus?.rolling_30d_unique_visitors ?? 0} /{' '}
-              {trafficGateStatus?.ads_min_unique_visitors_30d ?? 100000}
-            </p>
-            {trafficGateStatus?.ads_enabled ? (
-              <div data-testid="ad-slot" className="mt-3 rounded-xl border border-amber-300 bg-white p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">Ad slot active</p>
-                <p className="mt-1 text-sm text-slate-700">Monetization slot is enabled because traffic threshold is met.</p>
-              </div>
-            ) : (
-              <div data-testid="ad-slot-hidden" className="mt-3 rounded-xl border border-emerald-200 bg-white p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Ad slot hidden</p>
-                <p className="mt-1 text-sm text-slate-700">Ads remain disabled until rolling 30-day unique visitors reaches 100,000.</p>
-              </div>
-            )}
-          </section>
         )}
 
         <FooterMetaLinks className="mt-4" onOpenFeedback={() => setShowFeedbackDialog(true)} />

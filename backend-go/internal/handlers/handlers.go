@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -104,26 +105,31 @@ func (h *Handler) Register(r *gin.Engine) {
 
 	api := r.Group("/api")
 	{
-		api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
-		api.GET("/calendar/overlay/providers", h.calendarOverlayProviders)
-		api.POST("/calendar/overlay/oauth/:provider/start", h.calendarOverlayOAuthStart)
-		api.GET("/calendar/overlay/oauth/:provider/callback", h.calendarOverlayOAuthCallback)
+		if calendarOverlayRuntimeEnabled() {
+			api.POST("/calendar/overlay/ics", h.calendarOverlayFromICS)
+			api.GET("/calendar/overlay/providers", h.calendarOverlayProviders)
+			api.POST("/calendar/overlay/oauth/:provider/start", h.calendarOverlayOAuthStart)
+			api.GET("/calendar/overlay/oauth/:provider/callback", h.calendarOverlayOAuthCallback)
+		}
 		api.POST("/feedback", h.submitFeedback)
 		api.GET("/templates", h.listTemplates)
-		api.GET("/admin/traffic/rolling-30d", h.getRollingTraffic30d)
 		api.GET("/events/slug-availability", h.eventSlugAvailability)
 		api.POST("/groups", h.createGroup)
 		api.GET("/groups/:group_slug", h.getGroup)
 		api.POST("/groups/:group_slug/events", h.createGroupEvent)
 		api.GET("/groups/:group_slug/history", h.getGroupHistory)
-		api.PATCH("/events/:slug/integrations/calendar", h.updateCalendarWritebackIntegration)
-		api.PATCH("/events/:slug/integrations/webhook", h.updateWebhookIntegration)
-		api.GET("/events/:slug/integrations/webhook/status", h.getWebhookStatus)
-		api.POST("/events/:slug/integrations/webhook/test", h.sendWebhookTest)
-		api.GET("/events/:slug/integrations/calendar/connections", h.getCalendarConnections)
-		api.GET("/events/:slug/integrations/calendar/connections/:provider/calendars", h.getCalendarConnectionCalendars)
-		api.PATCH("/events/:slug/integrations/calendar/connections/:provider/config", h.updateCalendarConnectionConfig)
-		api.DELETE("/events/:slug/integrations/calendar/connections/:provider", h.deleteCalendarConnection)
+		if webhookIntegrationsRuntimeEnabled() {
+			api.PATCH("/events/:slug/integrations/webhook", h.updateWebhookIntegration)
+			api.GET("/events/:slug/integrations/webhook/status", h.getWebhookStatus)
+			api.POST("/events/:slug/integrations/webhook/test", h.sendWebhookTest)
+		}
+		if calendarOverlayRuntimeEnabled() {
+			api.PATCH("/events/:slug/integrations/calendar", h.updateCalendarWritebackIntegration)
+			api.GET("/events/:slug/integrations/calendar/connections", h.getCalendarConnections)
+			api.GET("/events/:slug/integrations/calendar/connections/:provider/calendars", h.getCalendarConnectionCalendars)
+			api.PATCH("/events/:slug/integrations/calendar/connections/:provider/config", h.updateCalendarConnectionConfig)
+			api.DELETE("/events/:slug/integrations/calendar/connections/:provider", h.deleteCalendarConnection)
+		}
 		api.GET("/events/:slug/calendar/writeback/status", h.getCalendarWritebackStatus)
 		api.POST("/events/:slug/calendar/writeback", h.triggerCalendarWriteback)
 		api.POST("/events", h.createEvent)
@@ -181,6 +187,7 @@ func (h *Handler) createEvent(c *gin.Context) {
 		"share_url":       shareURL,
 		"event":           out.Event,
 	})
+	writeOrganizerAuthCookie(c, out.Slug, out.OrganizerToken)
 }
 
 func (h *Handler) eventSlugAvailability(c *gin.Context) {
@@ -200,7 +207,8 @@ func (h *Handler) getEvent(c *gin.Context) {
 	slug := c.Param("slug")
 	participantID := strings.TrimSpace(c.GetHeader("X-Participant-Id"))
 	editToken := strings.TrimSpace(c.GetHeader("X-Edit-Token"))
-	organizerToken := strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
+	organizerToken := organizerTokenFromRequest(c, slug)
+	participantID, editToken = participantAuthFromRequest(c, slug, participantID, editToken)
 	viewMode := strings.TrimSpace(c.DefaultQuery("view", "auto"))
 
 	out, err := h.svc.GetEvent(c.Request.Context(), slug, participantID, editToken, organizerToken, viewMode)
@@ -265,6 +273,7 @@ func (h *Handler) createParticipant(c *gin.Context) {
 		"participant_id": out.Participant.ID,
 		"timezone":       out.Participant.Timezone,
 	})
+	writeParticipantAuthCookie(c, slug, out.Participant.ID, out.EditToken)
 	c.JSON(http.StatusCreated, out)
 }
 
@@ -458,4 +467,12 @@ func baseURL(c *gin.Context) string {
 		host = c.Request.Host
 	}
 	return proto + "://" + host
+}
+
+func calendarOverlayRuntimeEnabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("GO_CALENDAR_OVERLAY_ENABLED")), "true")
+}
+
+func webhookIntegrationsRuntimeEnabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("GO_WEBHOOK_INTEGRATIONS_ENABLED")), "true")
 }

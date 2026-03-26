@@ -41,7 +41,6 @@ import type {
   ReplaceAvailabilityPayload,
   ReplaceAvailabilityResponse,
   TemplateSummary,
-  TrafficGateStatus,
   WebhookConfigRequest,
   WebhookStatus,
   UpdateParticipantPayload,
@@ -92,6 +91,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers || {})
@@ -342,10 +342,6 @@ export function triggerCalendarWriteback(
     method: 'POST',
     body: JSON.stringify(payload)
   });
-}
-
-export function getTrafficGateStatus(): Promise<TrafficGateStatus> {
-  return request('/api/admin/traffic/rolling-30d');
 }
 
 export function createGroup(payload: CreateGroupRequest): Promise<CreateGroupResponse> {

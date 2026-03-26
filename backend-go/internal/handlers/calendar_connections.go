@@ -21,7 +21,7 @@ type updateCalendarConnectionConfigRequest struct {
 }
 
 func organizerTokenFromHeader(c *gin.Context) string {
-	return strings.TrimSpace(c.GetHeader("X-Organizer-Token"))
+	return organizerTokenFromRequest(c, c.Param("slug"))
 }
 
 func toCalendarConnectionSummary(connection repository.CalendarConnection, calendars []repository.CalendarConnectionCalendar) gin.H {

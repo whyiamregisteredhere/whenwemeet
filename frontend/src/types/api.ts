@@ -511,11 +511,3 @@ export type CreateGroupEventRequest = {
 export type CreateGroupEventResponse = CreateEventResponse & {
   group_slug: string;
 };
-
-export type TrafficGateStatus = {
-  rolling_30d_unique_visitors: number;
-  ads_min_unique_visitors_30d: number;
-  ads_enabled: boolean;
-  pricing_experiment_variant: string;
-  as_of: string;
-};

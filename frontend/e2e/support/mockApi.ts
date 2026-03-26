@@ -717,11 +717,6 @@ export class MockApiServer {
       return;
     }
 
-    if (method === 'GET' && path === '/api/admin/traffic/rolling-30d') {
-      await this.handleTrafficGate(route);
-      return;
-    }
-
     if (method === 'POST' && path === '/api/groups') {
       await this.handleCreateGroup(route);
       return;

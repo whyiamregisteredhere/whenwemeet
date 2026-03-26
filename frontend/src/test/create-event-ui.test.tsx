@@ -54,13 +54,6 @@ function stubMatchMedia(matches: boolean) {
 }
 
 describe('CreateEventPage UI behavior', () => {
-  let trafficGateResponse: {
-    rolling_30d_unique_visitors: number;
-    ads_min_unique_visitors_30d: number;
-    ads_enabled: boolean;
-    pricing_experiment_variant: string;
-    as_of: string;
-  };
   let overlayProvidersResponse: {
     google: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
     outlook: { enabled: boolean; status?: string; display_name?: string; setup_hint?: string; missing_required_env?: string[] };
@@ -73,7 +66,6 @@ describe('CreateEventPage UI behavior', () => {
 
   beforeEach(() => {
     window.localStorage.clear();
-    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'false');
     vi.stubEnv('VITE_ENABLE_CALENDAR_OVERLAY_BETA', 'false');
     stubMatchMedia(false);
     vi.spyOn(timezoneLib, 'detectTimezone').mockReturnValue({
@@ -86,13 +78,6 @@ describe('CreateEventPage UI behavior', () => {
       detected: true,
       source: 'browser'
     });
-    trafficGateResponse = {
-      rolling_30d_unique_visitors: 5200,
-      ads_min_unique_visitors_30d: 100000,
-      ads_enabled: false,
-      pricing_experiment_variant: 'control',
-      as_of: '2026-01-15T12:00:00Z'
-    };
     overlayProvidersResponse = {
       google: {
         enabled: true,
@@ -265,9 +250,6 @@ describe('CreateEventPage UI behavior', () => {
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
-      }
-      if (String(input).includes('/api/admin/traffic/rolling-30d')) {
-        return new Response(JSON.stringify(trafficGateResponse), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
     });
@@ -644,34 +626,6 @@ describe('CreateEventPage UI behavior', () => {
       expect.stringContaining('/api/feedback'),
       expect.objectContaining({ method: 'POST' })
     );
-  });
-
-  it('keeps ad slot hidden while traffic gate is below threshold', async () => {
-    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'true');
-    renderCreatePage();
-    expect(await screen.findByLabelText('Pricing experiment')).toBeInTheDocument();
-    expect(screen.getByTestId('ad-slot-hidden')).toBeInTheDocument();
-  });
-
-  it('shows ad slot preview once traffic gate is enabled', async () => {
-    vi.stubEnv('VITE_SHOW_PRICING_EXPERIMENT', 'true');
-    trafficGateResponse = {
-      rolling_30d_unique_visitors: 120000,
-      ads_min_unique_visitors_30d: 100000,
-      ads_enabled: true,
-      pricing_experiment_variant: 'founder_plus',
-      as_of: '2026-01-15T12:00:00Z'
-    };
-    renderCreatePage();
-    expect(await screen.findByTestId('ad-slot')).toBeInTheDocument();
-    expect(screen.getByText('Variant: founder_plus')).toBeInTheDocument();
-  });
-
-  it('hides pricing experiment card by default', () => {
-    renderCreatePage();
-    expect(screen.queryByLabelText('Pricing experiment')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('ad-slot')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('ad-slot-hidden')).not.toBeInTheDocument();
   });
 
   it('updates event timezone and closes picker after selection', async () => {
