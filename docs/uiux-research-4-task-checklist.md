@@ -41,9 +41,6 @@ Branch: `codex/uiux-research-4`
   - Implementation: `frontend/src/index.css` (`:focus-visible` ring and contrast adjustments)
   - Tests: visual/UI test suites exercise focusable surfaces
 
-- [x] P2. Calendar overlay kept optional (disclosure) with privacy-safe copy
-  - Implementation: `frontend/src/pages/CreateEventPage.tsx` (`<details>` overlay section + copy)
-  - Tests: `frontend/src/test/create-event-ui.test.tsx` (`imports calendar overlay...`, OAuth connect test)
 
 - [x] P2. Live updates are visibility-aware and SSE/polling aware
   - Implementation: `frontend/src/pages/EventPage.tsx` (visibility checks + SSE/polling fallback)

@@ -98,28 +98,8 @@ Legend:
 | `E-02` | `Send nudge` disabled when ineligible | No non-respondents or not configured | Button disabled, no API call | U+E | `event-page-ui.test.tsx`, `hot-path-buttons.spec.ts` | None |
 | `E-03` | `Send nudge` enabled when eligible | Configure deadline with non-respondents; click `Send nudge` | Reminder sent confirmation shown | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `reminders-nudge.spec.ts` | None |
 | `E-04` | Enter/exit finalize mode | Click `Enter finalize mode` then `Exit finalize mode` | Finalize panel toggles reliably | U+E | `event-page-ui.test.tsx`, `hot-path-buttons.spec.ts` | None |
-| `E-05` | Finalize with selected slot | Check slot checkbox, click `Finalize event` | Event locks; final time summary appears | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `webhook-integration.spec.ts` | None |
+| `E-05` | Finalize with selected slot | Check slot checkbox, click `Finalize event` | Event locks; final time summary appears | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | None |
 | `E-06` | Finalize with zero slots warning | Leave all unchecked, click finalize | Explicit no-slot finalization warning/state | U+E | `event-page-ui.test.tsx` | None |
-
-### Suite F: Calendar overlay + advanced integrations (`REQ-CALENDAR-01`, `REQ-CALENDAR-02`)
-
-| Case ID | Subcase | Steps (exact click path) | Expected result | Layer | Current automation | Gap |
-|---|---|---|---|---|---|---|
-| `F-01` | ICS import works | In advanced mode upload ICS | Busy blocks/suggestions populated | U+I+E | `create-event-ui.test.tsx`, `backend-go handlers_test`, `calendar-overlay.spec.ts` | None |
-| `F-02` | Apply suggestions works | Click `Apply suggested free slots` | Suggested slots become selected | U+E | `create-event-ui.test.tsx`, `calendar-overlay.spec.ts` | None |
-| `F-03` | Reset overlay works | Click `Reset overlay` | Busy/suggestions counters reset | U+E | Partial | None |
-| `F-04` | Provider setup guidance shown | Providers not configured | Connect controls disabled + missing env hints visible | U+I+E | `create-event-ui.test.tsx`, `backend-go handlers_test` | None |
-| `F-05` | Calendar connection list/config save | Organizer opens advanced tools, sets conflict/writeback calendars | Save persists selected calendars | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | None |
-| `F-06` | Reconnect-required revoked state | Simulate revoked provider | Reconnect status shown, writeback blocked | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | None |
-| `F-07` | Manual writeback button works | Locked event click `Write now` | Writeback status updates with provider event id | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test` | None |
-
-### Suite G: Webhook integration (`REQ-CALENDAR-02` adjacent)
-
-| Case ID | Subcase | Steps (exact click path) | Expected result | Layer | Current automation | Gap |
-|---|---|---|---|---|---|---|
-| `G-01` | Save webhook URL | Fill `Webhook URL`, click `Save webhook` | Config persists and status row updates | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `webhook-integration.spec.ts` | None |
-| `G-02` | Send webhook test | Click `Send test` | Delivery count increments and last event updates | U+I+E | `event-page-ui.test.tsx`, `backend-go handlers_test`, `webhook-integration.spec.ts` | None |
-| `G-03` | Invalid webhook URL handling | Save empty/invalid URL | Error shown and button does not silently pass | U+I+E | `backend-go handlers_test` | None |
 
 ### Suite H: Groups recurring loops (`REQ-GROUP-01`)
 
