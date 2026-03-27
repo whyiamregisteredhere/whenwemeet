@@ -122,6 +122,12 @@ func main() {
 		StreamShedInFlightThreshold: cfg.RuntimeStreamShedInFlight,
 	})
 	h := handlers.NewWithOptions(svc, handlers.HandlerOptions{
+		TurnstileEnabled:           cfg.TurnstileEnabled,
+		TurnstileSecretKey:         cfg.TurnstileSecretKey,
+		TurnstileExpectedHostname:  cfg.TurnstileExpectedHostname,
+		TurnstileRequireOnCreate:   cfg.TurnstileRequireOnCreate,
+		TurnstileRequireOnJoin:     cfg.TurnstileRequireOnJoin,
+		TurnstileRequireOnFeedback: cfg.TurnstileRequireOnFeedback,
 		StreamSoftPerEvent:         cfg.StreamSoftPerEvent,
 		StreamSoftGlobal:           cfg.StreamSoftGlobal,
 		StreamDegradedPerEvent:     cfg.StreamDegradedPerEvent,

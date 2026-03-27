@@ -14,6 +14,12 @@ type Config struct {
 	DatabaseURL                string
 	FileRepoPath               string
 	FeedbackStorePath          string
+	TurnstileEnabled           bool
+	TurnstileSecretKey         string
+	TurnstileExpectedHostname  string
+	TurnstileRequireOnCreate   bool
+	TurnstileRequireOnJoin     bool
+	TurnstileRequireOnFeedback bool
 	FileRepoMaxEvents          int
 	FileRepoWALPath            string
 	FileRepoWALMaxBytes        int64
@@ -60,6 +66,12 @@ func Load() (Config, error) {
 		DatabaseURL:                os.Getenv("DATABASE_URL"),
 		FileRepoPath:               strings.TrimSpace(getEnv("FILE_REPO_PATH", "data/events-store.json")),
 		FeedbackStorePath:          strings.TrimSpace(getEnv("FEEDBACK_STORE_PATH", "data/feedback.jsonl")),
+		TurnstileEnabled:           getEnvBool("TURNSTILE_ENABLED", false),
+		TurnstileSecretKey:         strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY")),
+		TurnstileExpectedHostname:  strings.TrimSpace(os.Getenv("TURNSTILE_EXPECTED_HOSTNAME")),
+		TurnstileRequireOnCreate:   getEnvBool("TURNSTILE_REQUIRE_ON_CREATE", true),
+		TurnstileRequireOnJoin:     getEnvBool("TURNSTILE_REQUIRE_ON_JOIN", true),
+		TurnstileRequireOnFeedback: getEnvBool("TURNSTILE_REQUIRE_ON_FEEDBACK", false),
 		FileRepoMaxEvents:          getEnvInt("FILE_REPO_MAX_EVENTS", 1000),
 		FileRepoWALPath:            strings.TrimSpace(getEnv("FILE_REPO_WAL_PATH", "")),
 		FileRepoWALMaxBytes:        int64(getEnvInt("FILE_REPO_WAL_MAX_BYTES", 8*1024*1024)),
@@ -132,6 +144,9 @@ func Load() (Config, error) {
 		if cfg.FileRepoSyncTarget == "" {
 			return Config{}, fmt.Errorf("FILE_REPO_SYNC_TARGET is required when FILE_REPO_SYNC_ENABLED=true")
 		}
+	}
+	if cfg.TurnstileEnabled && cfg.TurnstileSecretKey == "" {
+		return Config{}, fmt.Errorf("TURNSTILE_SECRET_KEY is required when TURNSTILE_ENABLED=true")
 	}
 	if cfg.MaxBodyBytes <= 0 {
 		return Config{}, fmt.Errorf("MAX_BODY_BYTES must be > 0")

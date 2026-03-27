@@ -50,6 +50,7 @@ import { buildInviteText } from '../lib/invite';
 import { usePageMetadata } from '../lib/metadata';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
+import { useTurnstile } from '../lib/useTurnstile';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useDialogA11y } from '../lib/useDialogA11y';
 import type {
@@ -277,6 +278,7 @@ async function copyToClipboard(value: string): Promise<boolean> {
 
 export function EventPage() {
   const { locale, pick } = useI18n();
+  const { runChallenge: runJoinChallenge } = useTurnstile('join_event');
   const params = useParams();
   const slug = params.slug ?? '';
   const navigate = useNavigate();
@@ -1184,11 +1186,20 @@ export function EventPage() {
     setJoinNotificationError(null);
     setError(null);
     try {
+      let turnstileToken: string | undefined;
+      try {
+        turnstileToken = await runJoinChallenge();
+      } catch (err) {
+        trackApiError('turnstile.join_event', err);
+        setError(pick('Security check failed. Please try again.', 'Перевірка безпеки не вдалася. Спробуйте ще раз.'));
+        return null;
+      }
       const joined = await createParticipant(slug, {
         name: resolvedName,
         timezone: participantTimezone,
         anonymous: shouldJoinAnonymous,
         access_passcode: eventPasscodeRequired ? normalizedPasscode : undefined,
+        turnstile_token: turnstileToken,
         notification_email: joinNotifyOnFinalize ? normalizedNotificationEmail || undefined : undefined,
         notify_on_finalize: joinNotifyOnFinalize && normalizedNotificationEmail !== ''
       });

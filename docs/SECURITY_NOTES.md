@@ -17,7 +17,7 @@ This page is a short operator-focused summary of where the main risks are and wh
   - mitigation: hashed storage, normalization, minimum length
 - Feedback or text abuse:
   - any public text field can be used for spam, oversize payloads, or XSS attempts if rendered unsafely later
-  - mitigation: strict body limits, enum validation, plain-text rendering
+  - mitigation: strict body limits, enum validation, plain-text rendering, optional Turnstile on anonymous writes
 
 ## What the backend already does
 
@@ -31,6 +31,7 @@ This page is a short operator-focused summary of where the main risks are and wh
 - Exposes `/healthz` as public liveness only.
 - Requires `X-Health-Token` for `/healthz/runtime`.
 - Uses `HttpOnly` cookies for organizer and participant edit access.
+- Supports Cloudflare Turnstile on event creation, join/vote, and feedback when enabled.
 
 ## What to watch in production
 
@@ -68,4 +69,5 @@ The safest pattern is:
 - Keep `/api/*` uncached.
 - Keep `/healthz/runtime` blocked from the public internet or protect it with Cloudflare Access / IP allowlists.
 - Use rate limits and bot/WAF rules for long-poll and write endpoints.
+- Use Turnstile on anonymous write flows before widening traffic.
 - Prefer file-backed storage for cheap startup, with snapshot sync if you need durability later.

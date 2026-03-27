@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,12 @@ import (
 const defaultStreamPublishMinInterval = 3 * time.Second
 
 type HandlerOptions struct {
+	TurnstileEnabled           bool
+	TurnstileSecretKey         string
+	TurnstileExpectedHostname  string
+	TurnstileRequireOnCreate   bool
+	TurnstileRequireOnJoin     bool
+	TurnstileRequireOnFeedback bool
 	StreamSoftPerEvent         int
 	StreamSoftGlobal           int
 	StreamDegradedPerEvent     int
@@ -48,6 +55,8 @@ type Handler struct {
 	traffic         *trafficGateStore
 	lockIdempotency *idempotencyStore
 	feedback        repository.FeedbackRepository
+	turnstile       turnstileVerifier
+	turnstileConfig turnstileConfig
 	healthToken     string
 	runtimeMetrics  *middleware.RuntimeMetrics
 	streamShedRetry time.Duration
@@ -86,6 +95,14 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 		traffic:         newTrafficGateStore(),
 		lockIdempotency: newIdempotencyStore(opts.LockIdempotencyTTL),
 		feedback:        opts.FeedbackRepo,
+		turnstile:       newCloudflareTurnstileVerifier(opts.TurnstileSecretKey),
+		turnstileConfig: turnstileConfig{
+			enabled:           opts.TurnstileEnabled,
+			expectedHostname:  strings.TrimSpace(opts.TurnstileExpectedHostname),
+			requireOnCreate:   opts.TurnstileRequireOnCreate,
+			requireOnJoin:     opts.TurnstileRequireOnJoin,
+			requireOnFeedback: opts.TurnstileRequireOnFeedback,
+		},
 		healthToken:     strings.TrimSpace(opts.HealthRuntimeToken),
 		runtimeMetrics:  opts.RuntimeMetrics,
 		streamShedRetry: streamShedRetry,
@@ -157,13 +174,16 @@ func (h *Handler) runtimeHealthz(c *gin.Context) {
 }
 
 func (h *Handler) createEvent(c *gin.Context) {
-	var req service.CreateEventInput
+	var req createEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	if ok := h.requireTurnstile(c, req.TurnstileToken, h.turnstileConfig.requireOnCreate, "create_event"); !ok {
+		return
+	}
 
-	out, err := h.svc.CreateEvent(c.Request.Context(), req)
+	out, err := h.svc.CreateEvent(c.Request.Context(), req.CreateEventInput)
 	if err != nil {
 		h.handleErr(c, err)
 		return
@@ -243,12 +263,15 @@ func (h *Handler) updateEvent(c *gin.Context) {
 
 func (h *Handler) createParticipant(c *gin.Context) {
 	slug := c.Param("slug")
-	var req service.CreateParticipantInput
+	var req createParticipantRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
-	out, err := h.svc.CreateParticipant(c.Request.Context(), slug, req)
+	if ok := h.requireTurnstile(c, req.TurnstileToken, h.turnstileConfig.requireOnJoin, "join_event"); !ok {
+		return
+	}
+	out, err := h.svc.CreateParticipant(c.Request.Context(), slug, req.CreateParticipantInput)
 	if err != nil {
 		h.handleErr(c, err)
 		return
@@ -256,6 +279,63 @@ func (h *Handler) createParticipant(c *gin.Context) {
 	h.streams.Publish(slug)
 	writeParticipantAuthCookie(c, slug, out.Participant.ID, out.EditToken)
 	c.JSON(http.StatusCreated, out)
+}
+
+type createEventRequest struct {
+	service.CreateEventInput
+	TurnstileToken string `json:"turnstile_token"`
+}
+
+type createParticipantRequest struct {
+	service.CreateParticipantInput
+	TurnstileToken string `json:"turnstile_token"`
+}
+
+func (h *Handler) requireTurnstile(c *gin.Context, token string, required bool, expectedAction string) bool {
+	if !h.turnstileConfig.enabled || !required {
+		return true
+	}
+	if h.turnstile == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "human verification unavailable"})
+		return false
+	}
+	if strings.TrimSpace(token) == "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "human verification required"})
+		return false
+	}
+	if err := h.turnstile.Verify(c.Request.Context(), turnstileVerificationInput{
+		Token:            strings.TrimSpace(token),
+		RemoteIP:         strings.TrimSpace(c.ClientIP()),
+		ExpectedAction:   expectedAction,
+		ExpectedHostname: h.turnstileConfig.expectedHostname,
+	}); err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": "human verification failed"})
+		return false
+	}
+	return true
+}
+
+func (h *Handler) setTurnstileVerifierForTest(verifier turnstileVerifier) {
+	h.turnstile = verifier
+}
+
+type turnstileConfig struct {
+	enabled           bool
+	expectedHostname  string
+	requireOnCreate   bool
+	requireOnJoin     bool
+	requireOnFeedback bool
+}
+
+type turnstileVerificationInput struct {
+	Token            string
+	RemoteIP         string
+	ExpectedAction   string
+	ExpectedHostname string
+}
+
+type turnstileVerifier interface {
+	Verify(ctx context.Context, input turnstileVerificationInput) error
 }
 
 func (h *Handler) replaceAvailability(c *gin.Context) {

@@ -65,6 +65,7 @@ type feedbackSubmissionRequest struct {
 	Theme           string `json:"theme"`
 	ViewportClass   string `json:"viewport_class"`
 	EventState      string `json:"event_state"`
+	TurnstileToken  string `json:"turnstile_token"`
 }
 
 func (h *Handler) submitFeedback(c *gin.Context) {
@@ -89,6 +90,11 @@ func (h *Handler) submitFeedback(c *gin.Context) {
 	req.Theme = strings.TrimSpace(req.Theme)
 	req.ViewportClass = strings.TrimSpace(req.ViewportClass)
 	req.EventState = strings.TrimSpace(req.EventState)
+	req.TurnstileToken = strings.TrimSpace(req.TurnstileToken)
+
+	if ok := h.requireTurnstile(c, req.TurnstileToken, h.turnstileConfig.requireOnFeedback, "feedback"); !ok {
+		return
+	}
 
 	if req.Category == "" && req.Message == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "category or message is required"})

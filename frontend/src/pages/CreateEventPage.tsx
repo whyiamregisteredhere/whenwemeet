@@ -32,6 +32,7 @@ import {
   saveOrganizerEvent,
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
+import { useTurnstile } from '../lib/useTurnstile';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useDialogA11y } from '../lib/useDialogA11y';
 import type { TemplateSummary } from '../types/api';
@@ -196,6 +197,7 @@ function isValidCustomSlug(value: string): boolean {
 
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
+  const { runChallenge: runCreateChallenge } = useTurnstile('create_event');
   const navigate = useNavigate();
   const createdSectionRef = useRef<HTMLElement | null>(null);
   const copyLinkButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -1040,6 +1042,14 @@ export function CreateEventPage() {
     const accessPasscode = planningMode === 'advanced' ? accessPasscodeInput.trim() || undefined : undefined;
     setLoading(true);
     try {
+      let turnstileToken: string | undefined;
+      try {
+        turnstileToken = await runCreateChallenge();
+      } catch (err) {
+        trackApiError('turnstile.create_event', err);
+        setError(pick('Security check failed. Please try again.', 'Перевірка безпеки не вдалася. Спробуйте ще раз.'));
+        return;
+      }
       if (customSlug) {
         const slugCheck = await getEventSlugAvailability(customSlug);
         if (!slugCheck.available) {
@@ -1055,6 +1065,7 @@ export function CreateEventPage() {
         title,
         custom_slug: customSlug,
         access_passcode: accessPasscode,
+        turnstile_token: turnstileToken,
         expiration_days: planningMode === 'advanced' ? expirationDays : DEFAULT_EXPIRATION_DAYS,
         event_type: eventType,
         event_timezone: eventTimezone,
@@ -1859,7 +1870,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   </p>
                 </section>
 
-                {planningMode === 'simple' && (
+                {planningMode === 'simple' && !isMobileWizard && (
                   <section className="rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-medium">{pick('Quick starts', 'Швидкий старт')}</p>

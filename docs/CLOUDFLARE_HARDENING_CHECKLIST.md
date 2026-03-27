@@ -23,6 +23,18 @@ This checklist is focused on protecting `whenwemeet.io` without adding auth fric
 
 - Enable Cloudflare Managed WAF ruleset.
 - Enable Bot Fight Mode (or Super Bot Fight Mode on paid plan).
+- Enable Cloudflare Turnstile for anonymous write actions at the app layer:
+  - create event
+  - join/vote
+  - feedback submit
+- Recommended production env:
+  - `TURNSTILE_ENABLED=true`
+  - `TURNSTILE_SECRET_KEY=...`
+  - `TURNSTILE_EXPECTED_HOSTNAME=whenwemeet.io`
+  - `TURNSTILE_REQUIRE_ON_CREATE=true`
+  - `TURNSTILE_REQUIRE_ON_JOIN=true`
+  - `TURNSTILE_REQUIRE_ON_FEEDBACK=true`
+  - `VITE_TURNSTILE_SITE_KEY=...`
 - Add custom WAF/rate rules:
   - stricter controls for:
     - `/api/events/*/stream`
@@ -101,4 +113,5 @@ Set this in cron / uptime monitor and alert when non-zero exit code.
 3. Enable WAF managed rules + bot mode.
 4. Add edge rate limits in challenge mode.
 5. Validate origin lockdown.
-6. Add alerts on `live_updates_disabled=true` and `long_poll_429_recent` spikes from `/healthz/runtime`.
+6. Enable Turnstile in production and verify hostname matching.
+7. Add alerts on `live_updates_disabled=true` and `long_poll_429_recent` spikes from `/healthz/runtime`.

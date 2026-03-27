@@ -158,6 +158,7 @@ export type CreateEventPayload = {
   title: string;
   custom_slug?: string;
   access_passcode?: string;
+  turnstile_token?: string;
   expiration_days?: number;
   background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
@@ -189,6 +190,7 @@ export type CreateParticipantPayload = {
   timezone: string;
   anonymous?: boolean;
   access_passcode?: string;
+  turnstile_token?: string;
   notification_email?: string;
   notify_on_finalize?: boolean;
 };
@@ -264,6 +266,7 @@ export type FeedbackSubmissionRequest = {
   category?: FeedbackCategory;
   sentiment?: FeedbackSentiment;
   message?: string;
+  turnstile_token?: string;
   source_surface: FeedbackSourceSurface;
   source_moment: FeedbackSourceMoment;
   event_slug?: string;

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,16 @@ const (
 	testVoteIfNeeded   = "if_needed"
 	testVoteCannotMake = "cannot_make"
 )
+
+type fakeTurnstileVerifier struct {
+	err       error
+	lastInput turnstileVerificationInput
+}
+
+func (f *fakeTurnstileVerifier) Verify(_ context.Context, input turnstileVerificationInput) error {
+	f.lastInput = input
+	return f.err
+}
 
 func enableDisabledRoutesForHandlersTests() {
 	_ = os.Setenv("GO_CALENDAR_OVERLAY_ENABLED", "true")
@@ -1315,7 +1326,7 @@ func TestHealthz_PublicReturnsLivenessOnly(t *testing.T) {
 func TestHealthzRuntime_RequiresConfiguredToken(t *testing.T) {
 	metrics := middleware.NewRuntimeMetrics(middleware.RuntimeMetricsOptions{})
 	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
-		RuntimeMetrics:      metrics,
+		RuntimeMetrics:     metrics,
 		HealthRuntimeToken: "secret-runtime-token",
 	})
 
@@ -1337,6 +1348,100 @@ func TestHealthzRuntime_RequiresConfiguredToken(t *testing.T) {
 	}
 	if _, ok := parsed["runtime"]; !ok {
 		t.Fatalf("expected runtime section in private healthz, body=%s", authorized.Body.String())
+	}
+}
+
+func TestCreateEvent_RequiresTurnstileWhenEnabled(t *testing.T) {
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		TurnstileEnabled:         true,
+		TurnstileSecretKey:       "secret",
+		TurnstileRequireOnCreate: true,
+	})
+
+	resp := performRequest(r, http.MethodPost, "/api/events", `{
+		"title":"Abuse check",
+		"event_type":"recurring",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"allow_if_needed":true,
+		"anonymous_mode":false,
+		"proposed_slots":[{"weekday":1,"time":"09:00"}]
+	}`)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCreateEvent_AcceptsVerifiedTurnstileToken(t *testing.T) {
+	r, _, h := newHandlersTestRouterWithOptions(HandlerOptions{
+		TurnstileEnabled:         true,
+		TurnstileSecretKey:       "secret",
+		TurnstileRequireOnCreate: true,
+	})
+	verifier := &fakeTurnstileVerifier{}
+	h.setTurnstileVerifierForTest(verifier)
+
+	resp := performRequest(r, http.MethodPost, "/api/events", `{
+		"title":"Abuse check",
+		"turnstile_token":"token-ok",
+		"event_type":"recurring",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"allow_if_needed":true,
+		"anonymous_mode":false,
+		"proposed_slots":[{"weekday":1,"time":"09:00"}]
+	}`)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if verifier.lastInput.ExpectedAction != "create_event" || verifier.lastInput.Token != "token-ok" {
+		t.Fatalf("unexpected verifier input: %#v", verifier.lastInput)
+	}
+}
+
+func TestCreateParticipant_RequiresTurnstileWhenEnabled(t *testing.T) {
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		TurnstileEnabled:       true,
+		TurnstileSecretKey:     "secret",
+		TurnstileRequireOnJoin: true,
+	})
+	slug, _ := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", slug), `{
+		"name":"Alice",
+		"timezone":"UTC"
+	}`)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestFeedback_RequiresTurnstileWhenEnabled(t *testing.T) {
+	feedbackRepo, err := repository.NewFileFeedbackRepo(filepath.Join(t.TempDir(), "feedback.jsonl"))
+	if err != nil {
+		t.Fatalf("init feedback repo: %v", err)
+	}
+	svc := service.New(newHandlersFakeRepo())
+	h := NewWithOptions(svc, HandlerOptions{
+		FeedbackRepo:               feedbackRepo,
+		TurnstileEnabled:           true,
+		TurnstileSecretKey:         "secret",
+		TurnstileRequireOnFeedback: true,
+	})
+	r := gin.New()
+	h.Register(r)
+
+	resp := performRequest(r, http.MethodPost, "/api/feedback", `{
+		"category":"broken",
+		"source_surface":"create_page",
+		"source_moment":"manual_footer",
+		"is_organizer_view":false,
+		"locale":"en",
+		"theme":"auto",
+		"viewport_class":"desktop"
+	}`)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body=%s", resp.Code, resp.Body.String())
 	}
 }
 

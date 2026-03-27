@@ -10,6 +10,7 @@ import type {
 } from '../types/api';
 import { useI18n } from '../lib/i18n';
 import { useTheme } from '../lib/theme';
+import { useTurnstile } from '../lib/useTurnstile';
 import { useDialogA11y } from '../lib/useDialogA11y';
 
 type FeedbackDialogProps = {
@@ -60,6 +61,7 @@ export function FeedbackDialog({
 }: FeedbackDialogProps) {
   const { locale, pick } = useI18n();
   const { preference } = useTheme();
+  const { runChallenge: runFeedbackChallenge } = useTurnstile('feedback');
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const [category, setCategory] = useState<FeedbackCategory | ''>('');
@@ -90,10 +92,19 @@ export function FeedbackDialog({
     setSubmitting(true);
     setError('');
     try {
+      let turnstileToken: string | undefined;
+      try {
+        turnstileToken = await runFeedbackChallenge();
+      } catch (err) {
+        setError(err instanceof Error ? pick('Security check failed. Please try again.', 'Перевірка безпеки не вдалася. Спробуйте ще раз.') : pick('Could not send feedback', 'Не вдалося надіслати відгук'));
+        setSubmitting(false);
+        return;
+      }
       await submitFeedback({
         category: category || undefined,
         sentiment: sentiment || undefined,
         message: message.trim() || undefined,
+        turnstile_token: turnstileToken,
         source_surface: sourceSurface,
         source_moment: sourceMoment,
         event_slug: eventSlug,
