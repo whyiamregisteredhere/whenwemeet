@@ -67,4 +67,13 @@ describe('AboutPage marketing surface', () => {
     await user.click(screen.getByRole('button', { name: 'Feedback' }));
     expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument();
   });
+
+  it('surfaces rich SEO entry cards on the promo page', () => {
+    renderAboutPage();
+
+    expect(screen.getByRole('link', { name: /When2meet Alternative: whenwemeet\.io/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Doodle Alternative: whenwemeet\.io/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Schedule a Study Group/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Find a Time Across Time Zones/i })).toBeInTheDocument();
+  });
 });

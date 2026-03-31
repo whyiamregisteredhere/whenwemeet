@@ -5,6 +5,7 @@ import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { type Locale, useI18n } from '../lib/i18n';
+import { SEO_PAGES } from '../lib/seoPages';
 import { useState } from 'react';
 
 const PRODUCT_COPY: Record<Locale, {
@@ -370,6 +371,14 @@ export function AboutPage() {
   const { locale } = useI18n();
   const copy = PRODUCT_COPY[locale];
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
+  const seoEntryCards = SEO_PAGES.filter((page) =>
+    [
+      '/alternatives/when2meet',
+      '/alternatives/doodle',
+      '/guides/schedule-study-group',
+      '/guides/find-time-across-time-zones'
+    ].includes(page.path)
+  );
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 font-body text-ink sm:px-6">
@@ -536,18 +545,25 @@ export function AboutPage() {
           <article className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-6 shadow-panel">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{copy.seoTitle}</p>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-700">{copy.seoBody}</p>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <Link to="/alternatives/when2meet" className="inline-flex h-10 items-center justify-center rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-800">
+            <div className="mt-5 grid gap-3 lg:grid-cols-2">
+              {seoEntryCards.map((page) => (
+                <Link
+                  key={page.path}
+                  to={page.path}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-emerald-300 hover:shadow-panel"
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{page.eyebrow}</p>
+                  <p className="mt-2 text-sm font-semibold text-ink">{page.headline}</p>
+                  <p className="mt-2 text-sm leading-6 text-slate-700">{page.intro}</p>
+                </Link>
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link to="/alternatives/when2meet" className="inline-flex h-10 items-center rounded-xl border border-emerald-300 bg-white px-4 text-sm font-semibold text-emerald-800">
                 {copy.compareCta}
               </Link>
-              <Link to="/guides/timezone" className="inline-flex h-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-slate-700">
+              <Link to="/guides/timezone" className="inline-flex h-10 items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-slate-700">
                 {copy.guideCta}
-              </Link>
-              <Link to="/guides/schedule-study-group" className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700">
-                Study group guide
-              </Link>
-              <Link to="/guides/club-meeting-poll" className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700">
-                Club meeting guide
               </Link>
             </div>
           </article>
