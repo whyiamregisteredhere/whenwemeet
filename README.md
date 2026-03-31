@@ -45,6 +45,7 @@ Preferred GCP flow:
 ```bash
 ./tools/deploy_infra.sh --help
 ./tools/deploy_app.sh --help
+./tools/deploy_edge.sh --help
 ```
 
 Legacy compatibility wrapper:
@@ -58,6 +59,13 @@ Legacy compatibility wrapper:
 - [docs/SECURITY_NOTES.md](docs/SECURITY_NOTES.md)
 - [docs/CLOUDFLARE_HARDENING_CHECKLIST.md](docs/CLOUDFLARE_HARDENING_CHECKLIST.md)
 - [docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md](docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md)
+
+Useful edge/origin helpers:
+
+```bash
+./tools/cloudflare_ips.sh hcl
+./tools/cloudflare_ips.sh csv
+```
 
 ## Auth model
 

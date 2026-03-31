@@ -44,6 +44,7 @@ For `whenwemeet`, the highest-risk surfaces are:
 
 - Enable Cloudflare Managed WAF.
 - Enable Bot Fight Mode or Super Bot Fight Mode.
+- The repo now includes Cloudflare Terraform automation for WAF/bot/rate rules under `infra/cloudflare/`.
 - Add rate-limit / challenge rules for:
   - `POST /api/events`
   - `POST /api/events/*/participants`
@@ -88,6 +89,7 @@ Also:
 
 - keep `GO_TRUSTED_PROXIES` configured correctly
 - do not publish the raw origin IP anywhere
+- the GCP infra wrapper now accepts `--web-cidrs` so 80/443 can be restricted to Cloudflare IP ranges instead of `0.0.0.0/0`
 
 ## 4. Application settings to keep on
 

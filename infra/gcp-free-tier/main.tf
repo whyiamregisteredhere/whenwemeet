@@ -58,18 +58,18 @@ resource "google_compute_firewall" "web" {
     ports    = ["80", "443"]
   }
 
-  source_ranges = ["0.0.0.0/0"]
+  source_ranges = var.allowed_web_cidrs
   target_tags   = [local.instance_tag]
 }
 
 resource "google_compute_instance" "app" {
-  name         = "${local.resource_prefix}-vm"
-  machine_type = var.machine_type
-  zone         = var.zone
-  project      = var.project_id
+  name                      = "${local.resource_prefix}-vm"
+  machine_type              = var.machine_type
+  zone                      = var.zone
+  project                   = var.project_id
   allow_stopping_for_update = true
-  tags         = [local.instance_tag]
-  labels       = local.labels
+  tags                      = [local.instance_tag]
+  labels                    = local.labels
 
   boot_disk {
     initialize_params {

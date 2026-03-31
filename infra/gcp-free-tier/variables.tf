@@ -44,6 +44,12 @@ variable "allowed_ssh_cidr" {
   type        = string
 }
 
+variable "allowed_web_cidrs" {
+  description = "CIDRs allowed to reach ports 80/443 on the origin. Use Cloudflare IPs or keep 0.0.0.0/0 temporarily."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
 variable "ssh_username" {
   description = "Linux username for SSH access."
   type        = string

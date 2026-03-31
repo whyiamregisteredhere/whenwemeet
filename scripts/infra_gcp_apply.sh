@@ -14,6 +14,7 @@ NETWORK_NAME="${NETWORK_NAME:-default}"
 SSH_PUBLIC_KEY_PATH="${SSH_PUBLIC_KEY_PATH:-}"
 SSH_USERNAME="${SSH_USERNAME:-ubuntu}"
 SSH_CIDR="${SSH_CIDR:-}"
+WEB_CIDRS="${WEB_CIDRS:-0.0.0.0/0}"
 APP_ROOT="${APP_ROOT:-/opt/whenwemeet}"
 CREDENTIALS_PATH="${CREDENTIALS_PATH:-}"
 
@@ -32,6 +33,7 @@ Options:
   --ssh-key PATH         SSH public key path (default: ~/.ssh/id_ed25519.pub)
   --ssh-user USER        SSH username (default: ubuntu)
   --ssh-cidr CIDR        CIDR allowed for SSH (default: current IP/32)
+  --web-cidrs LIST       Comma-separated CIDRs allowed to reach origin 80/443 (default: 0.0.0.0/0)
   --app-root PATH        App root on VM (default: /opt/whenwemeet)
   --credentials PATH     GOOGLE_APPLICATION_CREDENTIALS path
   -h, --help             Show this help
@@ -78,6 +80,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --ssh-cidr)
       SSH_CIDR="${2:-}"
+      shift 2
+      ;;
+    --web-cidrs)
+      WEB_CIDRS="${2:-}"
       shift 2
       ;;
     --app-root)
@@ -141,6 +147,17 @@ if [[ -z "$SSH_CIDR" ]]; then
 fi
 
 SSH_PUBLIC_KEY="$(cat "$SSH_PUBLIC_KEY_PATH")"
+WEB_CIDRS_JSON="$(
+  python3 - <<'PY' "$WEB_CIDRS"
+import json
+import sys
+
+raw = [item.strip() for item in sys.argv[1].split(",") if item.strip()]
+if not raw:
+    raw = ["0.0.0.0/0"]
+print(json.dumps(raw))
+PY
+)"
 
 terraform -chdir="$TF_DIR" init
 terraform -chdir="$TF_DIR" apply -auto-approve \
@@ -152,6 +169,7 @@ terraform -chdir="$TF_DIR" apply -auto-approve \
   -var="root_disk_gb=${ROOT_DISK_GB}" \
   -var="network_name=${NETWORK_NAME}" \
   -var="allowed_ssh_cidr=${SSH_CIDR}" \
+  -var="allowed_web_cidrs=${WEB_CIDRS_JSON}" \
   -var="ssh_username=${SSH_USERNAME}" \
   -var="ssh_public_key=${SSH_PUBLIC_KEY}" \
   -var="app_root=${APP_ROOT}"

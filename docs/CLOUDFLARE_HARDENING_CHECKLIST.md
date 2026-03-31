@@ -23,6 +23,13 @@ This checklist is focused on protecting `whenwemeet.io` without adding auth fric
 
 - Enable Cloudflare Managed WAF ruleset.
 - Enable Bot Fight Mode (or Super Bot Fight Mode on paid plan).
+- Terraform automation for these edge controls now lives in `infra/cloudflare/` and can be applied with:
+
+```bash
+CLOUDFLARE_API_TOKEN=... ./tools/deploy_edge.sh --zone-id <cloudflare-zone-id>
+```
+
+- If you already configured Cloudflare managed WAF rulesets in the dashboard, import the existing entrypoint ruleset into Terraform before first apply; Cloudflare allows only one zone entrypoint ruleset per phase.
 - Enable Cloudflare Turnstile for anonymous write actions at the app layer:
   - create event
   - join/vote
@@ -63,6 +70,13 @@ Tune from logs; do not start too aggressive.
   - either firewall allow only Cloudflare IP ranges, or
   - Cloudflare Tunnel / Authenticated Origin Pulls.
 - Set `GO_TRUSTED_PROXIES` to trusted reverse-proxy ranges so client IP is correct.
+- The GCP infra wrapper now supports origin allowlisting:
+
+```bash
+./tools/deploy_infra.sh --web-cidrs "$(./tools/cloudflare_ips.sh csv)"
+```
+
+- If you are still testing and need temporary public origin access, keep `--web-cidrs 0.0.0.0/0` only until Cloudflare proxying is validated.
 
 ## 6) Live-Update Fail-Safe (implemented)
 
