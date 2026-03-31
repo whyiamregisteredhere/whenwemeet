@@ -1,5 +1,6 @@
 export type ParticipantCredentials = {
   participantId: string;
+  editToken?: string;
 };
 
 export type OrganizerEventSummary = {

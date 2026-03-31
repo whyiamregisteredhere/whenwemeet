@@ -1,0 +1,250 @@
+{
+    "root_group": {
+        "groups": {
+            "setup": {
+                "path": "::setup",
+                "id": "5c0f8025f7e0b6654089e5b00e950f1a",
+                "groups": {},
+                "checks": {
+                        "create event 201": {
+                            "name": "create event 201",
+                            "path": "::setup::create event 201",
+                            "id": "70b34e7df92395dddc22889fda0c1e97",
+                            "passes": 64,
+                            "fails": 0
+                        }
+                    },
+                "name": "setup"
+            }
+        },
+        "checks": {
+            "fetch event 200": {
+                "name": "fetch event 200",
+                "path": "::fetch event 200",
+                "id": "afb18f6cd4d6159b5978f76e06ad92bc",
+                "passes": 1920,
+                "fails": 0
+            },
+            "create participant 201": {
+                "passes": 1920,
+                "fails": 0,
+                "name": "create participant 201",
+                "path": "::create participant 201",
+                "id": "6704b33b0145e750b07cad0733a496d8"
+            },
+            "authorized event 200": {
+                "name": "authorized event 200",
+                "path": "::authorized event 200",
+                "id": "50ea30364462c727dbcf357088630653",
+                "passes": 73249,
+                "fails": 0
+            },
+            "authorized payload has my_availability": {
+                "path": "::authorized payload has my_availability",
+                "id": "da2000f3735d4c007f9cb3360dcf8fb8",
+                "passes": 67748,
+                "fails": 5501,
+                "name": "authorized payload has my_availability"
+            },
+            "replace availability 200": {
+                "path": "::replace availability 200",
+                "id": "00617218f2189f5c4fd8af66624a84b3",
+                "passes": 25576,
+                "fails": 0,
+                "name": "replace availability 200"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "metrics": {
+        "http_req_waiting": {
+            "avg": 208.55575658539274,
+            "min": 0.406417,
+            "med": 206.928906,
+            "max": 476.986366,
+            "p(90)": 287.1445132,
+            "p(95)": 309.071144
+        },
+        "http_req_blocked": {
+            "avg": 0.7651899952304986,
+            "min": 0.000333,
+            "med": 0.001041,
+            "max": 94.368912,
+            "p(90)": 0.00175,
+            "p(95)": 0.002416
+        },
+        "vus_max": {
+            "value": 1920,
+            "min": 1920,
+            "max": 1920
+        },
+        "iteration_duration": {
+            "avg": 795.2594546486825,
+            "min": 206.901282,
+            "med": 788.115081,
+            "max": 1789.801001,
+            "p(90)": 1075.3929288,
+            "p(95)": 1176.0737301999998
+        },
+        "data_sent": {
+            "rate": 946532.4088497243,
+            "count": 29346752
+        },
+        "http_req_receiving": {
+            "avg": 0.22113516691489168,
+            "min": 0.003791,
+            "med": 0.061417,
+            "max": 70.159986,
+            "p(90)": 0.5255514000000001,
+            "p(95)": 0.7687517999999991
+        },
+        "data_received": {
+            "rate": 21986201.01495058,
+            "count": 681670889
+        },
+        "checks": {
+            "passes": 170477,
+            "fails": 5501,
+            "thresholds": {
+                "rate>0.98": true
+            },
+            "value": 0.9687404107331599
+        },
+        "vus": {
+            "value": 79,
+            "min": 79,
+            "max": 1920
+        },
+        "http_reqs": {
+            "count": 102729,
+            "rate": 3313.359101161291
+        },
+        "http_req_tls_handshaking": {
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0
+        },
+        "iterations": {
+            "count": 73249,
+            "rate": 2362.5289918227904
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 208.8555994027457,
+            "min": 0.421543,
+            "med": 207.173657,
+            "max": 476.999824,
+            "p(90)": 287.4990474,
+            "p(95)": 309.7602786
+        },
+        "http_req_duration": {
+            "med": 207.173657,
+            "max": 476.999824,
+            "p(90)": 287.4990474,
+            "p(95)": 309.7602786,
+            "avg": 208.8555994027457,
+            "min": 0.421543,
+            "thresholds": {
+                "p(95)<1000": false,
+                "p(99)<2000": false
+            }
+        },
+        "http_req_connecting": {
+            "avg": 0.7588286553650858,
+            "min": 0,
+            "med": 0,
+            "max": 88.239858,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_sending": {
+            "min": 0.001208,
+            "med": 0.003,
+            "max": 35.298409,
+            "p(90)": 0.0085,
+            "p(95)": 0.052833599999999994,
+            "avg": 0.0787076504394916
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 102729,
+            "thresholds": {
+                "rate<0.02": false
+            },
+            "value": 0
+        }
+    },
+    "setup_data": {
+        "baseUrl": "http://backend-go:8080",
+        "events": [
+            "SPPzI0Gs2PNN-788XL3cIw",
+            "a3OLroSdDNXvbOjWJZZQww",
+            "uHhzOpxe2An45--CBeczdg",
+            "fFz8AtKSYpfQ7yjhbCjSJw",
+            "661P5NnobBiv0AesK2ej2Q",
+            "o3fYQ6MSaKufdrDRSSj_zQ",
+            "0IqplzWaSpUUKJh_HC7r4Q",
+            "75Gb5tYgqcOevS86dlJucQ",
+            "2cX22gEPJ4nh6Lf4GIzQbw",
+            "PAq3LYKfVVHlTdN1E8B33A",
+            "0dIEtx-0L1hlpzneyt2CrA",
+            "LulIkHMUK3VD6VP6xQNbvQ",
+            "X2EPh9GO9-souJj0G8vOcA",
+            "fkLvj-GfO1Dg8ZjEukfhJw",
+            "BlKbtMpR7YdjE8OLoowupw",
+            "cUu-gSPcrooHvPiWE2k8oA",
+            "vi1ZB280Df1fM73W7mxTEQ",
+            "BcpLm-dwdj0ifUT6QIgOrA",
+            "gCrEmfkLNSYO7HJIaO6Isw",
+            "uY3RiPoDXjumsCYjMWHWMQ",
+            "GvPtigWTM12PBAvpSEgjVA",
+            "tw4CYqtNaEciI_yAEciBYw",
+            "0AVXLkzCrl8V9m22_rfpbg",
+            "Vi4y0eutifTuyfD5lYRpEA",
+            "LnxUsKSdRqg96-4UcJyz9Q",
+            "NWbTgcDTUhSP4eR4DzOl2w",
+            "I-9uI6XSzhyb7rmafBQAiA",
+            "txssTUPyswUDftBt4F9H5w",
+            "HwXgdem_BTtFwwWlo55fNQ",
+            "YHoBRfnWcj9CZ_Tc37Pdjg",
+            "GC9izlcLCgOaWvEVxsE--A",
+            "yCDVwWoUT_vH08z-Hhht0A",
+            "KrhTnTC102bEku5nssHm_A",
+            "nzcXotQSxNDpSYwhLu6TWg",
+            "R8Lk24vd-YHLR9k2R7rFRg",
+            "4HdTXRHNLiX6VIy5tFmpMQ",
+            "VZWnw9WzvHXToaC6hpLzew",
+            "X3yFBK8k-Uo5BbzpFt8Hvw",
+            "yTHfS8_MZ2hMCu9PqIj3Ew",
+            "Ojco2eMgWMIOJhIyJuuGow",
+            "GuD4u53tQajOgfyT-3IkzQ",
+            "HtQ-xc7ZT3OdVqVHf3TGhQ",
+            "sqNl25hUaFyQGBUiK2x9tw",
+            "OJ8qo3cr2PJy_XfOEICc8g",
+            "LpVfzVhvdB9obqABl_bo9A",
+            "OZWleiaMh8IiE8a4ySYtsg",
+            "E-iFdmVQGHBMppF9ObAJ6A",
+            "kZlzTlH7IH8nILQQo4OlIA",
+            "h-UhN1AeABsdZHNtx0n70g",
+            "4OLqFtpgVy_l_yr9qyOHjg",
+            "86isTukh11mW0jpQkITFJQ",
+            "yZg2iSsA1HxS7bL6Y6_RBA",
+            "ekFYvOfwg0b-zD6erCXG6w",
+            "LGtFoLul3EoxBH9MpB9fCA",
+            "2eNFhGYFoNLHSzOjicAA0w",
+            "cwu2JA8iXxf4pFmgfVBlfQ",
+            "bHjg1r_Udm03v1pOI10upg",
+            "NY2Ge8qyDrqC7ax7X3DWUQ",
+            "UYWjs6wS5GTJjzT6p5rqUw",
+            "s8upeBd8DEfyfAodTIbtrQ",
+            "F_nmffxheAChspEowcdkYw",
+            "17vNAt94zLtPDWl0Xsho8w",
+            "2UcqQc1c2Xl20m4D9Gl2PQ",
+            "_mpkMtakUnYeEM97F-zsMw"
+        ]
+    }
+}

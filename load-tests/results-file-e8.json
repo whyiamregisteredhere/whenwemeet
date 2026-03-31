@@ -1,0 +1,194 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {
+            "setup": {
+                "name": "setup",
+                "path": "::setup",
+                "id": "5c0f8025f7e0b6654089e5b00e950f1a",
+                "groups": {},
+                "checks": {
+                        "create event 201": {
+                            "name": "create event 201",
+                            "path": "::setup::create event 201",
+                            "id": "70b34e7df92395dddc22889fda0c1e97",
+                            "passes": 8,
+                            "fails": 0
+                        }
+                    }
+            }
+        },
+        "checks": {
+            "fetch event 200": {
+                "name": "fetch event 200",
+                "path": "::fetch event 200",
+                "id": "afb18f6cd4d6159b5978f76e06ad92bc",
+                "passes": 240,
+                "fails": 0
+            },
+            "create participant 201": {
+                "name": "create participant 201",
+                "path": "::create participant 201",
+                "id": "6704b33b0145e750b07cad0733a496d8",
+                "passes": 240,
+                "fails": 0
+            },
+            "authorized event 200": {
+                "name": "authorized event 200",
+                "path": "::authorized event 200",
+                "id": "50ea30364462c727dbcf357088630653",
+                "passes": 26658,
+                "fails": 0
+            },
+            "authorized payload has my_availability": {
+                "name": "authorized payload has my_availability",
+                "path": "::authorized payload has my_availability",
+                "id": "da2000f3735d4c007f9cb3360dcf8fb8",
+                "passes": 25962,
+                "fails": 696
+            },
+            "replace availability 200": {
+                "name": "replace availability 200",
+                "path": "::replace availability 200",
+                "id": "00617218f2189f5c4fd8af66624a84b3",
+                "passes": 9354,
+                "fails": 0
+            }
+        }
+    },
+    "metrics": {
+        "http_req_sending": {
+            "avg": 0.010613951369862635,
+            "min": 0.001416,
+            "med": 0.004167,
+            "max": 2.365422,
+            "p(90)": 0.008375,
+            "p(95)": 0.010833
+        },
+        "iteration_duration": {
+            "avg": 542.8730107976614,
+            "min": 200.707524,
+            "med": 539.432934,
+            "max": 1623.589735,
+            "p(90)": 783.9159832,
+            "p(95)": 816.8078954
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 36500,
+            "thresholds": {
+                "rate<0.02": false
+            },
+            "value": 0
+        },
+        "http_req_waiting": {
+            "min": 0.080459,
+            "med": 23.3770095,
+            "max": 436.408168,
+            "p(90)": 67.32041020000001,
+            "p(95)": 91.29989794999996,
+            "avg": 32.417038425287544
+        },
+        "iterations": {
+            "count": 26658,
+            "rate": 437.8643599398309
+        },
+        "vus_max": {
+            "value": 240,
+            "min": 240,
+            "max": 240
+        },
+        "http_req_duration": {
+            "max": 436.416167,
+            "p(90)": 67.3462519,
+            "p(95)": 91.32370689999996,
+            "avg": 32.48352412939736,
+            "min": 0.096542,
+            "med": 23.4528015,
+            "thresholds": {
+                "p(95)<1000": false,
+                "p(99)<2000": false
+            }
+        },
+        "http_req_blocked": {
+            "med": 0.001292,
+            "max": 8.843103,
+            "p(90)": 0.002375,
+            "p(95)": 0.002916,
+            "avg": 0.01487171298630132,
+            "min": 0.000375
+        },
+        "data_sent": {
+            "count": 10531306,
+            "rate": 172979.35182761273
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(90)": 67.3462519,
+            "p(95)": 91.32370689999996,
+            "avg": 32.48352412939736,
+            "min": 0.096542,
+            "med": 23.4528015,
+            "max": 436.416167
+        },
+        "vus": {
+            "value": 240,
+            "min": 240,
+            "max": 240
+        },
+        "data_received": {
+            "count": 249583096,
+            "rate": 4099465.173000276
+        },
+        "http_req_connecting": {
+            "avg": 0.01309344528767123,
+            "min": 0,
+            "med": 0,
+            "max": 8.833769,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "checks": {
+            "passes": 62462,
+            "fails": 696,
+            "thresholds": {
+                "rate>0.98": false
+            },
+            "value": 0.9889800183666361
+        },
+        "http_reqs": {
+            "count": 36500,
+            "rate": 599.5216872159887
+        },
+        "http_req_receiving": {
+            "med": 0.0191665,
+            "max": 3.766884,
+            "p(90)": 0.116042,
+            "p(95)": 0.18966909999999992,
+            "avg": 0.05587175273972619,
+            "min": 0.004541
+        }
+    },
+    "setup_data": {
+        "baseUrl": "http://backend-go:8080",
+        "events": [
+            "D8bIQmwvKaEE__gz-5-xyg",
+            "lGDc6jjhitlauq6yvULtyA",
+            "QjAXvznMGZXXKRZ7uOa9-w",
+            "n6vI294c0BvYW_7Riu3zLA",
+            "o0bjTw00v30q1R3XiP6PDw",
+            "Bx0QCm9qN29Jyxxft6j0Kw",
+            "duK03giDK2_lQbQFS_ex-g",
+            "4cFduEbxjbEqqM-fJqfM7Q"
+        ]
+    }
+}

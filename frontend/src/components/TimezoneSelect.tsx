@@ -172,20 +172,42 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
     };
   }, [value]);
 
+  const browserTimezoneOption = useMemo(() => {
+    const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!browserTimezone) {
+      return null;
+    }
+    const matched = ALL_OPTIONS.find((option) => option.value === browserTimezone);
+    if (matched) {
+      return {
+        ...matched,
+        secondary: `${matched.secondary} · ${pick('Auto-selected timezone', 'Автоматично вибраний часовий пояс')}`
+      };
+    }
+    return {
+      value: browserTimezone,
+      city: browserTimezone,
+      country: '',
+      label: browserTimezone,
+      secondary: pick('Auto-selected timezone', 'Автоматично вибраний часовий пояс'),
+      offsetLabel: '',
+      searchText: normalizeText(browserTimezone),
+      featured: true
+    } satisfies Option;
+  }, [pick]);
+
   const filtered = useMemo(() => {
     const normalizedQuery = normalizeText(query);
     if (!normalizedQuery) {
       const featured = ALL_OPTIONS.filter((option) => option.featured);
-      if (featured.some((option) => option.value === value)) {
-        return featured;
-      }
-      return [selected, ...featured].filter(
+      const preferred = browserTimezoneOption ? [browserTimezoneOption] : [];
+      return [...preferred, selected, ...featured].filter(
         (option, index, source) => source.findIndex((item) => item.value === option.value) === index
       );
     }
 
     return ALL_OPTIONS.filter((option) => option.searchText.includes(normalizedQuery)).slice(0, 120);
-  }, [query, selected, value]);
+  }, [browserTimezoneOption, query, selected]);
 
   useEffect(() => {
     if (!open) {

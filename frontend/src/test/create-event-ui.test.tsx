@@ -412,7 +412,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByLabelText('Minutes')).toBeInTheDocument();
   });
 
-  it('applies quick-start presets in simple mode with one tap', async () => {
+  it('applies quick-start presets in desktop simple mode with one tap', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
@@ -424,6 +424,14 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByLabelText('Event length')).toHaveValue('120');
     expect(screen.getAllByLabelText('Earliest start time')[0]).toHaveValue('18:00');
     expect(screen.getAllByLabelText('Latest end time')[0]).toHaveValue('22:00');
+  });
+
+  it('hides quick-start presets in mobile simple mode', () => {
+    stubMatchMedia(true);
+    renderCreatePage();
+
+    expect(screen.queryByText('Quick starts')).not.toBeInTheDocument();
+    expect(screen.queryByText('One tap presets')).not.toBeInTheDocument();
   });
 
   it('supports entire-day length while keeping start/end controls visible', async () => {
@@ -593,6 +601,17 @@ describe('CreateEventPage UI behavior', () => {
 
     expect(screen.getByRole('button', { name: 'Event timezone' })).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
+  });
+
+  it('pins the browser timezone at the top of the timezone picker', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Event timezone' }));
+
+    const options = screen.getAllByRole('option');
+    expect(options[0]).toHaveTextContent(/Toronto, Canada/i);
+    expect(options[0]).toHaveTextContent(/Auto-selected timezone/i);
   });
 
   it('auto-detects event timezone on initial load', () => {

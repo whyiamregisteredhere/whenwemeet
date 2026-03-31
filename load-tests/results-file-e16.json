@@ -1,0 +1,202 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {
+            "setup": {
+                "id": "5c0f8025f7e0b6654089e5b00e950f1a",
+                "groups": {},
+                "checks": {
+                        "create event 201": {
+                            "name": "create event 201",
+                            "path": "::setup::create event 201",
+                            "id": "70b34e7df92395dddc22889fda0c1e97",
+                            "passes": 16,
+                            "fails": 0
+                        }
+                    },
+                "name": "setup",
+                "path": "::setup"
+            }
+        },
+        "checks": {
+            "fetch event 200": {
+                "passes": 480,
+                "fails": 0,
+                "name": "fetch event 200",
+                "path": "::fetch event 200",
+                "id": "afb18f6cd4d6159b5978f76e06ad92bc"
+            },
+            "create participant 201": {
+                "name": "create participant 201",
+                "path": "::create participant 201",
+                "id": "6704b33b0145e750b07cad0733a496d8",
+                "passes": 480,
+                "fails": 0
+            },
+            "authorized event 200": {
+                "name": "authorized event 200",
+                "path": "::authorized event 200",
+                "id": "50ea30364462c727dbcf357088630653",
+                "passes": 10551,
+                "fails": 0
+            },
+            "authorized payload has my_availability": {
+                "id": "da2000f3735d4c007f9cb3360dcf8fb8",
+                "passes": 9106,
+                "fails": 1445,
+                "name": "authorized payload has my_availability",
+                "path": "::authorized payload has my_availability"
+            },
+            "replace availability 200": {
+                "fails": 0,
+                "name": "replace availability 200",
+                "path": "::replace availability 200",
+                "id": "00617218f2189f5c4fd8af66624a84b3",
+                "passes": 3725
+            }
+        }
+    },
+    "metrics": {
+        "http_req_waiting": {
+            "p(90)": 3696.7629743,
+            "p(95)": 3838.3775058,
+            "avg": 1612.925600997636,
+            "min": 0.383085,
+            "med": 1106.0421895,
+            "max": 5108.760421
+        },
+        "http_req_receiving": {
+            "med": 0.02325,
+            "max": 16.327036,
+            "p(90)": 0.16021760000000013,
+            "p(95)": 0.3087689,
+            "avg": 0.12948920672698636,
+            "min": 0.004125
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "max": 34.699243,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.30898321407028606,
+            "min": 0
+        },
+        "http_req_tls_handshaking": {
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0
+        },
+        "data_sent": {
+            "count": 4318446,
+            "rate": 66119.2977106284
+        },
+        "http_req_duration": {
+            "avg": 1613.0966934592082,
+            "min": 0.410334,
+            "med": 1106.1234610000001,
+            "max": 5108.777713,
+            "p(90)": 3696.8295547000002,
+            "p(95)": 3838.40086685,
+            "thresholds": {
+                "p(99)<2000": true,
+                "p(95)<1000": true
+            }
+        },
+        "data_received": {
+            "count": 98935540,
+            "rate": 1514792.2246617842
+        },
+        "vus_max": {
+            "value": 480,
+            "min": 480,
+            "max": 480
+        },
+        "http_req_sending": {
+            "med": 0.0055,
+            "max": 13.434321,
+            "p(90)": 0.011833,
+            "p(95)": 0.01964389999999997,
+            "avg": 0.04160325485182272,
+            "min": 0.001416
+        },
+        "iterations": {
+            "count": 10551,
+            "rate": 161.54531286134878
+        },
+        "checks": {
+            "passes": 24358,
+            "fails": 1445,
+            "thresholds": {
+                "rate>0.98": true
+            },
+            "value": 0.9439987598341278
+        },
+        "vus": {
+            "min": 19,
+            "max": 480,
+            "value": 19
+        },
+        "http_req_failed": {
+            "fails": 15252,
+            "passes": 0,
+            "thresholds": {
+                "rate<0.02": false
+            },
+            "value": 0
+        },
+        "http_reqs": {
+            "count": 15252,
+            "rate": 233.521856862979
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 1613.0966934592082,
+            "min": 0.410334,
+            "med": 1106.1234610000001,
+            "max": 5108.777713,
+            "p(90)": 3696.8295547000002,
+            "p(95)": 3838.40086685
+        },
+        "http_req_blocked": {
+            "max": 34.710993,
+            "p(90)": 0.00325,
+            "p(95)": 0.004916,
+            "avg": 0.31700023760818474,
+            "min": 0.000333,
+            "med": 0.00175
+        },
+        "iteration_duration": {
+            "p(95)": 5478.761377999999,
+            "avg": 2832.035407176669,
+            "min": 386.037512,
+            "med": 1771.48133,
+            "max": 6855.583001,
+            "p(90)": 5345.297567
+        }
+    },
+    "setup_data": {
+        "events": [
+            "-vEzd9NcHL1QHJYW24A1tw",
+            "k5LavU4CihPbQFngEcpCYQ",
+            "V85sJCjrIAFx-GcaeCQpBA",
+            "44aOnpbYkf-ii9oLSxdfQQ",
+            "-a3Zx-qqLm_il3vMDehHzQ",
+            "IrQgZ9ZQddWt1DDwH_Y6jA",
+            "t6rW_YCAVNH_MCDJ1OtCxA",
+            "Z3YGT27gTRGR2Vbi4NQ5_g",
+            "elTHqha27kBZyuA8a4ujxg",
+            "gQ3bJ2HF-qi5lXlLZ3VgIQ",
+            "ls-pf3fsPersQUtW0UWw1Q",
+            "ZDPwxTd16RvchJIbRA-XiA",
+            "OeVieUOxsxsuQFDUpY7vmA",
+            "yIRv5KLFn3nnRXKYa2aHOA",
+            "OwfZCLxFpao28Jl4e1uvUQ",
+            "iZFn64UI375SOMuUwEpi9w"
+        ],
+        "baseUrl": "http://backend-go:8080"
+    }
+}
