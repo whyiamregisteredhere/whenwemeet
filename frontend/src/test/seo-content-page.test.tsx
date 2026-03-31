@@ -49,6 +49,22 @@ describe('SeoContentPage routing and metadata', () => {
     expect(screen.getByText('Read next')).toBeInTheDocument();
   });
 
+  it('renders the new week-one use-case pages', () => {
+    const cases = [
+      ['/guides/schedule-study-group', 'Schedule a Study Group'],
+      ['/guides/club-meeting-poll', 'Club Meeting Poll Guide'],
+      ['/guides/find-time-across-time-zones', 'Find a Time Across Time Zones'],
+      ['/guides/friend-group-plans', 'Plan Group Hangouts Faster']
+    ] as const;
+
+    for (const [path, heading] of cases) {
+      const { unmount } = renderSeoPage(path);
+      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(screen.getByText('More pages')).toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('applies deterministic metadata for SEO pages', () => {
     renderSeoPage('/guides/availability-poll');
 
@@ -71,4 +87,3 @@ describe('SeoContentPage routing and metadata', () => {
     expect(readMetadata().robots).toBe('noindex,nofollow');
   });
 });
-
