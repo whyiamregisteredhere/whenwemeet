@@ -370,7 +370,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Copy permanent organizer link' }));
 
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/restore/new-event?token=org-token');
+    expect(String(writeText.mock.calls[0]?.[0] || '')).toContain('/restore/new-event#token=org-token');
   });
 
   it('keeps saved organizer events available locally without query-string restore flow', async () => {
@@ -717,17 +717,17 @@ describe('CreateEventPage UI behavior', () => {
     });
   });
 
-  it('shows optional event password controls in advanced mode', async () => {
+  it('shows optional voting passcode controls in advanced mode', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    const passcodeInput = screen.getByLabelText('Event password') as HTMLInputElement;
+    const passcodeInput = screen.getByLabelText('Voting passcode') as HTMLInputElement;
     expect(passcodeInput).toBeInTheDocument();
     expect(passcodeInput.type).toBe('password');
     await user.type(passcodeInput, 'team-secret');
     expect(passcodeInput.value).toBe('team-secret');
-    expect(screen.getByText(/Voters must enter this password before/i)).toBeInTheDocument();
+    expect(screen.getByText(/Voters must enter this passcode before/i)).toBeInTheDocument();
   });
 
   it('shows event expiration only in advanced mode with default 2 weeks and permanent-delete note', async () => {
@@ -756,13 +756,13 @@ describe('CreateEventPage UI behavior', () => {
     expect(lastCreateEventPayload?.expiration_days).toBe(30);
   });
 
-  it('does not submit create payload when short advanced event password is entered', async () => {
+  it('does not submit create payload when short advanced voting passcode is entered', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Advanced' }));
-    const passcodeInput = screen.getByLabelText('Event password') as HTMLInputElement;
-    await user.type(passcodeInput, '123');
+    const passcodeInput = screen.getByLabelText('Voting passcode') as HTMLInputElement;
+    await user.type(passcodeInput, '1234567');
     await user.click(screen.getByRole('button', { name: 'Create event' }));
 
     await waitFor(() => {

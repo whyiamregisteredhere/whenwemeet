@@ -336,6 +336,7 @@ export type CreateGroupRequest = {
   event_timezone?: string;
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
+  turnstile_token?: string;
   proposed_slots?: Array<{
     date?: string;
     weekday?: number;
@@ -353,6 +354,7 @@ export type CreateGroupEventRequest = {
   event_timezone?: string;
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
+  turnstile_token?: string;
   proposed_slots?: Array<{
     date?: string;
     weekday?: number;

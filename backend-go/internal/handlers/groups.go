@@ -41,6 +41,7 @@ type createGroupRequest struct {
 	SlotDurationMinutes int                         `json:"slot_duration_minutes"`
 	AllowIfNeeded       bool                        `json:"allow_if_needed"`
 	ProposedSlots       []service.ProposedSlotInput `json:"proposed_slots"`
+	TurnstileToken      string                      `json:"turnstile_token"`
 }
 
 type createGroupEventRequest struct {
@@ -50,6 +51,7 @@ type createGroupEventRequest struct {
 	SlotDurationMinutes int                         `json:"slot_duration_minutes"`
 	AllowIfNeeded       *bool                       `json:"allow_if_needed"`
 	ProposedSlots       []service.ProposedSlotInput `json:"proposed_slots"`
+	TurnstileToken      string                      `json:"turnstile_token"`
 }
 
 type groupHistoryEvent struct {
@@ -213,6 +215,9 @@ func (h *Handler) createGroup(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	if ok := h.requireTurnstile(c, req.TurnstileToken, h.turnstileConfig.requireOnCreate, "create_group"); !ok {
+		return
+	}
 	if strings.TrimSpace(req.Name) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name is required"})
 		return
@@ -252,6 +257,9 @@ func (h *Handler) createGroupEvent(c *gin.Context) {
 	var req createGroupEventRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	if ok := h.requireTurnstile(c, req.TurnstileToken, h.turnstileConfig.requireOnCreate, "create_group_event"); !ok {
 		return
 	}
 

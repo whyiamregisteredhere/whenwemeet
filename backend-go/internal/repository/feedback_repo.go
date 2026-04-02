@@ -44,7 +44,7 @@ func NewFileFeedbackRepo(path string) (*FileFeedbackRepository, error) {
 	if cleanPath == "" {
 		cleanPath = defaultFeedbackStorePath
 	}
-	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o700); err != nil {
 		return nil, fmt.Errorf("create feedback directory: %w", err)
 	}
 	return &FileFeedbackRepository{path: cleanPath}, nil
@@ -64,10 +64,10 @@ func (r *FileFeedbackRepository) Append(ctx context.Context, entry FeedbackEntry
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if err := os.MkdirAll(filepath.Dir(r.path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(r.path), 0o700); err != nil {
 		return fmt.Errorf("create feedback directory: %w", err)
 	}
-	f, err := os.OpenFile(r.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(r.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("open feedback store: %w", err)
 	}

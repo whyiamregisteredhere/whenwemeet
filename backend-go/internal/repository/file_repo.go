@@ -137,7 +137,7 @@ func (r *FileRepo) load() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	if err := os.MkdirAll(filepath.Dir(r.statePath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(r.statePath), 0o700); err != nil {
 		return fmt.Errorf("create state directory: %w", err)
 	}
 
@@ -208,7 +208,7 @@ func normalizeFileRepoState(in fileRepoState) fileRepoState {
 }
 
 func (r *FileRepo) persistSnapshotLocked() error {
-	if err := os.MkdirAll(filepath.Dir(r.statePath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(r.statePath), 0o700); err != nil {
 		return fmt.Errorf("create state directory: %w", err)
 	}
 	payload, err := json.MarshalIndent(r.state, "", "  ")
@@ -216,7 +216,7 @@ func (r *FileRepo) persistSnapshotLocked() error {
 		return fmt.Errorf("encode state file: %w", err)
 	}
 	tmpPath := r.statePath + ".tmp"
-	if err := os.WriteFile(tmpPath, payload, 0o644); err != nil {
+	if err := os.WriteFile(tmpPath, payload, 0o600); err != nil {
 		return fmt.Errorf("write temp state file: %w", err)
 	}
 	if err := os.Rename(tmpPath, r.statePath); err != nil {
@@ -260,7 +260,7 @@ func (r *FileRepo) appendWALRecordLocked(delta *fileRepoWALDelta) error {
 	if strings.TrimSpace(r.walPath) == "" || r.walMax <= 0 {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(r.walPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(r.walPath), 0o700); err != nil {
 		return fmt.Errorf("create WAL directory: %w", err)
 	}
 	r.revision++
@@ -275,7 +275,7 @@ func (r *FileRepo) appendWALRecordLocked(delta *fileRepoWALDelta) error {
 	}
 	line = append(line, '\n')
 
-	f, err := os.OpenFile(r.walPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(r.walPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("open WAL file: %w", err)
 	}
@@ -318,10 +318,10 @@ func (r *FileRepo) truncateWALLocked() error {
 	if strings.TrimSpace(r.walPath) == "" || r.walMax <= 0 {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(r.walPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(r.walPath), 0o700); err != nil {
 		return fmt.Errorf("create WAL directory: %w", err)
 	}
-	return os.WriteFile(r.walPath, []byte{}, 0o644)
+	return os.WriteFile(r.walPath, []byte{}, 0o600)
 }
 
 func (r *FileRepo) persistMutationLocked(delta *fileRepoWALDelta, forceSnapshot bool) error {

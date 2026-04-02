@@ -379,7 +379,10 @@ export function deleteEvent(slug: string, organizerToken?: string): Promise<void
 }
 
 export function restoreOrganizerAccess(slug: string, token: string): Promise<{ status: string; slug: string }> {
-  return request(`/api/events/${encodeURIComponent(slug)}/restore-organizer?token=${encodeURIComponent(token)}`);
+  return request(`/api/events/${encodeURIComponent(slug)}/restore-organizer`, {
+    method: 'POST',
+    body: JSON.stringify({ token })
+  });
 }
 
 export function resultsImageUrl(slug: string): string {

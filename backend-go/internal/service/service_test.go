@@ -785,7 +785,7 @@ func TestCreateParticipant_RequiresValidEventPasscodeWhenConfigured(t *testing.T
 	_, err = svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
 		Name:           "Alice",
 		Timezone:       "UTC",
-		AccessPasscode: "wrong",
+		AccessPasscode: "wrong-pass",
 	})
 	if err == nil || !strings.Contains(err.Error(), "invalid access_passcode") {
 		t.Fatalf("expected wrong access_passcode to fail, got %v", err)
@@ -817,7 +817,7 @@ func TestCreateEvent_RejectsTooShortAccessPasscode(t *testing.T) {
 
 	_, err := svc.CreateEvent(context.Background(), CreateEventInput{
 		Title:               "Passcode too short",
-		AccessPasscode:      "123",
+		AccessPasscode:      "1234567",
 		EventType:           "one_time",
 		EventTimezone:       "UTC",
 		SlotDurationMinutes: 30,

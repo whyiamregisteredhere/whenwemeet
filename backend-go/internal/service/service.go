@@ -31,7 +31,7 @@ const (
 	voteTypeCannotMake      = "cannot_make"
 	minCustomSlugLen        = 3
 	maxCustomSlugLen        = 64
-	minPasscodeLen          = 4
+	minPasscodeLen          = 8
 	maxPasscodeLen          = 128
 	maxBackgroundDataURLLen = 450000
 	maxSlugCreateAttempts   = 5

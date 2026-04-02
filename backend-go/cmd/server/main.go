@@ -153,6 +153,7 @@ func main() {
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(middleware.RequestLog(logger))
+	r.Use(middleware.SecurityHeaders())
 	r.Use(runtimeMetrics.Middleware())
 	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
 		logger.Error("invalid TRUSTED_PROXIES value", "error", err)

@@ -932,8 +932,8 @@ export function CreateEventPage() {
         return pick('Custom URL is already taken.', 'Кастомна URL-назва вже зайнята.');
       }
     }
-    if (planningMode === 'advanced' && accessPasscodeInput.trim().length > 0 && accessPasscodeInput.trim().length < 4) {
-      return pick('Event password must be at least 4 characters.', 'Пароль події має містити щонайменше 4 символи.');
+    if (planningMode === 'advanced' && accessPasscodeInput.trim().length > 0 && accessPasscodeInput.trim().length < 8) {
+      return pick('Voting passcode must be at least 8 characters.', 'Код доступу для голосування має містити щонайменше 8 символів.');
     }
     if (eventType === 'one_time' && oneTimeDays.length === 0) {
       return pick('Add at least one date for one-time events.', 'Додайте щонайменше одну дату для одноразової події.');
@@ -1168,7 +1168,7 @@ export function CreateEventPage() {
     try {
       const restoreUrl = new URL(window.location.origin);
       restoreUrl.pathname = `/restore/${created.slug}`;
-      restoreUrl.searchParams.set('token', created.organizer_token);
+      restoreUrl.hash = `token=${encodeURIComponent(created.organizer_token)}`;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(restoreUrl.toString());
       } else {
@@ -2003,18 +2003,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         </p>
                       )}
                       <label className="grid gap-1">
-                        <span className="font-medium">{pick('Event password (optional)', "Пароль події (необов'язково)")}</span>
+                        <span className="font-medium">{pick('Voting passcode (optional)', "Код доступу для голосування (необов'язково)")}</span>
                         <input
                           type="password"
                           value={accessPasscodeInput}
                           onChange={(eventInput) => setAccessPasscodeInput(eventInput.target.value)}
-                          placeholder={pick('Set password for voters', 'Встановіть пароль для учасників')}
+                          placeholder={pick('Set passcode for voters', 'Встановіть код доступу для учасників')}
                           className="h-11 rounded-xl border border-emerald-300 bg-white px-3 text-sm outline-none focus:border-accent"
                           autoComplete="new-password"
-                          aria-label={pick('Event password', 'Пароль події')}
+                          aria-label={pick('Voting passcode', 'Код доступу для голосування')}
                         />
                         <p className="text-xs text-slate-600">
-                          {pick('Voters must enter this password before they can vote.', 'Учасники мають ввести цей пароль перед голосуванням.')}
+                          {pick('Voters must enter this passcode before they can vote.', 'Учасники мають ввести цей код доступу перед голосуванням.')}
                         </p>
                       </label>
                       <label className="grid gap-1">

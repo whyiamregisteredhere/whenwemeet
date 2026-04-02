@@ -4,11 +4,11 @@ import {
   createEvent,
   createGroup,
   createGroupEvent,
-    lockEvent,
+  lockEvent,
   replaceAvailability,
   duplicateEvent,
   fetchResultsImage,
-      getEvent,
+  getEvent,
   getEventView,
   getFinalAnswerCard,
   getTopSlots,
@@ -17,13 +17,14 @@ import {
   getEventSlugAvailability,
   getGroup,
   getGroupHistory,
-        getReminderStatus,
+  getReminderStatus,
   getTemplates,
-    resultsImageUrl,
-    sendReminderNudge,
-    updateEvent,
-        updateReminderConfig,
-  } from '../api/client';
+  restoreOrganizerAccess,
+  resultsImageUrl,
+  sendReminderNudge,
+  updateEvent,
+  updateReminderConfig,
+} from '../api/client';
 import { __testing } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
@@ -576,6 +577,26 @@ describe('api client groups contract', () => {
   });
 });
 
+describe('api client organizer restore contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('posts organizer restore token in the request body instead of the query string', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'restored', slug: 'abc' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+
+    await restoreOrganizerAccess('abc', 'org-token');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/restore-organizer');
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ token: 'org-token' }));
+  });
+});
+
 describe('api client reminders contract', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -623,7 +644,6 @@ describe('api client reminders contract', () => {
     expect(response.sent_count).toBe(1);
   });
 });
-
 
 
 

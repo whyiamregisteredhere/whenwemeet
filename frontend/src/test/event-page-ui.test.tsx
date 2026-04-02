@@ -1818,7 +1818,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
   });
 
-  it('requires event password before first vote when poll is protected', async () => {
+  it('requires voting passcode before first vote when poll is protected', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
@@ -1841,12 +1841,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(slotButton);
 
-    const passcodeErrors = await screen.findAllByText('Enter event password before voting.');
+    const passcodeErrors = await screen.findAllByText('Enter the voting passcode before voting.');
     expect(passcodeErrors.length).toBeGreaterThan(0);
     expect(mockedCreateParticipant).not.toHaveBeenCalled();
   });
 
-  it('sends event password on participant join for protected poll', async () => {
+  it('sends voting passcode on participant join for protected poll', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
@@ -1861,7 +1861,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
-    await user.type(screen.getByPlaceholderText('Enter event password'), 'team-secret');
+    await user.type(screen.getByPlaceholderText('Enter voting passcode'), 'team-secret');
 
     const slotButton = screen
       .getAllByRole('button')

@@ -41,12 +41,12 @@ describe('SeoContentPage routing and metadata', () => {
   it('renders alternatives and guides routes', () => {
     const { unmount } = renderSeoPage('/alternatives/when2meet');
     expect(screen.getByRole('heading', { name: 'When2meet Alternative: whenwemeet.io' })).toBeInTheDocument();
-    expect(screen.getByText('Quick takeaways')).toBeInTheDocument();
+    expect(screen.getByText('The grid is only part of the job')).toBeInTheDocument();
     unmount();
 
     renderSeoPage('/guides/timezone');
     expect(screen.getByRole('heading', { name: 'Timezone Scheduling Guide' })).toBeInTheDocument();
-    expect(screen.getByText('Read next')).toBeInTheDocument();
+    expect(screen.getByText('Open one more page only if you need it')).toBeInTheDocument();
   });
 
   it('renders the new week-one use-case pages', () => {
@@ -60,7 +60,7 @@ describe('SeoContentPage routing and metadata', () => {
     for (const [path, heading] of cases) {
       const { unmount } = renderSeoPage(path);
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
-      expect(screen.getByText('More pages')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Explore the full library' })).toBeInTheDocument();
       unmount();
     }
   });

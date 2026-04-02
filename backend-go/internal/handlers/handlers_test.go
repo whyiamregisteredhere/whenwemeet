@@ -1046,7 +1046,7 @@ func TestCreateParticipant_RequiresValidEventPasscodeWhenConfigured(t *testing.T
 		t.Fatalf("expected invalid access_passcode message, got %s", missingPasscode.Body.String())
 	}
 
-	wrongPasscode := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", created.Slug), `{"name":"Alice","timezone":"UTC","access_passcode":"wrong"}`)
+	wrongPasscode := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/participants", created.Slug), `{"name":"Alice","timezone":"UTC","access_passcode":"wrong-pass"}`)
 	if wrongPasscode.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for wrong passcode, got %d, body=%s", wrongPasscode.Code, wrongPasscode.Body.String())
 	}
@@ -1416,6 +1416,52 @@ func TestCreateParticipant_RequiresTurnstileWhenEnabled(t *testing.T) {
 	}
 }
 
+func TestCreateGroup_RequiresTurnstileWhenEnabled(t *testing.T) {
+	r, _, _ := newHandlersTestRouterWithOptions(HandlerOptions{
+		TurnstileEnabled:         true,
+		TurnstileSecretKey:       "secret",
+		TurnstileRequireOnCreate: true,
+	})
+
+	resp := performRequest(r, http.MethodPost, "/api/groups", `{"name":"Product Ops"}`)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCreateGroupEvent_RequiresTurnstileWhenEnabled(t *testing.T) {
+	r, _, h := newHandlersTestRouterWithOptions(HandlerOptions{
+		TurnstileEnabled:         true,
+		TurnstileSecretKey:       "secret",
+		TurnstileRequireOnCreate: true,
+	})
+	group := h.groups.create(createGroupRequest{Name: "Product Ops"})
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/groups/%s/events", group.Slug), `{"title":"Weekly sync"}`)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body=%s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCreateGroupEvent_AcceptsVerifiedTurnstileToken(t *testing.T) {
+	r, _, h := newHandlersTestRouterWithOptions(HandlerOptions{
+		TurnstileEnabled:         true,
+		TurnstileSecretKey:       "secret",
+		TurnstileRequireOnCreate: true,
+	})
+	group := h.groups.create(createGroupRequest{Name: "Product Ops"})
+	verifier := &fakeTurnstileVerifier{}
+	h.setTurnstileVerifierForTest(verifier)
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/groups/%s/events", group.Slug), `{"title":"Weekly sync","turnstile_token":"group-token"}`)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if verifier.lastInput.ExpectedAction != "create_group_event" || verifier.lastInput.Token != "group-token" {
+		t.Fatalf("unexpected verifier input: %#v", verifier.lastInput)
+	}
+}
+
 func TestFeedback_RequiresTurnstileWhenEnabled(t *testing.T) {
 	feedbackRepo, err := repository.NewFileFeedbackRepo(filepath.Join(t.TempDir(), "feedback.jsonl"))
 	if err != nil {
@@ -1535,6 +1581,27 @@ func TestGetEvent_QueryCredentialsDoNotAuthorizePrivateView(t *testing.T) {
 	}
 	if parsed.Participants[0].Name != "" {
 		t.Fatalf("query credentials must not authorize private view, got participant name %q", parsed.Participants[0].Name)
+	}
+}
+
+func TestRestoreOrganizerAccess_UsesPostBodyAndSetsCookie(t *testing.T) {
+	r := newHandlersTestRouter()
+	slug, organizerToken := createEventForHandlersTest(t, r)
+
+	resp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/restore-organizer", slug), fmt.Sprintf(`{"token":%q}`, organizerToken))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	cookies := resp.Result().Cookies()
+	found := false
+	for _, cookie := range cookies {
+		if cookie.Name == organizerAuthCookieName(slug) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected organizer auth cookie to be set, cookies=%v", cookies)
 	}
 }
 

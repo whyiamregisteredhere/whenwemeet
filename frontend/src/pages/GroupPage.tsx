@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { createGroupEvent, getGroup, getGroupHistory } from '../api/client';
 import type { CreateGroupEventResponse, GroupHistoryEvent, GroupSummary } from '../types/api';
 import { saveOrganizerAccessHint, saveOrganizerEvent } from '../lib/sessionStore';
+import { useTurnstile } from '../lib/useTurnstile';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 
@@ -36,6 +37,7 @@ export function GroupPage() {
   const [createType, setCreateType] = useState<CreateType>('recurring');
   const [creating, setCreating] = useState(false);
   const [createdEvent, setCreatedEvent] = useState<CreateGroupEventResponse | null>(null);
+  const { runChallenge: runCreateChallenge } = useTurnstile('create_group_event');
   const quickPresets: Array<{ label: string; title: string; type: CreateType }> = [
     { label: 'Weekly sync', title: 'Weekly sync', type: 'recurring' },
     { label: 'Interview loop', title: 'Interview loop', type: 'one_time' },
@@ -89,9 +91,11 @@ export function GroupPage() {
     setCreating(true);
     setError(null);
     try {
+      const turnstileToken = await runCreateChallenge();
       const response = await createGroupEvent(groupSlug, {
         title: titleInput.trim() || undefined,
-        event_type: createType
+        event_type: createType,
+        turnstile_token: turnstileToken
       });
       saveOrganizerAccessHint(response.slug);
       saveOrganizerEvent({
@@ -121,9 +125,11 @@ export function GroupPage() {
     setCreating(true);
     setError(null);
     try {
+      const turnstileToken = await runCreateChallenge();
       const response = await createGroupEvent(groupSlug, {
         title: preset.title,
-        event_type: preset.type
+        event_type: preset.type,
+        turnstile_token: turnstileToken
       });
       saveOrganizerAccessHint(response.slug);
       saveOrganizerEvent({

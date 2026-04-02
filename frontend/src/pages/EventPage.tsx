@@ -1158,7 +1158,7 @@ export function EventPage() {
       setError(null);
       setJoinNameError(false);
       setJoinNotificationError(null);
-      setJoinPasscodeError(pick('Enter event password before voting.', 'Введіть пароль події перед голосуванням.'));
+      setJoinPasscodeError(pick('Enter the voting passcode before voting.', 'Введіть код доступу для голосування перед голосуванням.'));
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => joinPasscodeRef.current?.focus(), 50);
       return null;
@@ -1232,7 +1232,7 @@ export function EventPage() {
       trackApiError('/api/events/:slug/participants', err);
       const message = err instanceof Error ? err.message : pick('Failed to join event', 'Не вдалося приєднатися до події');
       if (eventPasscodeRequired && message.toLowerCase().includes('access_passcode')) {
-        setJoinPasscodeError(pick('Incorrect event password.', 'Неправильний пароль події.'));
+        setJoinPasscodeError(pick('Incorrect voting passcode.', 'Неправильний код доступу для голосування.'));
       } else {
         setJoinPasscodeError(null);
       }
@@ -2073,7 +2073,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const joinPasscodeCard = eventPasscodeRequired && !credentials && !isOrganizerView ? (
     <div className="rounded-xl border border-emerald-100 bg-canvas/60 p-3">
       <label className="grid gap-1 text-xs">
-        <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Event password', 'Пароль події')}</span>
+        <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Voting passcode', 'Код доступу для голосування')}</span>
         <input
           ref={joinPasscodeRef}
           type="password"
@@ -2085,14 +2085,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               setJoinPasscodeError(null);
             }
           }}
-          placeholder={pick('Enter event password', 'Введіть пароль події')}
+          placeholder={pick('Enter voting passcode', 'Введіть код доступу для голосування')}
           className={`h-9 rounded-lg border px-3 text-sm outline-none focus:border-accent ${
             joinPasscodeError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
           }`}
         />
       </label>
       <p className="mt-1 text-[11px] text-slate-600">
-        {pick('Required before first vote.', 'Потрібно перед першим голосом.')}
+        {pick('Required before the first vote.', 'Потрібно перед першим голосом.')}
       </p>
       {joinPasscodeError && <p className="mt-2 text-xs text-rose-700">{joinPasscodeError}</p>}
     </div>

@@ -131,7 +131,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.GET("/events/:slug/top-slots", h.getTopSlots)
 		api.POST("/events/:slug/share-message", h.buildShareMessage)
 		api.GET("/events/:slug/final-answer-card", h.getFinalAnswerCard)
-		api.GET("/events/:slug/restore-organizer", h.restoreOrganizerAccess)
+		api.POST("/events/:slug/restore-organizer", h.restoreOrganizerAccess)
 		api.PATCH("/events/:slug", h.updateEvent)
 		api.POST("/events/:slug/duplicate", h.duplicateEvent)
 		api.PATCH("/events/:slug/reminders", h.updateReminders)
@@ -462,9 +462,18 @@ func (h *Handler) lockEvent(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+type restoreOrganizerAccessRequest struct {
+	Token string `json:"token"`
+}
+
 func (h *Handler) restoreOrganizerAccess(c *gin.Context) {
 	slug := c.Param("slug")
-	token := strings.TrimSpace(c.Query("token"))
+	var req restoreOrganizerAccessRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	token := strings.TrimSpace(req.Token)
 	if token == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "token is required"})
 		return

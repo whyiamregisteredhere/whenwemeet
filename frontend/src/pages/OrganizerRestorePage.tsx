@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { restoreOrganizerAccess } from '../api/client';
 import { saveOrganizerAccessHint } from '../lib/sessionStore';
@@ -8,15 +8,20 @@ import { useI18n } from '../lib/i18n';
 export function OrganizerRestorePage() {
   const { pick } = useI18n();
   const { slug = '' } = useParams();
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = searchParams.get('token')?.trim() || '';
+    const hash = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '').trim() : '';
+    const hashParams = new URLSearchParams(hash);
+    const legacySearchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    const token = hashParams.get('token')?.trim() || legacySearchParams.get('token')?.trim() || '';
     if (!slug || !token) {
       setError(pick('Organizer link is incomplete.', 'Посилання організатора неповне.'));
       return;
+    }
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, document.title, `/restore/${slug}`);
     }
     let active = true;
     restoreOrganizerAccess(slug, token)
@@ -36,7 +41,7 @@ export function OrganizerRestorePage() {
     return () => {
       active = false;
     };
-  }, [navigate, pick, searchParams, slug]);
+  }, [navigate, pick, slug]);
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">

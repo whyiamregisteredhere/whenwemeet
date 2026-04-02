@@ -48,15 +48,15 @@ test.describe('Passcode-protected event voting', () => {
       const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
       await firstSlot.scrollIntoViewIfNeeded();
       await firstSlot.click();
-      const requiredPasscodeErrors = participant.page.getByText('Enter event password before voting.');
+      const requiredPasscodeErrors = participant.page.getByText('Enter the voting passcode before voting.');
       await expect(requiredPasscodeErrors.first()).toBeVisible();
 
-      await participant.page.getByPlaceholder('Enter event password').fill('wrong');
+      await participant.page.getByPlaceholder('Enter voting passcode').fill('wrong');
       await firstSlot.click();
-      const wrongPasscodeErrors = participant.page.getByText('Incorrect event password.');
+      const wrongPasscodeErrors = participant.page.getByText('Incorrect voting passcode.');
       await expect(wrongPasscodeErrors.first()).toBeVisible();
 
-      await participant.page.getByPlaceholder('Enter event password').fill('team-secret');
+      await participant.page.getByPlaceholder('Enter voting passcode').fill('team-secret');
       await firstSlot.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
     } finally {

@@ -79,7 +79,7 @@ func RequestLog(logger *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		path := c.Request.URL.Path
-		query := c.Request.URL.RawQuery
+		queryValues := c.Request.URL.Query()
 		method := c.Request.Method
 		userAgent := c.Request.UserAgent()
 		referer := c.Request.Referer()
@@ -105,19 +105,20 @@ func RequestLog(logger *slog.Logger) gin.HandlerFunc {
 		}
 
 		errorCount := len(c.Errors)
-	var errorMessages []string
-	if errorCount > 0 {
-		errorMessages = make([]string, 0, errorCount)
-		for _, err := range c.Errors {
-			errorMessages = append(errorMessages, err.Error())
+		var errorMessages []string
+		if errorCount > 0 {
+			errorMessages = make([]string, 0, errorCount)
+			for _, err := range c.Errors {
+				errorMessages = append(errorMessages, err.Error())
+			}
 		}
-	}
 
 		logger.Log(c.Request.Context(), level, "http_request",
 			"method", method,
 			"path", path,
 			"route", route,
-			"query", query,
+			"has_query", len(queryValues) > 0,
+			"query_key_count", len(queryValues),
 			"status", status,
 			"latency_ms", latencyMs,
 			"client_ip", ip,
