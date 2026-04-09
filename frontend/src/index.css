@@ -12,9 +12,9 @@ body {
   margin: 0;
   min-height: 100vh;
   background:
-    radial-gradient(circle at 7% 16%, rgba(180, 223, 208, 0.24), transparent 40%),
-    radial-gradient(circle at 93% 8%, rgba(212, 232, 249, 0.24), transparent 42%),
-    #f5f7f4;
+    radial-gradient(circle at 8% 12%, rgba(15, 118, 110, 0.08), transparent 34%),
+    radial-gradient(circle at 92% 4%, rgba(217, 238, 229, 0.5), transparent 30%),
+    #f6f7f3;
 }
 
 .shadow-panel {
@@ -45,7 +45,7 @@ body {
 .bg-soft,
 .bg-soft\/60,
 .bg-soft\/70 {
-  background-color: rgba(226, 232, 240, 0.44) !important;
+  background-color: rgba(217, 238, 229, 0.56) !important;
 }
 
 @media (min-width: 1280px) {
@@ -136,14 +136,14 @@ html[lang='uk'] body {
 }
 
 html.dark {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html.dark body {
   background:
-    radial-gradient(circle at 10% 20%, rgba(20, 69, 61, 0.45), transparent 40%),
-    radial-gradient(circle at 90% 0%, rgba(96, 80, 41, 0.35), transparent 35%),
-    #090f1a;
+    radial-gradient(circle at 8% 12%, rgba(15, 118, 110, 0.08), transparent 34%),
+    radial-gradient(circle at 92% 4%, rgba(217, 238, 229, 0.5), transparent 30%),
+    #f6f7f3;
 }
 
 html.dark .hero-banner {

@@ -340,10 +340,17 @@ export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}
   });
 }
 
-export function updateEvent(slug: string, payload: UpdateEventRequest): Promise<UpdateEventResponse> {
+export function updateEvent(
+  slug: string,
+  payload: UpdateEventRequest,
+  organizerToken?: string
+): Promise<UpdateEventResponse> {
   return request(`/api/events/${slug}`, {
     method: 'PATCH',
-    body: JSON.stringify(payload)
+    body: JSON.stringify({
+      ...payload,
+      ...(organizerToken ? { organizer_token: organizerToken } : {})
+    })
   });
 }
 

@@ -17,6 +17,18 @@ SSH_CIDR="${SSH_CIDR:-}"
 WEB_CIDRS="${WEB_CIDRS:-0.0.0.0/0}"
 APP_ROOT="${APP_ROOT:-/opt/whenwemeet}"
 CREDENTIALS_PATH="${CREDENTIALS_PATH:-}"
+ENABLE_CLOUD_SQL="${ENABLE_CLOUD_SQL:-false}"
+CLOUD_SQL_INSTANCE_TIER="${CLOUD_SQL_INSTANCE_TIER:-db-f1-micro}"
+CLOUD_SQL_DISK_SIZE_GB="${CLOUD_SQL_DISK_SIZE_GB:-10}"
+CLOUD_SQL_DATABASE_VERSION="${CLOUD_SQL_DATABASE_VERSION:-POSTGRES_16}"
+CLOUD_SQL_AVAILABILITY_TYPE="${CLOUD_SQL_AVAILABILITY_TYPE:-ZONAL}"
+CLOUD_SQL_DELETION_PROTECTION="${CLOUD_SQL_DELETION_PROTECTION:-true}"
+CLOUD_SQL_BACKUP_ENABLED="${CLOUD_SQL_BACKUP_ENABLED:-true}"
+CLOUD_SQL_BACKUP_START_TIME="${CLOUD_SQL_BACKUP_START_TIME:-03:00}"
+CLOUD_SQL_DATABASE_NAME="${CLOUD_SQL_DATABASE_NAME:-whenwemeet}"
+CLOUD_SQL_USER_NAME="${CLOUD_SQL_USER_NAME:-whenwemeet}"
+CLOUD_SQL_USER_PASSWORD="${CLOUD_SQL_USER_PASSWORD:-}"
+CLOUD_SQL_PRIVATE_IP_PREFIX_LENGTH="${CLOUD_SQL_PRIVATE_IP_PREFIX_LENGTH:-16}"
 
 usage() {
   cat <<'EOF'
@@ -35,6 +47,13 @@ Options:
   --ssh-cidr CIDR        CIDR allowed for SSH (default: current IP/32)
   --web-cidrs LIST       Comma-separated CIDRs allowed to reach origin 80/443 (default: 0.0.0.0/0)
   --app-root PATH        App root on VM (default: /opt/whenwemeet)
+  --cloudflare-only      Restrict 80/443 to the current Cloudflare IP ranges
+  --enable-cloud-sql     Provision private-ip Cloud SQL PostgreSQL
+  --cloud-sql-tier TIER  Cloud SQL tier (default: db-f1-micro)
+  --cloud-sql-disk-gb N  Cloud SQL disk size in GB (default: 10)
+  --cloud-sql-db NAME    Cloud SQL database name (default: whenwemeet)
+  --cloud-sql-user USER  Cloud SQL app user (default: whenwemeet)
+  --cloud-sql-password P Cloud SQL app password (default: auto-generate)
   --credentials PATH     GOOGLE_APPLICATION_CREDENTIALS path
   -h, --help             Show this help
 EOF
@@ -88,6 +107,34 @@ while [[ $# -gt 0 ]]; do
       ;;
     --app-root)
       APP_ROOT="${2:-}"
+      shift 2
+      ;;
+    --cloudflare-only)
+      WEB_CIDRS="$(bash "$ROOT_DIR/tools/cloudflare_ips.sh" csv)"
+      shift
+      ;;
+    --enable-cloud-sql)
+      ENABLE_CLOUD_SQL="true"
+      shift
+      ;;
+    --cloud-sql-tier)
+      CLOUD_SQL_INSTANCE_TIER="${2:-}"
+      shift 2
+      ;;
+    --cloud-sql-disk-gb)
+      CLOUD_SQL_DISK_SIZE_GB="${2:-}"
+      shift 2
+      ;;
+    --cloud-sql-db)
+      CLOUD_SQL_DATABASE_NAME="${2:-}"
+      shift 2
+      ;;
+    --cloud-sql-user)
+      CLOUD_SQL_USER_NAME="${2:-}"
+      shift 2
+      ;;
+    --cloud-sql-password)
+      CLOUD_SQL_USER_PASSWORD="${2:-}"
       shift 2
       ;;
     --credentials)
@@ -146,6 +193,10 @@ if [[ -z "$SSH_CIDR" ]]; then
   SSH_CIDR="${CURRENT_IP}/32"
 fi
 
+if [[ "$WEB_CIDRS" == "0.0.0.0/0" ]]; then
+  echo "WARNING: origin 80/443 are open to the public internet. Use --cloudflare-only for production." >&2
+fi
+
 SSH_PUBLIC_KEY="$(cat "$SSH_PUBLIC_KEY_PATH")"
 WEB_CIDRS_JSON="$(
   python3 - <<'PY' "$WEB_CIDRS"
@@ -172,7 +223,19 @@ terraform -chdir="$TF_DIR" apply -auto-approve \
   -var="allowed_web_cidrs=${WEB_CIDRS_JSON}" \
   -var="ssh_username=${SSH_USERNAME}" \
   -var="ssh_public_key=${SSH_PUBLIC_KEY}" \
-  -var="app_root=${APP_ROOT}"
+  -var="app_root=${APP_ROOT}" \
+  -var="enable_cloud_sql=${ENABLE_CLOUD_SQL}" \
+  -var="cloud_sql_instance_tier=${CLOUD_SQL_INSTANCE_TIER}" \
+  -var="cloud_sql_disk_size_gb=${CLOUD_SQL_DISK_SIZE_GB}" \
+  -var="cloud_sql_database_version=${CLOUD_SQL_DATABASE_VERSION}" \
+  -var="cloud_sql_availability_type=${CLOUD_SQL_AVAILABILITY_TYPE}" \
+  -var="cloud_sql_deletion_protection=${CLOUD_SQL_DELETION_PROTECTION}" \
+  -var="cloud_sql_backup_enabled=${CLOUD_SQL_BACKUP_ENABLED}" \
+  -var="cloud_sql_backup_start_time=${CLOUD_SQL_BACKUP_START_TIME}" \
+  -var="cloud_sql_database_name=${CLOUD_SQL_DATABASE_NAME}" \
+  -var="cloud_sql_user_name=${CLOUD_SQL_USER_NAME}" \
+  -var="cloud_sql_user_password=${CLOUD_SQL_USER_PASSWORD}" \
+  -var="cloud_sql_private_ip_prefix_length=${CLOUD_SQL_PRIVATE_IP_PREFIX_LENGTH}"
 
 echo
 echo "Infrastructure ready:"

@@ -127,6 +127,33 @@ type EventView struct {
 	IsOrganizerView          bool                             `json:"is_organizer_view"`
 }
 
+func ensureEventViewSlices(out *EventView) {
+	if out == nil {
+		return
+	}
+	if out.EventSlots == nil {
+		out.EventSlots = []models.EventSlot{}
+	}
+	if out.Participants == nil {
+		out.Participants = []models.Participant{}
+	}
+	if out.Heatmap == nil {
+		out.Heatmap = []models.HeatmapSlot{}
+	}
+	if out.MyAvailability == nil {
+		out.MyAvailability = []string{}
+	}
+	if out.MyIfNeededAvailability == nil {
+		out.MyIfNeededAvailability = []string{}
+	}
+	if out.MyCannotMakeAvailability == nil {
+		out.MyCannotMakeAvailability = []string{}
+	}
+	if out.SlotVotes == nil {
+		out.SlotVotes = map[string][]SlotVoteParticipant{}
+	}
+}
+
 type CreateParticipantInput struct {
 	Name              string `json:"name"`
 	Timezone          string `json:"timezone"`
@@ -485,6 +512,8 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 	if isOrganizerView {
 		out.SlotVotes = cloneSlotVotesMap(readModel.slotVotes)
 	}
+
+	ensureEventViewSlices(&out)
 
 	return out, nil
 }

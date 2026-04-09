@@ -6,7 +6,7 @@ const LASTMOD = new Date().toISOString().slice(0, 10);
 
 const ROUTES = [
   { path: '/', changefreq: 'daily', priority: '1.0' },
-  { path: '/about', changefreq: 'monthly', priority: '0.6' },
+  { path: '/why-whenwemeet', changefreq: 'monthly', priority: '0.8' },
   { path: '/alternatives/when2meet', changefreq: 'weekly', priority: '0.7' },
   { path: '/alternatives/doodle', changefreq: 'weekly', priority: '0.7' },
   { path: '/guides/timezone', changefreq: 'weekly', priority: '0.7' },
@@ -33,4 +33,3 @@ const xml = [
 const outputPath = resolve(process.cwd(), 'public', 'sitemap.xml');
 writeFileSync(outputPath, xml, 'utf8');
 process.stdout.write(`Updated sitemap at ${outputPath}\n`);
-

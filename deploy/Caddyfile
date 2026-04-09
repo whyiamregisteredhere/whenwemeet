@@ -1,23 +1,18 @@
-https://{$APP_DOMAIN} {
-  encode gzip zstd
-
-  @api path /api/* /healthz /s/* /og/*
-  handle @api {
-    reverse_proxy backend-go:8080
-  }
-
-  @admin path /admin*
-  handle @admin {
-    reverse_proxy backend-python:8081
-  }
-
-  handle {
-    reverse_proxy frontend:80
+{
+  servers {
+    trusted_proxies static {$CADDY_TRUSTED_PROXIES}
+    trusted_proxies_strict
+    client_ip_headers CF-Connecting-IP X-Forwarded-For
   }
 }
 
-http:// {
+{$APP_DOMAIN}, www.{$APP_DOMAIN} {
   encode gzip zstd
+
+  @about path /about /about/
+  handle @about {
+    redir * /why-whenwemeet 308
+  }
 
   @api path /api/* /healthz /s/* /og/*
   handle @api {

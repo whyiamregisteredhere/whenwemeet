@@ -4,7 +4,6 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '../lib/i18n';
 import { useDialogA11y } from '../lib/useDialogA11y';
-import { useTheme } from '../lib/theme';
 
 type Props = {
   value: string;
@@ -138,7 +137,6 @@ const ALL_OPTIONS = buildOptions();
 
 export function TimezoneSelect({ value, onChange, id }: Props) {
   const { pick } = useI18n();
-  const { theme } = useTheme();
   const pickerPanelId = useId();
   const pickerTitleId = useId();
   const pickerListboxId = useId();
@@ -234,7 +232,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
           setOpen(true);
           setQuery('');
         }}
-        className="inline-flex h-11 w-full items-center justify-between rounded-xl border border-emerald-200 bg-white px-3 text-left text-sm text-ink shadow-sm outline-none transition focus:border-accent"
+        className="inline-flex h-11 w-full items-center justify-between rounded-2xl border border-slate-300 bg-white px-3 text-left text-sm text-ink shadow-sm outline-none transition focus:border-accent"
       >
         <span className="truncate">{selected.label}</span>
         <ChevronDownIcon />
@@ -256,14 +254,14 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
             aria-modal="true"
             aria-labelledby={pickerTitleId}
             tabIndex={-1}
-            className="timezone-picker-panel safe-bottom-sheet fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-emerald-100 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl"
+            className="timezone-picker-panel safe-bottom-sheet fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border border-slate-200 bg-white p-3 shadow-panel sm:absolute sm:inset-auto sm:left-0 sm:right-0 sm:top-[calc(100%+8px)] sm:max-h-[360px] sm:rounded-2xl"
           >
             <div className="mb-2 flex items-center justify-between">
               <p id={pickerTitleId} className="text-sm font-semibold text-ink">{pick('Select timezone', 'Оберіть часовий пояс')}</p>
               <button
                 type="button"
                 onClick={closePicker}
-                className="touch-target rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-soft"
+                className="touch-target rounded-md px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
               >
                 {pick('Close', 'Закрити')}
               </button>
@@ -279,7 +277,7 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
               aria-controls={pickerListboxId}
               aria-label={pick('Search timezone', 'Пошук часового поясу')}
               placeholder={pick('Search city, country, or timezone', 'Пошук міста, країни або часового поясу')}
-              className="mb-2 h-10 w-full rounded-lg border border-emerald-200 px-3 text-sm outline-none focus:border-accent"
+              className="mb-2 h-10 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-accent"
             />
 
             <div id={pickerListboxId} role="listbox" className="max-h-[58vh] overflow-auto sm:max-h-[260px]">
@@ -287,7 +285,6 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                 <p className="px-2 py-2 text-xs text-slate-500">{pick('No matching timezone found.', 'Часовий пояс не знайдено.')}</p>
               ) : (
                 filtered.map((option) => (
-                  // Keep explicit solid colors so iOS Safari never falls back to unreadable white/gray combos.
                   <button
                     key={option.value}
                     type="button"
@@ -300,57 +297,15 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
                     }}
                     className={`timezone-option block w-full rounded-lg px-3 py-2 text-left transition focus:outline-none ${
                       option.value === value
-                        ? 'timezone-option-selected bg-emerald-50 text-slate-900 hover:bg-emerald-100 focus:bg-emerald-100 active:bg-emerald-100 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600 dark:focus:bg-slate-600 dark:active:bg-slate-600'
-                        : 'text-slate-800 hover:bg-slate-100 focus:bg-slate-100 active:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus:bg-slate-700 dark:active:bg-slate-700'
+                        ? 'timezone-option-selected bg-soft/60 text-ink hover:bg-soft/70 focus:bg-soft/70 active:bg-soft/70'
+                        : 'text-slate-800 hover:bg-slate-50 focus:bg-slate-50 active:bg-slate-50'
                     }`}
-                    style={
-                      {
-                        backgroundColor: option.value === value
-                          ? theme === 'dark'
-                            ? '#1f2937'
-                            : '#eefcf8'
-                          : theme === 'dark'
-                            ? '#0f172a'
-                            : '#ffffff',
-                        color: option.value === value
-                          ? theme === 'dark'
-                            ? '#f8fafc'
-                            : '#0f172a'
-                          : theme === 'dark'
-                            ? '#e5e7eb'
-                            : '#1f2937',
-                        WebkitTapHighlightColor: 'transparent'
-                      }
-                    }
+                    style={{ WebkitTapHighlightColor: 'transparent' }}
                   >
-                    <span
-                      className={`block truncate text-sm ${option.value === value ? 'font-semibold' : ''}`}
-                      style={{
-                        color: option.value === value
-                          ? theme === 'dark'
-                            ? '#f8fafc'
-                            : '#0f172a'
-                          : theme === 'dark'
-                            ? '#e5e7eb'
-                            : '#1f2937'
-                      }}
-                    >
+                    <span className={`block truncate text-sm ${option.value === value ? 'font-semibold' : ''}`}>
                       {option.label}
                     </span>
-                    <span
-                      className={`block truncate text-[11px] ${
-                        option.value === value ? 'text-slate-600 dark:text-slate-200' : 'text-slate-500 dark:text-slate-300'
-                      }`}
-                      style={{
-                        color: option.value === value
-                          ? theme === 'dark'
-                            ? '#d1d5db'
-                            : '#475569'
-                          : theme === 'dark'
-                            ? '#94a3b8'
-                            : '#64748b'
-                      }}
-                    >
+                    <span className={`block truncate text-[11px] ${option.value === value ? 'text-slate-600' : 'text-slate-500'}`}>
                       {option.secondary}
                     </span>
                   </button>

@@ -1348,8 +1348,14 @@ func TestGetEvent_ZeroParticipantsAndZeroVotes(t *testing.T) {
 	if len(view.Participants) != 0 {
 		t.Fatalf("expected no participants, got %d", len(view.Participants))
 	}
+	if view.Participants == nil {
+		t.Fatalf("expected participants slice to be initialized")
+	}
 	if len(view.Heatmap) != 0 {
 		t.Fatalf("expected no heatmap rows, got %d", len(view.Heatmap))
+	}
+	if view.Heatmap == nil {
+		t.Fatalf("expected heatmap slice to be initialized")
 	}
 }
 

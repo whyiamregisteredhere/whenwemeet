@@ -99,11 +99,13 @@ services:
       - frontend
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-}
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CADDY_RUNTIME_CONFIG:-./deploy/Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ${CADDY_CERTS_DIR:-./deploy/certs}:/etc/caddy/certs:ro
       - caddy_data:/data
       - caddy_config:/config
 

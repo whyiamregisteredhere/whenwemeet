@@ -1,6 +1,7 @@
 locals {
   resource_prefix = substr(replace(replace(lower(var.project_name), "_", "-"), " ", "-"), 0, 40)
   instance_tag    = "${local.resource_prefix}-app"
+  db_password     = var.enable_cloud_sql ? (trimspace(var.cloud_sql_user_password) != "" ? trimspace(var.cloud_sql_user_password) : one(random_password.cloud_sql_app_user[*].result)) : null
   labels = merge(
     {
       project    = local.resource_prefix
@@ -19,6 +20,18 @@ data "google_compute_network" "selected" {
 data "google_compute_image" "ubuntu_2204" {
   family  = "ubuntu-2204-lts"
   project = "ubuntu-os-cloud"
+}
+
+resource "google_project_service" "sqladmin" {
+  count   = var.enable_cloud_sql ? 1 : 0
+  project = var.project_id
+  service = "sqladmin.googleapis.com"
+}
+
+resource "google_project_service" "servicenetworking" {
+  count   = var.enable_cloud_sql ? 1 : 0
+  project = var.project_id
+  service = "servicenetworking.googleapis.com"
 }
 
 resource "google_compute_address" "app" {
@@ -101,4 +114,78 @@ resource "google_compute_instance" "app" {
       "https://www.googleapis.com/auth/monitoring.write"
     ]
   }
+}
+
+resource "google_compute_global_address" "cloud_sql_private_range" {
+  count         = var.enable_cloud_sql ? 1 : 0
+  name          = "${local.resource_prefix}-sql-range"
+  project       = var.project_id
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  prefix_length = var.cloud_sql_private_ip_prefix_length
+  network       = data.google_compute_network.selected.self_link
+}
+
+resource "google_service_networking_connection" "cloud_sql_private_vpc" {
+  count                   = var.enable_cloud_sql ? 1 : 0
+  network                 = data.google_compute_network.selected.self_link
+  service                 = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [google_compute_global_address.cloud_sql_private_range[0].name]
+
+  depends_on = [
+    google_project_service.servicenetworking,
+  ]
+}
+
+resource "random_password" "cloud_sql_app_user" {
+  count   = var.enable_cloud_sql && trimspace(var.cloud_sql_user_password) == "" ? 1 : 0
+  length  = 32
+  special = false
+}
+
+resource "google_sql_database_instance" "postgres" {
+  count               = var.enable_cloud_sql ? 1 : 0
+  name                = "${local.resource_prefix}-postgres"
+  project             = var.project_id
+  region              = var.region
+  database_version    = var.cloud_sql_database_version
+  deletion_protection = var.cloud_sql_deletion_protection
+
+  settings {
+    tier              = var.cloud_sql_instance_tier
+    availability_type = var.cloud_sql_availability_type
+    disk_size         = var.cloud_sql_disk_size_gb
+    disk_type         = "PD_SSD"
+
+    ip_configuration {
+      ipv4_enabled                                  = false
+      private_network                               = data.google_compute_network.selected.self_link
+      enable_private_path_for_google_cloud_services = true
+    }
+
+    backup_configuration {
+      enabled    = var.cloud_sql_backup_enabled
+      start_time = var.cloud_sql_backup_start_time
+    }
+  }
+
+  depends_on = [
+    google_project_service.sqladmin,
+    google_service_networking_connection.cloud_sql_private_vpc,
+  ]
+}
+
+resource "google_sql_database" "app" {
+  count    = var.enable_cloud_sql ? 1 : 0
+  project  = var.project_id
+  name     = var.cloud_sql_database_name
+  instance = google_sql_database_instance.postgres[0].name
+}
+
+resource "google_sql_user" "app" {
+  count    = var.enable_cloud_sql ? 1 : 0
+  project  = var.project_id
+  name     = var.cloud_sql_user_name
+  instance = google_sql_database_instance.postgres[0].name
+  password = local.db_password
 }

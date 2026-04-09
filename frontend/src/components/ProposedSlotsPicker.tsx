@@ -250,7 +250,7 @@ export function ProposedSlotsPicker({
           <select
             value={rangeStart}
             onChange={(e) => onRangeStartChange(e.target.value)}
-            className="h-10 rounded-lg border border-emerald-200 bg-white px-2"
+            className="h-10 rounded-xl border border-slate-300 bg-white px-3"
           >
             {startTimeOptions.map((option) => (
               <option key={`start-${option}`} value={option}>
@@ -264,7 +264,7 @@ export function ProposedSlotsPicker({
           <select
             value={rangeEnd}
             onChange={(e) => onRangeEndChange(e.target.value)}
-            className="h-10 rounded-lg border border-emerald-200 bg-white px-2"
+            className="h-10 rounded-xl border border-slate-300 bg-white px-3"
           >
             {endTimeOptions.map((option) => (
               <option key={`end-${option}`} value={option}>
@@ -291,7 +291,7 @@ export function ProposedSlotsPicker({
       ) : rows.length === 0 || selectableTimes.size === 0 ? (
         <p className="text-sm text-rose-700">{pick('Choose a valid time window.', 'Оберіть коректне вікно часу.')}</p>
       ) : (
-        <div className="min-w-0 overflow-x-auto rounded-xl border border-emerald-100 bg-white">
+        <div className="min-w-0 overflow-x-auto rounded-[20px] border border-slate-200 bg-white">
           <div
             className={`grid gap-1 ${denseDesktop ? 'p-1.5' : 'p-2'}`}
             style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`, minWidth: `${minGridWidth}px` }}
@@ -307,7 +307,7 @@ export function ProposedSlotsPicker({
             {days.map((day) => (
               <div
                 key={day.key}
-                className={`rounded-md bg-soft px-1 text-center font-semibold text-ink ${denseDesktop ? 'py-0.5 text-[10px]' : 'py-1 text-[10px] sm:text-xs'}`}
+                className={`rounded-lg border border-slate-200 bg-soft/60 px-1 text-center font-semibold text-ink ${denseDesktop ? 'py-0.5 text-[10px]' : 'py-1 text-[10px] sm:text-xs'}`}
               >
                 {day.label}
               </div>
@@ -336,15 +336,15 @@ export function ProposedSlotsPicker({
                       type="button"
                       className={`relative ${denseDesktop ? 'h-8' : 'h-9'} rounded-md border transition ${
                         selected
-                          ? 'border-teal-700 bg-teal-600'
+                          ? 'border-accent bg-accent'
                           : covered
-                            ? 'border-teal-600 bg-teal-600/20'
+                            ? 'border-emerald-200 bg-emerald-50'
                             : busyByOverlay
                               ? 'border-rose-300 bg-rose-50'
                               : suggestedByOverlay
                                 ? 'border-emerald-400 bg-emerald-50'
                                 : selectable
-                                  ? 'border-emerald-100 bg-canvas hover:border-emerald-300 hover:bg-soft/60'
+                                  ? 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50'
                                   : 'border-slate-100 bg-slate-50'
                       }`}
                       disabled={!selectable}
@@ -429,7 +429,7 @@ export function ProposedSlotsPicker({
                         </span>
                       )}
                       {covered && !selected && (
-                        <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-teal-900 sm:inline">
+                        <span className="pointer-events-none absolute left-1 top-0.5 hidden text-[9px] font-semibold text-emerald-800 sm:inline">
                           {pick('COVERED', 'ПОКРИТО')}
                         </span>
                       )}
@@ -459,11 +459,11 @@ export function ProposedSlotsPicker({
       )}
       <div className={`flex flex-wrap gap-2 text-[11px] text-slate-600 ${denseDesktop ? 'mt-2' : 'mt-3'}`}>
         <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-teal-600" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-accent" />
           {pick('Selected start', 'Вибраний старт')}
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
-          <span className="h-2.5 w-2.5 rounded-sm bg-teal-600/20 ring-1 ring-teal-600" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-50 ring-1 ring-emerald-200" />
           {pick('Covered by selected duration', 'Покрито вибраною тривалістю')}
         </span>
         {overlayEnabled && (

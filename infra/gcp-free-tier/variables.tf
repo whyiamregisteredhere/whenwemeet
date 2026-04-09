@@ -24,7 +24,7 @@ variable "project_name" {
 variable "machine_type" {
   description = "Compute Engine machine type."
   type        = string
-  default     = "e2-micro"
+  default     = "e2-standard-2"
 }
 
 variable "root_disk_gb" {
@@ -65,6 +65,79 @@ variable "app_root" {
   description = "Application root directory on VM."
   type        = string
   default     = "/opt/whenwemeet"
+}
+
+variable "enable_cloud_sql" {
+  description = "Provision a private-IP Cloud SQL for PostgreSQL instance for production use."
+  type        = bool
+  default     = false
+}
+
+variable "cloud_sql_instance_tier" {
+  description = "Cloud SQL machine tier, for example db-f1-micro or db-custom-1-3840."
+  type        = string
+  default     = "db-f1-micro"
+}
+
+variable "cloud_sql_disk_size_gb" {
+  description = "Cloud SQL storage size in GB."
+  type        = number
+  default     = 10
+}
+
+variable "cloud_sql_database_version" {
+  description = "Cloud SQL PostgreSQL major version."
+  type        = string
+  default     = "POSTGRES_16"
+}
+
+variable "cloud_sql_availability_type" {
+  description = "Cloud SQL availability type."
+  type        = string
+  default     = "ZONAL"
+}
+
+variable "cloud_sql_deletion_protection" {
+  description = "Prevent accidental Cloud SQL deletion."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_sql_backup_enabled" {
+  description = "Enable automated Cloud SQL backups."
+  type        = bool
+  default     = true
+}
+
+variable "cloud_sql_backup_start_time" {
+  description = "Cloud SQL backup start time in UTC HH:MM format."
+  type        = string
+  default     = "03:00"
+}
+
+variable "cloud_sql_database_name" {
+  description = "Application database name created inside Cloud SQL."
+  type        = string
+  default     = "whenwemeet"
+}
+
+variable "cloud_sql_user_name" {
+  description = "Application database username."
+  type        = string
+  default     = "whenwemeet"
+}
+
+variable "cloud_sql_user_password" {
+  description = "Optional application database password. Leave empty to auto-generate."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "cloud_sql_private_ip_prefix_length" {
+  description = "Prefix length for the private service access range reserved for Cloud SQL."
+  type        = number
+  default     = 16
 }
 
 variable "extra_labels" {

@@ -10,11 +10,22 @@ KEEP_RELEASES="${KEEP_RELEASES:-5}"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/deploy/.env.prod}"
 DEPLOY_HOST="${DEPLOY_HOST:-}"
 RELEASE_ID="${RELEASE_ID:-$(date -u +%Y%m%d%H%M%S)-$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo manual)}"
+COMPOSE_PROJECT_NAME_VALUE="${COMPOSE_PROJECT_NAME:-whenwemeet}"
 
 read_env_value() {
   local key="$1"
   local file="$2"
   awk -F= -v k="$key" '$1 == k { sub(/^[^=]*=/, "", $0); print $0; exit }' "$file"
+}
+
+require_contains() {
+  local value="$1"
+  local needle="$2"
+  local label="$3"
+  if [[ "$value" != *"$needle"* ]]; then
+    echo "$label must include $needle" >&2
+    exit 1
+  fi
 }
 
 usage() {
@@ -59,21 +70,75 @@ GO_STORAGE_BACKEND_VALUE="$(read_env_value GO_STORAGE_BACKEND "$ENV_FILE")"
 if [[ -z "$GO_STORAGE_BACKEND_VALUE" ]]; then
   GO_STORAGE_BACKEND_VALUE="file"
 fi
+POSTGRES_DEPLOY_MODE_VALUE="$(read_env_value POSTGRES_DEPLOY_MODE "$ENV_FILE")"
+if [[ -z "$POSTGRES_DEPLOY_MODE_VALUE" ]]; then
+  POSTGRES_DEPLOY_MODE_VALUE="local"
+fi
 ENABLE_PYTHON_BACKEND_VALUE="$(read_env_value ENABLE_PYTHON_BACKEND "$ENV_FILE")"
 BACKEND_GO_IMAGE_VALUE="$(read_env_value BACKEND_GO_IMAGE "$ENV_FILE")"
 BACKEND_PYTHON_IMAGE_VALUE="$(read_env_value BACKEND_PYTHON_IMAGE "$ENV_FILE")"
 FRONTEND_IMAGE_VALUE="$(read_env_value FRONTEND_IMAGE "$ENV_FILE")"
+APP_DOMAIN_VALUE="$(read_env_value APP_DOMAIN "$ENV_FILE")"
+GO_DATABASE_URL_VALUE="$(read_env_value GO_DATABASE_URL "$ENV_FILE")"
+GO_CORS_ORIGINS_VALUE="$(read_env_value GO_CORS_ORIGINS "$ENV_FILE")"
+GO_TRUSTED_PROXIES_VALUE="$(read_env_value GO_TRUSTED_PROXIES "$ENV_FILE")"
+CADDY_TRUSTED_PROXIES_VALUE="$(read_env_value CADDY_TRUSTED_PROXIES "$ENV_FILE")"
+TURNSTILE_ENABLED_VALUE="$(read_env_value TURNSTILE_ENABLED "$ENV_FILE")"
+TURNSTILE_EXPECTED_HOSTNAME_VALUE="$(read_env_value TURNSTILE_EXPECTED_HOSTNAME "$ENV_FILE")"
+CADDY_TLS_MODE_VALUE="$(read_env_value CADDY_TLS_MODE "$ENV_FILE")"
+if [[ -z "$CADDY_TLS_MODE_VALUE" ]]; then
+  CADDY_TLS_MODE_VALUE="auto"
+fi
 
 COMPOSE_PROFILES=()
-if [[ "$GO_STORAGE_BACKEND_VALUE" == "postgres" ]]; then
+if [[ "$GO_STORAGE_BACKEND_VALUE" == "postgres" && "$POSTGRES_DEPLOY_MODE_VALUE" == "local" ]]; then
   COMPOSE_PROFILES+=("postgres")
 fi
 if [[ "$ENABLE_PYTHON_BACKEND_VALUE" == "true" || "$ENABLE_PYTHON_BACKEND_VALUE" == "TRUE" || "$ENABLE_PYTHON_BACKEND_VALUE" == "True" ]]; then
   COMPOSE_PROFILES+=("python")
-  if [[ "$GO_STORAGE_BACKEND_VALUE" != "postgres" ]]; then
+  if [[ "$GO_STORAGE_BACKEND_VALUE" != "postgres" || "$POSTGRES_DEPLOY_MODE_VALUE" == "local" ]]; then
     COMPOSE_PROFILES+=("postgres")
   fi
 fi
+
+if [[ -z "$APP_DOMAIN_VALUE" ]]; then
+  echo "APP_DOMAIN is required in production env." >&2
+  exit 1
+fi
+if [[ "$GO_STORAGE_BACKEND_VALUE" != "postgres" ]]; then
+  echo "Production deploy requires GO_STORAGE_BACKEND=postgres." >&2
+  exit 1
+fi
+if [[ "$POSTGRES_DEPLOY_MODE_VALUE" != "local" && "$POSTGRES_DEPLOY_MODE_VALUE" != "managed" ]]; then
+  echo "POSTGRES_DEPLOY_MODE must be either local or managed." >&2
+  exit 1
+fi
+if [[ -z "$GO_DATABASE_URL_VALUE" ]]; then
+  echo "GO_DATABASE_URL is required when GO_STORAGE_BACKEND=postgres." >&2
+  exit 1
+fi
+require_contains "$GO_CORS_ORIGINS_VALUE" "https://${APP_DOMAIN_VALUE}" "GO_CORS_ORIGINS"
+if [[ -z "$GO_TRUSTED_PROXIES_VALUE" ]]; then
+  echo "GO_TRUSTED_PROXIES must include the local reverse-proxy ranges for production." >&2
+  exit 1
+fi
+if [[ -z "$CADDY_TRUSTED_PROXIES_VALUE" ]]; then
+  echo "CADDY_TRUSTED_PROXIES must include Cloudflare IP ranges for production." >&2
+  exit 1
+fi
+if [[ "$TURNSTILE_ENABLED_VALUE" == "true" || "$TURNSTILE_ENABLED_VALUE" == "TRUE" || "$TURNSTILE_ENABLED_VALUE" == "True" ]]; then
+  if [[ "$TURNSTILE_EXPECTED_HOSTNAME_VALUE" != "$APP_DOMAIN_VALUE" ]]; then
+    echo "TURNSTILE_EXPECTED_HOSTNAME must exactly match APP_DOMAIN in production." >&2
+    exit 1
+  fi
+fi
+if [[ "$CADDY_TLS_MODE_VALUE" != "auto" && "$CADDY_TLS_MODE_VALUE" != "cloudflare_origin" ]]; then
+  echo "CADDY_TLS_MODE must be either auto or cloudflare_origin." >&2
+  exit 1
+fi
+
+LOCAL_CLOUDFLARE_ORIGIN_CERT="${LOCAL_CLOUDFLARE_ORIGIN_CERT:-$ROOT_DIR/deploy/cloudflare-origin.crt}"
+LOCAL_CLOUDFLARE_ORIGIN_KEY="${LOCAL_CLOUDFLARE_ORIGIN_KEY:-$ROOT_DIR/deploy/cloudflare-origin.key}"
 
 REMOTE_COMPOSE_PROFILE_ENV=""
 if [[ ${#COMPOSE_PROFILES[@]} -gt 0 ]]; then
@@ -108,14 +173,99 @@ rsync -az --delete -e "$RSYNC_RSH" \
 
 scp "${SCP_OPTS[@]}" "$ENV_FILE" "$SSH_TARGET:$APP_ROOT/shared/.env"
 
+if [[ "$CADDY_TLS_MODE_VALUE" == "cloudflare_origin" ]]; then
+  if [[ ! -f "$LOCAL_CLOUDFLARE_ORIGIN_CERT" ]]; then
+    echo "Cloudflare origin cert not found: $LOCAL_CLOUDFLARE_ORIGIN_CERT" >&2
+    exit 1
+  fi
+  if [[ ! -f "$LOCAL_CLOUDFLARE_ORIGIN_KEY" ]]; then
+    echo "Cloudflare origin key not found: $LOCAL_CLOUDFLARE_ORIGIN_KEY" >&2
+    exit 1
+  fi
+  ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "mkdir -p '$APP_ROOT/shared/certs'"
+  scp "${SCP_OPTS[@]}" "$LOCAL_CLOUDFLARE_ORIGIN_CERT" "$SSH_TARGET:$APP_ROOT/shared/certs/cloudflare-origin.crt"
+  scp "${SCP_OPTS[@]}" "$LOCAL_CLOUDFLARE_ORIGIN_KEY" "$SSH_TARGET:$APP_ROOT/shared/certs/cloudflare-origin.key"
+fi
+
 ssh "${SSH_OPTS[@]}" "$SSH_TARGET" \
-  "APP_ROOT='$APP_ROOT' RELEASE_ID='$RELEASE_ID' KEEP_RELEASES='$KEEP_RELEASES' USE_REMOTE_REGISTRY_IMAGES='$USE_REMOTE_REGISTRY_IMAGES' REMOTE_COMPOSE_PROFILE_ENV='$REMOTE_COMPOSE_PROFILE_ENV' bash -s" <<'EOF'
+  "APP_ROOT='$APP_ROOT' RELEASE_ID='$RELEASE_ID' KEEP_RELEASES='$KEEP_RELEASES' USE_REMOTE_REGISTRY_IMAGES='$USE_REMOTE_REGISTRY_IMAGES' REMOTE_COMPOSE_PROFILE_ENV='$REMOTE_COMPOSE_PROFILE_ENV' APP_DOMAIN_VALUE='$APP_DOMAIN_VALUE' CADDY_TLS_MODE_VALUE='$CADDY_TLS_MODE_VALUE' COMPOSE_PROJECT_NAME_VALUE='$COMPOSE_PROJECT_NAME_VALUE' bash -s" <<'EOF'
 set -euo pipefail
 
 ln -sfn "$APP_ROOT/releases/$RELEASE_ID" "$APP_ROOT/current"
 cd "$APP_ROOT/current"
+mkdir -p "$APP_ROOT/shared/certs"
+export COMPOSE_PROJECT_NAME="$COMPOSE_PROJECT_NAME_VALUE"
 
-compose_cmd=(docker compose -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env")
+if [[ "$CADDY_TLS_MODE_VALUE" == "cloudflare_origin" ]]; then
+  cat >"$APP_ROOT/shared/Caddyfile.runtime" <<CADDYFILE
+{
+  servers {
+    trusted_proxies static {\$CADDY_TRUSTED_PROXIES}
+    trusted_proxies_strict
+    client_ip_headers CF-Connecting-IP X-Forwarded-For
+  }
+}
+
+${APP_DOMAIN_VALUE}, www.${APP_DOMAIN_VALUE} {
+  tls /etc/caddy/certs/cloudflare-origin.crt /etc/caddy/certs/cloudflare-origin.key
+  encode gzip zstd
+
+  @about path /about /about/
+  handle @about {
+    redir * /why-whenwemeet 308
+  }
+
+  @api path /api/* /healthz /s/* /og/*
+  handle @api {
+    reverse_proxy backend-go:8080
+  }
+
+  @admin path /admin*
+  handle @admin {
+    reverse_proxy backend-python:8081
+  }
+
+  handle {
+    reverse_proxy frontend:80
+  }
+}
+CADDYFILE
+else
+  cat >"$APP_ROOT/shared/Caddyfile.runtime" <<CADDYFILE
+{
+  servers {
+    trusted_proxies static {\$CADDY_TRUSTED_PROXIES}
+    trusted_proxies_strict
+    client_ip_headers CF-Connecting-IP X-Forwarded-For
+  }
+}
+
+${APP_DOMAIN_VALUE}, www.${APP_DOMAIN_VALUE} {
+  encode gzip zstd
+
+  @about path /about /about/
+  handle @about {
+    redir * /why-whenwemeet 308
+  }
+
+  @api path /api/* /healthz /s/* /og/*
+  handle @api {
+    reverse_proxy backend-go:8080
+  }
+
+  @admin path /admin*
+  handle @admin {
+    reverse_proxy backend-python:8081
+  }
+
+  handle {
+    reverse_proxy frontend:80
+  }
+}
+CADDYFILE
+fi
+
+compose_cmd=(sudo docker compose -p "$COMPOSE_PROJECT_NAME_VALUE" -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env")
 if [[ -n "${REMOTE_COMPOSE_PROFILE_ENV:-}" ]]; then
   export ${REMOTE_COMPOSE_PROFILE_ENV}
 fi
@@ -146,7 +296,17 @@ PRIMARY_HEALTH_URL="${HEALTH_URL:-}"
 if [[ -z "$PRIMARY_HEALTH_URL" && -n "$APP_DOMAIN" ]]; then
   PRIMARY_HEALTH_URL="https://${APP_DOMAIN}/healthz"
 fi
-FALLBACK_HEALTH_URL="http://${DEPLOY_HOST}/healthz"
+
+wait_for_remote_health() {
+  local tries=30
+  for _ in $(seq 1 "$tries"); do
+    if ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "curl -fsS --max-time 8 http://127.0.0.1/healthz >/dev/null || curl -fsS --max-time 8 http://127.0.0.1:8080/healthz >/dev/null"; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
 
 wait_for_health() {
   local url="$1"
@@ -162,8 +322,8 @@ wait_for_health() {
 
 if [[ -n "$PRIMARY_HEALTH_URL" ]] && wait_for_health "$PRIMARY_HEALTH_URL"; then
   echo "Release live: $PRIMARY_HEALTH_URL"
-elif wait_for_health "$FALLBACK_HEALTH_URL"; then
-  echo "Release live: $FALLBACK_HEALTH_URL"
+elif wait_for_remote_health; then
+  echo "Release live: ssh://${SSH_TARGET} -> localhost/healthz"
 else
   echo "Release deployed, but health check failed." >&2
   exit 1

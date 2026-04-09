@@ -1,97 +1,87 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { FeedbackDialog } from '../components/FeedbackDialog';
 import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { usePageMetadata } from '../lib/metadata';
-import { SEO_PAGES } from '../lib/seoPages';
 
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    title: 'Create the poll',
-    body: 'Pick the days, paint the times that could work, and keep the setup short by default.'
+    title: 'Create',
+    body: 'Pick the timezone, choose the duration, and mark the times that could work.'
   },
   {
     step: '02',
-    title: 'Share one link',
-    body: 'Drop the poll into the group chat. People open the same link and vote without creating accounts.'
+    title: 'Share',
+    body: 'Send one link into the existing chat. People vote on their phone without signing up.'
   },
   {
     step: '03',
-    title: 'Send one final answer',
-    body: 'Lock the winning slot, share it back clearly, and hand people something they can add to calendar.'
-  }
-] as const;
-
-const PRODUCT_STRENGTHS = [
-  {
-    eyebrow: 'Local time by default',
-    title: 'Participants vote in local time',
-    body: 'The organizer keeps one event timezone in the background, but each participant sees the grid in their own local time first.'
-  },
-  {
-    eyebrow: 'Better signal',
-    title: 'Three-state voting gives a clearer answer',
-    body: 'People can say works, if needed, or cannot make it. The organizer gets better signal than a simple yes or no.'
-  },
-  {
-    eyebrow: 'Stronger finish',
-    title: 'The final answer is ready to share',
-    body: 'Once the poll is locked, the result is easier to resend, export, and add to calendar than raw poll state.'
-  }
-] as const;
-
-const COMPARISON_ROWS = [
-  {
-    old: 'Older poll tools are good at collecting votes, but the group still has to interpret the result and decide what to share back.',
-    next: 'whenwemeet.io treats the poll as a workflow: create, share, vote, finalize, and redistribute the answer.'
-  },
-  {
-    old: 'Generic booking tools are designed around one person’s calendar, which adds friction for casual group coordination.',
-    next: 'whenwemeet.io is built for groups choosing one time together, with a lighter path for both organizers and participants.'
-  },
-  {
-    old: 'Timezone work often spills into chat or spreadsheets after the poll already exists.',
-    next: 'People vote in local time first, so the organizer gets the answer without doing the timezone translation by hand.'
+    title: 'Finalize',
+    body: 'Lock the best overlap and send one clear final answer back to the group.'
   }
 ] as const;
 
 const TRUST_POINTS = [
-  'No account needed for voters',
-  'Votes save automatically as people respond',
-  'Organizer access can be restored later',
-  'Locked answers can be shared again with calendar links',
-  'Old polls expire instead of staying open forever'
+  'No signup required',
+  'Votes save automatically',
+  'Times shown in local timezone',
+  'Organizer has a restore link'
 ] as const;
 
-const USE_CASES = ['Team syncs', 'Study groups', 'Dinners', 'Interview loops', 'Volunteer planning', 'Cross-timezone coordination'] as const;
+const COMPARISON_ROWS = [
+  {
+    label: 'Group chat chaos',
+    old: 'People reply in different formats and the organizer still has to turn the thread into one decision.',
+    next: 'One shared poll replaces the thread and keeps every reply in the same place.'
+  },
+  {
+    label: 'Timezone mistakes',
+    old: 'People convert times manually, guess from screenshots, or miss the right slot completely.',
+    next: 'Participants vote in local time by default.'
+  },
+  {
+    label: 'No clear finish',
+    old: 'After the votes come in, the organizer still has to explain the decision in another message.',
+    next: 'Lock the final time and reshare one clear answer with calendar-ready actions.'
+  }
+] as const;
+
+const CREATE_PROOF_ROWS = [
+  ['09:00', [true, false, true, false]],
+  ['10:00', [true, true, false, false]],
+  ['11:00', [false, true, true, false]]
+] as const;
+
+const PARTICIPANT_PROOF_ROWS = [
+  ['08:00', 'Works', 'bg-emerald-500'],
+  ['08:30', 'If needed', 'bg-amber-400'],
+  ['09:00', "Can’t make", 'bg-slate-300']
+] as const;
 
 function PromoHeader() {
-  const navItems = [
-    { href: '#workflow', label: 'How it works' },
-    { href: '#why-switch', label: 'Why it wins' },
-    { href: '#trust', label: 'Trust' },
-    { href: '#guides', label: 'Guides' }
-  ];
-
   return (
-    <header className="sticky top-0 z-20 border-b border-[#e7eadf] bg-[#fbfaf5]/96 backdrop-blur">
-      <div className="mx-auto flex max-w-[1380px] items-center justify-between gap-6 px-4 py-4 sm:px-6 lg:px-10">
-        <Link to="/about" className="inline-flex items-center gap-3 text-[14px] font-semibold uppercase tracking-[0.08em] text-[#1b241f] no-underline">
-          <span className="inline-flex h-4 w-4 rounded-full bg-[#f4b512] shadow-[0_0_0_7px_rgba(244,181,18,0.12)]" />
+    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+        <Link
+          to="/about"
+          className="inline-flex items-center gap-3 text-[14px] font-semibold uppercase tracking-[0.08em] text-ink no-underline"
+        >
+          <span className="inline-flex h-3.5 w-3.5 rounded-full bg-accent shadow-[0_0_0_6px_rgba(15,118,110,0.14)]" />
           whenwemeet.io
         </Link>
-        <nav className="hidden items-center gap-8 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600 xl:flex">
-          {navItems.map((item) => (
-            <a key={item.href} href={item.href} className="no-underline transition hover:text-[#1b241f]">
-              {item.label}
-            </a>
-          ))}
+        <nav className="hidden items-center gap-6 text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500 lg:flex">
+          <a href="#switch" className="no-underline transition hover:text-ink">
+            Why switch
+          </a>
+          <a href="#workflow" className="no-underline transition hover:text-ink">
+            How it works
+          </a>
         </nav>
         <Link
           to="/"
-          className="inline-flex h-11 items-center justify-center rounded-[16px] bg-[#1b241f] px-5 text-[13px] font-semibold uppercase tracking-[0.08em] text-white no-underline shadow-[0_16px_28px_rgba(27,36,31,0.12)]"
+          className="inline-flex h-11 items-center justify-center rounded-2xl bg-accent px-5 text-[13px] font-semibold uppercase tracking-[0.08em] text-white no-underline"
         >
           Create a poll
         </Link>
@@ -100,275 +90,271 @@ function PromoHeader() {
   );
 }
 
-function Section({
-  id,
+function Surface({
   eyebrow,
   title,
-  body,
-  children,
-  tone = 'white'
+  children
 }: {
-  id?: string;
   eyebrow: string;
   title: string;
-  body?: string;
-  children: ReactNode;
-  tone?: 'white' | 'soft' | 'dark';
+  children: React.ReactNode;
 }) {
-  const classes =
-    tone === 'dark'
-      ? 'border-[#1d2b24] bg-[#132019] text-white'
-      : tone === 'soft'
-        ? 'border-[#ece5d6] bg-[#f8f3e8]'
-        : 'border-[#e5e9df] bg-white';
-  const eyebrowClass = tone === 'dark' ? 'text-[#f4b512]' : 'text-slate-500';
-  const titleClass = tone === 'dark' ? 'text-white' : 'text-[#1b241f]';
-  const bodyClass = tone === 'dark' ? 'text-white/72' : 'text-slate-600';
-
   return (
-    <section id={id} className={`rounded-[28px] border px-6 py-8 shadow-[0_16px_42px_rgba(20,32,25,0.05)] sm:px-8 sm:py-10 ${classes}`}>
-      <p className={`text-[11px] font-semibold uppercase tracking-[0.18em] ${eyebrowClass}`}>{eyebrow}</p>
-      <h2 className={`mt-3 font-display text-[34px] leading-[0.95] tracking-[-0.04em] sm:text-[46px] ${titleClass}`}>{title}</h2>
-      {body ? <p className={`mt-4 max-w-3xl text-[15px] leading-8 ${bodyClass}`}>{body}</p> : null}
-      <div className="mt-8">{children}</div>
+    <section className="rounded-[28px] border border-slate-200 bg-white px-6 py-6 shadow-[0_18px_40px_rgba(20,32,25,0.05)] sm:px-8 sm:py-8">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{eyebrow}</p>
+      <h2 className="mt-3 font-display text-[34px] leading-[0.95] tracking-[-0.04em] text-ink sm:text-[46px]">{title}</h2>
+      <div className="mt-6">{children}</div>
     </section>
   );
 }
 
-function WhiteCard({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) {
+function HeroProof() {
   return (
-    <article className="rounded-[24px] border border-[#e6eadf] bg-white px-5 py-5 shadow-[0_12px_28px_rgba(20,32,25,0.04)]">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">{eyebrow}</p>
-      <h3 className="mt-3 font-display text-[28px] leading-[0.96] tracking-[-0.03em] text-[#1b241f]">{title}</h3>
-      <p className="mt-3 text-sm leading-7 text-slate-700">{body}</p>
-    </article>
-  );
-}
-
-function ComparisonRow({ old, next }: { old: string; next: string }) {
-  return (
-    <div className="grid gap-3 rounded-[20px] border border-[#e8e2d5] bg-white px-4 py-4 shadow-[0_10px_20px_rgba(20,32,25,0.04)] sm:grid-cols-2">
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Older workflow</p>
-        <p className="mt-2 text-sm leading-7 text-slate-700">{old}</p>
+    <div id="proof" className="rounded-[28px] border border-slate-200 bg-[#fbfcfa] p-5 shadow-[0_18px_36px_rgba(20,32,25,0.05)] lg:p-5">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Product flow</p>
+          <h3 className="mt-2 text-[22px] font-semibold leading-tight text-ink sm:text-[26px]">Create, collect votes, then send one answer.</h3>
+        </div>
+        <span className="hidden rounded-full bg-soft/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-accent sm:inline-flex">
+          No signup
+        </span>
       </div>
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9a6800]">whenwemeet.io</p>
-        <p className="mt-2 text-sm leading-7 text-slate-900">{next}</p>
+
+      <div className="mt-5 grid gap-3">
+        <article className="rounded-[22px] border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Create in one screen</p>
+              <h4 className="mt-2 text-[20px] font-semibold leading-tight text-ink">Set the poll up fast</h4>
+            </div>
+            <span className="rounded-full bg-soft/60 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">One-time</span>
+          </div>
+          <div className="mt-4 rounded-[18px] border border-slate-200 bg-canvas p-3">
+            <div className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-ink">Client kickoff</div>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-xs font-semibold">
+              <span className="rounded-xl bg-accent px-3 py-2 text-center text-white">30 min</span>
+              <span className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center text-slate-700">Toronto</span>
+              <span className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-center text-slate-700">Mon</span>
+            </div>
+            <div className="mt-3 rounded-[16px] border border-slate-200 bg-white p-3">
+              <div className="grid grid-cols-[52px_repeat(4,minmax(0,1fr))] gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                <span />
+                <span className="text-center">Mon</span>
+                <span className="text-center">Tue</span>
+                <span className="text-center">Wed</span>
+                <span className="text-center">Thu</span>
+              </div>
+              <div className="mt-2 grid gap-2">
+                {CREATE_PROOF_ROWS.map(([label, cells]) => (
+                  <div key={label} className="grid grid-cols-[52px_repeat(4,minmax(0,1fr))] gap-2">
+                    <span className="flex items-center text-xs font-semibold text-slate-500">{label}</span>
+                    {cells.map((selected, index) => (
+                      <span
+                        key={`${label}-${index}`}
+                        className={`h-8 rounded-lg border ${selected ? 'border-accent bg-accent/12' : 'border-slate-200 bg-white'}`}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <div className="grid gap-3 xl:grid-cols-2">
+          <article className="rounded-[22px] border border-slate-200 bg-white p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Vote on phone</p>
+            <h4 className="mt-2 text-[20px] font-semibold leading-tight text-ink">Participants see local time first</h4>
+            <div className="mt-4 rounded-[18px] border border-slate-200 bg-canvas p-3">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
+                <span className="rounded-full bg-soft/70 px-2.5 py-1 text-accent">Voting open</span>
+                <span>Live updates</span>
+              </div>
+              <div className="mt-3 rounded-2xl border border-slate-200 bg-white px-3 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Your timezone</p>
+                <p className="mt-2 text-base font-semibold text-ink">America/Toronto</p>
+              </div>
+              <div className="mt-3 grid gap-2">
+                {PARTICIPANT_PROOF_ROWS.map(([time, label, tone]) => (
+                  <div key={time} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-3">
+                    <div>
+                      <p className="text-base font-semibold text-ink">{time}</p>
+                      <p className="text-sm text-slate-500">{label}</p>
+                    </div>
+                    <span className={`h-3.5 w-3.5 rounded-full ${tone}`} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </article>
+
+          <article className="rounded-[22px] border border-slate-200 bg-white p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Share final answer</p>
+            <h4 className="mt-2 text-[20px] font-semibold leading-tight text-ink">The result is ready to resend</h4>
+            <div className="mt-4 rounded-[18px] border border-slate-200 bg-canvas p-3">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Locked time</p>
+                    <p className="mt-2 text-[20px] font-semibold leading-tight text-ink">Mon Jan 5</p>
+                    <p className="text-base font-semibold text-accent">08:00–08:30</p>
+                  </div>
+                  <span className="rounded-full bg-soft/70 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">Ready</span>
+                </div>
+                <p className="mt-3 text-sm leading-6 text-slate-600">Share the chosen time back to the group, then add it to calendar.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <span className="rounded-full bg-accent px-3 py-2 text-xs font-semibold text-white">Share final answer</span>
+                  <span className="rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-ink">Add to calendar</span>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
       </div>
     </div>
   );
 }
 
-function ResourceCard({ title, body, href }: { title: string; body: string; href: string }) {
+function MobileHeroProofStrip() {
   return (
-    <Link
-      to={href}
-      className="block rounded-[24px] border border-[#e5e9df] bg-white px-5 py-5 text-inherit no-underline shadow-[0_14px_32px_rgba(20,32,25,0.05)] transition hover:-translate-y-0.5 hover:border-[#d7ded1]"
-    >
-      <h3 className="font-display text-[28px] leading-[0.96] tracking-[-0.03em] text-[#1b241f]">{title}</h3>
-      <p className="mt-3 text-[15px] leading-7 text-slate-700">{body}</p>
-    </Link>
+    <div className="mt-5 rounded-[22px] border border-slate-200 bg-[#fbfcfa] p-4 lg:hidden">
+      <div className="grid gap-2">
+        {[
+          ['Create', 'Set it up in one screen'],
+          ['Vote', 'Participants vote in local time'],
+          ['Finalize', 'Send one clear final answer']
+        ].map(([step, title]) => (
+          <div key={step} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-accent">{step}</p>
+              <p className="mt-1 text-sm font-semibold text-ink">{title}</p>
+            </div>
+            <span className="h-2.5 w-2.5 rounded-full bg-accent" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
 export function AboutPage() {
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
-  const seoEntryCards = SEO_PAGES.filter((page) =>
-    [
-      '/alternatives/when2meet',
-      '/alternatives/doodle',
-      '/guides/schedule-study-group',
-      '/guides/find-time-across-time-zones'
-    ].includes(page.path)
-  );
 
   usePageMetadata({
-    title: 'Find a time your whole group can make | whenwemeet.io',
+    title: 'Create one poll, let everyone vote in local time | whenwemeet.io',
     description:
-      'Create one scheduling poll, share one link, let everyone vote in local time, and finish with a clear final answer. No account needed for voters.',
+      'Create one poll, let everyone vote in local time, and send one clear final answer. Faster than group chat, easier than Doodle, and cleaner than When2Meet.',
     path: '/about',
     type: 'website'
   });
 
   return (
-    <main className="min-h-screen bg-[#f6f4ed] font-body text-[#1f2721]">
+    <main className="min-h-screen bg-canvas font-body text-ink">
       <PromoHeader />
 
-      <section className="px-4 py-10 sm:px-6 sm:py-14 lg:px-10 lg:py-16">
-        <div className="mx-auto grid max-w-[1380px] gap-8 rounded-[34px] border border-[#e7eadf] bg-white px-6 py-8 shadow-[0_20px_60px_rgba(20,32,25,0.06)] sm:px-8 sm:py-10 xl:grid-cols-[minmax(0,1.08fr)_420px] xl:items-center">
-          <div className="max-w-4xl">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#9a6800]">No-login group scheduling</p>
-            <h1 className="mt-5 font-display text-[48px] leading-[0.92] tracking-[-0.055em] text-[#18211d] sm:text-[72px] lg:text-[88px]">
-              Find a time your whole group can make.
+      <div className="mx-auto max-w-[1180px] space-y-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+        <section className="grid gap-6 rounded-[30px] border border-slate-200 bg-white px-6 py-7 shadow-[0_20px_50px_rgba(20,32,25,0.06)] lg:grid-cols-[minmax(0,0.95fr)_minmax(420px,0.95fr)] lg:items-start sm:px-8 sm:py-9">
+          <div className="lg:pt-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">No-signup group scheduling</p>
+            <h1 className="mt-4 max-w-[10ch] font-display text-[34px] leading-[0.94] tracking-[-0.05em] text-ink sm:text-[54px] lg:text-[62px]">
+              One poll. Local-time votes. One clear final answer.
             </h1>
-            <p className="mt-6 max-w-3xl text-[18px] leading-8 text-slate-700">
-              Create one scheduling poll, share one link, let everyone vote in local time, and finish with a clear final answer. No account needed for voters.
+            <p className="mt-4 max-w-[32rem] text-[15px] leading-7 text-slate-700 sm:mt-5 sm:text-[18px] sm:leading-8">
+              Busy teams stop chasing availability in chat and get to one answer fast, without signup friction for voters.
             </p>
-            <div className="mt-8 flex flex-wrap gap-4">
+            <div className="mt-7 hidden flex-wrap gap-4 sm:flex">
               <Link
                 to="/"
-                className="inline-flex h-14 items-center justify-center rounded-[18px] bg-[#1b241f] px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-white no-underline shadow-[0_18px_28px_rgba(27,36,31,0.12)]"
+                className="inline-flex h-14 items-center justify-center rounded-[18px] bg-accent px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-white no-underline"
               >
                 Create a poll
               </Link>
               <a
-                href="#workflow"
-                className="inline-flex h-14 items-center justify-center rounded-[18px] border border-[#dbe2d7] px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-[#1b241f] no-underline transition hover:bg-[#f8f6ef]"
+                href="#proof"
+                className="inline-flex h-14 items-center justify-center rounded-[18px] border border-slate-300 px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-ink no-underline transition hover:bg-soft/40"
               >
-                See how it works
+                See a live example
               </a>
             </div>
-            <div className="mt-8 flex flex-wrap gap-3 text-sm text-slate-600">
-              <span className="rounded-full border border-[#e2e7dd] bg-[#fbfaf5] px-4 py-2">No signup for voters</span>
-              <span className="rounded-full border border-[#e2e7dd] bg-[#fbfaf5] px-4 py-2">Local time by default</span>
-              <span className="rounded-full border border-[#e2e7dd] bg-[#fbfaf5] px-4 py-2">Final answer ready to share</span>
+            <div className="mt-7 grid gap-3 sm:hidden">
+              <Link
+                to="/"
+                className="inline-flex h-14 items-center justify-center rounded-[18px] bg-accent px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-white no-underline"
+              >
+                Create a poll
+              </Link>
+              <MobileHeroProofStrip />
             </div>
+            
+            <p className="mt-6 max-w-[34rem] text-sm leading-7 text-slate-600">No signup required. Votes save automatically. Times are shown in local timezone, and the organizer can always restore access.</p>
           </div>
+          <HeroProof />
+        </section>
 
-          <div className="rounded-[28px] border border-[#e8ecdf] bg-[#f8f6ef] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">The workflow</p>
-            <div className="mt-4 space-y-3">
-              {WORKFLOW_STEPS.map((item) => (
-                <div key={item.step} className="rounded-[20px] border border-[#e2e7dd] bg-white px-4 py-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#9a6800]">{item.step}</p>
-                  <h3 className="mt-2 text-[22px] font-semibold leading-[1.05] text-[#1b241f]">{item.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-700">{item.body}</p>
+        <Surface eyebrow="Why people switch" title="Faster than group chat. Easier than Doodle. Cleaner than When2Meet.">
+          <div id="switch" className="grid gap-4">
+            {COMPARISON_ROWS.map((row) => (
+              <div
+                key={row.label}
+                className="grid gap-4 rounded-[22px] border border-slate-200 bg-soft/40 px-4 py-4 lg:grid-cols-[180px_minmax(0,1fr)_minmax(0,1fr)] lg:items-start"
+              >
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Problem</p>
+                  <p className="mt-2 text-sm font-semibold text-ink">{row.label}</p>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="mx-auto max-w-[1380px] space-y-6 px-4 pb-10 sm:px-6 lg:px-10 lg:pb-14">
-        <Section
-          id="workflow"
-          eyebrow="How it works"
-          title="From idea to final answer in 3 steps"
-          body="The product is not just the poll. It helps one person create, share, collect votes, and send the final answer back to the group."
-          tone="soft"
-        >
-          <div className="grid gap-5 lg:grid-cols-3">
-            {WORKFLOW_STEPS.map((item) => (
-              <WhiteCard key={item.step} eyebrow={item.step} title={item.title} body={item.body} />
-            ))}
-          </div>
-        </Section>
-
-        <Section
-          eyebrow="What makes it better"
-          title="Built for the whole workflow, not just the grid"
-          body="The core poll stays simple. The extra value comes from better voting signal, local-time defaults, and a stronger finish once the group is ready to decide."
-        >
-          <div className="grid gap-5 lg:grid-cols-3">
-            {PRODUCT_STRENGTHS.map((item) => (
-              <WhiteCard key={item.title} eyebrow={item.eyebrow} title={item.title} body={item.body} />
-            ))}
-          </div>
-        </Section>
-
-        <Section
-          id="why-switch"
-          eyebrow="Why groups switch"
-          title="Keep the speed. Remove the messy parts after voting."
-          body="The product wins when the group needs a quick answer without spreadsheet cleanup, timezone translation, or another round of chat to confirm what was chosen."
-          tone="soft"
-        >
-          <div className="grid gap-4">
-            {COMPARISON_ROWS.map((item) => (
-              <ComparisonRow key={item.old} old={item.old} next={item.next} />
-            ))}
-          </div>
-        </Section>
-
-        <div className="grid gap-6 xl:grid-cols-[1.02fr_0.98fr]">
-          <Section
-            id="trust"
-            eyebrow="Trust without login"
-            title="No-login does not mean fragile"
-            body="The product is built for quick group use, but it still gives organizers and participants enough confidence to come back, finish the decision, and share the result again."
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              {TRUST_POINTS.map((item, index) => (
-                <div key={item} className="rounded-[20px] border border-[#e6eadf] bg-white px-4 py-4 text-sm font-semibold text-slate-800 shadow-[0_10px_20px_rgba(20,32,25,0.04)]">
-                  <span className="mr-2 text-slate-400">0{index + 1}</span>
-                  {item}
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Other options</p>
+                  <p className="mt-2 text-sm leading-7 text-slate-700">{row.old}</p>
                 </div>
-              ))}
-            </div>
-          </Section>
-
-          <Section
-            eyebrow="Reuse loop"
-            title="One poll often becomes the next one"
-            body="A host creates the first poll. The group votes. The final answer gets shared back. The next organizer can reuse the same simple flow instead of starting another long thread."
-            tone="soft"
-          >
-            <div className="grid gap-4">
-              <WhiteCard eyebrow="Create" title="One person starts" body="The host picks a short set of realistic times and shares one link." />
-              <WhiteCard eyebrow="Respond" title="The group votes quickly" body="Recipients open the link in chat, vote in local time, and move on without signup friction." />
-              <WhiteCard eyebrow="Repeat" title="The next organizer reuses the pattern" body="Once the group sees one poll work, the next poll is easier to start and easier to trust." />
-            </div>
-          </Section>
-        </div>
-
-        <Section
-          eyebrow="Use it for"
-          title="The common group jobs fit on purpose"
-          body="This is strongest when a group needs to choose one time together quickly, not when a company wants a heavyweight booking platform."
-        >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {USE_CASES.map((item) => (
-              <div key={item} className="rounded-[20px] border border-[#e6eadf] bg-white px-4 py-4 text-sm font-semibold text-slate-800 shadow-[0_10px_20px_rgba(20,32,25,0.04)]">
-                {item}
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">whenwemeet.io</p>
+                  <p className="mt-2 text-sm leading-7 text-ink">{row.next}</p>
+                </div>
               </div>
             ))}
           </div>
-        </Section>
+        </Surface>
 
-        <Section
-          id="guides"
-          eyebrow="Need more context?"
-          title="Read one page, then create the poll"
-          body="Use a guide or comparison only when you need it. If you already know the job, the fastest path is still to create the poll now."
-          tone="soft"
-        >
-          <div className="grid gap-4 lg:grid-cols-2">
-            {seoEntryCards.map((page) => (
-              <ResourceCard key={page.path} href={page.path} title={page.headline} body={page.intro} />
+        <Surface eyebrow="How it works" title="Create it in 30 seconds. Share one link. Get one answer.">
+          <div id="workflow" className="grid gap-4 lg:grid-cols-3">
+            {WORKFLOW_STEPS.map((item) => (
+              <article key={item.step} className="rounded-[22px] border border-slate-200 bg-soft/40 px-5 py-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">{item.step}</p>
+                <h3 className="mt-3 text-[24px] font-semibold text-ink">{item.title}</h3>
+                <p className="mt-3 text-sm leading-7 text-slate-700">{item.body}</p>
+              </article>
             ))}
           </div>
-        </Section>
+        </Surface>
 
-        <Section
-          eyebrow="Next step"
-          title="Create one poll. Share one link. Get one answer."
-          body="The fastest way for a group to choose a time without login friction."
-          tone="dark"
-        >
-          <div className="flex flex-wrap gap-3">
-            <Link
-              to="/"
-              className="inline-flex h-12 items-center justify-center rounded-[18px] bg-[#f4b512] px-6 text-sm font-semibold uppercase tracking-[0.04em] text-[#13211b] no-underline"
-            >
-              Create a poll
-            </Link>
-            <Link
-              to="/alternatives/when2meet"
-              className="inline-flex h-12 items-center justify-center rounded-[18px] border border-white/20 px-6 text-sm font-semibold uppercase tracking-[0.04em] text-white no-underline"
-            >
-              Compare with When2meet
-            </Link>
-            <button
-              type="button"
-              onClick={() => setShowFeedbackDialog(true)}
-              className="inline-flex h-12 items-center justify-center rounded-[18px] border border-white/20 px-6 text-sm font-semibold uppercase tracking-[0.04em] text-white"
-            >
-              Share feedback
-            </button>
+        <section className="rounded-[28px] border border-slate-200 bg-white px-6 py-7 shadow-[0_16px_40px_rgba(20,32,25,0.05)] sm:px-8 sm:py-8">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Next step</p>
+          <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl">
+              <h2 className="font-display text-[34px] leading-[0.95] tracking-[-0.04em] text-ink sm:text-[48px]">
+                Create the poll. End the thread. Send the answer.
+              </h2>
+              <p className="mt-4 text-[15px] leading-8 text-slate-600">
+                The fastest no-login way for a group to propose times, vote in local time, and leave with one shareable final answer.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                to="/"
+                className="inline-flex h-12 items-center justify-center rounded-[18px] bg-accent px-6 text-sm font-semibold uppercase tracking-[0.04em] text-white no-underline"
+              >
+                Create a poll
+              </Link>
+              <Link
+                to="/alternatives/when2meet"
+                className="inline-flex h-12 items-center justify-center rounded-[18px] border border-slate-300 px-6 text-sm font-semibold uppercase tracking-[0.04em] text-ink no-underline"
+              >
+                Compare with When2meet
+              </Link>
+            </div>
           </div>
-        </Section>
+        </section>
 
         <FooterMetaLinks className="pb-4" onOpenFeedback={() => setShowFeedbackDialog(true)} />
 

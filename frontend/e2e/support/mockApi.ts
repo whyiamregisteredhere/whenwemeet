@@ -248,6 +248,22 @@ function toISOWithoutMs(date: Date): string {
   return date.toISOString().replace('.000Z', 'Z');
 }
 
+function readCookieValue(cookieHeader: string | undefined, key: string): string | null {
+  if (!cookieHeader) {
+    return null;
+  }
+  const encodedKey = `ct_${encodeURIComponent(key)}`;
+  const parts = cookieHeader.split(/;\s*/);
+  for (const part of parts) {
+    const [name, ...valueParts] = part.split('=');
+    if (name !== encodedKey) {
+      continue;
+    }
+    return decodeURIComponent(valueParts.join('=') || '');
+  }
+  return null;
+}
+
 function normalizeDurationMinutes(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return DEFAULT_DURATION_MINUTES;
@@ -665,15 +681,18 @@ export class MockApiServer {
     const reqHeaders = route.request().headers();
     const participantId = reqHeaders['x-participant-id'] || requestUrl.searchParams.get('participant_id');
     const editToken = reqHeaders['x-edit-token'] || requestUrl.searchParams.get('edit_token');
-    const organizerToken = reqHeaders['x-organizer-token'] || requestUrl.searchParams.get('organizer_token');
+    const organizerToken =
+      reqHeaders['x-organizer-token'] ||
+      requestUrl.searchParams.get('organizer_token') ||
+      readCookieValue(reqHeaders.cookie, `commontime:org:${slug}`);
     const isOrganizerView = organizerToken === state.organizerToken;
     let authorizedParticipantId: string | null = null;
 
     let myAvailability: string[] = [];
     let myCannotMakeAvailability: string[] = [];
     if (participantId || editToken) {
-      if (!participantId || !editToken) {
-        await this.error(route, 401, 'participant_id and edit_token are required together');
+      if (!participantId) {
+        await this.error(route, 401, 'participant_id is required');
         return;
       }
       if (state.hiddenParticipants.has(participantId)) {
@@ -681,7 +700,7 @@ export class MockApiServer {
         return;
       }
       const record = state.participants.get(participantId);
-      if (!record || record.editToken !== editToken) {
+      if (!record || (editToken && record.editToken !== editToken)) {
         await this.error(route, 401, 'Invalid participant credentials');
         return;
       }

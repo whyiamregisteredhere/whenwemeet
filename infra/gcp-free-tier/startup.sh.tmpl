@@ -4,7 +4,9 @@ set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
-apt-get install -y docker.io docker-compose-plugin ca-certificates curl
+if ! apt-get install -y docker.io docker-compose-v2 ca-certificates curl; then
+  apt-get install -y docker.io docker-compose ca-certificates curl
+fi
 systemctl enable --now docker
 
 if id -u "${ssh_username}" >/dev/null 2>&1; then

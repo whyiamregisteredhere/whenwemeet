@@ -4,6 +4,7 @@ import {
   clearOrganizerToken,
   clearParticipantCredentials,
   hasOrganizerAccessHint,
+  loadOrganizerToken,
   loadParticipantCredentials,
   saveOrganizerAccessHint,
   saveOrganizerToken,
@@ -35,11 +36,12 @@ describe('session-store auth hardening', () => {
     expect(document.cookie).not.toContain('organizer-token');
   });
 
-  it('legacy saveOrganizerToken no longer persists the raw token', () => {
+  it('stores organizer token locally for organizer-only actions', () => {
     saveOrganizerToken('event-org', 'organizer-token-a');
 
     expect(hasOrganizerAccessHint('event-org')).toBe(true);
-    expect(window.localStorage.getItem('commontime:org:event-org')).toBe('1');
+    expect(window.localStorage.getItem('commontime:org:event-org')).toBe('organizer-token-a');
+    expect(loadOrganizerToken('event-org')).toBe('organizer-token-a');
     expect(document.cookie).not.toContain('organizer-token-a');
   });
 

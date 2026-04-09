@@ -69,11 +69,12 @@ Tune from logs; do not start too aggressive.
 - Restrict origin so direct-origin traffic is not public:
   - either firewall allow only Cloudflare IP ranges, or
   - Cloudflare Tunnel / Authenticated Origin Pulls.
-- Set `GO_TRUSTED_PROXIES` to trusted reverse-proxy ranges so client IP is correct.
+- Set `CADDY_TRUSTED_PROXIES` to the Cloudflare IP ranges so Caddy trusts the edge and sanitizes forwarded headers.
+- Set `GO_TRUSTED_PROXIES` to the local proxy network ranges (`127.0.0.1/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fd00::/8`) so the Go app trusts only the local reverse proxy hop.
 - The GCP infra wrapper now supports origin allowlisting:
 
 ```bash
-./tools/deploy_infra.sh --web-cidrs "$(./tools/cloudflare_ips.sh csv)"
+./tools/deploy_infra.sh --cloudflare-only
 ```
 
 - If you are still testing and need temporary public origin access, keep `--web-cidrs 0.0.0.0/0` only until Cloudflare proxying is validated.

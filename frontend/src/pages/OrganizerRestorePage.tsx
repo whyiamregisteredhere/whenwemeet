@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { restoreOrganizerAccess } from '../api/client';
-import { saveOrganizerAccessHint } from '../lib/sessionStore';
+import { saveOrganizerToken } from '../lib/sessionStore';
 import { useI18n } from '../lib/i18n';
 
 export function OrganizerRestorePage() {
@@ -29,7 +29,7 @@ export function OrganizerRestorePage() {
         if (!active) {
           return;
         }
-        saveOrganizerAccessHint(slug);
+        saveOrganizerToken(slug, token);
         navigate(`/e/${slug}?organizer=1`, { replace: true });
       })
       .catch((err) => {

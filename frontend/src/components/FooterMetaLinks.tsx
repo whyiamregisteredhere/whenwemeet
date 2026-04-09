@@ -26,7 +26,7 @@ export function FooterMetaLinks({ onOpenFeedback, className = '' }: FooterMetaLi
           {pick('Contact', 'Контакт')}
         </a>
         {' · '}
-        <Link to="/about" className="font-semibold text-accent underline">
+        <Link to="/why-whenwemeet" className="font-semibold text-accent underline">
           {pick('About', 'Про сервіс')}
         </Link>
       </p>

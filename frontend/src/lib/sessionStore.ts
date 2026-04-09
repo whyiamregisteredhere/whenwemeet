@@ -111,7 +111,7 @@ export function saveOrganizerAccessHint(slug: string): void {
 export function hasOrganizerAccessHint(slug: string): boolean {
   const key = organizerStorageKey(slug);
   const local = readLocalStorage(key);
-  if (local === '1') {
+  if (local && local.trim()) {
     return true;
   }
   const cookie = readCookie(key);
@@ -127,11 +127,18 @@ export function saveOrganizerToken(slug: string, token: string): void {
   if (!slug.trim() || !token.trim()) {
     return;
   }
-  saveOrganizerAccessHint(slug);
+  const key = organizerStorageKey(slug);
+  writeLocalStorage(key, token);
+  removeCookie(key);
 }
 
 export function loadOrganizerToken(slug: string): string | null {
-  return hasOrganizerAccessHint(slug) ? 'organizer-access' : null;
+  const key = organizerStorageKey(slug);
+  const local = readLocalStorage(key);
+  if (local && local !== '1') {
+    return local;
+  }
+  return null;
 }
 
 export function clearOrganizerToken(slug: string): void {
