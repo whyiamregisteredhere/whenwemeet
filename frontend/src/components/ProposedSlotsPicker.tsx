@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useI18n } from '../lib/i18n';
+import { parseProposedSlotKey, toProposedSlotKey } from '../lib/proposed-slots';
 
 type DayColumn = {
   key: string;
@@ -23,19 +24,17 @@ type Props = {
   denseDesktop?: boolean;
 };
 
-const SLOT_KEY_SEP = '__';
 const MINUTES_IN_HOUR = 60;
 const MIN_RANGE_START_MINUTES = 0;
-const MAX_RANGE_END_MINUTES = 23 * MINUTES_IN_HOUR + 45;
-
-function toSlotKey(dayKey: string, time: string): string {
-  return `${dayKey}${SLOT_KEY_SEP}${time}`;
-}
+const MAX_RANGE_END_MINUTES = 24 * MINUTES_IN_HOUR;
 
 function parseTime(raw: string): number | null {
   const [h, m] = raw.split(':').map((v) => Number.parseInt(v, 10));
   if (Number.isNaN(h) || Number.isNaN(m)) {
     return null;
+  }
+  if (h === 24 && m === 0) {
+    return 24 * 60;
   }
   if (h < 0 || h > 23 || m < 0 || m > 59) {
     return null;
@@ -191,7 +190,7 @@ export function ProposedSlotsPicker({
         if (!rowSet.has(rowTime)) {
           continue;
         }
-        const cellKey = toSlotKey(parsed.dayKey, rowTime);
+        const cellKey = toProposedSlotKey(parsed.dayKey, rowTime);
         if (!map.has(cellKey)) {
           map.set(cellKey, { start: parsed.time, end });
         }
@@ -227,7 +226,7 @@ export function ProposedSlotsPicker({
     if (!selectableTimes.has(row)) {
       return;
     }
-    const key = toSlotKey(dayKey, row);
+    const key = toProposedSlotKey(dayKey, row);
     const nextSelected = mode === 'add';
     const alreadySelected = selectedSlots.has(key);
     if (alreadySelected === nextSelected) {
@@ -287,7 +286,12 @@ export function ProposedSlotsPicker({
       </p>
 
       {days.length === 0 ? (
-        <p className="text-sm text-slate-600">{pick('Add days first, then paint proposed time slots.', 'Спочатку додайте дні, потім позначте запропоновані слоти.')}</p>
+        <p className="text-sm text-slate-600">
+          {pick(
+            'Choose dates or weekdays first, then paint the times that could work.',
+            'Спочатку оберіть дати або дні тижня, а потім позначте часи, які можуть підійти.'
+          )}
+        </p>
       ) : rows.length === 0 || selectableTimes.size === 0 ? (
         <p className="text-sm text-rose-700">{pick('Choose a valid time window.', 'Оберіть коректне вікно часу.')}</p>
       ) : (
@@ -317,7 +321,7 @@ export function ProposedSlotsPicker({
               <Fragment key={row}>
                 <div className={`flex items-center justify-end pr-1 font-medium text-slate-500 ${denseDesktop ? 'text-[10px]' : 'text-[10px] sm:text-xs'}`}>{row}</div>
                 {days.map((day) => {
-                  const key = toSlotKey(day.key, row);
+                  const key = toProposedSlotKey(day.key, row);
                   const selected = selectedSlots.has(key);
                   const selectable = selectableTimes.has(row);
                   const coverage = coverageByCell.get(key);
@@ -481,12 +485,4 @@ export function ProposedSlotsPicker({
       </div>
     </section>
   );
-}
-
-export function parseProposedSlotKey(key: string): { dayKey: string; time: string } | null {
-  const parts = key.split(SLOT_KEY_SEP);
-  if (parts.length !== 2) {
-    return null;
-  }
-  return { dayKey: parts[0], time: parts[1] };
 }

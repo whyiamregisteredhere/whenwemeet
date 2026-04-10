@@ -282,7 +282,7 @@ test.describe('Visual baseline @feature-1', () => {
       const openEventUrl = organizer.page.url();
       await expect(organizer.page.getByRole('button', { name: 'Share event' }).first()).toBeVisible();
       await shot(organizer.page, 'event-organizer-open.png');
-      const duplicateButton = organizer.page.getByRole('button', { name: 'Duplicate this poll' });
+      const duplicateButton = organizer.page.getByRole('button', { name: 'Duplicate this event' });
       if (await duplicateButton.isVisible().catch(() => false)) {
         await shot(organizer.page, 'duplicate-action-organizer.png');
       }
@@ -323,7 +323,7 @@ test.describe('Visual baseline @feature-1', () => {
         }
       }
 
-      const lockPanelSummary = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();
+      const lockPanelSummary = organizer.page.locator('summary', { hasText: /lock final time|Event status/i }).first();
       if (await lockPanelSummary.isVisible().catch(() => false)) {
         await lockPanelSummary.click();
       }
@@ -362,7 +362,7 @@ test.describe('Visual baseline @feature-1', () => {
 
       await createEventFromCreatePage(organizer.page, 'Visual lock with slot');
       await organizer.page.getByRole('link', { name: 'Open event' }).click();
-      const lockSummaryWithSlot = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();
+      const lockSummaryWithSlot = organizer.page.locator('summary', { hasText: /lock final time|Event status/i }).first();
       if (await lockSummaryWithSlot.isVisible().catch(() => false)) {
         await lockSummaryWithSlot.click();
       }
@@ -386,7 +386,7 @@ test.describe('Visual baseline @feature-1', () => {
 
       await createEventFromCreatePage(organizer.page, 'Visual no-slot lock');
       await organizer.page.getByRole('link', { name: 'Open event' }).click();
-      const lockSummaryNoSlot = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();
+      const lockSummaryNoSlot = organizer.page.locator('summary', { hasText: /lock final time|Event status/i }).first();
       if (await lockSummaryNoSlot.isVisible().catch(() => false)) {
         await lockSummaryNoSlot.click();
       }

@@ -979,6 +979,72 @@ func (s *Service) LockEvent(ctx context.Context, slug string, in LockEventInput)
 	return LockEventOutput{Event: locked}, nil
 }
 
+func (s *Service) UpdateLockedEvent(ctx context.Context, slug string, in LockEventInput) (LockEventOutput, error) {
+	if in.OrganizerToken == "" {
+		return LockEventOutput{}, fmt.Errorf("organizer_token is required")
+	}
+
+	ev, err := s.repo.GetEventBySlug(ctx, slug)
+	if err != nil {
+		return LockEventOutput{}, err
+	}
+	if !ev.IsLocked {
+		return LockEventOutput{}, fmt.Errorf("event is not locked")
+	}
+	if err := s.repo.TouchEventAccess(ctx, ev.ID); err != nil {
+		return LockEventOutput{}, err
+	}
+
+	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
+	if err != nil {
+		return LockEventOutput{}, err
+	}
+
+	allowedEnds := make(map[string]string, len(eventSlots))
+	for _, slot := range eventSlots {
+		allowedEnds[slot.SlotStartUTC] = slot.SlotEndUTC
+	}
+
+	selectedRaw := make([]string, 0, len(in.SlotStartsUTC)+1)
+	if in.SlotStartUTC != "" {
+		selectedRaw = append(selectedRaw, in.SlotStartUTC)
+	}
+	selectedRaw = append(selectedRaw, in.SlotStartsUTC...)
+
+	seen := map[string]struct{}{}
+	lockedSlots := make([]repository.LockedSlot, 0, len(selectedRaw))
+	for _, raw := range selectedRaw {
+		start, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return LockEventOutput{}, fmt.Errorf("invalid slot_start_utc")
+		}
+		startRFC := start.UTC().Format(time.RFC3339)
+		if _, ok := seen[startRFC]; ok {
+			continue
+		}
+		seen[startRFC] = struct{}{}
+		endRFC, ok := allowedEnds[startRFC]
+		if !ok {
+			return LockEventOutput{}, fmt.Errorf("slot out of event range")
+		}
+		lockedSlots = append(lockedSlots, repository.LockedSlot{
+			SlotStartUTC: startRFC,
+			SlotEndUTC:   endRFC,
+		})
+	}
+
+	locked, err := s.repo.UpdateLockedSlots(ctx, slug, utils.HashToken(in.OrganizerToken), lockedSlots)
+	if err != nil {
+		return LockEventOutput{}, err
+	}
+	s.invalidateEventCache(ev.ID)
+	locked.LockedSlotStartUTCList = make([]string, 0, len(lockedSlots))
+	for _, slot := range lockedSlots {
+		locked.LockedSlotStartUTCList = append(locked.LockedSlotStartUTCList, slot.SlotStartUTC)
+	}
+	return LockEventOutput{Event: locked}, nil
+}
+
 func (s *Service) BuildICSForEvent(ctx context.Context, slug string) (string, string, error) {
 	ev, err := s.repo.GetEventBySlug(ctx, slug)
 	if err != nil {

@@ -43,7 +43,7 @@ test.describe('Duplicate poll journeys @feature-8', () => {
       await organizer.page.getByRole('link', { name: 'Open event' }).click();
 
       const originalURL = organizer.page.url();
-      await organizer.page.getByRole('button', { name: 'Duplicate this poll' }).click();
+      await organizer.page.getByRole('button', { name: 'Duplicate this event' }).click();
       await expect(organizer.page).toHaveURL(/\/e\/.+/);
       await expect(organizer.page.getByRole('heading', { name: /copy/i })).toBeVisible();
 

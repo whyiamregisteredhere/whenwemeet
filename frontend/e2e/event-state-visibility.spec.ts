@@ -12,6 +12,7 @@ type SeededEvent = {
   slug: string;
   organizerToken: string;
   eventUrl: string;
+  title: string;
 };
 
 async function createSession(
@@ -100,12 +101,18 @@ async function createEventAndOpenOrganizer(page: Page, title: string): Promise<S
 
   await setOrganizerAuth(page, slug, organizerToken);
   await page.goto(`/e/${slug}`);
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
   return {
     slug,
     organizerToken,
-    eventUrl: page.url()
+    eventUrl: page.url(),
+    title
   };
+}
+
+async function waitForEventPage(page: Page, title: string): Promise<void> {
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
 
 async function slotButtonByIndex(page: Page, index = 0) {
@@ -235,18 +242,22 @@ test.describe('Event role/state visibility matrix @controls', () => {
       const seeded = await createEventAndOpenOrganizer(organizer.page, 'Visibility matrix desktop');
 
       await organizer.page.goto(`/e/${seeded.slug}`);
+      await waitForEventPage(organizer.page, seeded.title);
       await assertOrganizerOpenSurface(organizer.page);
 
       await participant.page.goto(seeded.eventUrl);
+      await waitForEventPage(participant.page, seeded.title);
       await assertParticipantOpenSurface(participant.page, { mobile: false });
       await createParticipantVote(participant.page, seeded.eventUrl, 'Desktop voter');
 
       await finalizeWithFirstSlot(organizer.page, seeded.slug, seeded.organizerToken);
 
       await organizer.page.goto(`/e/${seeded.slug}`);
+      await waitForEventPage(organizer.page, seeded.title);
       await assertOrganizerLockedSurface(organizer.page);
 
       await participant.page.goto(seeded.eventUrl);
+      await waitForEventPage(participant.page, seeded.title);
       await assertParticipantLockedSurface(participant.page);
     } finally {
       await participant.context.close().catch(() => undefined);
@@ -267,18 +278,22 @@ test.describe('Event role/state visibility matrix @controls', () => {
       await setOrganizerAuth(organizerMobile.page, seeded.slug, seeded.organizerToken);
 
       await organizerMobile.page.goto(seeded.eventUrl);
+      await waitForEventPage(organizerMobile.page, seeded.title);
       await assertOrganizerOpenSurface(organizerMobile.page);
 
       await participantMobile.page.goto(seeded.eventUrl);
+      await waitForEventPage(participantMobile.page, seeded.title);
       await assertParticipantOpenSurface(participantMobile.page, { mobile: true });
       await createParticipantVote(participantMobile.page, seeded.eventUrl, 'Mobile voter');
 
       await finalizeWithFirstSlot(organizerDesktop.page, seeded.slug, seeded.organizerToken);
 
       await organizerMobile.page.goto(seeded.eventUrl);
+      await waitForEventPage(organizerMobile.page, seeded.title);
       await assertOrganizerLockedSurface(organizerMobile.page);
 
       await participantMobile.page.goto(seeded.eventUrl);
+      await waitForEventPage(participantMobile.page, seeded.title);
       await assertParticipantLockedSurface(participantMobile.page);
     } finally {
       await participantMobile.context.close().catch(() => undefined);

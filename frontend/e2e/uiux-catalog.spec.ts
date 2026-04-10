@@ -205,7 +205,7 @@ test.describe('UIUX catalog capture', () => {
       await shot(participantTokyo.page, '18-participant-post-vote-tokyo-timezone.png');
 
       await organizer.page.goto(openEventUrl);
-      const lockSummary = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();
+      const lockSummary = organizer.page.locator('summary', { hasText: /lock final time|Event status/i }).first();
       if (await lockSummary.isVisible().catch(() => false)) {
         await lockSummary.click();
       }
@@ -228,7 +228,7 @@ test.describe('UIUX catalog capture', () => {
       await shot(organizer.page, '12-organizer-locked-with-slot.png');
 
       const openEventNoSlotUrl = await createEventFromCreatePage(organizer.page, 'Catalog no-slot finalize');
-      const lockSummaryNoSlot = organizer.page.locator('summary', { hasText: /lock final time|Poll status/i }).first();
+      const lockSummaryNoSlot = organizer.page.locator('summary', { hasText: /lock final time|Event status/i }).first();
       if (await lockSummaryNoSlot.isVisible().catch(() => false)) {
         await lockSummaryNoSlot.click();
       }

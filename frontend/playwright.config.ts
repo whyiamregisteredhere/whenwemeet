@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 4173;
+const port = Number.parseInt(process.env.PW_PORT || '42173', 10);
 const baseURL = `http://127.0.0.1:${port}`;
 const useDeviceMatrix = process.env.PW_DEVICE_MATRIX === '1';
 
@@ -74,9 +74,9 @@ export default defineConfig({
   },
   projects,
   webServer: {
-    command: `npm run dev -- --host 127.0.0.1 --port ${port}`,
+    command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${port}`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000
+    timeout: 180_000
   }
 });

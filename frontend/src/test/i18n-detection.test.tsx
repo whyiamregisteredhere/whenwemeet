@@ -30,7 +30,7 @@ describe('I18n auto locale detection', () => {
     window.localStorage.clear();
   });
 
-  it('uses browser locale when no saved locale exists', () => {
+  it('uses browser locale when no saved locale exists', async () => {
     window.localStorage.clear();
     setNavigatorLocales('de-DE', ['de-DE', 'en-US']);
 
@@ -41,10 +41,10 @@ describe('I18n auto locale detection', () => {
     );
 
     expect(screen.getByTestId('locale')).toHaveTextContent('de');
-    expect(screen.getByText('Veranstaltung erstellen')).toBeInTheDocument();
+    expect(await screen.findByText('Veranstaltung erstellen')).toBeInTheDocument();
   });
 
-  it('prefers saved locale over browser locale after user override', () => {
+  it('prefers saved locale over browser locale after user override', async () => {
     window.localStorage.setItem('when2plan_locale', 'fr');
     setNavigatorLocales('de-DE', ['de-DE', 'en-US']);
 
@@ -55,6 +55,6 @@ describe('I18n auto locale detection', () => {
     );
 
     expect(screen.getByTestId('locale')).toHaveTextContent('fr');
-    expect(screen.getByText('Créer un événement')).toBeInTheDocument();
+    expect(await screen.findByText('Créer un événement')).toBeInTheDocument();
   });
 });

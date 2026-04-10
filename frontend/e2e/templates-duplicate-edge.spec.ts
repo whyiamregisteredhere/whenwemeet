@@ -128,7 +128,7 @@ test.describe('Templates and duplicate edge coverage', () => {
         });
       });
 
-      await organizer.page.getByRole('button', { name: 'Duplicate this poll' }).click();
+      await organizer.page.getByRole('button', { name: 'Duplicate this event' }).click();
       await expect(organizer.page.getByText('duplicate failed for test')).toBeVisible();
       expect(organizer.page.url()).toBe(originalUrl);
     } finally {

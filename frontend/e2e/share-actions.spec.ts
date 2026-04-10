@@ -125,7 +125,7 @@ test.describe('Share action coverage', () => {
       const href = (await emailLink.getAttribute('href')) || '';
       expect(href.startsWith('mailto:?subject=')).toBe(true);
       const decoded = decodeURIComponent(href);
-      expect(decoded).toContain('Availability poll: Email share action');
+      expect(decoded).toContain('Availability event: Email share action');
       expect(decoded).toContain('/s/');
     } finally {
       await session.context.close().catch(() => undefined);

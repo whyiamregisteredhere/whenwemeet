@@ -1,7 +1,6 @@
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import type { Locale as DateFnsLocale } from 'date-fns';
-import { de, enUS, es, fr, hi, pl, ptBR, uk, zhCN } from 'date-fns/locale';
-import { TRANSLATIONS_BY_LOCALE } from './translations';
+import { loadI18nAssets } from './i18n-assets';
 
 export type Locale = 'en' | 'uk' | 'zh-Hans' | 'es' | 'hi' | 'fr' | 'de' | 'pt-BR' | 'pl';
 export const SUPPORTED_LOCALES: ReadonlyArray<Locale> = ['en', 'uk', 'zh-Hans', 'es', 'hi', 'fr', 'de', 'pt-BR', 'pl'];
@@ -15,6 +14,8 @@ type I18nValue = {
 const STORAGE_KEY = 'when2plan_locale';
 
 const I18nContext = createContext<I18nValue | null>(null);
+let loadedTranslations: Record<string, string> = {};
+let loadedDateFnsLocale: DateFnsLocale | undefined;
 
 function normalizeLocale(value: string): Locale | null {
   const normalized = value.trim().toLowerCase();
@@ -58,13 +59,10 @@ function normalizeLocale(value: string): Locale | null {
 }
 
 export function translateFromEnglish(locale: Locale, englishText: string): string {
-  if (locale === 'en') {
+  if (locale === 'en' || locale === 'uk') {
     return englishText;
   }
-  if (locale === 'uk') {
-    return englishText;
-  }
-  return TRANSLATIONS_BY_LOCALE[locale][englishText] || englishText;
+  return loadedTranslations[englishText] || englishText;
 }
 
 function detectInitialLocale(): Locale {
@@ -112,31 +110,13 @@ export function getIntlLocale(locale: Locale): string {
   }
 }
 
-export function getDateFnsLocale(locale: Locale): DateFnsLocale {
-  switch (locale) {
-    case 'uk':
-      return uk;
-    case 'es':
-      return es;
-    case 'fr':
-      return fr;
-    case 'de':
-      return de;
-    case 'hi':
-      return hi;
-    case 'pl':
-      return pl;
-    case 'pt-BR':
-      return ptBR;
-    case 'zh-Hans':
-      return zhCN;
-    default:
-      return enUS;
-  }
+export function getDateFnsLocale(locale: Locale): DateFnsLocale | undefined {
+  return locale === 'en' || locale === 'uk' ? undefined : loadedDateFnsLocale;
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() => detectInitialLocale());
+  const [localeRevision, setLocaleRevision] = useState(0);
 
   const setLocale = (next: Locale) => {
     setLocaleState(next);
@@ -151,13 +131,39 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = locale;
   }, [locale]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    if (locale === 'en' || locale === 'uk') {
+      loadedTranslations = {};
+      loadedDateFnsLocale = undefined;
+      setLocaleRevision((value) => value + 1);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void loadI18nAssets(locale).then((assets) => {
+      if (cancelled) {
+        return;
+      }
+      loadedTranslations = assets.translations;
+      loadedDateFnsLocale = assets.dateFnsLocale;
+      setLocaleRevision((value) => value + 1);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [locale]);
+
   const value = useMemo<I18nValue>(
     () => ({
       locale,
       setLocale,
       pick: (en, uk) => (locale === 'uk' ? uk : translateFromEnglish(locale, en))
     }),
-    [locale]
+    [locale, localeRevision]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

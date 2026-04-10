@@ -13,6 +13,7 @@ type Props = {
   participantTimezone: string;
   eventLengthLabel?: string;
   showContextMeta?: boolean;
+  compactChrome?: boolean;
   selectedSlots: Set<string>;
   ifNeededSlots: Set<string>;
   cannotMakeSlots: Set<string>;
@@ -47,6 +48,7 @@ export function AvailabilityGrid({
   participantTimezone,
   eventLengthLabel,
   showContextMeta = true,
+  compactChrome = false,
   selectedSlots,
   ifNeededSlots,
   cannotMakeSlots,
@@ -63,6 +65,7 @@ export function AvailabilityGrid({
   const allowIfNeeded = event.allow_if_needed;
   const slotLengthMinutes = event.slot_duration_minutes || 30;
   const eventLengthDisplay = eventLengthLabel || `${slotLengthMinutes} ${pick('min', 'хв')}`;
+  const eventTimezoneMatchesParticipant = event.event_timezone === participantTimezone;
   const grid = useMemo(
     () => buildGridModelFromSlots(eventSlots, participantTimezone, getIntlLocale(locale)),
     [eventSlots, participantTimezone, locale]
@@ -112,6 +115,7 @@ export function AvailabilityGrid({
     }
     return minScore + (maxScore - minScore) * 0.7;
   }, [minScore, maxScore]);
+  const showLockedLegend = isEventLocked || lockedSlotStartUTCList.length > 0;
 
   const rowCount = grid.rowTimes.length;
   const colCount = grid.days.length;
@@ -195,41 +199,57 @@ export function AvailabilityGrid({
       onPointerUp={() => setDragging(false)}
       onPointerCancel={() => setDragging(false)}
     >
-      {showContextMeta && (
-        <div className="mb-3 grid gap-1 text-xs text-slate-600 sm:grid-cols-3 sm:gap-3">
-          <p>{pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}</p>
-          <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
-          <p>{pick('Event length', 'Тривалість події')}: {eventLengthDisplay}</p>
-        </div>
-      )}
-      <div className="mb-3 flex flex-wrap gap-2 text-[11px]">
-        {!isReadOnly && (
-          <>
-            <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
-              <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-teal-500" />
-              {pick('You selected', 'Ви обрали')}
+      {showContextMeta &&
+        (compactChrome ? (
+          <div className="mb-3 flex flex-wrap gap-2 text-[11px] text-slate-700">
+            <span className="inline-flex items-center rounded-full border border-emerald-100 bg-canvas/60 px-2 py-1">
+              {pick('Times shown in', 'Час показано в')}: {participantTimezone}
             </span>
-            {allowIfNeeded && (
-              <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
-                <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-amber-400" />
-                {pick('If needed', 'Якщо потрібно')}
+            {!eventTimezoneMatchesParticipant && (
+              <span className="inline-flex items-center rounded-full border border-emerald-100 bg-canvas/60 px-2 py-1">
+                {pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}
               </span>
             )}
+          </div>
+        ) : (
+          <div className="mb-3 grid gap-1 text-xs text-slate-600 sm:grid-cols-3 sm:gap-3">
+            <p>{pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}</p>
+            <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
+            <p>{pick('Event length', 'Тривалість події')}: {eventLengthDisplay}</p>
+          </div>
+        ))}
+      {!compactChrome && (
+        <div className="mb-3 flex flex-wrap gap-2 text-[11px]">
+          {!isReadOnly && (
+            <>
+              <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+                <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-teal-500" />
+                {pick('You selected', 'Ви обрали')}
+              </span>
+              {allowIfNeeded && (
+                <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+                  <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-amber-400" />
+                  {pick('If needed', 'Якщо потрібно')}
+                </span>
+              )}
+              <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+                <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-rose-400" />
+                {pick("You can't make", 'Ви не можете')}
+              </span>
+            </>
+          )}
+          {showLockedLegend && (
             <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
-              <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-rose-400" />
-              {pick("You can't make", 'Ви не можете')}
+              <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-amber-300" />
+              {pick('Locked final time', 'Зафіксований фінальний час')}
             </span>
-          </>
-        )}
-        <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
-          <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-amber-300" />
-          {pick('Locked final time', 'Зафіксований фінальний час')}
-        </span>
-        <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
-          <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-emerald-300" />
-          {pick('Darker means more people available', 'Темніше = більше людей можуть')}
-        </span>
-      </div>
+          )}
+          <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+            <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-emerald-300" />
+            {pick('Darker means more people available', 'Темніше = більше людей можуть')}
+          </span>
+        </div>
+      )}
       {!isReadOnly && !isEventLocked && (
         <div
           className={`mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2 ${
@@ -270,24 +290,26 @@ export function AvailabilityGrid({
           </div>
         </div>
       )}
-      <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/70 px-2 py-2">
-        <p className="mb-1 text-[11px] font-semibold text-slate-600">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
-        {focusMode === 'best' && maxScore > 0 && (
-          <p className="mb-2 text-[11px] text-slate-500">
-            {pick('Best-only mode highlights slots with stronger consensus.', 'Режим "лише найкращі" підсвічує слоти з кращим консенсусом.')}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {legendCounts.map((count) => (
-            <span key={count} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">
-              <span className="h-3 w-3 rounded-sm border border-emerald-200" style={{ backgroundColor: slotBackground(count) }} />
-              <span>
-                {count}/{participantCount || 0}
+      {!compactChrome && (
+        <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/70 px-2 py-2">
+          <p className="mb-1 text-[11px] font-semibold text-slate-600">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
+          {focusMode === 'best' && maxScore > 0 && (
+            <p className="mb-2 text-[11px] text-slate-500">
+              {pick('Best-only mode highlights slots with stronger consensus.', 'Режим "лише найкращі" підсвічує слоти з кращим консенсусом.')}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {legendCounts.map((count) => (
+              <span key={count} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">
+                <span className="h-3 w-3 rounded-sm border border-emerald-200" style={{ backgroundColor: slotBackground(count) }} />
+                <span>
+                  {count}/{participantCount || 0}
+                </span>
               </span>
-            </span>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="grid gap-1" style={{ gridTemplateColumns: `64px repeat(${colCount}, minmax(0, 1fr))` }}>
         <div />

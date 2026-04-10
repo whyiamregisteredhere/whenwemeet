@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="whenwemeet.io">
+  <rect width="64" height="64" fill="#000000" />
+  <path
+    d="M14 16L22 46L32 24L42 46L50 16"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-linecap="square"
+    stroke-linejoin="miter"
+    stroke-width="7"
+  />
+</svg>

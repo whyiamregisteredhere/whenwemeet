@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { useI18n } from '../lib/i18n';
 
 type FooterMetaLinksProps = {
@@ -26,9 +25,9 @@ export function FooterMetaLinks({ onOpenFeedback, className = '' }: FooterMetaLi
           {pick('Contact', 'Контакт')}
         </a>
         {' · '}
-        <Link to="/why-whenwemeet" className="font-semibold text-accent underline">
+        <a href="/why-whenwemeet" className="font-semibold text-accent underline">
           {pick('About', 'Про сервіс')}
-        </Link>
+        </a>
       </p>
     </div>
   );

@@ -289,9 +289,9 @@ test.describe('growth surface screenshot matrix', () => {
     expect(openShareResponse.ok()).toBeTruthy();
     openShareHtml = openShareHtml
       .replace(/<meta http-equiv="refresh"[\s\S]*?>/gi, '')
-      .replace(/<script>[\s\S]*?window\.setTimeout[\s\S]*?<\/script>/gi, '');
+      .replace(/<script>[\s\S]*?window\.location\.replace[\s\S]*?<\/script>/gi, '');
     await page.setContent(openShareHtml, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('link', { name: 'Open poll and vote' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue to event' })).toBeVisible();
     await shot(page, testInfo, '02-share-open-page.png');
 
     const lockedShareResponse = await request.get(`${BACKEND_BASE}/s/${lockedEvent.slug}`);
@@ -299,9 +299,9 @@ test.describe('growth surface screenshot matrix', () => {
     expect(lockedShareResponse.ok()).toBeTruthy();
     lockedShareHtml = lockedShareHtml
       .replace(/<meta http-equiv="refresh"[\s\S]*?>/gi, '')
-      .replace(/<script>[\s\S]*?window\.setTimeout[\s\S]*?<\/script>/gi, '');
+      .replace(/<script>[\s\S]*?window\.location\.replace[\s\S]*?<\/script>/gi, '');
     await page.setContent(lockedShareHtml, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('link', { name: 'View final answer' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue to final answer' })).toBeVisible();
     await shot(page, testInfo, '03-share-locked-final-answer-page.png');
 
     await saveOrganizerToken(page, lockedEvent.slug, lockedEvent.organizerToken);

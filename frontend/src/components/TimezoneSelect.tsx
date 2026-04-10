@@ -9,6 +9,8 @@ type Props = {
   value: string;
   onChange: (value: string) => void;
   id?: string;
+  autoOpen?: boolean;
+  onAutoOpenConsumed?: () => void;
 };
 
 type TZDBTimeZone = ReturnType<typeof getTimeZones>[number];
@@ -135,7 +137,7 @@ function buildOptions(): Option[] {
 
 const ALL_OPTIONS = buildOptions();
 
-export function TimezoneSelect({ value, onChange, id }: Props) {
+export function TimezoneSelect({ value, onChange, id, autoOpen = false, onAutoOpenConsumed }: Props) {
   const { pick } = useI18n();
   const pickerPanelId = useId();
   const pickerTitleId = useId();
@@ -216,6 +218,15 @@ export function TimezoneSelect({ value, onChange, id }: Props) {
       window.clearTimeout(timeout);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!autoOpen) {
+      return;
+    }
+    setOpen(true);
+    setQuery('');
+    onAutoOpenConsumed?.();
+  }, [autoOpen, onAutoOpenConsumed]);
 
   return (
     <div className="relative">

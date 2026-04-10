@@ -1,0 +1,408 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Playfair+Display:wght@500;600;700&family=Source+Serif+4:wght@400;500;600&display=swap');
+
+.mono-page {
+  position: relative;
+  overflow-x: clip;
+  isolation: isolate;
+  background: #fff;
+  color: #000;
+  font-family: 'Source Serif 4', Georgia, serif;
+}
+
+.mono-page::before,
+.mono-page::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+
+.mono-page::before {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 10px,
+    rgba(0, 0, 0, 0.035) 10px,
+    rgba(0, 0, 0, 0.035) 11px
+  );
+  opacity: 0.22;
+}
+
+.mono-page::after {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23noise)' opacity='0.75'/%3E%3C/svg%3E");
+  opacity: 0.028;
+  mix-blend-mode: multiply;
+}
+
+.mono-page > * {
+  position: relative;
+  z-index: 1;
+}
+
+.mono-display {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.mono-mono {
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, monospace;
+}
+
+.mono-page__skip-link {
+  position: absolute;
+  left: 1rem;
+  top: 1rem;
+  z-index: 60;
+  border: 2px solid #000;
+  background: #000;
+  color: #fff;
+  padding: 0.7rem 1rem;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.72rem;
+  transform: translateY(-160%);
+  transition: transform 100ms linear;
+}
+
+.mono-page__skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 3px solid #000;
+  outline-offset: 3px;
+}
+
+.mono-page__nav {
+  position: sticky;
+}
+
+.mono-page__nav::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 22px,
+    rgba(0, 0, 0, 0.05) 22px,
+    rgba(0, 0, 0, 0.05) 23px
+  );
+  opacity: 0.2;
+}
+
+.mono-page__nav > div {
+  position: relative;
+  z-index: 1;
+}
+
+.mono-page__brand,
+.mono-page__nav-link {
+  color: #000;
+}
+
+.mono-page__brand {
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.mono-page__brand-mark {
+  height: 0.9rem;
+  width: 0.9rem;
+  display: inline-block;
+  border: 2px solid #000;
+  background: #fff;
+}
+
+.mono-page__nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.15rem 0;
+  border-bottom: 1px solid transparent;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: border-color 100ms linear;
+}
+
+.mono-page__button,
+.mono-page__brand,
+.mono-page__nav-link,
+.mono-page__chip {
+  border-radius: 0;
+}
+
+.mono-page__button {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  border: 2px solid #000;
+  padding: 0.95rem 1.35rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    background-color 100ms linear,
+    color 100ms linear,
+    border-color 100ms linear;
+}
+
+.mono-page__button::after {
+  content: '→';
+  font-size: 0.92rem;
+  line-height: 1;
+}
+
+.mono-page__button--primary {
+  background: #000;
+  border-color: #000;
+  color: #fff;
+}
+
+.mono-page__button--primary:hover {
+  background: #fff;
+  color: #000;
+}
+
+.mono-page__button--secondary {
+  background: transparent;
+  border-color: #000;
+  color: #000;
+}
+
+.mono-page__button--secondary:hover {
+  background: #000;
+  color: #fff;
+}
+
+.mono-page__button--light {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+
+.mono-page__button--light:hover {
+  background: transparent;
+  color: #fff;
+}
+
+.mono-page__button:focus-visible,
+.mono-page__brand:focus-visible,
+.mono-page__nav-link:focus-visible {
+  outline: 3px solid #000;
+  outline-offset: 3px;
+}
+
+.mono-page__invert .mono-page__button:focus-visible {
+  outline-color: #fff;
+}
+
+.mono-page__brand:hover,
+.mono-page__brand:focus-visible,
+.mono-page__nav-link:hover,
+.mono-page__nav-link:focus-visible {
+  border-color: currentColor;
+}
+
+.mono-page__chip {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 0.55rem;
+  border: 1px solid #000;
+  background: #fff;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mono-page__chip::before {
+  content: '';
+  height: 0.5rem;
+  width: 0.5rem;
+  border: 1px solid #000;
+  background: #000;
+  flex: none;
+}
+
+.mono-page__proof-block,
+.mono-page__proof-fragment,
+.mono-page__proof-line,
+.mono-page__proof-pill,
+.mono-page__proof-tag {
+  border-radius: 0;
+}
+
+.mono-page__proof-block,
+.mono-page__timeline,
+.mono-page__invert,
+.mono-page__cta,
+.mono-grid-pattern {
+  position: relative;
+}
+
+.mono-page__proof-fragment {
+  position: relative;
+  margin-top: 1rem;
+  border: 1px solid #000;
+  background: rgba(255, 255, 255, 0.97);
+  padding: 0.9rem;
+}
+
+.mono-page__proof-line {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  border: 1px solid #000;
+  background: #fff;
+}
+
+.mono-page__proof-pill,
+.mono-page__proof-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.3rem;
+  border: 1px solid #000;
+  background: #fff;
+  padding: 0.55rem 0.7rem;
+  color: #000;
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mono-page__proof-tag--filled {
+  background: #000;
+  color: #fff;
+}
+
+.mono-page__step-index {
+  color: rgba(0, 0, 0, 0.48);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+.mono-page__invert {
+  background: #000;
+  color: #fff;
+}
+
+.mono-page__texture {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mono-page__texture--grid {
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.08) 1px, transparent 1px);
+  background-size: 40px 40px;
+  opacity: 0.26;
+}
+
+.mono-page__texture--lines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 12px,
+    rgba(0, 0, 0, 0.045) 12px,
+    rgba(0, 0, 0, 0.045) 13px
+  );
+  opacity: 0.5;
+}
+
+.mono-page__texture--diagonal {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 34px,
+    rgba(0, 0, 0, 0.05) 34px,
+    rgba(0, 0, 0, 0.05) 36px
+  );
+  opacity: 0.34;
+}
+
+.mono-page__texture--invert-lines {
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 9px,
+    rgba(255, 255, 255, 0.17) 9px,
+    rgba(255, 255, 255, 0.17) 10px
+  );
+  opacity: 0.36;
+}
+
+.mono-page__texture--noise-light {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.7'/%3E%3C/svg%3E");
+  opacity: 0.035;
+}
+
+.mono-page__texture--radial {
+  background-image: radial-gradient(circle at top center, rgba(255, 255, 255, 0.22), transparent 70%);
+  opacity: 0.5;
+}
+
+.mono-page__section,
+.mono-page__proof-block,
+.mono-page__timeline,
+.mono-page__cta {
+  scroll-margin-top: 6rem;
+}
+
+.mono-page__section > *,
+.mono-page__proof-block > *,
+.mono-page__timeline > *,
+.mono-page__cta > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (max-width: 767px) {
+  .mono-page__nav > div {
+    gap: 0.75rem;
+  }
+
+  .mono-page__brand {
+    font-size: 0.68rem;
+    letter-spacing: 0.15em;
+  }
+
+  .mono-page__button {
+    width: 100%;
+  }
+
+  .mono-page__nav .mono-page__button {
+    width: auto;
+    padding-inline: 1rem;
+  }
+
+  .mono-page__chip {
+    font-size: 0.63rem;
+    letter-spacing: 0.11em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mono-page__skip-link,
+  .mono-page__button,
+  .mono-page__nav-link,
+  .mono-page__brand {
+    transition: none;
+  }
+}

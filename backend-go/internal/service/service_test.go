@@ -361,6 +361,31 @@ func (r *fakeRepo) LockEvent(_ context.Context, slug string, organizerTokenHash 
 	return r.event, nil
 }
 
+func (r *fakeRepo) UpdateLockedSlots(_ context.Context, slug string, organizerTokenHash string, slots []repository.LockedSlot) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if slug != r.event.Slug || organizerTokenHash != r.organizerHash {
+		return models.Event{}, repository.ErrUnauthorized
+	}
+	r.event.IsLocked = true
+	r.lockedSlots = make([]repository.LockedSlot, len(slots))
+	copy(r.lockedSlots, slots)
+	r.event.LockedSlotStartUTCList = make([]string, 0, len(slots))
+	for _, slot := range slots {
+		r.event.LockedSlotStartUTCList = append(r.event.LockedSlotStartUTCList, slot.SlotStartUTC)
+	}
+	if len(slots) > 0 {
+		start := slots[0].SlotStartUTC
+		end := slots[0].SlotEndUTC
+		r.event.LockedSlotStartUTC = &start
+		r.event.LockedSlotEndUTC = &end
+	} else {
+		r.event.LockedSlotStartUTC = nil
+		r.event.LockedSlotEndUTC = nil
+	}
+	return r.event, nil
+}
+
 func (r *fakeRepo) UpsertCalendarConnection(_ context.Context, in repository.UpsertCalendarConnectionInput) (repository.CalendarConnection, error) {
 	return repository.CalendarConnection{
 		ID:           "conn-test",

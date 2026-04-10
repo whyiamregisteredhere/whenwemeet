@@ -1223,6 +1223,58 @@ func (r *FileRepo) LockEvent(_ context.Context, slug string, organizerTokenHash 
 	return rec.Event, nil
 }
 
+func (r *FileRepo) UpdateLockedSlots(_ context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	rec, ok := r.state.Events[slug]
+	if !ok || rec.OrganizerTokenHash != organizerTokenHash {
+		return models.Event{}, ErrUnauthorized
+	}
+
+	normalized := make([]LockedSlot, 0, len(slots))
+	for _, slot := range slots {
+		start, err := time.Parse(time.RFC3339, slot.SlotStartUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot start")
+		}
+		end, err := time.Parse(time.RFC3339, slot.SlotEndUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot end")
+		}
+		normalized = append(normalized, LockedSlot{
+			SlotStartUTC: start.UTC().Format(time.RFC3339),
+			SlotEndUTC:   end.UTC().Format(time.RFC3339),
+		})
+	}
+	sort.Slice(normalized, func(i, j int) bool {
+		return normalized[i].SlotStartUTC < normalized[j].SlotStartUTC
+	})
+	r.state.LockedSlots[rec.Event.ID] = normalized
+
+	rec.Event.IsLocked = true
+	rec.Event.LockedSlotStartUTCList = make([]string, 0, len(normalized))
+	for _, slot := range normalized {
+		rec.Event.LockedSlotStartUTCList = append(rec.Event.LockedSlotStartUTCList, slot.SlotStartUTC)
+	}
+	if len(normalized) > 0 {
+		firstStart := normalized[0].SlotStartUTC
+		firstEnd := normalized[0].SlotEndUTC
+		rec.Event.LockedSlotStartUTC = &firstStart
+		rec.Event.LockedSlotEndUTC = &firstEnd
+	} else {
+		rec.Event.LockedSlotStartUTC = nil
+		rec.Event.LockedSlotEndUTC = nil
+	}
+	r.state.Events[slug] = rec
+	if err := r.persistMutationLocked(nil, true); err != nil {
+		return models.Event{}, err
+	}
+	rec.Event.AccessPasscodeHash = strings.TrimSpace(rec.AccessPasscodeHash)
+	rec.Event.AccessPasscodeRequired = rec.Event.AccessPasscodeHash != ""
+	return rec.Event, nil
+}
+
 func (r *FileRepo) UpsertCalendarConnection(_ context.Context, in UpsertCalendarConnectionInput) (CalendarConnection, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

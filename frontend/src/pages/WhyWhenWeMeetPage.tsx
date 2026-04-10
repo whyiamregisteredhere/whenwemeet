@@ -13,7 +13,7 @@ const GRID_REASONS = [
 const FRICTION_BLOCKS = [
   {
     title: 'Phone use should not feel like compromise',
-    body: 'Most polls are opened from chat, but not all tools feel easy on small screens.'
+    body: 'Most group plans start in chat, but not all tools feel easy on small screens.'
   },
   {
     title: 'Timezone confusion creates avoidable mistakes',
@@ -34,7 +34,7 @@ const HOW_IT_WORKS = [
   {
     step: '01',
     title: 'Create in seconds',
-    body: 'Set up the poll quickly without overhead.'
+    body: 'Set up the event quickly without overhead.'
   },
   {
     step: '02',
@@ -92,115 +92,44 @@ const COMPARISON_ROWS = [
 
 const PROOF_STEPS = [
   {
-    label: 'Create',
-    body: 'Set times in seconds',
-    fragment: (
-      <div className="mt-3 rounded-[18px] border border-slate-200 bg-white p-3">
-        <div className="rounded-2xl border border-slate-200 bg-canvas px-3 py-2.5 text-sm font-semibold text-ink">Client kickoff</div>
-        <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">
-          <span className="rounded-full bg-accent px-3 py-1.5 text-white">One-time</span>
-          <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5">Toronto</span>
-          <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5">30 min</span>
-        </div>
-      </div>
-    )
+    title: 'Create',
+    body: 'Set times in seconds'
   },
   {
-    label: 'Share',
-    body: 'Send one link',
-    fragment: (
-      <div className="mt-3 rounded-[18px] border border-slate-200 bg-white p-3">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-canvas px-3 py-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Vote in local time</p>
-            <p className="mt-1 text-sm font-semibold text-ink">America/Toronto</p>
-          </div>
-          <span className="rounded-full bg-soft/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
-            No signup
-          </span>
-        </div>
-      </div>
-    )
+    title: 'Share',
+    body: 'Send one link'
   },
   {
-    label: 'Decide',
-    body: 'See the best time clearly',
-    fragment: (
-      <div className="mt-3 rounded-[18px] border border-slate-200 bg-white p-3">
-        <div className="rounded-2xl border border-slate-200 bg-canvas p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Final answer</p>
-          <p className="mt-2 text-base font-semibold leading-tight text-ink sm:text-lg">Mon Jan 5 · 08:00–08:30</p>
-          <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold uppercase tracking-[0.08em]">
-            <span className="rounded-full bg-accent px-3 py-1.5 text-white">Share</span>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-ink">Calendar</span>
-          </div>
-        </div>
-      </div>
-    )
+    title: 'Decide',
+    body: 'See the best time clearly'
   }
 ] as const;
 
-function SiteHeader() {
+function SimpleNav() {
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <Link
-          to="/why-whenwemeet"
-          className="inline-flex items-center gap-3 text-[14px] font-semibold uppercase tracking-[0.08em] text-ink no-underline"
-        >
-          <span className="inline-flex h-3.5 w-3.5 rounded-full bg-accent shadow-[0_0_0_6px_rgba(15,118,110,0.14)]" />
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+        <Link to="/" className="text-sm font-semibold text-ink no-underline">
           whenwemeet.io
         </Link>
-        <nav className="hidden items-center gap-6 text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500 md:flex">
-          <a href="#why-simple" className="no-underline transition hover:text-ink">
-            Why it works
-          </a>
-          <a href="#how-it-works" className="no-underline transition hover:text-ink">
-            How it works
-          </a>
-        </nav>
-        <Link
-          to="/"
-          className="inline-flex h-11 items-center justify-center rounded-2xl bg-accent px-5 text-[13px] font-semibold uppercase tracking-[0.08em] text-white no-underline"
-        >
-          Create an event
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/"
+            className="inline-flex h-10 items-center justify-center rounded-xl bg-accent px-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-white no-underline"
+          >
+            Create an event
+          </Link>
+        </div>
       </div>
     </header>
   );
 }
 
-function SectionTitle({ title, body }: { title: string; body?: string }) {
+function SectionHeader({ title, body }: { title: string; body?: string }) {
   return (
-    <div className="max-w-[760px]">
-      <h2 className="font-display text-[30px] leading-[0.96] tracking-[-0.04em] text-ink sm:text-[42px]">{title}</h2>
-      {body ? <p className="mt-4 max-w-[700px] text-[15px] leading-7 text-slate-600 sm:text-[17px] sm:leading-8">{body}</p> : null}
-    </div>
-  );
-}
-
-function HeroProofStrip() {
-  return (
-    <div className="rounded-[30px] border border-slate-200 bg-[#fbfcfa] p-5 shadow-[0_18px_40px_rgba(20,32,25,0.05)] sm:p-6 lg:p-7">
-      <div className="border-b border-slate-200 pb-4">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Product proof</p>
-        <h3 className="mt-2 text-[24px] font-semibold leading-tight text-ink sm:text-[30px]">Create → Share → Decide</h3>
-      </div>
-
-      <div className="mt-5 grid gap-4">
-        {PROOF_STEPS.map((step, index) => (
-          <article key={step.label} className="grid gap-3 rounded-[22px] border border-slate-200 bg-white p-4 sm:grid-cols-[60px_minmax(0,1fr)] sm:gap-4">
-            <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-canvas text-sm font-semibold text-accent">
-              {String(index + 1).padStart(2, '0')}
-            </div>
-            <div>
-              <h4 className="text-[21px] font-semibold leading-tight text-ink">{step.label}</h4>
-              <p className="mt-2 text-sm leading-7 text-slate-600">{step.body}</p>
-              {step.fragment}
-            </div>
-          </article>
-        ))}
-      </div>
+    <div className="max-w-3xl">
+      <h2 className="text-[26px] font-semibold leading-tight text-ink sm:text-[32px]">{title}</h2>
+      {body ? <p className="mt-3 text-[15px] leading-7 text-slate-600 sm:text-[16px]">{body}</p> : null}
     </div>
   );
 }
@@ -215,173 +144,161 @@ export function WhyWhenWeMeetPage() {
   });
 
   return (
-    <main className="min-h-screen bg-canvas font-body text-ink">
-      <SiteHeader />
+    <main className="min-h-screen bg-canvas text-ink">
+      <SimpleNav />
 
-      <div className="mx-auto max-w-[1160px] space-y-14 px-4 py-8 sm:px-6 lg:px-8 lg:space-y-20 lg:py-12">
-        <section className="grid gap-8 rounded-[32px] border border-slate-200 bg-white px-6 py-7 shadow-[0_20px_50px_rgba(20,32,25,0.06)] lg:grid-cols-[minmax(0,0.94fr)_minmax(380px,0.92fr)] lg:items-start sm:px-8 sm:py-9 lg:px-10 lg:py-10">
-          <div className="lg:pt-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">WHY WHENWEMEET</p>
-            <h1 className="mt-4 max-w-[12ch] font-display text-[38px] leading-[0.92] tracking-[-0.055em] text-ink sm:text-[56px] lg:text-[68px]">
+      <div className="mx-auto flex max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 lg:px-8">
+        <section className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">WHY WHENWEMEET</p>
+            <h1 className="mt-4 text-[38px] font-semibold leading-[1.05] text-ink sm:text-[50px]">
               The simplest modern way to coordinate a group fast
             </h1>
-            <p className="mt-4 max-w-[32rem] text-[18px] leading-8 text-slate-700">
+            <p className="mt-4 text-[18px] leading-7 text-slate-700 sm:text-[20px]">
               Simple enough to start instantly. Strong enough to finish clearly.
             </p>
-            <p className="mt-6 max-w-[34rem] text-[20px] font-medium leading-8 text-ink sm:text-[22px] sm:leading-9">
+            <p className="mt-6 text-[20px] font-semibold leading-7 text-ink sm:text-[22px]">
               Stop chasing people in chat to find a time.
             </p>
-            <p className="mt-4 max-w-[38rem] text-[15px] leading-7 text-slate-600 sm:text-[17px] sm:leading-8">
-              Create a poll, share one link, and get to a clear answer fast — on any device, in every timezone.
+            <p className="mt-3 text-[15px] leading-7 text-slate-600 sm:text-[16px]">
+              Create an event, share one link, and get to a clear answer fast — on any device, in every timezone.
             </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 to="/"
-                className="inline-flex h-14 items-center justify-center rounded-[18px] bg-accent px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-white no-underline"
+                className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-white no-underline"
               >
                 Create an event
               </Link>
               <a
                 href="#how-it-works"
-                className="inline-flex h-14 items-center justify-center rounded-[18px] border border-slate-300 px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-ink no-underline transition hover:bg-soft/40"
+                className="inline-flex h-12 items-center justify-center rounded-xl border border-slate-300 px-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink no-underline"
               >
                 See how it works
               </a>
             </div>
-            <div className="mt-6 flex flex-wrap gap-2.5">
+            <div className="mt-4 flex flex-wrap gap-2">
               {TRUST_CHIPS.map((chip) => (
-                <span
-                  key={chip}
-                  className="inline-flex rounded-full border border-emerald-100 bg-soft/45 px-3 py-2 text-[12px] font-medium text-slate-700"
-                >
+                <span key={chip} className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-slate-600">
                   {chip}
                 </span>
               ))}
             </div>
           </div>
 
-          <HeroProofStrip />
+          <aside className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-500">Create → Share → Decide</h2>
+            <div className="mt-5 grid gap-4">
+              {PROOF_STEPS.map((step, index) => (
+                <div key={step.title} className="flex items-start gap-4 border-t border-slate-100 pt-4 first:border-t-0 first:pt-0">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-xs font-semibold text-slate-500">
+                    0{index + 1}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink">{step.title}</h3>
+                    <p className="mt-1 text-sm text-slate-600">{step.body}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </aside>
         </section>
 
-        <section id="why-simple" className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
-          <SectionTitle title="Why group scheduling still needs a simple tool" body="Not every plan belongs in a calendar." />
-          <div className="max-w-[720px]">
-            <p className="text-[15px] leading-7 text-slate-600 sm:text-[17px] sm:leading-8">
+        <section id="why-simple" className="grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start">
+          <SectionHeader title="Why group scheduling still needs a simple tool" body="Not every plan belongs in a calendar." />
+          <div className="max-w-2xl">
+            <p className="text-[15px] leading-7 text-slate-600 sm:text-[16px]">
               Most group plans are too casual for scheduling software and too messy for chat. When you just need to find a time that works, the fastest tool is still a shared availability view.
             </p>
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid gap-2 sm:grid-cols-3">
               {GRID_REASONS.map((reason) => (
-                <div key={reason} className="rounded-[20px] border border-slate-200 bg-white px-4 py-4 text-sm font-medium text-ink shadow-[0_10px_24px_rgba(20,32,25,0.04)]">
+                <div key={reason} className="border-l-2 border-slate-200 pl-3 text-sm text-ink">
                   {reason}
                 </div>
               ))}
             </div>
-            <p className="mt-6 text-[15px] font-medium leading-7 text-ink sm:text-[17px]">
+            <p className="mt-4 text-[16px] font-semibold text-ink">
               A shared availability view is still the fastest way to get to an answer.
             </p>
           </div>
         </section>
 
-        <section className="rounded-[30px] border border-slate-200 bg-white px-6 py-8 shadow-[0_16px_40px_rgba(20,32,25,0.05)] sm:px-8 sm:py-10">
-          <SectionTitle
-            title="The idea is simple. The experience often isn’t."
-            body="The grid works. The friction around it is what slows people down."
-          />
-          <div className="mt-8 grid gap-6 lg:grid-cols-3">
-            {FRICTION_BLOCKS.map((block, index) => (
-              <article key={block.title} className={`px-1 pt-5 ${index === 1 ? 'border-t-2 border-accent' : 'border-t border-slate-200'}`}>
-                <h3 className="text-[24px] font-semibold leading-tight text-ink">{block.title}</h3>
-                <p className="mt-3 max-w-[26rem] text-sm leading-7 text-slate-600">{block.body}</p>
+        <section>
+          <SectionHeader title="The idea is simple. The experience often isn’t." body="The grid works. The friction around it is what slows people down." />
+          <div className="mt-6 grid gap-6 lg:grid-cols-3">
+            {FRICTION_BLOCKS.map((block) => (
+              <article key={block.title} className="border-t border-slate-200 pt-4">
+                <h3 className="text-[18px] font-semibold text-ink">{block.title}</h3>
+                <p className="mt-2 text-sm text-slate-600">{block.body}</p>
               </article>
             ))}
           </div>
-          <p className="mt-8 text-[15px] font-medium leading-7 text-ink sm:text-[17px]">
-            Simple to start shouldn’t mean unclear at the end.
-          </p>
+          <p className="mt-4 text-[16px] font-semibold text-ink">Simple to start shouldn’t mean unclear at the end.</p>
         </section>
 
-        <section className="grid gap-5 lg:grid-cols-2 lg:items-stretch">
-          <div className="rounded-[30px] border border-slate-200 bg-white px-6 py-7 shadow-[0_16px_40px_rgba(20,32,25,0.05)] sm:px-8 sm:py-8 lg:col-span-2">
-            <SectionTitle title="What we kept. What we fixed." />
-            <p className="mt-4 max-w-[44rem] text-[17px] leading-8 text-ink">
-              We kept the speed that makes grid scheduling useful. We fixed the parts that make it frustrating in real use.
-            </p>
-            <div className="mt-8 grid gap-5 lg:grid-cols-2 lg:items-stretch">
-              <div className="rounded-[24px] border border-slate-200 bg-canvas px-5 py-5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">We kept</p>
-              <ul className="mt-4 grid gap-3 text-sm text-ink">
+        <section>
+          <SectionHeader title="What we kept. What we fixed." />
+          <p className="mt-3 max-w-2xl text-[15px] text-slate-600">
+            We kept the speed that makes grid scheduling useful. We fixed the parts that make it frustrating in real use.
+          </p>
+          <div className="mt-5 grid gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">We kept</p>
+              <ul className="mt-3 grid gap-2 text-sm text-ink">
                 {PRODUCT_PHILOSOPHY.kept.map((item) => (
-                  <li key={item} className="border-b border-slate-200 pb-3 font-medium last:border-b-0 last:pb-0">
-                    {item}
-                  </li>
+                  <li key={item}>{item}</li>
                 ))}
               </ul>
-              </div>
-              <div className="rounded-[24px] border border-emerald-200 bg-soft/45 px-5 py-5">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">We fixed</p>
-              <ul className="mt-4 grid gap-3 text-sm text-ink">
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">We fixed</p>
+              <ul className="mt-3 grid gap-2 text-sm text-ink">
                 {PRODUCT_PHILOSOPHY.fixed.map((item) => (
-                  <li key={item} className="border-b border-slate-200 pb-3 font-medium last:border-b-0 last:pb-0">
-                    {item}
-                  </li>
+                  <li key={item}>{item}</li>
                 ))}
               </ul>
-              </div>
             </div>
           </div>
         </section>
 
-        <section id="how-it-works" className="space-y-8">
-          <SectionTitle title="Group scheduling should feel this simple" />
-          <div className="grid gap-8 lg:grid-cols-3 lg:gap-10">
+        <section id="how-it-works">
+          <SectionHeader title="Group scheduling should feel this simple" />
+          <div className="mt-6 grid gap-6 lg:grid-cols-3">
             {HOW_IT_WORKS.map((item) => (
-              <article key={item.step} className="relative pl-16 lg:pl-0 lg:pt-6">
-                <div className="absolute left-0 top-0 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-sm font-semibold text-accent shadow-[0_10px_24px_rgba(20,32,25,0.08)] lg:static lg:mb-5">
-                  {item.step}
-                </div>
-                <div className="absolute left-[23px] top-12 h-[calc(100%-3rem)] w-px bg-slate-200 lg:hidden" />
-                <div className="border-t border-slate-200 pt-4 lg:pt-5">
-                  <h3 className="text-[24px] font-semibold leading-tight text-ink">{item.title}</h3>
-                  <p className="mt-3 max-w-[24rem] text-sm leading-7 text-slate-600">{item.body}</p>
-                </div>
+              <article key={item.step} className="border-t border-slate-200 pt-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">{item.step}</p>
+                <h3 className="mt-2 text-[18px] font-semibold text-ink">{item.title}</h3>
+                <p className="mt-2 text-sm text-slate-600">{item.body}</p>
               </article>
             ))}
           </div>
-          <p className="text-[15px] leading-7 text-slate-600 sm:text-[16px]">
-            Simple for the first action. Useful all the way to the final answer.
-          </p>
+          <p className="mt-4 text-[14px] text-slate-600">Simple for the first action. Useful all the way to the final answer.</p>
         </section>
 
-        <section className="grid gap-8 lg:grid-cols-[minmax(0,0.78fr)_minmax(0,1.22fr)] lg:items-start">
-          <SectionTitle title="Why groups choose WhenWeMeet" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {VALUE_BLOCKS.map((block, index) => (
-              <article
-                key={block.title}
-                className={`pt-5 ${index === 0 ? 'border-t-2 border-accent' : 'border-t border-slate-200'}`}
-              >
-                <h3 className="text-[22px] font-semibold leading-tight text-ink">{block.title}</h3>
-                <p className="mt-3 text-sm leading-7 text-slate-600">{block.body}</p>
+        <section>
+          <SectionHeader title="Why groups choose WhenWeMeet" />
+          <div className="mt-6 grid gap-6 sm:grid-cols-2">
+            {VALUE_BLOCKS.map((block) => (
+              <article key={block.title} className="border-t border-slate-200 pt-4">
+                <h3 className="text-[18px] font-semibold text-ink">{block.title}</h3>
+                <p className="mt-2 text-sm text-slate-600">{block.body}</p>
               </article>
             ))}
           </div>
         </section>
 
-        <section id="comparison" className="rounded-[30px] border border-slate-200 bg-white px-6 py-8 shadow-[0_16px_40px_rgba(20,32,25,0.05)] sm:px-8 sm:py-9">
-          <SectionTitle title="A simpler upgrade from older scheduling tools" />
-          <div className="mt-6 grid gap-3">
+        <section id="comparison">
+          <SectionHeader title="A simpler upgrade from older scheduling tools" />
+          <div className="mt-5 grid gap-5">
             {COMPARISON_ROWS.map((row) => (
-              <div
-                key={row.label}
-                className="grid gap-3 rounded-[22px] border border-slate-200 bg-canvas px-4 py-4 sm:grid-cols-[110px_minmax(0,1fr)_minmax(0,1fr)] sm:items-center"
-              >
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">{row.label}</p>
-                <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Older tools</p>
+              <div key={row.label} className="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)]">
+                <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-500">{row.label}</p>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-400">Older tools</p>
                   <p className="mt-1 text-sm text-slate-600">{row.before}</p>
                 </div>
-                <div className="rounded-2xl border border-emerald-200 bg-soft/45 px-4 py-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">WhenWeMeet</p>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-400">WhenWeMeet</p>
                   <p className="mt-1 text-sm font-semibold text-ink">{row.after}</p>
                 </div>
               </div>
@@ -389,24 +306,18 @@ export function WhyWhenWeMeetPage() {
           </div>
         </section>
 
-        <section className="rounded-[30px] bg-ink px-6 py-8 text-white shadow-[0_18px_40px_rgba(20,32,25,0.14)] sm:px-8 sm:py-10">
-          <div className="max-w-[760px]">
-            <h2 className="font-display text-[34px] leading-[0.95] tracking-[-0.04em] sm:text-[48px]">
-              Create the poll. Share the link. Get the answer.
-            </h2>
-            <p className="mt-4 max-w-[36rem] text-[15px] leading-7 text-white/80 sm:text-[17px] sm:leading-8">
-              No signup. Fast setup. A faster way to get your group to a decision.
-            </p>
-          </div>
-          <div className="mt-6">
+        <section className="rounded-2xl border border-slate-200 bg-white px-6 py-7">
+          <h2 className="text-[26px] font-semibold text-ink">Create the event. Share the link. Get the answer.</h2>
+          <p className="mt-2 text-[15px] text-slate-600">No signup. Fast setup. A faster way to get your group to a decision.</p>
+          <div className="mt-4">
             <Link
               to="/"
-              className="inline-flex h-14 items-center justify-center rounded-[18px] bg-white px-7 text-[15px] font-semibold uppercase tracking-[0.04em] text-ink no-underline"
+              className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-white no-underline"
             >
               Create an event
             </Link>
           </div>
-          <p className="mt-4 text-[13px] leading-6 text-white/70">No signup required • Works on any device • Fast to create</p>
+          <p className="mt-3 text-xs text-slate-500">No signup required • Works on any device • Fast to create</p>
         </section>
       </div>
     </main>

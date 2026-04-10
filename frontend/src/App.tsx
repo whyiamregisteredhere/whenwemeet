@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { CreateEventPage } from './pages/CreateEventPage';
 
-const CreateEventPage = lazy(() => import('./pages/CreateEventPage').then((module) => ({ default: module.CreateEventPage })));
 const EventPage = lazy(() => import('./pages/EventPage').then((module) => ({ default: module.EventPage })));
 const OrganizerRestorePage = lazy(() => import('./pages/OrganizerRestorePage').then((module) => ({ default: module.OrganizerRestorePage })));
 const ShareRedirectPage = lazy(() => import('./pages/ShareRedirectPage').then((module) => ({ default: module.ShareRedirectPage })));
@@ -10,12 +10,27 @@ const WhyWhenWeMeetPage = lazy(() => import('./pages/WhyWhenWeMeetPage').then((m
 const SeoContentPage = lazy(() => import('./pages/SeoContentPage').then((module) => ({ default: module.SeoContentPage })));
 const GroupPage = lazy(() => import('./pages/GroupPage').then((module) => ({ default: module.GroupPage })));
 
+function scheduleIdleWork(task: () => void): () => void {
+  const browserWindow = typeof window === 'undefined' ? null : window;
+  if (!browserWindow) {
+    return () => undefined;
+  }
+  if ('requestIdleCallback' in browserWindow) {
+    const id = browserWindow.requestIdleCallback(task, { timeout: 1500 });
+    return () => browserWindow.cancelIdleCallback(id);
+  }
+  const id = globalThis.setTimeout(task, 1200);
+  return () => globalThis.clearTimeout(id);
+}
+
 function AnalyticsTracker() {
   const location = useLocation();
 
   useEffect(() => {
-    void import('./lib/analytics').then(({ trackPageView }) => {
-      trackPageView(`${location.pathname}${location.search}`);
+    return scheduleIdleWork(() => {
+      void import('./lib/analytics').then(({ trackPageView }) => {
+        trackPageView(`${location.pathname}${location.search}`);
+      });
     });
   }, [location.pathname, location.search]);
 
@@ -24,8 +39,10 @@ function AnalyticsTracker() {
 
 function AppRoutes() {
   useEffect(() => {
-    void import('./lib/analytics').then(({ initAnalytics }) => {
-      initAnalytics();
+    return scheduleIdleWork(() => {
+      void import('./lib/analytics').then(({ initAnalytics }) => {
+        initAnalytics();
+      });
     });
   }, []);
 

@@ -1,6 +1,5 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
 
 import {
   createEvent,
@@ -11,14 +10,11 @@ import {
   hideParticipantEvent
 } from '../api/client';
 import { DeferredMount } from '../components/DeferredMount';
-import { FeedbackDialog } from '../components/FeedbackDialog';
-import { FooterMetaLinks } from '../components/FooterMetaLinks';
-import { ProposedSlotsPicker, parseProposedSlotKey } from '../components/ProposedSlotsPicker';
-import { TimezoneSelect } from '../components/TimezoneSelect';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
-import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
+import { getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
+import { parseProposedSlotKey } from '../lib/proposed-slots';
 import {
   loadOrganizerEvents,
   loadParticipantCredentials,
@@ -30,7 +26,7 @@ import {
   saveOrganizerEvent,
   saveOrganizerToken,
 } from '../lib/sessionStore';
-import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone';
+import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone-detect';
 import { useTurnstile } from '../lib/useTurnstile';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useDialogA11y } from '../lib/useDialogA11y';
@@ -53,7 +49,7 @@ const DEFAULT_EXPIRATION_DAYS = 14;
 const EXPIRATION_DAY_OPTIONS = [1, 7, 14, 30] as const;
 const MIN_SLOT_DURATION_MINUTES = 15;
 const MAX_SLOT_DURATION_MINUTES = 1440;
-const MAX_RANGE_END_MINUTES = 23 * 60 + 45;
+const MAX_RANGE_END_MINUTES = 24 * 60;
 const DEFAULT_VISIBLE_START = '08:00';
 const DEFAULT_VISIBLE_END = '20:00';
 const SLOT_KEY_SEP = '__';
@@ -61,6 +57,25 @@ const CUSTOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 type CreatePlanningMode = 'simple' | 'advanced';
 type SlugAvailabilityState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error';
 type SharePrimaryActionVariant = 'copy_link' | 'share' | 'email';
+type TimezoneSelectComponent = ComponentType<{
+  value: string;
+  onChange: (value: string) => void;
+  id?: string;
+  autoOpen?: boolean;
+  onAutoOpenConsumed?: () => void;
+}>;
+
+let timezoneSelectLoader: Promise<TimezoneSelectComponent> | null = null;
+
+function loadTimezoneSelect(): Promise<TimezoneSelectComponent> {
+  if (!timezoneSelectLoader) {
+    timezoneSelectLoader = import('../components/TimezoneSelect').then((module) => module.TimezoneSelect);
+  }
+  return timezoneSelectLoader;
+}
+const LazyProposedSlotsPicker = lazy(() =>
+  import('../components/ProposedSlotsPicker').then((module) => ({ default: module.ProposedSlotsPicker }))
+);
 
 function isMissingEventError(error: string | null): boolean {
   if (!error) {
@@ -72,7 +87,12 @@ function isMissingEventError(error: string | null): boolean {
 
 function formatOneTimeDay(day: string, locale: Locale): string {
   const date = new Date(`${day}T00:00:00`);
-  return format(date, 'EEE yyyy-MM-dd', { locale: getDateFnsLocale(locale) });
+  return new Intl.DateTimeFormat(getIntlLocale(locale), {
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date);
 }
 
 function formatDurationLabel(totalMinutes: number): string {
@@ -106,6 +126,9 @@ function parseTimeToMinutes(value: string): number | null {
   if (Number.isNaN(hours) || Number.isNaN(minutes)) {
     return null;
   }
+  if (hours === 24 && minutes === 0) {
+    return 24 * 60;
+  }
   if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
     return null;
   }
@@ -133,12 +156,106 @@ function isValidCustomSlug(value: string): boolean {
   return value.length >= 3 && value.length <= 64 && CUSTOM_SLUG_PATTERN.test(value);
 }
 
+function DeferredTimezoneSelect({
+  value,
+  onChange,
+  id
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  id?: string;
+}) {
+  const [EnhancedTimezoneSelect, setEnhancedTimezoneSelect] = useState<TimezoneSelectComponent | null>(null);
+  const [openOnReady, setOpenOnReady] = useState(false);
+  const loadStartedRef = useRef(false);
+  const loadedComponentRef = useRef<TimezoneSelectComponent | null>(null);
+
+  const preloadEnhancedPicker = () => {
+    if (!loadStartedRef.current) {
+      loadStartedRef.current = true;
+      void loadTimezoneSelect().then((component) => {
+        loadedComponentRef.current = component;
+      });
+    }
+  };
+
+  const activateEnhancedPicker = () => {
+    setOpenOnReady(true);
+    if (loadedComponentRef.current) {
+      setEnhancedTimezoneSelect(() => loadedComponentRef.current);
+      return;
+    }
+    preloadEnhancedPicker();
+    void loadTimezoneSelect().then((component) => {
+      loadedComponentRef.current = component;
+      setEnhancedTimezoneSelect(() => component);
+    });
+  };
+
+  useEffect(() => {
+    if (!EnhancedTimezoneSelect || !openOnReady || typeof window === 'undefined' || !id) {
+      return;
+    }
+    let frameId = 0;
+    let cancelled = false;
+    const tryOpen = () => {
+      if (cancelled) {
+        return;
+      }
+      const trigger = document.getElementById(id);
+      if (!(trigger instanceof HTMLButtonElement) || !trigger.getAttribute('aria-controls')) {
+        frameId = window.requestAnimationFrame(tryOpen);
+        return;
+      }
+      trigger.click();
+      setOpenOnReady(false);
+    };
+    frameId = window.requestAnimationFrame(tryOpen);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frameId);
+    };
+  }, [EnhancedTimezoneSelect, id, openOnReady]);
+
+  if (!EnhancedTimezoneSelect) {
+    return (
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        onFocus={preloadEnhancedPicker}
+        onMouseEnter={preloadEnhancedPicker}
+        onTouchStart={preloadEnhancedPicker}
+        onClick={activateEnhancedPicker}
+        className="inline-flex h-11 w-full items-center justify-between rounded-2xl border border-slate-300 bg-white px-3 text-left text-sm text-ink shadow-sm outline-none transition focus:border-accent"
+      >
+        <span className="truncate">{value}</span>
+        <span aria-hidden="true" className="text-slate-500">
+          ▾
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <EnhancedTimezoneSelect
+      value={value}
+      onChange={onChange}
+      id={id}
+      autoOpen={openOnReady}
+      onAutoOpenConsumed={() => setOpenOnReady(false)}
+    />
+  );
+}
+
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
   const { runChallenge: runCreateChallenge } = useTurnstile('create_event');
   const navigate = useNavigate();
   const createdSectionRef = useRef<HTMLElement | null>(null);
   const copyLinkButtonRef = useRef<HTMLButtonElement | null>(null);
+  const errorRef = useRef<HTMLParagraphElement | null>(null);
   const createdQrDialogRef = useRef<HTMLDivElement | null>(null);
   const createdQrCloseRef = useRef<HTMLButtonElement | null>(null);
   const createStartedTrackedRef = useRef(false);
@@ -159,6 +276,10 @@ export function CreateEventPage() {
   const isPortraitMobile = useMediaQuery('(max-width: 768px) and (orientation: portrait)');
   const [dayInput, setDayInput] = useState(todayISO());
   const [oneTimeDays, setOneTimeDays] = useState<string[]>([todayISO()]);
+  const [oneTimeDayNotice, setOneTimeDayNotice] = useState<string | null>(null);
+  const oneTimeDayNoticeTimerRef = useRef<number | null>(null);
+  const [highlightOneTimeDay, setHighlightOneTimeDay] = useState<string | null>(null);
+  const highlightDayTimerRef = useRef<number | null>(null);
   const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
   const [slotPickerRevision, setSlotPickerRevision] = useState(0);
@@ -182,7 +303,7 @@ export function CreateEventPage() {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [showCreatedQR, setShowCreatedQR] = useState(false);
   const [createdQrDataUrl, setCreatedQrDataUrl] = useState<string | null>(null);
-  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
+  const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false);
   const [recoveryStatus, setRecoveryStatus] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
@@ -196,6 +317,7 @@ export function CreateEventPage() {
   );
   const weekdayOrder = useMemo(() => new Map(WEEKDAYS.map((day, index) => [day, index])), []);
   const isWorkspaceDesktop = !isMobileWizard;
+  const shouldDeferAvailabilityGrid = !isWorkspaceDesktop;
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
   const isSimplePlanningMode = true;
   const showQuickAvailabilityBlocks = false;
@@ -213,6 +335,7 @@ export function CreateEventPage() {
     () => getExperimentVariant('create_share_primary_action', ['copy_link', 'share', 'email']),
     []
   );
+  const advancedSettingsPanelId = useId();
   const availabilityEditorLayoutClass = isMobileWizard ? 'grid gap-2' : 'grid gap-3';
   const showTemplateSheetDialog = showTemplateLibrary && showTemplateSheet && templates.length > 0;
   const selectedChoiceClass =
@@ -240,8 +363,6 @@ export function CreateEventPage() {
         return pick('Sat', 'Сб');
     }
   };
-
-
   const closeTemplateSheet = useCallback(() => {
     setShowTemplateSheet(false);
   }, []);
@@ -324,6 +445,17 @@ export function CreateEventPage() {
 
   const clearOverlay = () => undefined;
 
+  const createPageTrackedRef = useRef(false);
+  useEffect(() => {
+    if (createPageTrackedRef.current) {
+      return;
+    }
+    createPageTrackedRef.current = true;
+    trackEvent('create_page_view', {
+      default_mode: eventType,
+      planning_mode: isSimplePlanningMode ? 'simple' : 'advanced'
+    });
+  }, [eventType, isSimplePlanningMode]);
 
   const onEventTimezoneChange = (nextTimezone: string) => {
     clearOverlay();
@@ -332,6 +464,10 @@ export function CreateEventPage() {
     trackEvent('timezone_changed', {
       scope: 'event_timezone',
       source: 'manual'
+    });
+    trackEvent('create_component_used', {
+      component: 'timezone_select',
+      action: 'change'
     });
   };
 
@@ -478,6 +614,18 @@ export function CreateEventPage() {
     return next.sort((a, b) => a - b);
   }, [maxSlotDurationMinutes, slotDurationMinutes]);
 
+  const slotRowCount = useMemo(() => {
+    const rows = Math.floor(slotWindowMinutes / slotGranularityMinutes);
+    return Math.max(1, rows);
+  }, [slotGranularityMinutes, slotWindowMinutes]);
+  const gridPlaceholderHeight = useMemo(() => {
+    const headerAllowance = isWorkspaceDesktop ? 132 : 118;
+    const rowHeight = isWorkspaceDesktop ? 32 : 30;
+    const legendAllowance = 68;
+    const estimated = headerAllowance + legendAllowance + slotRowCount * rowHeight;
+    return Math.min(isWorkspaceDesktop ? 1080 : 760, Math.max(360, estimated));
+  }, [isWorkspaceDesktop, slotRowCount]);
+
   useEffect(() => {
     if (slotDurationMinutes <= maxSlotDurationMinutes) {
       return;
@@ -555,20 +703,90 @@ export function CreateEventPage() {
     setAllDayDuration(next);
   }
 
+  function setOneTimeDayNoticeMessage(message: string | null) {
+    if (oneTimeDayNoticeTimerRef.current) {
+      window.clearTimeout(oneTimeDayNoticeTimerRef.current);
+      oneTimeDayNoticeTimerRef.current = null;
+    }
+    setOneTimeDayNotice(message);
+    if (message) {
+      oneTimeDayNoticeTimerRef.current = window.setTimeout(() => {
+        setOneTimeDayNotice(null);
+      }, 2500);
+    }
+  }
+
+  function setHighlightDay(day: string | null) {
+    if (highlightDayTimerRef.current) {
+      window.clearTimeout(highlightDayTimerRef.current);
+      highlightDayTimerRef.current = null;
+    }
+    setHighlightOneTimeDay(day);
+    if (day) {
+      highlightDayTimerRef.current = window.setTimeout(() => {
+        setHighlightOneTimeDay(null);
+      }, 2500);
+    }
+  }
+
+  function isPastOneTimeDay(day: string): boolean {
+    return Boolean(day) && day < todayISO();
+  }
+
+  function addDaysToISO(day: string, offset: number): string {
+    const date = new Date(`${day}T00:00:00`);
+    if (Number.isNaN(date.getTime())) {
+      return day;
+    }
+    date.setDate(date.getDate() + offset);
+    return date.toISOString().slice(0, 10);
+  }
+
   function addOneTimeDay() {
     if (!dayInput) {
+      setOneTimeDayNoticeMessage(pick('Pick a date first.', 'Спочатку оберіть дату.'));
+      trackEvent('create_component_used', {
+        component: 'one_time_date',
+        action: 'missing'
+      });
+      return;
+    }
+    if (isPastOneTimeDay(dayInput)) {
+      setOneTimeDayNoticeMessage(pick('Choose a future date.', 'Оберіть майбутню дату.'));
+      trackEvent('create_component_used', {
+        component: 'one_time_date',
+        action: 'past_date'
+      });
       return;
     }
     clearOverlay();
     setOneTimeDays((prev) => {
       if (prev.includes(dayInput)) {
+        setOneTimeDayNoticeMessage(pick('That date is already added.', 'Ця дата вже додана.'));
+        setHighlightDay(dayInput);
+        setDayInput(addDaysToISO(dayInput, 1));
+        trackEvent('create_component_used', {
+          component: 'one_time_date',
+          action: 'duplicate'
+        });
         return prev;
       }
       if (prev.length >= 10) {
         setError(pick('One-time events support up to 10 days.', 'Одноразові події підтримують до 10 днів.'));
+        trackEvent('create_component_used', {
+          component: 'one_time_date',
+          action: 'limit_reached'
+        });
         return prev;
       }
       setError(null);
+      setOneTimeDayNoticeMessage(null);
+      setHighlightDay(dayInput);
+      setDayInput(addDaysToISO(dayInput, 1));
+      trackEvent('create_component_used', {
+        component: 'one_time_date',
+        action: 'add'
+      });
       return [...prev, dayInput].sort((a, b) => a.localeCompare(b));
     });
   }
@@ -626,6 +844,10 @@ export function CreateEventPage() {
   function removeOneTimeDay(day: string) {
     clearOverlay();
     setOneTimeDays((prev) => prev.filter((item) => item !== day));
+    trackEvent('create_component_used', {
+      component: 'one_time_date',
+      action: 'remove'
+    });
     setSelectedSlots((prev) => {
       const next = new Set<string>();
       for (const key of prev) {
@@ -642,8 +864,18 @@ export function CreateEventPage() {
     clearOverlay();
     setRecurringWeekdays((prev) => {
       if (prev.includes(weekday)) {
+        trackEvent('create_component_used', {
+          component: 'recurring_weekday',
+          action: 'remove',
+          value: weekday
+        });
         return prev.filter((value) => value !== weekday);
       }
+      trackEvent('create_component_used', {
+        component: 'recurring_weekday',
+        action: 'add',
+        value: weekday
+      });
       return [...prev, weekday].sort((a, b) => (weekdayOrder.get(a) ?? 0) - (weekdayOrder.get(b) ?? 0));
     });
     setSelectedSlots((prev) => {
@@ -675,6 +907,10 @@ export function CreateEventPage() {
     }
     setSlotRangeStart(formatMinutesToHHMM(nextStart));
     setSlotRangeEnd(formatMinutesToHHMM(resolvedEnd));
+    trackEvent('create_component_used', {
+      component: 'time_range',
+      action: 'start_change'
+    });
   }
 
   function onRangeEndChanged(value: string) {
@@ -693,6 +929,10 @@ export function CreateEventPage() {
     }
     setSlotRangeStart(formatMinutesToHHMM(resolvedStart));
     setSlotRangeEnd(formatMinutesToHHMM(nextEnd));
+    trackEvent('create_component_used', {
+      component: 'time_range',
+      action: 'end_change'
+    });
   }
 
   function onCustomSlugChanged(value: string) {
@@ -771,11 +1011,13 @@ export function CreateEventPage() {
     const detailsValidationError = validateDetailsStep();
     if (detailsValidationError) {
       setError(detailsValidationError);
+      window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
       return;
     }
     const availabilityValidationError = validateAvailabilityStep();
     if (availabilityValidationError) {
       setError(availabilityValidationError);
+      window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
       return;
     }
 
@@ -801,6 +1043,7 @@ export function CreateEventPage() {
 
     if (proposedSlots.length === 0) {
       setError(pick('No valid proposed slots found.', 'Не знайдено коректних запропонованих слотів.'));
+      window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
       return;
     }
 
@@ -974,7 +1217,7 @@ export function CreateEventPage() {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: title || pick('whenwemeet.io poll', 'опитування whenwemeet.io'),
+          title: title || pick('whenwemeet.io event', 'подія whenwemeet.io'),
           text: inviteText,
           url: created.share_url
         });
@@ -1023,7 +1266,7 @@ export function CreateEventPage() {
       return;
     }
     const emailHref = `mailto:?subject=${encodeURIComponent(
-      `${pick('Availability poll', 'Опитування доступності')}: ${title || created.slug}`
+      `${pick('Availability event', 'Подія доступності')}: ${title || created.slug}`
     )}&body=${encodeURIComponent(
       buildInviteText(title || created.slug, created.share_url, {
         inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
@@ -1122,13 +1365,30 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   const advancedSettingsPanel = (
-    <details
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_22px_rgba(20,32,25,0.05)]"
-    >
-      <summary className="cursor-pointer text-sm font-semibold text-ink">
-        {pick('Advanced settings', 'Розширені параметри')}
-      </summary>
-      <div className="mt-3 grid gap-3">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_22px_rgba(20,32,25,0.05)]">
+      <button
+        type="button"
+        aria-expanded={advancedSettingsOpen}
+        aria-controls={advancedSettingsPanelId}
+        onClick={() =>
+          setAdvancedSettingsOpen((open) => {
+            const next = !open;
+            trackEvent('create_component_used', {
+              component: 'advanced_settings',
+              action: next ? 'open' : 'close'
+            });
+            return next;
+          })
+        }
+        className="flex w-full items-center justify-between text-left text-sm font-semibold text-ink"
+      >
+        <span>{pick('Advanced settings', 'Розширені параметри')}</span>
+        <span aria-hidden="true" className={`text-slate-500 transition-transform ${advancedSettingsOpen ? 'rotate-180' : ''}`}>
+          ▾
+        </span>
+      </button>
+      {advancedSettingsOpen && (
+        <div id={advancedSettingsPanelId} className="mt-3 grid gap-3">
         {showTemplateLibrary && templates.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1177,10 +1437,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        <section className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-sm">
+        <section data-testid="advanced-url-group" className="grid gap-2 text-sm">
               <label className="grid gap-1">
                 <span className="font-medium">{pick('Custom event URL', 'Кастомна URL-назва')}</span>
-                <div className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
+                <div className="flex items-center gap-2 border border-slate-300 bg-white px-3">
                   <span className="text-xs font-medium text-slate-600">{window.location.origin.replace(/^https?:\/\//, '')}/e/</span>
                   <input
                     value={customSlugInput}
@@ -1253,9 +1513,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </label>
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
+            <section data-testid="advanced-identity-group" className="grid gap-2 border-t border-slate-200 pt-3">
               <p className="text-sm font-medium">{pick('Participant identity', 'Ідентифікація учасників')}</p>
-              <label className="mt-2 inline-flex items-center gap-2 text-sm text-ink">
+              <label className="inline-flex items-center gap-2 text-sm text-ink">
                 <input
                   type="checkbox"
                   checked={anonymousMode}
@@ -1273,11 +1533,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   : pick(
                       'Participants enter their name before voting. Browser credentials still prevent local double voting.',
                       'Учасники вводять ім’я перед голосуванням. Локальні облікові дані браузера все одно зменшують ризик повторного голосу.'
-                    )}
+                )}
               </p>
             </section>
 
-        <div className="grid gap-2 text-sm">
+        <div data-testid="advanced-length-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{pick('Event length', 'Тривалість події')}</span>
                 <button
@@ -1358,7 +1618,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </label>
         </div>
       </div>
-    </details>
+      )}
+    </section>
   );
 
   return (
@@ -1369,10 +1630,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
               <h1 className="font-display text-[28px] leading-[0.98] tracking-[-0.035em] text-ink sm:text-[34px]">
-                {pick('Create a poll', 'Створіть опитування')}
+                {pick('Create event', 'Створити подію')}
               </h1>
-              <p className="mt-1 max-w-2xl text-[14px] text-slate-600 sm:text-[15px]">
-                {pick('Choose the basics, mark the times that could work, and share one link.', 'Оберіть основне, позначте часи, які можуть підійти, і поділіться одним посиланням.')}
+              <p className="mt-1 max-w-xl text-[13px] text-slate-600 sm:text-[14px]">
+                {pick('Pick the basics, choose times, and share one link.', 'Оберіть основне, виберіть часи та поділіться одним посиланням.')}
               </p>
             </div>
             <p className="text-sm text-slate-500">
@@ -1411,24 +1672,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share', 'Поділитися')}</p>
                   <button
                     type="button"
-                    onClick={() => void onCreatePrimaryShareAction()}
-                    ref={createSharePrimaryVariant === 'copy_link' ? copyLinkButtonRef : undefined}
+                    onClick={onCopyLink}
+                    ref={copyLinkButtonRef}
                     className="touch-target mt-2 w-full rounded-lg bg-accent px-3 text-xs font-semibold text-white"
                   >
-                    {createPrimaryShareLabel}
+                    {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
                   </button>
-                  <div className="mt-2 grid gap-2">
-                    {createSharePrimaryVariant !== 'copy_link' && (
-                      <button
-                        ref={copyLinkButtonRef}
-                        type="button"
-                        onClick={onCopyLink}
-                        className="touch-target rounded-lg border border-accent px-3 text-xs font-semibold text-ink"
-                      >
-                        {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-                      </button>
-                    )}
-                    {createSharePrimaryVariant !== 'share' && (
+                  {copyStatus === 'error' && <p className="mt-2 text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</p>}
+                  <details className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-semibold text-slate-600">
+                      {pick('More share options', 'Більше варіантів')}
+                    </summary>
+                    <div className="mt-2 grid gap-2">
                       <button
                         type="button"
                         onClick={onNativeShare}
@@ -1436,8 +1691,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       >
                         {pick('Share', 'Поділитися')}
                       </button>
-                    )}
-                    {createSharePrimaryVariant !== 'email' && (
                       <button
                         type="button"
                         onClick={onShareByEmail}
@@ -1445,22 +1698,21 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       >
                         {pick('Email', 'Email')}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void onOpenCreatedQR()}
-                      className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('QR code', 'QR-код')}
-                    </button>
-                    <Link
-                      to={`/e/${created.slug}`}
-                      className="touch-target inline-flex items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
-                    >
-                      {pick('Open event', 'Відкрити подію')}
-                    </Link>
-                  </div>
-                  {copyStatus === 'error' && <p className="mt-2 text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</p>}
+                      <button
+                        type="button"
+                        onClick={() => void onOpenCreatedQR()}
+                        className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('QR code', 'QR-код')}
+                      </button>
+                      <Link
+                        to={`/e/${created.slug}`}
+                        className="touch-target inline-flex items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+                      >
+                        {pick('Open event', 'Відкрити подію')}
+                      </Link>
+                    </div>
+                  </details>
                 </div>
               </section>
 
@@ -1544,24 +1796,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share', 'Поділитися')}</p>
                   <button
                     type="button"
-                    onClick={() => void onCreatePrimaryShareAction()}
-                    ref={createSharePrimaryVariant === 'copy_link' ? copyLinkButtonRef : undefined}
+                    onClick={onCopyLink}
+                    ref={copyLinkButtonRef}
                     className="touch-target mt-2 w-full rounded-lg bg-accent px-3 text-xs font-semibold text-white"
                   >
-                    {createPrimaryShareLabel}
+                    {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
                   </button>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                    {createSharePrimaryVariant !== 'copy_link' && (
-                      <button
-                        ref={copyLinkButtonRef}
-                        type="button"
-                        onClick={onCopyLink}
-                        className="touch-target rounded-lg border border-accent px-3 text-xs font-semibold text-ink"
-                      >
-                        {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-                      </button>
-                    )}
-                    {createSharePrimaryVariant !== 'share' && (
+                  {copyStatus === 'error' && <p className="mt-2 text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</p>}
+                  <details className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-semibold text-slate-600">
+                      {pick('More share options', 'Більше варіантів')}
+                    </summary>
+                    <div className="mt-2 grid gap-2">
                       <button
                         type="button"
                         onClick={onNativeShare}
@@ -1569,8 +1815,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       >
                         {pick('Share', 'Поділитися')}
                       </button>
-                    )}
-                    {createSharePrimaryVariant !== 'email' && (
                       <button
                         type="button"
                         onClick={onShareByEmail}
@@ -1578,22 +1822,21 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       >
                         {pick('Email', 'Email')}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void onOpenCreatedQR()}
-                      className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('QR code', 'QR-код')}
-                    </button>
-                    <Link
-                      to={`/e/${created.slug}`}
-                      className="touch-target inline-flex items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
-                    >
-                      {pick('Open event', 'Відкрити подію')}
-                    </Link>
-                  </div>
-                  {copyStatus === 'error' && <p className="mt-2 text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</p>}
+                      <button
+                        type="button"
+                        onClick={() => void onOpenCreatedQR()}
+                        className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('QR code', 'QR-код')}
+                      </button>
+                      <Link
+                        to={`/e/${created.slug}`}
+                        className="touch-target inline-flex items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+                      >
+                        {pick('Open event', 'Відкрити подію')}
+                      </Link>
+                    </div>
+                  </details>
                 </aside>
               </div>
             </section>
@@ -1614,17 +1857,19 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 className={`grid min-w-0 gap-3 ${!isMobileWizard ? 'border-b border-slate-200 pb-3' : ''}`}
               >
                 <div className="grid gap-3">
+                  {eventType === 'one_time' && oneTimeDays.length === 0 && selectedSlots.size === 0 && (
+                    <p className="text-xs font-semibold text-ink">
+                      {pick('Start here: choose one-time or recurring.', 'Почніть тут: оберіть одноразову або повторювану.')}
+                    </p>
+                  )}
                   <p className="text-xs text-slate-500">
-                    {pick('Title is optional. Pick the basics, then choose meeting times.', 'Назва необовʼязкова. Оберіть основне, потім позначте часи зустрічі.')}
+                    {pick('Title is optional.', 'Назва необовʼязкова.')}
                   </p>
                   <div
-                    className={`grid gap-2 ${
-                      eventType === 'one_time'
-                        ? 'lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.95fr)_minmax(0,1fr)_150px_minmax(0,0.9fr)]'
-                        : 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.95fr)_minmax(0,1fr)_150px]'
-                    } lg:items-end`}
+                    data-testid="create-primary-fields-row"
+                    className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.95fr)] lg:items-start"
                   >
-                    <label className="grid gap-1 text-sm lg:col-span-1">
+                    <label className="grid gap-1 text-sm">
                       <span className="font-medium text-ink">{pick('Title (optional)', 'Назва (необовʼязково)')}</span>
                       <input
                         value={title}
@@ -1633,8 +1878,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         placeholder={pick('Team sync', 'Командна синхронізація')}
                       />
                     </label>
-                    <div className="grid gap-2 lg:col-span-1">
-                      <span className="text-sm font-medium text-ink">{pick('Event type', 'Тип події')}</span>
+                    <div className="grid gap-2">
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                        <span>{pick('Event type', 'Тип події')}</span>
+                      </div>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -1650,6 +1897,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                             clearOverlay();
                             setEventType('recurring');
                             setSelectedSlots(new Set());
+                            trackEvent('create_component_used', {
+                              component: 'event_type',
+                              action: 'select',
+                              value: 'recurring'
+                            });
                           }}
                         >
                           {pick('Recurring', 'Повторювана')}
@@ -1668,15 +1920,45 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                             clearOverlay();
                             setEventType('one_time');
                             setSelectedSlots(new Set());
+                            trackEvent('create_component_used', {
+                              component: 'event_type',
+                              action: 'select',
+                              value: 'one_time'
+                            });
                           }}
                         >
                           {pick('One-time', 'Одноразова')}
                         </button>
                       </div>
                     </div>
+                  </div>
+                  <p data-testid="event-type-guidance" className="text-xs text-slate-500">
+                    {pick(
+                      'One-time is for specific dates. Recurring is for the same weekly pattern.',
+                      'Одноразова подія — для конкретних дат. Повторювана — для того самого щотижневого розкладу.'
+                    )}
+                  </p>
+                  <div
+                    data-testid="create-scheduling-basics-row"
+                    className={`grid gap-2 ${
+                      eventType === 'one_time'
+                        ? 'lg:grid-cols-[minmax(0,1fr)_150px_minmax(0,0.9fr)]'
+                        : 'lg:grid-cols-[minmax(0,1fr)_150px]'
+                    } lg:items-start`}
+                  >
+                    {eventType === 'one_time' && (
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 lg:col-span-3">
+                        {pick('Dates', 'Дати')}
+                      </p>
+                    )}
+                    {eventType === 'recurring' && (
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 lg:col-span-2">
+                        {pick('Weekdays', 'Дні тижня')}
+                      </p>
+                    )}
                     <label className="grid gap-1 text-sm">
                       <span className="font-medium text-ink">{pick('Timezone', 'Часовий пояс')}</span>
-                      <TimezoneSelect value={eventTimezone} onChange={onEventTimezoneChange} />
+                      <DeferredTimezoneSelect value={eventTimezone} onChange={onEventTimezoneChange} />
                     </label>
                     {isSimplePlanningMode ? (
                       <label className="grid gap-1 text-sm">
@@ -1687,11 +1969,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           onChange={(event) => {
                             if (event.target.value === 'all_day') {
                               setAllDayDurationEnabled(true);
+                              trackEvent('create_component_used', {
+                                component: 'event_length',
+                                action: 'all_day'
+                              });
                               return;
                             }
                             const totalMinutes = Number.parseInt(event.target.value, 10);
                             setAllDayDurationEnabled(false);
                             setSlotDuration(Math.floor(totalMinutes / 60), totalMinutes % 60);
+                            trackEvent('create_component_used', {
+                              component: 'event_length',
+                              action: 'preset',
+                              value: totalMinutes
+                            });
                           }}
                           className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-accent"
                         >
@@ -1708,7 +1999,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         <span className="font-medium text-ink">{pick('Length', 'Тривалість')}</span>
                         <button
                           type="button"
-                          onClick={() => setAllDayDurationEnabled(!allDayDuration)}
+                          onClick={() => {
+                            const next = !allDayDuration;
+                            setAllDayDurationEnabled(next);
+                            trackEvent('create_component_used', {
+                              component: 'event_length',
+                              action: next ? 'all_day' : 'custom'
+                            });
+                          }}
                           className={`h-11 rounded-xl border px-3 text-sm font-semibold ${
                             allDayDuration ? selectedChoiceClass : unselectedChoiceClass
                           }`}
@@ -1719,56 +2017,67 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     )}
                     {eventType === 'one_time' && (
                       <label className="grid gap-1 text-sm">
-                        <span className="font-medium text-ink">{pick('Day', 'День')}</span>
-                        <input
-                          aria-label={pick('Day', 'День')}
-                          type="date"
-                          value={dayInput}
-                          onChange={(e) => setDayInput(e.target.value)}
-                          className="h-11 rounded-xl border border-slate-300 bg-white px-3"
-                        />
+                        <span className="font-medium text-ink">{pick('Date', 'Дата')}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            aria-label={pick('Date', 'Дата')}
+                            type="date"
+                            value={dayInput}
+                            min={todayISO()}
+                            onChange={(e) => {
+                              setDayInput(e.target.value);
+                              setOneTimeDayNoticeMessage(null);
+                              setHighlightDay(null);
+                            }}
+                            className="h-11 min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-white px-3"
+                          />
+                          <button
+                            type="button"
+                            onClick={addOneTimeDay}
+                            className="touch-target h-11 rounded-xl border border-accent px-4 text-sm font-semibold text-ink"
+                          >
+                            {pick('Add another date', 'Додати ще одну дату')}
+                          </button>
+                        </div>
                       </label>
+                    )}
+                    {eventType === 'one_time' && (
+                      <div className="text-[11px] text-slate-500 lg:col-start-3">
+                        <p>
+                          {pick(
+                            'Press Add again to include the next day automatically.',
+                            'Натисніть "Додати" ще раз, щоб автоматично додати наступний день.'
+                          )}
+                        </p>
+                        {oneTimeDayNotice && <p className="mt-1 text-rose-600">{oneTimeDayNotice}</p>}
+                        {oneTimeDays.length > 1 && (
+                          <p className="mt-1">
+                            {pick(`${oneTimeDays.length} days selected`, `${oneTimeDays.length} днів вибрано`)}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
 
                   {eventType === 'one_time' ? (
                     <section className="grid gap-2">
-                      <div
-                        data-testid="one-time-day-actions"
-                        className={`text-xs text-slate-500 ${
-                          isMobileWizard ? 'grid gap-2 justify-items-start' : 'flex flex-wrap items-center gap-2'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={addOneTimeDay}
-                          className="touch-target rounded-full border border-accent px-3 py-1.5 font-semibold text-ink"
-                        >
-                          {pick('Add day', 'Додати день')}
-                        </button>
-                        {oneTimeDays.length === 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeOneTimeDay(oneTimeDays[0])}
-                            className="touch-target rounded-full border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-600"
-                          >
-                            {pick('Clear day', 'Очистити день')}
-                          </button>
-                        )}
-                        {oneTimeDays.length > 1 && (
-                          <span className={isMobileWizard ? 'block' : undefined}>
-                            {pick(`${oneTimeDays.length} days selected`, `${oneTimeDays.length} днів вибрано`)}
-                          </span>
-                        )}
-                      </div>
-                      {oneTimeDays.length > 1 && (
+                      {oneTimeDays.length === 0 && (
+                        <p className="text-xs font-semibold text-ink">
+                          {pick('Next: add a date.', 'Далі: додайте дату.')}
+                        </p>
+                      )}
+                      {(oneTimeDays.length > 1 || highlightOneTimeDay) && (
                         <div className="flex flex-wrap gap-2">
                           {oneTimeDays.map((day) => (
                             <button
                               key={day}
                               type="button"
                               onClick={() => removeOneTimeDay(day)}
-                              className="touch-target rounded-full border border-slate-300 bg-white px-3 py-1 text-xs text-slate-700"
+                              className={`touch-target rounded-full border px-3 py-1 text-xs ${
+                                highlightOneTimeDay === day
+                                  ? 'animate-highlight-date border-emerald-400 bg-emerald-50 text-emerald-800'
+                                  : 'border-slate-300 bg-white text-slate-700'
+                              }`}
                             >
                               {formatOneTimeDay(day, locale)} ×
                             </button>
@@ -1801,6 +2110,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           );
                         })}
                       </div>
+                      {recurringWeekdays.length === 0 && (
+                        <p className="text-xs font-semibold text-ink">
+                          {pick('Next: pick weekdays.', 'Далі: оберіть дні тижня.')}
+                        </p>
+                      )}
                     </section>
                   )}
                 </div>
@@ -1812,8 +2126,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               >
                 <div>
                   <p className="mb-1 text-sm font-semibold text-ink">{pick('Choose meeting times', 'Оберіть часи зустрічі')}</p>
+                  {selectedSlots.size === 0 && (
+                    <p className="mb-2 text-xs font-semibold text-ink">
+                      {pick('Then: paint times below.', 'Далі: позначте часи нижче.')}
+                    </p>
+                  )}
                   {isPortraitMobile && (
-                    <p className="mb-2 rounded-xl border border-slate-200 bg-soft/35 px-3 py-2 text-xs text-slate-600">
+                    <p className="mb-2 text-[11px] text-slate-500">
                       {pick(
                         'Tip: rotate your phone to landscape for a wider scheduling grid.',
                         'Порада: поверніть телефон горизонтально, щоб сітка була ширшою.'
@@ -1823,52 +2142,84 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   {allDayDuration && (
                     <p className="mb-2 text-xs text-slate-600">
                       {pick(
-                        'Entire day mode uses one start per selected day and spans from earliest start to latest end.',
-                        'Режим "весь день" використовує один старт на кожен вибраний день і триває від найранішого до найпізнішого часу.'
+                        'Entire day uses one start per selected day.',
+                        'Режим "весь день" використовує один старт на кожен вибраний день.'
                       )}
                     </p>
                   )}
                   {!showQuickAvailabilityBlocks && !allDayDuration && (
                     <p className="mb-2 text-xs text-slate-600">
                       {pick(
-                        'Set start and end, then click the times that could work.',
-                        'Встановіть початок і кінець, потім натисніть часи, які можуть підійти.'
+                        'Set a range, then click the times that could work.',
+                        'Встановіть діапазон, потім натисніть часи, які можуть підійти.'
                       )}
                     </p>
                   )}
                   {showAdvancedAvailabilityEditor && (
                     <div className={availabilityEditorLayoutClass}>
-                      <DeferredMount
-                        testId="proposed-slots-grid-panel"
-                        className={`defer-render ${
-                          isMobileWizard
-                            ? 'overflow-auto rounded-2xl border border-slate-200 bg-white p-2 sm:p-3 max-h-[70vh]'
-                            : isWorkspaceDesktop
-                              ? 'overflow-visible rounded-none border-0 bg-transparent p-0 xl:col-start-1 xl:row-start-1'
+                      {shouldDeferAvailabilityGrid ? (
+                        <DeferredMount
+                          testId="proposed-slots-grid-panel"
+                          className={`defer-render ${
+                            isMobileWizard
+                              ? 'overflow-auto rounded-2xl border border-slate-200 bg-white p-2 sm:p-3 max-h-[70vh]'
                               : 'overflow-auto rounded-2xl border border-slate-200 bg-white p-2 sm:p-3 max-h-[70vh] xl:col-start-1 xl:row-start-1'
-                        }`}
-                        rootMargin="460px 0px"
-                        minHeight={420}
-                        placeholder={
-                          <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-slate-600">
-                            {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
+                          }`}
+                          rootMargin="460px 0px"
+                          minHeight={gridPlaceholderHeight}
+                          placeholder={
+                            <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-slate-600">
+                              {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
+                            </div>
+                          }
+                        >
+                          <Suspense
+                            fallback={
+                              <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-slate-600">
+                                {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
+                              </div>
+                            }
+                          >
+                            <LazyProposedSlotsPicker
+                              key={`${eventType}-${effectiveSlotDurationMinutes}-${allDayDuration}-${slotPickerRevision}`}
+                              days={dayColumns}
+                              selectedSlots={selectedSlots}
+                              slotDurationMinutes={effectiveSlotDurationMinutes}
+                              slotGranularityMinutes={slotGranularityMinutes}
+                              rangeStart={slotRangeStart}
+                              rangeEnd={slotRangeEnd}
+                              onRangeStartChange={onRangeStartChanged}
+                              onRangeEndChange={onRangeEndChanged}
+                              onSelectedSlotsChange={setSelectedSlots}
+                              denseDesktop={isWorkspaceDesktop}
+                            />
+                          </Suspense>
+                        </DeferredMount>
+                      ) : (
+                        <Suspense
+                          fallback={
+                            <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-slate-600">
+                              {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
+                            </div>
+                          }
+                        >
+                          <div className="overflow-visible rounded-none border-0 bg-transparent p-0 xl:col-start-1 xl:row-start-1">
+                            <LazyProposedSlotsPicker
+                              key={`${eventType}-${effectiveSlotDurationMinutes}-${allDayDuration}-${slotPickerRevision}`}
+                              days={dayColumns}
+                              selectedSlots={selectedSlots}
+                              slotDurationMinutes={effectiveSlotDurationMinutes}
+                              slotGranularityMinutes={slotGranularityMinutes}
+                              rangeStart={slotRangeStart}
+                              rangeEnd={slotRangeEnd}
+                              onRangeStartChange={onRangeStartChanged}
+                              onRangeEndChange={onRangeEndChanged}
+                              onSelectedSlotsChange={setSelectedSlots}
+                              denseDesktop={isWorkspaceDesktop}
+                            />
                           </div>
-                        }
-                      >
-                        <ProposedSlotsPicker
-                          key={`${eventType}-${effectiveSlotDurationMinutes}-${allDayDuration}-${slotPickerRevision}`}
-                          days={dayColumns}
-                          selectedSlots={selectedSlots}
-                          slotDurationMinutes={effectiveSlotDurationMinutes}
-                          slotGranularityMinutes={slotGranularityMinutes}
-                          rangeStart={slotRangeStart}
-                          rangeEnd={slotRangeEnd}
-                          onRangeStartChange={onRangeStartChanged}
-                          onRangeEndChange={onRangeEndChanged}
-                          onSelectedSlotsChange={setSelectedSlots}
-                          denseDesktop={isWorkspaceDesktop}
-                        />
-                      </DeferredMount>
+                        </Suspense>
+                      )}
                       {!isWorkspaceDesktop && (
                         <p className={`mt-2 text-xs text-slate-500 ${isMobileWizard ? '' : 'xl:col-start-1'}`}>
                           {pick(
@@ -1882,6 +2233,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </div>
                 {isMobileWizard && (
                   <div className="grid grid-cols-1 gap-2">
+                    {error && (
+                      <p ref={errorRef} className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                        {error}
+                      </p>
+                    )}
                     <button
                       type="submit"
                       className="touch-target rounded-xl bg-accent px-3 text-sm font-semibold text-white"
@@ -1894,7 +2250,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
             {advancedSettingsPanel}
 
-            {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+            {!isMobileWizard && error && (
+              <p ref={errorRef} className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {error}
+              </p>
+            )}
 
             {!isMobileWizard && (
               <div
@@ -1905,10 +2265,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     <span>
                       {pick('Times selected', 'Вибрані часи')}: <span className="font-semibold text-ink">{selectedSlots.size}</span>
                     </span>
-                    {selectedSlots.size === 0 && (
-                      <span>{pick('Pick at least one time to create the poll.', 'Оберіть щонайменше один час, щоб створити опитування.')}</span>
-                    )}
                   </div>
+                  {error && <span className="text-xs font-semibold text-rose-700">{error}</span>}
                   <button
                     type="submit"
                     disabled={loading}
@@ -2018,7 +2376,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             open={Boolean(created)}
           >
             <summary className="cursor-pointer text-sm font-semibold text-ink">
-              {pick('Recent polls', 'Нещодавні опитування')} ({organizerEvents.length})
+              {pick('Your events', 'Ваші події')} ({organizerEvents.length})
             </summary>
             <p className="mt-2 text-xs text-slate-500">
               {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
@@ -2061,7 +2419,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {(showSecondaryCreateAids || created) && participantEvents.length > 0 && (
           <details className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
             <summary className="cursor-pointer text-sm font-semibold text-ink">
-              {pick('Polls you joined', 'Опитування, де ви голосували')} ({participantEvents.length})
+              {pick('Events you joined', 'Події, до яких ви приєдналися')} ({participantEvents.length})
             </summary>
             <p className="mt-2 text-xs text-slate-500">
               {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
@@ -2133,14 +2491,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             </div>
           </>
         )}
-
-        <FooterMetaLinks className="mt-4" onOpenFeedback={() => setShowFeedbackDialog(true)} />
-
-        <FeedbackDialog
-          open={showFeedbackDialog}
-          onClose={() => setShowFeedbackDialog(false)}
-          sourceSurface="create_page"
-        />
 
       </div>
     </main>

@@ -31,7 +31,7 @@ describe('WhyWhenWeMeetPage positioning surface', () => {
     expect(screen.getByText('Simple enough to start instantly. Strong enough to finish clearly.')).toBeInTheDocument();
     expect(screen.getByText('Stop chasing people in chat to find a time.')).toBeInTheDocument();
     expect(
-      screen.getByText('Create a poll, share one link, and get to a clear answer fast — on any device, in every timezone.')
+      screen.getByText('Create an event, share one link, and get to a clear answer fast — on any device, in every timezone.')
     ).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Create an event' })[0]).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'See how it works' }).length).toBeGreaterThan(0);
@@ -69,7 +69,7 @@ describe('WhyWhenWeMeetPage positioning surface', () => {
     expect(screen.getByText('Simple for the first action. Useful all the way to the final answer.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Why groups choose WhenWeMeet' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'A simpler upgrade from older scheduling tools' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Create the poll. Share the link. Get the answer.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create the event. Share the link. Get the answer.' })).toBeInTheDocument();
     expect(screen.getByText('No signup required • Works on any device • Fast to create')).toBeInTheDocument();
     expect(screen.getByText('No signup. Fast setup. A faster way to get your group to a decision.')).toBeInTheDocument();
   });

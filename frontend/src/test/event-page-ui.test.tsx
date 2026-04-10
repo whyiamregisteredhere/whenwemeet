@@ -32,8 +32,8 @@ import {
   waitForEventUpdate,
   getReminderStatus,
   lockEvent,
+  updateLockedEvent,
   replaceAvailability,
-  submitFeedback,
   sendReminderNudge,
   updateEvent,
   updateReminderConfig
@@ -62,8 +62,8 @@ vi.mock('../api/client', () => ({
   getReminderStatus: vi.fn(),
   icsUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/ics`),
   lockEvent: vi.fn(),
+  updateLockedEvent: vi.fn(),
   sendReminderNudge: vi.fn(),
-  submitFeedback: vi.fn(),
   updateEvent: vi.fn(),
   replaceAvailability: vi.fn(),
   updateReminderConfig: vi.fn(),
@@ -74,6 +74,7 @@ const mockedWaitForEventUpdate = vi.mocked(waitForEventUpdate);
 const mockedReplaceAvailability = vi.mocked(replaceAvailability);
 const mockedCreateParticipant = vi.mocked(createParticipant);
 const mockedLockEvent = vi.mocked(lockEvent);
+const mockedUpdateLockedEvent = vi.mocked(updateLockedEvent);
 const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
 const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
 const mockedDuplicateEvent = vi.mocked(duplicateEvent);
@@ -82,7 +83,6 @@ const mockedGetReminderStatus = vi.mocked(getReminderStatus);
 const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
 const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
 const mockedUpdateEvent = vi.mocked(updateEvent);
-const mockedSubmitFeedback = vi.mocked(submitFeedback);
 const mockedTrackEvent = vi.mocked(trackEvent);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
@@ -288,7 +288,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetEventView.mockReset();
     mockedWaitForEventUpdate.mockReset();
     mockedUpdateEvent.mockReset();
-    mockedSubmitFeedback.mockReset();
     localStorage.clear();
     clearCookies();
     HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -381,7 +380,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
       sent_count: 1,
       non_respondents_notified: 1
     });
-    mockedSubmitFeedback.mockResolvedValue({ status: 'recorded' });
   });
 
   afterEach(() => {
@@ -693,14 +691,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: 'Simple' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Advanced' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change timezone' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show options' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show options' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Show options' }));
+    await user.click(screen.getByText('More options'));
     expect(await screen.findByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Hide options' })).toBeInTheDocument();
   });
 
   it('prioritizes the grid above identity controls on mobile simple mode when voting can start immediately', async () => {
+    const user = userEvent.setup();
     stubMatchMedia(true);
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
@@ -716,6 +714,10 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const gridColumn = screen.getByTestId('participant-grid-column');
     const identityPanel = screen.getByTestId('participant-identity-panel');
+    expect(gridColumn).toHaveClass('order-1');
+    expect(identityPanel).toHaveClass('order-2');
+
+    await user.click(screen.getByText('More options'));
     expect(gridColumn).toHaveClass('order-1');
     expect(identityPanel).toHaveClass('order-2');
   });
@@ -757,7 +759,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.getByText('More options')).toBeInTheDocument();
-    expect(screen.getByText('Response heatmap')).toBeInTheDocument();
+    expect(screen.queryByText('Response heatmap')).not.toBeInTheDocument();
+    expect(screen.queryByText('Locked final time')).not.toBeInTheDocument();
   });
 
   it('shows slot voter names for organizers', async () => {
@@ -787,33 +790,16 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
   });
 
-  it('opens and submits footer feedback on the event page', async () => {
-    const user = userEvent.setup();
+  it('keeps the event flow free of footer meta links', async () => {
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1 }));
 
     renderEventPage('/e/abc');
 
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Feedback' }));
-    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('radio', { name: /Feature I['’]d like/i }));
-    await user.type(screen.getByLabelText('Optional details'), 'Need a cleaner mobile summary.');
-    await user.click(screen.getByRole('button', { name: 'Send feedback' }));
-
-    await waitFor(() =>
-      expect(mockedSubmitFeedback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          category: 'feature_request',
-          message: 'Need a cleaner mobile summary.',
-          source_surface: 'event_page',
-          source_moment: 'manual_footer',
-          event_slug: 'abc',
-          event_state: 'open'
-        })
-      )
-    );
+    expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Contact' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'About' })).not.toBeInTheDocument();
   });
 
   it('prioritizes organizer overlap as all-can, then all-willing, then partial', async () => {
@@ -892,7 +878,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
 
     const card = await screen.findByTestId('organizer-consensus-card');
-    expect(within(card).getByText('Best time spots')).toBeInTheDocument();
+    expect(card).toHaveTextContent('Best time spots');
     const topSlot = within(card).getByTestId('organizer-consensus-slot-0');
     const secondSlot = within(card).getByTestId('organizer-consensus-slot-1');
     const thirdSlot = within(card).getByTestId('organizer-consensus-slot-2');
@@ -1020,9 +1006,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(chooseButtons.length).toBeGreaterThan(0);
 
     await user.click(chooseButtons[0]);
-    expect(mockedLockEvent).toHaveBeenCalledWith('abc', undefined, [SLOT_START], {
-      idempotencyKey: `lock:abc:${SLOT_START}`
-    });
+    await waitFor(() =>
+      expect(mockedLockEvent).toHaveBeenCalledWith('abc', undefined, [SLOT_START], {
+        idempotencyKey: `lock:abc:${SLOT_START}`
+      })
+    );
   });
 
   it('waits for enough votes before showing ranked organizer recommendations', async () => {
@@ -1111,7 +1099,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const nudgeCard = await screen.findByTestId('organizer-next-step-card');
     expect(within(nudgeCard).getByText('Get the first vote')).toBeInTheDocument();
-    expect(within(nudgeCard).getByText('Share the poll now to collect the first response.')).toBeInTheDocument();
+    expect(within(nudgeCard).getByText('Share the event now to collect the first response.')).toBeInTheDocument();
     expect(within(nudgeCard).getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
   });
 
@@ -1131,7 +1119,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       renderEventPage('/e/abc');
 
       const nudgeCard = await screen.findByTestId('organizer-next-step-card');
-      expect(within(nudgeCard).getByText('Poll expires soon')).toBeInTheDocument();
+      expect(within(nudgeCard).getByText('Event expires soon')).toBeInTheDocument();
       expect(within(nudgeCard).getByText('2 days left before deletion. Share it again or close voting soon.')).toBeInTheDocument();
       expect(within(nudgeCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
     } finally {
@@ -1350,7 +1338,9 @@ describe('EventPage multi-user + multitasking behavior', () => {
     saveOrganizerToken('abc', 'org-token');
 
     renderEventPage('/e/abc');
-    expect(await screen.findByRole('button', { name: 'Close voting' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(await screen.findByTestId('organizer-share-panel')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Close voting' }));
@@ -1571,7 +1561,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByTestId('final-answer-card')).toBeInTheDocument();
     expect(screen.queryByTestId('locked-organizer-summary-row')).not.toBeInTheDocument();
-    expect(screen.queryByText('Poll status')).not.toBeInTheDocument();
+    expect(screen.queryByText('Event status')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close voting' })).not.toBeInTheDocument();
     expect(screen.getByTestId('organizer-share-panel')).toBeInTheDocument();
     expect(screen.queryByLabelText('Event name')).not.toBeInTheDocument();
@@ -1989,6 +1979,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(await screen.findByTestId('organizer-share-panel')).toBeInTheDocument();
 
     const panel = screen.getByTestId('organizer-share-panel');
     await user.click(within(panel).getAllByRole('button', { name: 'Copy link' })[0]);
@@ -2059,6 +2050,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(await screen.findByTestId('organizer-share-panel')).toBeInTheDocument();
 
     const panel = screen.getByTestId('organizer-share-panel');
     expect(within(panel).getAllByRole('button', { name: 'Copy link' }).length).toBeGreaterThan(0);
@@ -2127,7 +2119,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
-    expect(screen.queryByRole('button', { name: 'Duplicate this poll' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Duplicate this event' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create your own like this' })).not.toBeInTheDocument();
   });
 
@@ -2377,7 +2369,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const href = emailLink.getAttribute('href') || '';
     expect(href.startsWith('mailto:?subject=')).toBe(true);
     const decoded = decodeURIComponent(href);
-    expect(decoded).toContain('Availability poll: Sprint Planning');
+    expect(decoded).toContain('Availability event: Sprint Planning');
     expect(decoded).toContain('/s/abc');
   });
 

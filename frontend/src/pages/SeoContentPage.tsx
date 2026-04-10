@@ -8,10 +8,10 @@ function PromoHeader({ navItems }: { navItems: Array<{ href: string; label: stri
   return (
     <header className="sticky top-0 z-20 border-b border-[#e7eadf] bg-[#fbfaf5]/96 backdrop-blur">
       <div className="mx-auto flex max-w-[1380px] items-center justify-between gap-6 px-4 py-4 sm:px-6 lg:px-10">
-        <Link to="/why-whenwemeet" className="inline-flex items-center gap-3 text-[14px] font-semibold uppercase tracking-[0.08em] text-[#1b241f] no-underline">
+        <a href="/why-whenwemeet" className="inline-flex items-center gap-3 text-[14px] font-semibold uppercase tracking-[0.08em] text-[#1b241f] no-underline">
           <span className="inline-flex h-4 w-4 rounded-full bg-[#f4b512] shadow-[0_0_0_7px_rgba(244,181,18,0.12)]" />
           whenwemeet.io
-        </Link>
+        </a>
         <nav className="hidden items-center gap-8 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600 xl:flex">
           {navItems.map((item) => (
             <a key={item.href} href={item.href} className="no-underline transition hover:text-[#1b241f]">
@@ -393,12 +393,12 @@ export function SeoContentPage() {
             >
               Create event
             </Link>
-            <Link
-              to="/why-whenwemeet"
+            <a
+              href="/why-whenwemeet"
               className="inline-flex h-12 items-center justify-center rounded-[18px] border border-white/20 px-6 text-sm font-semibold uppercase tracking-[0.04em] text-white no-underline"
             >
               About whenwemeet.io
-            </Link>
+            </a>
           </div>
         </Section>
       </div>

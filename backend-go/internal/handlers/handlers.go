@@ -146,6 +146,7 @@ func (h *Handler) Register(r *gin.Engine) {
 		api.PUT("/events/:slug/participants/:participant_id/availability", h.replaceAvailability)
 		api.POST("/events/:slug/participants/:participant_id/hide", h.hideParticipantEvent)
 		api.POST("/events/:slug/lock", h.lockEvent)
+		api.PUT("/events/:slug/lock", h.updateLockedEvent)
 		api.GET("/events/:slug/ics", h.downloadICS)
 	}
 }
@@ -459,6 +460,76 @@ func (h *Handler) lockEvent(c *gin.Context) {
 		origin = baseURL(c)
 	}
 	go h.sendFinalizeNotificationEmails(slug, req.OrganizerToken, origin)
+	c.JSON(http.StatusOK, out)
+}
+
+func (h *Handler) updateLockedEvent(c *gin.Context) {
+	slug := c.Param("slug")
+	var req service.LockEventInput
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
+		return
+	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
+	idempotencyHeader := strings.TrimSpace(c.GetHeader("X-Idempotency-Key"))
+	storeKey := ""
+	if idempotencyHeader != "" {
+		storeKey = strings.Join([]string{
+			"update-lock-event",
+			slug,
+			req.OrganizerToken,
+			idempotencyHeader,
+		}, "|")
+	}
+
+	if storeKey != "" {
+		entry, owner := h.lockIdempotency.begin(storeKey)
+		if !owner {
+			select {
+			case <-c.Request.Context().Done():
+				c.JSON(http.StatusRequestTimeout, gin.H{"error": "request canceled"})
+				return
+			case <-entry.ready:
+			}
+			if entry.statusCode > 0 {
+				c.Data(entry.statusCode, "application/json; charset=utf-8", entry.body)
+				return
+			}
+			c.JSON(http.StatusConflict, gin.H{"error": "idempotent request in failed state"})
+			return
+		}
+		out, err := h.svc.UpdateLockedEvent(c.Request.Context(), slug, req)
+		if err != nil {
+			h.lockIdempotency.abort(storeKey)
+			if err.Error() == "event is not locked" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "event is not locked"})
+				return
+			}
+			h.handleErr(c, err)
+			return
+		}
+		h.streams.Publish(slug)
+		body, marshalErr := json.Marshal(out)
+		if marshalErr != nil {
+			h.lockIdempotency.abort(storeKey)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+			return
+		}
+		h.lockIdempotency.complete(storeKey, http.StatusOK, body)
+		c.Data(http.StatusOK, "application/json; charset=utf-8", body)
+		return
+	}
+
+	out, err := h.svc.UpdateLockedEvent(c.Request.Context(), slug, req)
+	if err != nil {
+		if err.Error() == "event is not locked" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "event is not locked"})
+			return
+		}
+		h.handleErr(c, err)
+		return
+	}
+	h.streams.Publish(slug)
 	c.JSON(http.StatusOK, out)
 }
 

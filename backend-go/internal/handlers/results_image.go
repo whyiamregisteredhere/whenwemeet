@@ -9,7 +9,6 @@ import (
 	"image/png"
 	"net/http"
 	"strings"
-	"time"
 
 	"commontime-go/internal/repository"
 	"commontime-go/internal/service"
@@ -48,18 +47,29 @@ func buildResultsImage(view service.EventView) image.Image {
 	)
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 
-	draw.Draw(img, image.Rect(0, 0, width, height), &image.Uniform{C: color.RGBA{236, 253, 245, 255}}, image.Point{}, draw.Src)
-	draw.Draw(img, image.Rect(24, 24, width-24, height-24), &image.Uniform{C: color.RGBA{255, 255, 255, 255}}, image.Point{}, draw.Src)
+	bg := color.RGBA{248, 250, 252, 255}
+	cardBorder := color.RGBA{226, 232, 240, 255}
+	cardFill := color.RGBA{255, 255, 255, 255}
+	accent := color.RGBA{16, 185, 129, 255}
+	if !view.Event.IsLocked {
+		accent = color.RGBA{2, 132, 199, 255}
+	}
+
+	draw.Draw(img, image.Rect(0, 0, width, height), &image.Uniform{C: bg}, image.Point{}, draw.Src)
+	cardRect := image.Rect(40, 40, width-40, height-40)
+	draw.Draw(img, cardRect, &image.Uniform{C: cardBorder}, image.Point{}, draw.Src)
+	draw.Draw(img, insetRect(cardRect, 2), &image.Uniform{C: cardFill}, image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(cardRect.Min.X, cardRect.Min.Y, cardRect.Max.X, cardRect.Min.Y+6), &image.Uniform{C: accent}, image.Point{}, draw.Src)
 
 	title := strings.TrimSpace(view.Event.Title)
 	if title == "" {
 		if view.Event.IsLocked {
-			title = "whenwemeet.io final answer"
+			title = "Final answer"
 		} else {
-			title = "whenwemeet.io results"
+			title = "Results"
 		}
 	}
-	title = truncateForOG(title, 80)
+	title = truncateForOG(title, 52)
 
 	maxOverlap := 0
 	for _, slot := range view.Heatmap {
@@ -68,34 +78,41 @@ func buildResultsImage(view service.EventView) image.Image {
 		}
 	}
 
-	statusLine, subtitleLine, summaryLine, chartLabel := resultsImageLines(view, maxOverlap)
+	statusLine, summaryLine, chartLabel := resultsImageLines(view, maxOverlap)
+	zoneLabel := strings.TrimSpace(view.Event.EventTimezone)
+	if zoneLabel == "" {
+		zoneLabel = "UTC"
+	}
+	statsLine := fmt.Sprintf("%d responses • %s", len(view.Participants), zoneLabel)
 
-	drawText(img, 64, 110, 2, color.RGBA{15, 23, 42, 255}, title)
-	drawText(img, 64, 170, 1, color.RGBA{14, 116, 144, 255}, statusLine)
-	drawText(img, 64, 205, 1, color.RGBA{71, 85, 105, 255}, formatDateRange(view.Event.StartDate, view.Event.EndDate))
-	drawText(img, 64, 240, 1, color.RGBA{5, 150, 105, 255}, subtitleLine)
-	drawText(img, 64, 275, 1, color.RGBA{5, 150, 105, 255}, summaryLine)
-	drawText(img, 64, 315, 1, color.RGBA{2, 132, 199, 255}, chartLabel)
+	drawText(img, 80, 110, 1, accent, statusLine)
+	drawText(img, 80, 170, 3, color.RGBA{15, 23, 42, 255}, title)
+	drawText(img, 80, 230, 1, color.RGBA{71, 85, 105, 255}, formatDateRange(view.Event.StartDate, view.Event.EndDate))
+	drawText(img, 80, 265, 1, color.RGBA{15, 23, 42, 255}, summaryLine)
+	drawText(img, 80, 295, 1, color.RGBA{100, 116, 139, 255}, statsLine)
+	drawText(img, 80, 325, 1, color.RGBA{2, 132, 199, 255}, chartLabel)
 
-	drawHeatPreview(img, view, image.Rect(64, 340, width-64, 560))
-	drawText(img, 64, 590, 1, color.RGBA{2, 132, 199, 255}, "whenwemeet.io")
+	drawHeatPreview(img, view, image.Rect(80, 340, width-80, 560))
+	drawText(img, 80, 590, 1, color.RGBA{2, 132, 199, 255}, "whenwemeet.io")
 
 	return img
 }
 
-func resultsImageLines(view service.EventView, maxOverlap int) (statusLine string, subtitleLine string, summaryLine string, chartLabel string) {
+func resultsImageLines(view service.EventView, maxOverlap int) (statusLine string, summaryLine string, chartLabel string) {
 	if view.Event.IsLocked {
-		statusLine = fmt.Sprintf("Final answer ready | %d responses", len(view.Participants))
-		subtitleLine = "Final answer card"
+		statusLine = "FINAL ANSWER"
 		summaryLine = lockedSummary(view)
 		chartLabel = "Availability snapshot"
 		return
 	}
 
-	statusLine = fmt.Sprintf("Voting open | %d responses | max overlap %d", len(view.Participants), maxOverlap)
-	subtitleLine = "Participation: " + participationBucket(len(view.Participants))
-	summaryLine = lockedSummary(view)
-	chartLabel = "Result heatmap"
+	statusLine = "VOTING OPEN"
+	summaryLine = bestSlotSummary(view)
+	if maxOverlap > 0 {
+		chartLabel = fmt.Sprintf("Heatmap • max overlap %d", maxOverlap)
+	} else {
+		chartLabel = "Heatmap"
+	}
 	return
 }
 
@@ -119,12 +136,13 @@ func lockedSummary(view service.EventView) string {
 	}
 
 	first := lockedStarts[0]
-	firstTS, err := time.Parse(time.RFC3339, first)
-	if err != nil {
-		return "Final slots selected"
-	}
+	firstLabel := formatOGSlotRange(first, view.Event.SlotDurationMins, view.Event.EventTimezone)
 	if len(lockedStarts) == 1 {
-		return "Final slot: " + firstTS.UTC().Format("Jan 2 15:04 UTC")
+		return "Final time: " + firstLabel
 	}
-	return fmt.Sprintf("Final slots: %s (+%d more)", firstTS.UTC().Format("Jan 2 15:04 UTC"), len(lockedStarts)-1)
+	return fmt.Sprintf("Final times: %s (+%d more)", firstLabel, len(lockedStarts)-1)
+}
+
+func insetRect(rect image.Rectangle, inset int) image.Rectangle {
+	return image.Rect(rect.Min.X+inset, rect.Min.Y+inset, rect.Max.X-inset, rect.Max.Y-inset)
 }

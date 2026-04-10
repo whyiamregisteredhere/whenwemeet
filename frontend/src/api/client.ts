@@ -333,6 +333,27 @@ export function lockEvent(
   });
 }
 
+export function updateLockedEvent(
+  slug: string,
+  organizerToken: string | undefined,
+  slotStartsUTC: string[],
+  options?: { idempotencyKey?: string }
+): Promise<{ event: { locked_slot_start_utc: string | null; locked_slot_end_utc: string | null; locked_slot_start_utc_list?: string[]; is_locked: boolean } }> {
+  const headers: Record<string, string> = {};
+  const idempotencyKey = options?.idempotencyKey?.trim();
+  if (idempotencyKey) {
+    headers['X-Idempotency-Key'] = idempotencyKey;
+  }
+  return request(`/api/events/${slug}/lock`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      ...(organizerToken ? { organizer_token: organizerToken } : {}),
+      slot_start_utc_list: slotStartsUTC
+    })
+  });
+}
+
 export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}): Promise<DuplicateEventResponse> {
   return request(`/api/events/${slug}/duplicate`, {
     method: 'POST',

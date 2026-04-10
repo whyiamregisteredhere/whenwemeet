@@ -141,6 +141,7 @@ type EventRepository interface {
 	IsParticipantEventHidden(ctx context.Context, participantID string, eventID string) (bool, error)
 	GetLockedSlots(ctx context.Context, eventID string) ([]LockedSlot, error)
 	LockEvent(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error)
+	UpdateLockedSlots(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error)
 	UpsertCalendarConnection(ctx context.Context, in UpsertCalendarConnectionInput) (CalendarConnection, error)
 	ListCalendarConnections(ctx context.Context, eventID string) ([]CalendarConnection, error)
 	GetCalendarConnection(ctx context.Context, eventID string, provider string) (CalendarConnection, error)
@@ -854,6 +855,142 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		CreatedAt:              createdAt,
 		ExpiresAt:              expiresAt,
 		LastAccessedAt:         lastAccessedAt,
+	}, nil
+}
+
+func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organizerTokenHash string, slots []LockedSlot) (models.Event, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return models.Event{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	var eventID string
+	var eventType string
+	var tz string
+	var allowIfNeeded bool
+	var anonymousMode bool
+	var title string
+	var backgroundImageDataURL string
+	var startDate string
+	var endDate string
+	var dailyStart string
+	var dailyEnd string
+	var slotDurationMins int
+	var accessPasscodeHash string
+	var createdAt time.Time
+	var expiresAt time.Time
+	var lastAccessedAt time.Time
+
+	err = tx.QueryRow(ctx, `
+			SELECT id, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
+				start_date::text, end_date::text, daily_start_time::text, daily_end_time::text, slot_duration_minutes,
+				created_at, expires_at, last_accessed_at, access_passcode_hash
+			FROM events
+			WHERE slug = $1 AND organizer_token_hash = $2
+		FOR UPDATE
+	`, slug, organizerTokenHash).Scan(
+		&eventID,
+		&title,
+		&backgroundImageDataURL,
+		&eventType,
+		&tz,
+		&allowIfNeeded,
+		&anonymousMode,
+		&startDate,
+		&endDate,
+		&dailyStart,
+		&dailyEnd,
+		&slotDurationMins,
+		&createdAt,
+		&expiresAt,
+		&lastAccessedAt,
+		&accessPasscodeHash,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.Event{}, ErrUnauthorized
+		}
+		return models.Event{}, err
+	}
+
+	var newLockedStart any = nil
+	var newLockedEnd any = nil
+	if len(slots) > 0 {
+		firstStart, err := time.Parse(time.RFC3339, slots[0].SlotStartUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot start")
+		}
+		firstEnd, err := time.Parse(time.RFC3339, slots[0].SlotEndUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot end")
+		}
+		newLockedStart = firstStart.UTC()
+		newLockedEnd = firstEnd.UTC()
+	}
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE events
+		SET is_locked = TRUE, locked_slot_start_utc = $2, locked_slot_end_utc = $3
+		WHERE id = $1
+	`, eventID, newLockedStart, newLockedEnd); err != nil {
+		return models.Event{}, err
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM event_locked_slots WHERE event_id = $1`, eventID); err != nil {
+		return models.Event{}, err
+	}
+
+	for _, slot := range slots {
+		start, err := time.Parse(time.RFC3339, slot.SlotStartUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot start")
+		}
+		end, err := time.Parse(time.RFC3339, slot.SlotEndUTC)
+		if err != nil {
+			return models.Event{}, fmt.Errorf("invalid locked slot end")
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO event_locked_slots (event_id, slot_start_utc, slot_end_utc)
+			VALUES ($1, $2, $3)
+		`, eventID, start.UTC(), end.UTC()); err != nil {
+			return models.Event{}, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return models.Event{}, err
+	}
+
+	var startPtr *string
+	var endPtr *string
+	if len(slots) > 0 {
+		startStr := slots[0].SlotStartUTC
+		endStr := slots[0].SlotEndUTC
+		startPtr = &startStr
+		endPtr = &endStr
+	}
+	return models.Event{
+		ID:                     eventID,
+		Slug:                   slug,
+		Title:                  title,
+		BackgroundImageDataURL: backgroundImageDataURL,
+		EventType:              eventType,
+		EventTimezone:          tz,
+		SlotDurationMins:       slotDurationMins,
+		AllowIfNeeded:          allowIfNeeded,
+		AnonymousMode:          anonymousMode,
+		StartDate:              startDate,
+		EndDate:                endDate,
+		DailyStartTime:         dailyStart,
+		DailyEndTime:           dailyEnd,
+		IsLocked:               true,
+		LockedSlotStartUTC:     startPtr,
+		LockedSlotEndUTC:       endPtr,
+		CreatedAt:              createdAt,
+		ExpiresAt:              expiresAt,
+		LastAccessedAt:         lastAccessedAt,
+		AccessPasscodeHash:     accessPasscodeHash,
 	}, nil
 }
 

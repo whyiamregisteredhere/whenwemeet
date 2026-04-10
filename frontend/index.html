@@ -8,6 +8,9 @@
       content="Find a time that works across timezones with a shared visual schedule. whenwemeet.io makes planning fast and simple."
     />
     <meta name="robots" content="index,follow" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <link rel="canonical" href="https://whenwemeet.io/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="whenwemeet.io" />
@@ -23,8 +26,7 @@
       name="twitter:description"
       content="Find a time that works across timezones with a shared visual schedule. whenwemeet.io makes planning fast and simple."
     />
-    <link rel="preconnect" href="https://www.googletagmanager.com" />
-    <link rel="preconnect" href="https://www.google-analytics.com" />
+    <meta name="theme-color" content="#f6f7f3" />
     <title>whenwemeet.io</title>
     <script type="application/ld+json">
       {
@@ -35,18 +37,409 @@
         "description": "Find a time that works across timezones with a shared visual schedule. whenwemeet.io makes planning fast and simple."
       }
     </script>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-MVEGT1MXY4"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f7f3;
+        --surface: rgba(255, 255, 255, 0.97);
+        --soft: rgba(217, 238, 229, 0.32);
+        --ink: #132320;
+        --muted: #5f716c;
+        --line: rgba(148, 163, 184, 0.24);
+        --line-strong: rgba(148, 163, 184, 0.34);
+        --accent: #0f766e;
+        --font:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
 
-      gtag('config', 'G-MVEGT1MXY4');
-    </script>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: var(--font);
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 8% 12%, rgba(15, 118, 110, 0.08), transparent 34%),
+          radial-gradient(circle at 92% 4%, rgba(217, 238, 229, 0.5), transparent 30%),
+          var(--bg);
+      }
+
+      .boot-app {
+        width: min(100%, 86rem);
+        margin: 0 auto;
+        padding: 1rem;
+      }
+
+      .boot-wrap {
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      .boot-header {
+        padding: 0.2rem 0.25rem 0.45rem;
+      }
+
+      .boot-brand {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .boot-brand::before {
+        content: "";
+        width: 0.9rem;
+        height: 0.9rem;
+        border-radius: 999px;
+        background: var(--accent);
+        box-shadow: 0 0 0 0.42rem rgba(15, 118, 110, 0.14);
+      }
+
+      .boot-title {
+        margin: 0.55rem 0 0;
+        max-width: 12ch;
+        font-size: clamp(2rem, 8vw, 2.65rem);
+        line-height: 0.98;
+        letter-spacing: -0.04em;
+      }
+
+      .boot-body {
+        margin: 0.45rem 0 0;
+        max-width: 40rem;
+        font-size: 0.96rem;
+        line-height: 1.7;
+        color: var(--muted);
+      }
+
+      .boot-meta {
+        margin: 0.45rem 0 0;
+        font-size: 0.84rem;
+        color: var(--muted);
+      }
+
+      .boot-form {
+        display: grid;
+        gap: 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: 1.55rem;
+        background: var(--surface);
+        box-shadow: 0 16px 36px rgba(20, 47, 42, 0.08);
+        padding: 0.9rem;
+      }
+
+      .boot-hint {
+        margin: 0;
+        font-size: 0.74rem;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+
+      .boot-form-grid {
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      .boot-field {
+        display: grid;
+        gap: 0.35rem;
+      }
+
+      .boot-label {
+        font-size: 0.82rem;
+        font-weight: 600;
+      }
+
+      .boot-input,
+      .boot-chip,
+      .boot-day-pill,
+      .boot-button {
+        border: 1px solid var(--line-strong);
+        background: #fff;
+      }
+
+      .boot-input {
+        min-height: 2.8rem;
+        border-radius: 0.9rem;
+      }
+
+      .boot-type-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem;
+      }
+
+      .boot-chip {
+        min-height: 2.8rem;
+        border-radius: 0.9rem;
+      }
+
+      .boot-chip--active,
+      .boot-button {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+
+      .boot-days {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+      }
+
+      .boot-day-pill {
+        min-width: 5.4rem;
+        min-height: 2.2rem;
+        border-radius: 999px;
+      }
+
+      .boot-grid-panel {
+        display: grid;
+        gap: 0.55rem;
+        padding: 0.75rem;
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        background: #fff;
+      }
+
+      .boot-grid-row {
+        display: grid;
+        grid-template-columns: 3.25rem repeat(4, minmax(0, 1fr));
+        gap: 0.45rem;
+        align-items: center;
+      }
+
+      .boot-grid-time {
+        height: 0.8rem;
+        width: 2rem;
+        border-radius: 999px;
+        background: rgba(95, 113, 108, 0.18);
+      }
+
+      .boot-grid-cell {
+        min-height: 2rem;
+        border: 1px solid var(--line);
+        border-radius: 0.65rem;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(246, 247, 243, 0.96));
+      }
+
+      .boot-grid-cell--selected {
+        border-color: rgba(15, 118, 110, 0.34);
+        background: rgba(217, 238, 229, 0.64);
+      }
+
+      .boot-sticky {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        padding: 0.8rem;
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        background: rgba(255, 255, 255, 0.98);
+      }
+
+      .boot-details {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.95rem 1rem;
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        background: rgba(255, 255, 255, 0.98);
+        box-shadow: 0 8px 22px rgba(20, 47, 42, 0.05);
+      }
+
+      .boot-summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      .boot-summary::before {
+        content: "▾";
+      }
+
+      .boot-footnote {
+        font-size: 0.74rem;
+        color: var(--muted);
+      }
+
+      .boot-button {
+        min-height: 3rem;
+        border-radius: 0.95rem;
+      }
+
+      @media (min-width: 48rem) {
+        .boot-app {
+          padding: 1.25rem 1.5rem;
+        }
+
+        .boot-header {
+          display: flex;
+          align-items: end;
+          justify-content: space-between;
+          gap: 1rem;
+        }
+
+        .boot-meta {
+          margin: 0;
+          text-align: right;
+          white-space: nowrap;
+        }
+
+        .boot-form {
+          padding: 1rem;
+        }
+
+        .boot-form-grid {
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr) minmax(0, 1fr) 150px minmax(0, 0.9fr);
+          align-items: end;
+        }
+
+        .boot-grid-panel {
+          padding: 0.9rem;
+        }
+
+        .boot-grid-row {
+          grid-template-columns: 3.5rem repeat(4, minmax(0, 1fr));
+        }
+
+        .boot-sticky {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+        }
+      }
+    </style>
   </head>
   <body class="bg-canvas">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <main class="boot-app">
+        <div class="boot-wrap">
+          <header class="boot-header">
+            <div>
+              <div class="boot-brand">whenwemeet.io</div>
+              <h1 class="boot-title">Create event</h1>
+              <p class="boot-body">Pick the basics, choose times, and share one link.</p>
+            </div>
+            <p class="boot-meta">No signup • Share one link after create</p>
+          </header>
+
+          <section class="boot-form" aria-label="Application loading">
+            <p class="boot-hint">Title is optional. Pick the basics, then choose meeting times.</p>
+
+            <div class="boot-form-grid" aria-hidden="true">
+              <div class="boot-field">
+                <span class="boot-label">Title (optional)</span>
+                <div class="boot-input"></div>
+              </div>
+              <div class="boot-field">
+                <span class="boot-label">Event type</span>
+                <div class="boot-type-grid">
+                  <div class="boot-chip"></div>
+                  <div class="boot-chip boot-chip--active"></div>
+                </div>
+              </div>
+              <div class="boot-field">
+                <span class="boot-label">Timezone</span>
+                <div class="boot-input"></div>
+              </div>
+              <div class="boot-field">
+                <span class="boot-label">Length</span>
+                <div class="boot-input"></div>
+              </div>
+              <div class="boot-field">
+                <span class="boot-label">Day</span>
+                <div class="boot-input"></div>
+              </div>
+            </div>
+
+            <div class="boot-days" aria-hidden="true">
+              <div class="boot-day-pill"></div>
+              <div class="boot-day-pill"></div>
+            </div>
+
+            <div class="boot-field">
+              <span class="boot-label">Choose meeting times</span>
+              <p class="boot-hint">Set start and end, then click the times that could work.</p>
+              <div class="boot-grid-panel" aria-hidden="true">
+                <div class="boot-grid-row">
+                  <div class="boot-grid-time"></div>
+                  <div class="boot-grid-cell boot-grid-cell--selected"></div>
+                  <div class="boot-grid-cell"></div>
+                  <div class="boot-grid-cell boot-grid-cell--selected"></div>
+                  <div class="boot-grid-cell"></div>
+                </div>
+                <div class="boot-grid-row">
+                  <div class="boot-grid-time"></div>
+                  <div class="boot-grid-cell"></div>
+                  <div class="boot-grid-cell boot-grid-cell--selected"></div>
+                  <div class="boot-grid-cell"></div>
+                  <div class="boot-grid-cell boot-grid-cell--selected"></div>
+                </div>
+                <div class="boot-grid-row">
+                  <div class="boot-grid-time"></div>
+                  <div class="boot-grid-cell"></div>
+                  <div class="boot-grid-cell"></div>
+                  <div class="boot-grid-cell boot-grid-cell--selected"></div>
+                  <div class="boot-grid-cell"></div>
+                </div>
+                <div class="boot-grid-row">
+                  <div class="boot-grid-time"></div>
+                  <div class="boot-grid-cell"></div>
+                  <div class="boot-grid-cell boot-grid-cell--selected"></div>
+                  <div class="boot-grid-cell"></div>
+                  <div class="boot-grid-cell"></div>
+                </div>
+              </div>
+            </div>
+
+            <section class="boot-details" aria-hidden="true">
+              <div class="boot-summary">Advanced settings</div>
+              <div aria-hidden="true" style="color: var(--muted)">▾</div>
+            </section>
+
+            <div class="boot-sticky" aria-hidden="true">
+              <div class="boot-footnote">Times selected: 0</div>
+              <div class="boot-button"></div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <noscript>
+      <main class="boot-app">
+        <section class="boot-form">
+          <div class="boot-brand">whenwemeet.io</div>
+          <h1 class="boot-title">Create event</h1>
+          <p class="boot-body">
+            This page needs JavaScript for the interactive planner. You can still read why the product exists at
+            <a href="/why-whenwemeet">/why-whenwemeet</a>.
+          </p>
+        </section>
+      </main>
+    </noscript>
+    <script type="module">
+      const bootApp = () => import('/src/main.tsx');
+      if ('requestIdleCallback' in window) {
+        requestAnimationFrame(() => {
+          window.requestIdleCallback(() => {
+            void bootApp();
+          }, { timeout: 1500 });
+        });
+      } else {
+        window.setTimeout(() => {
+          void bootApp();
+        }, 600);
+      }
+    </script>
   </body>
 </html>

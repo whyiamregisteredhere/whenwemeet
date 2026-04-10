@@ -537,6 +537,37 @@ func (r *handlersFakeRepo) LockEvent(_ context.Context, slug string, organizerTo
 	return ev, nil
 }
 
+func (r *handlersFakeRepo) UpdateLockedSlots(_ context.Context, slug string, organizerTokenHash string, slots []repository.LockedSlot) (models.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	ev, ok := r.eventBySlug[slug]
+	if !ok {
+		return models.Event{}, repository.ErrNotFound
+	}
+	if r.organizerHashBySlug[slug] != organizerTokenHash {
+		return models.Event{}, repository.ErrUnauthorized
+	}
+
+	ev.IsLocked = true
+	ev.LockedSlotStartUTCList = make([]string, 0, len(slots))
+	for _, slot := range slots {
+		ev.LockedSlotStartUTCList = append(ev.LockedSlotStartUTCList, slot.SlotStartUTC)
+	}
+	if len(slots) > 0 {
+		start := slots[0].SlotStartUTC
+		end := slots[0].SlotEndUTC
+		ev.LockedSlotStartUTC = &start
+		ev.LockedSlotEndUTC = &end
+	} else {
+		ev.LockedSlotStartUTC = nil
+		ev.LockedSlotEndUTC = nil
+	}
+	r.lockedSlotsByEventID[ev.ID] = slots
+	r.eventBySlug[slug] = ev
+	return ev, nil
+}
+
 func handlersCalendarConnectionKey(eventID string, provider string) string {
 	return eventID + "|" + strings.ToLower(strings.TrimSpace(provider))
 }
@@ -1890,16 +1921,16 @@ func TestSharePage_RendersOGTagsAndRedirect(t *testing.T) {
 	if !strings.Contains(body, `property="og:image"`) || !strings.Contains(body, "/og/events/") {
 		t.Fatalf("expected og:image metadata, body=%s", body)
 	}
-	if !strings.Contains(body, `window.setTimeout`) || !strings.Contains(body, expectedRedirect) {
-		t.Fatalf("expected delayed redirect to %s, body=%s", expectedRedirect, body)
+	if !strings.Contains(body, `window.location.replace`) || !strings.Contains(body, expectedRedirect) {
+		t.Fatalf("expected immediate redirect to %s, body=%s", expectedRedirect, body)
 	}
-	if !strings.Contains(body, "Opening poll now") {
-		t.Fatalf("expected share landing copy in body=%s", body)
+	if !strings.Contains(body, "Redirecting to the event now") {
+		t.Fatalf("expected redirect helper copy in body=%s", body)
 	}
-	if !strings.Contains(body, "Open poll and vote") {
+	if !strings.Contains(body, "Continue to event") {
 		t.Fatalf("expected share CTA copy in body=%s", body)
 	}
-	if !strings.Contains(body, "Vote in your local time") {
+	if !strings.Contains(body, "Open the event and vote in your local time") {
 		t.Fatalf("expected local-time reassurance in share page body=%s", body)
 	}
 	if !strings.Contains(body, `name="robots"`) || !strings.Contains(body, `noindex,nofollow,noarchive`) {
@@ -1961,7 +1992,7 @@ func TestSharePage_LockedPollIncludesFinalAnswerSummary(t *testing.T) {
 	if !strings.Contains(body, "Final answer: Sat Jan 10 09:00-09:30.") {
 		t.Fatalf("expected final answer summary in share page, body=%s", body)
 	}
-	if !strings.Contains(body, "View final answer") {
+	if !strings.Contains(body, "Continue to final answer") {
 		t.Fatalf("expected final answer CTA, body=%s", body)
 	}
 	if !strings.Contains(body, "add it to calendar") {
@@ -2047,14 +2078,11 @@ func TestResultsImageLines_UsesFinalAnswerCopyForLockedEvents(t *testing.T) {
 		Participants: []models.Participant{{ID: "p-1"}},
 	}
 
-	statusLine, subtitleLine, summaryLine, chartLabel := resultsImageLines(view, 3)
-	if statusLine != "Final answer ready | 1 responses" {
+	statusLine, summaryLine, chartLabel := resultsImageLines(view, 3)
+	if statusLine != "FINAL ANSWER" {
 		t.Fatalf("unexpected locked status line: %q", statusLine)
 	}
-	if subtitleLine != "Final answer card" {
-		t.Fatalf("unexpected locked subtitle line: %q", subtitleLine)
-	}
-	if !strings.Contains(summaryLine, "Final slot:") {
+	if !strings.Contains(summaryLine, "Final time:") {
 		t.Fatalf("expected final slot summary, got %q", summaryLine)
 	}
 	if chartLabel != "Availability snapshot" {

@@ -24,6 +24,7 @@ type sharePageTemplateData struct {
 	OGURL        string
 	OGImageURL   string
 	RedirectURL  string
+	ImmediateRedirect bool
 	Robots       string
 }
 
@@ -47,44 +48,27 @@ var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctyp
     <meta name="twitter:description" content="{{ .Description }}" />
     <meta name="twitter:image" content="{{ .OGImageURL }}" />
     <meta name="twitter:url" content="{{ .OGURL }}" />
-    <noscript>
+    {{ if .ImmediateRedirect }}
       <meta http-equiv="refresh" content="0;url={{ .RedirectURL }}" />
-    </noscript>
+      <script>window.location.replace('{{ .RedirectURL | js }}');</script>
+    {{ end }}
   </head>
   <body style="background:#f3f8f6; color:#0f172a;">
-    <main style="font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 48px auto; max-width: 640px; padding: 0 16px;">
-      <section style="background:white; border:1px solid #cceadc; border-radius:20px; box-shadow:0 20px 50px rgba(15,23,42,0.08); padding:28px;">
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px;">
-          <span style="display:inline-flex; align-items:center; padding:6px 10px; border-radius:999px; border:1px solid #a7f3d0; background:#ecfdf5; color:#047857; font-size:12px; font-weight:700;">
-            {{ .StatusLine }}
-          </span>
-          <span style="display:inline-flex; align-items:center; padding:6px 10px; border-radius:999px; border:1px solid #dbeafe; background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:700;">
-            whenwemeet.io
-          </span>
-        </div>
-        <h1 style="font-size: 30px; line-height:1.1; margin: 0 0 12px;">{{ .Title }}</h1>
-        <p style="font-size: 16px; line-height: 1.6; color: #334155; margin: 0 0 18px;">{{ .Description }}</p>
-        <div style="display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); margin:0 0 22px;">
-          {{ range .Facts }}
-            <div style="border:1px solid #dcefe5; border-radius:14px; background:#f8fffb; padding:12px 14px; font-size:13px; line-height:1.5; color:#334155;">
-              {{ . }}
-            </div>
-          {{ end }}
-        </div>
-        <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
-          <a href="{{ .RedirectURL }}" style="display:inline-block; padding:12px 16px; background:#059669; color:white; border-radius:10px; text-decoration:none; font-weight:700;">
-            {{ .CTALabel }}
-          </a>
-          <span style="font-size:13px; line-height:1.5; color:#475569;">{{ .HelperLine }}</span>
-        </div>
-        <p style="margin-top:14px; color:#64748b; font-size:12px;">Opening poll now...</p>
+    <main style="font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 48px auto; max-width: 560px; padding: 0 16px;">
+      <section style="background:white; border:1px solid #dcefe5; border-radius:18px; box-shadow:0 20px 50px rgba(15,23,42,0.08); padding:24px;">
+        <p style="margin:0 0 10px; font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#0f766e;">{{ .StatusLine }}</p>
+        <h1 style="font-size: 28px; line-height:1.08; margin: 0 0 10px;">{{ .Title }}</h1>
+        <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 16px;">{{ .Description }}</p>
+        {{ if .ImmediateRedirect }}
+          <p style="margin:0 0 14px; font-size:13px; line-height:1.5; color:#475569;">{{ .HelperLine }}</p>
+        {{ else }}
+          <p style="margin:0 0 14px; font-size:13px; line-height:1.5; color:#475569;">{{ .HelperLine }}</p>
+        {{ end }}
+        <a href="{{ .RedirectURL }}" style="display:inline-block; padding:12px 16px; background:#059669; color:white; border-radius:10px; text-decoration:none; font-weight:700;">
+          {{ .CTALabel }}
+        </a>
       </section>
     </main>
-    <script>
-      window.setTimeout(function () {
-        window.location.replace('{{ .RedirectURL | js }}');
-      }, 1200);
-    </script>
   </body>
 </html>`))
 
@@ -102,37 +86,29 @@ func (h *Handler) sharePage(c *gin.Context) {
 
 	status := http.StatusOK
 	data := sharePageTemplateData{
-		Title:        "whenwemeet.io poll",
-		Description:  "Find a time that works across timezones in minutes. Vote in your local time with one shared link.",
+		Title:        "whenwemeet.io event",
+		Description:  "Find a time that works across timezones in minutes. Open the event and vote in your local time.",
 		StatusLine:   "Voting open",
-		CTALabel:     "Open poll and vote",
-		HelperLine:   "No sign-up required for participants.",
-		Facts: []string{
-			"Vote in your local time.",
-			"Share one link with the whole group.",
-			"Close with one clear final answer.",
-		},
+		CTALabel:     "Continue to event",
+		HelperLine:   "Redirecting to the event now. If nothing happens, continue manually.",
 		CanonicalURL: canonicalURL,
 		OGURL:        canonicalURL,
 		OGImageURL:   ogImageURL,
 		RedirectURL:  redirectURL,
+		ImmediateRedirect: true,
 		Robots:       "noindex,nofollow,noarchive",
 	}
 
 	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", "", "expanded")
 	if err != nil {
-		data.Title = "Poll unavailable | whenwemeet.io"
-		data.Description = "This poll link is no longer available."
+		data.Title = "Event unavailable | whenwemeet.io"
+		data.Description = "This event link is no longer available."
 		data.StatusLine = "Unavailable"
-		data.CTALabel = "Create new poll"
+		data.CTALabel = "Create new event"
 		data.HelperLine = "This link may have expired or been deleted."
-		data.Facts = []string{
-			"Create a fresh poll in minutes.",
-			"Share one link with participants.",
-			"Vote in local time by default.",
-		}
 		data.Robots = "noindex,nofollow,noarchive"
 		data.RedirectURL = base + "/"
+		data.ImmediateRedirect = false
 		if errors.Is(err, repository.ErrNotFound) {
 			status = http.StatusNotFound
 		} else {
@@ -141,7 +117,7 @@ func (h *Handler) sharePage(c *gin.Context) {
 	} else {
 		title := strings.TrimSpace(view.Event.Title)
 		if title == "" {
-			title = "whenwemeet.io poll"
+			title = "whenwemeet.io event"
 		}
 		data.Title = fmt.Sprintf("%s | whenwemeet.io", title)
 
@@ -154,26 +130,16 @@ func (h *Handler) sharePage(c *gin.Context) {
 		if view.Event.IsLocked {
 			data.StatusLine = fmt.Sprintf("%s · Final answer ready", modeLabel)
 			data.Description = fmt.Sprintf("Final answer: %s. Open to view it in your timezone and add it to calendar.", finalizedSlotSummary(view))
-			data.CTALabel = "View final answer"
-			data.HelperLine = "Open the final answer now, then share it with the group."
-			data.Facts = []string{
-				"See the final answer in your timezone.",
-				"Add the final slot to calendar.",
-				"Share one clean answer with the group.",
-			}
+			data.CTALabel = "Continue to final answer"
+			data.HelperLine = "Redirecting to the final answer now. If nothing happens, continue manually."
 		} else {
 			data.StatusLine = fmt.Sprintf("%s · Voting open", modeLabel)
 			if participantCount > 0 {
 				data.Description = fmt.Sprintf("%d people already responded. Add your availability in your local time in one tap.", participantCount)
 			} else {
-				data.Description = "Vote in your local time with one shared link. No sign-up required for participants."
+				data.Description = "Open the event and vote in your local time. No sign-up required for participants."
 			}
-			data.HelperLine = "Open the poll now and vote in your local time."
-			data.Facts = []string{
-				"Vote in your local time.",
-				"No sign-up required for participants.",
-				"One shared link keeps the group aligned.",
-			}
+			data.HelperLine = "Redirecting to the event now. If nothing happens, continue manually."
 		}
 	}
 

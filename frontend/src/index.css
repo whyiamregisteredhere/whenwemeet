@@ -1,11 +1,19 @@
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=Space+Grotesk:wght@400;500;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
   color-scheme: light;
+}
+
+@media (min-width: 768px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    overflow-y: scroll;
+  }
 }
 
 body {
@@ -270,6 +278,25 @@ html.dark .legend-chip .legend-dot {
 
 html.dark .shadow-panel {
   box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55) !important;
+}
+
+@keyframes highlight-date {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45);
+  }
+  60% {
+    transform: scale(1.03);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.12);
+  }
+}
+
+.animate-highlight-date {
+  animation: highlight-date 500ms ease-out;
 }
 
 /* Timezone picker: keep solid colors and strong contrast (no gradients). */

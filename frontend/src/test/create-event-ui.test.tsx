@@ -18,7 +18,7 @@ import {
   saveOrganizerEvent,
   saveParticipantEvent
 } from '../lib/sessionStore';
-import * as timezoneLib from '../lib/timezone';
+import * as timezoneLib from '../lib/timezone-detect';
 
 const mockedTrackEvent = vi.mocked(trackEvent);
 
@@ -78,16 +78,16 @@ function revealSecondaryCreateAids() {
   });
 }
 
+function toISODate(value: Date) {
+  return value.toISOString().slice(0, 10);
+}
+
 async function openMoreOptions(user: ReturnType<typeof userEvent.setup>) {
-  const summary = screen.getByText('Advanced settings');
-  const details = summary.closest('details') as HTMLDetailsElement | null;
-  if (!details) {
-    throw new Error('Advanced settings details was not rendered');
+  const toggle = screen.getByRole('button', { name: 'Advanced settings' });
+  if (toggle.getAttribute('aria-expanded') !== 'true') {
+    await user.click(toggle);
   }
-  if (!details.open) {
-    await user.click(summary);
-  }
-  return details;
+  return toggle;
 }
 
 async function switchPlanningMode(user: ReturnType<typeof userEvent.setup>, _mode: 'Simple' | 'Advanced') {
@@ -254,9 +254,16 @@ describe('CreateEventPage UI behavior', () => {
     expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
   });
 
-  it('marks the heavy create-grid panel with deferred rendering hints', async () => {
+  it('marks the heavy create-grid panel with deferred rendering hints on mobile', async () => {
+    stubMatchMediaByQuery((query) => query.includes('max-width: 768px'));
     renderCreatePage();
     expect(await screen.findByTestId('proposed-slots-grid-panel')).toHaveClass('defer-render');
+  });
+
+  it('renders the availability grid immediately on desktop', async () => {
+    renderCreatePage();
+    expect(screen.queryByTestId('proposed-slots-grid-panel')).not.toBeInTheDocument();
+    expect(await screen.findByText('Earliest start time')).toBeInTheDocument();
   });
 
   it('keeps advanced mode functional without showing template library UI', async () => {
@@ -278,15 +285,30 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'One-time' }));
 
-    expect(screen.getByRole('button', { name: 'Add day' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add another date' })).toBeInTheDocument();
     expect(screen.queryByText('Repeat on')).not.toBeInTheDocument();
+  });
+
+  it('keeps event type guidance separate from the top control rows', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    expect(screen.getByTestId('create-primary-fields-row')).toBeInTheDocument();
+    expect(screen.getByTestId('create-scheduling-basics-row')).toBeInTheDocument();
+    expect(screen.getByTestId('event-type-guidance')).toHaveTextContent(
+      'One-time is for specific dates. Recurring is for the same weekly pattern.'
+    );
+    expect(screen.queryByText(/Use one-time for one or several specific dates/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Recurring' }));
+    expect(screen.getByTestId('create-scheduling-basics-row').className).toContain('lg:grid-cols-[minmax(0,1fr)_150px]');
   });
 
   it('sends anonymous_mode=true when anonymous voting is enabled', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
-    expect(screen.getByLabelText('Allow anonymous voting (name not required)')).not.toBeVisible();
+    expect(screen.queryByLabelText('Allow anonymous voting (name not required)')).not.toBeInTheDocument();
     await switchPlanningMode(user, 'Advanced');
     expect(screen.getByLabelText('Allow anonymous voting (name not required)')).toBeVisible();
 
@@ -378,8 +400,10 @@ describe('CreateEventPage UI behavior', () => {
   it('keeps the primary create flow english-first without a language selector', () => {
     renderCreatePage();
     expect(screen.queryByLabelText('Language')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Create a poll' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Create event' })[0]).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create event' })).toBeInTheDocument();
+    expect(screen.getByText('Event type')).toBeInTheDocument();
+    expect(screen.getAllByText('Choose meeting times').length).toBeGreaterThan(0);
   });
 
   it('shows organizer restore link only after event creation without manual restore fields', async () => {
@@ -449,8 +473,8 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     expect(screen.getByLabelText('Event length')).toBeInTheDocument();
-    expect(screen.getByLabelText('Hours')).not.toBeVisible();
-    expect(screen.getByLabelText('Minutes')).not.toBeVisible();
+    expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Minutes')).not.toBeInTheDocument();
 
     await switchPlanningMode(user, 'Advanced');
     expect(screen.getByLabelText('Hours')).toBeVisible();
@@ -510,7 +534,7 @@ describe('CreateEventPage UI behavior', () => {
 
     renderCreatePage();
     revealSecondaryCreateAids();
-    fireEvent.click(screen.getByText(/Recent polls/));
+    fireEvent.click(screen.getByText(/Your events/));
 
     expect(screen.getAllByText('Team Sync').length).toBe(1);
     expect(screen.queryByText(/Events you joined|My votes/)).not.toBeInTheDocument();
@@ -550,7 +574,7 @@ describe('CreateEventPage UI behavior', () => {
 
     renderCreatePage();
     revealSecondaryCreateAids();
-    fireEvent.click(screen.getByText(/Recent polls/));
+    fireEvent.click(screen.getByText(/Your events/));
     expect(screen.getByText('Team Sync')).toBeInTheDocument();
 
     saveOrganizerEvent({
@@ -587,50 +611,40 @@ describe('CreateEventPage UI behavior', () => {
 
     renderCreatePage();
     revealSecondaryCreateAids();
-    fireEvent.click(screen.getByText(/Recent polls/));
+    fireEvent.click(screen.getByText(/Your events/));
 
     expect(screen.getAllByText(longTitle).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Open' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: 'Delete' }).length).toBeGreaterThan(0);
   });
 
-  it('shows support contact email on create page', () => {
+  it('keeps the create flow free of footer meta links', () => {
     renderCreatePage();
 
-    expect(screen.getByText(/whenwemeet\.io is free forever/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Feedback' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:000yube@gmail.com');
-    expect(screen.getByRole('link', { name: 'About' })).toBeInTheDocument();
+    expect(screen.queryByText(/whenwemeet\.io is free forever/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Contact' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'About' })).not.toBeInTheDocument();
   });
 
-  it('opens and submits footer feedback on create page', async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi.spyOn(globalThis, 'fetch');
+  it('labels the one-time date input as date', () => {
     renderCreatePage();
 
-    await user.click(screen.getByRole('button', { name: 'Feedback' }));
-    expect(screen.getByRole('dialog', { name: 'Send feedback' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('radio', { name: 'Something was confusing' }));
-    await user.click(screen.getByRole('button', { name: 'Send feedback' }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Send feedback' })).not.toBeInTheDocument();
-    });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/feedback'),
-      expect.objectContaining({ method: 'POST' })
-    );
+    expect(screen.getByLabelText('Date')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Day')).not.toBeInTheDocument();
   });
 
   it('updates event timezone and closes picker after selection', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Timezone' })).toHaveAttribute('aria-haspopup', 'dialog');
+    });
+
     const timezoneTrigger = screen.getByRole('button', { name: 'Timezone' });
     await user.click(timezoneTrigger);
-    expect(screen.getByPlaceholderText('Search city, country, or timezone')).toBeInTheDocument();
+    expect(await screen.findByPlaceholderText('Search city, country, or timezone')).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText('Search city, country, or timezone'), 'tokyo');
     const tokyoLabel = await screen.findByText(/Tokyo, Japan/i);
@@ -648,9 +662,14 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Timezone' })).toHaveAttribute('aria-haspopup', 'dialog');
+    });
+
     await user.click(screen.getByRole('button', { name: 'Timezone' }));
 
-    const options = screen.getAllByRole('option');
+    expect(await screen.findByPlaceholderText('Search city, country, or timezone')).toBeInTheDocument();
+    const options = await screen.findAllByRole('option');
     expect(options[0]).toHaveTextContent(/Toronto, Canada/i);
     expect(options[0]).toHaveTextContent(/Auto-selected timezone/i);
   });
@@ -675,7 +694,7 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
-    expect(screen.getByLabelText('Custom event URL')).not.toBeVisible();
+    expect(screen.queryByLabelText('Custom event URL')).not.toBeInTheDocument();
     expect(screen.queryByText('Template library')).not.toBeInTheDocument();
     expect(screen.queryByText('Calendar overlay (beta)')).not.toBeInTheDocument();
     expect(screen.queryByText('Quick availability blocks')).not.toBeInTheDocument();
@@ -696,7 +715,7 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
-    expect(screen.getByLabelText('Custom event URL')).not.toBeVisible();
+    expect(screen.queryByLabelText('Custom event URL')).not.toBeInTheDocument();
     await switchPlanningMode(user, 'Advanced');
     const slugInput = screen.getByLabelText('Custom event URL');
     await user.type(slugInput, 'team-sync');
@@ -729,7 +748,7 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
-    expect(screen.getByLabelText('Grid granularity')).not.toBeVisible();
+    expect(screen.queryByLabelText('Grid granularity')).not.toBeInTheDocument();
 
     await switchPlanningMode(user, 'Advanced');
     const granularitySelect = screen.getByLabelText('Grid granularity');
@@ -769,11 +788,39 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
-    expect(screen.getByLabelText('Event expiration')).not.toBeVisible();
+    expect(screen.queryByLabelText('Event expiration')).not.toBeInTheDocument();
     await switchPlanningMode(user, 'Advanced');
     const expirationSelect = screen.getByLabelText('Event expiration') as HTMLSelectElement;
     expect(expirationSelect.value).toBe('14');
     expect(screen.getByText(/permanently deleted/i)).toBeInTheDocument();
+  });
+
+  it('keeps the advanced custom url group flat instead of nesting another rounded card', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await switchPlanningMode(user, 'Advanced');
+    const customUrlGroup = screen.getByTestId('advanced-url-group');
+    expect(customUrlGroup.className).not.toContain('rounded-2xl');
+    expect(customUrlGroup.className).not.toContain('border-slate-200');
+    expect(screen.getByLabelText('Custom event URL').parentElement?.className || '').not.toContain('rounded-xl');
+  });
+
+  it('keeps advanced identity and length controls in the same flat settings sheet', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await switchPlanningMode(user, 'Advanced');
+    const identityGroup = screen.getByTestId('advanced-identity-group');
+    const lengthGroup = screen.getByTestId('advanced-length-group');
+
+    expect(identityGroup.className).not.toContain('rounded-2xl');
+    expect(identityGroup.className).not.toContain('bg-white p-4');
+    expect(identityGroup.className).toContain('border-t');
+
+    expect(lengthGroup.className).not.toContain('rounded-2xl');
+    expect(lengthGroup.className).not.toContain('bg-white p-4');
+    expect(lengthGroup.className).toContain('border-t');
   });
 
   it('submits configured advanced expiration window', async () => {
@@ -837,23 +884,19 @@ describe('CreateEventPage UI behavior', () => {
     expect(titleInput).toHaveValue('Mobile advanced');
   });
 
-  it('shows one-time validation error when all dates are removed', async () => {
+  it('keeps one-time flow anchored on one selected date and removes the old clear-day action', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'One-time' }));
-    await user.type(screen.getByLabelText(/Title/), 'One-time without days');
-
-    const oneTimeSection = screen.getByRole('button', { name: 'Add day' }).closest('section');
+    const oneTimeSection = screen.getByRole('button', { name: 'Add another date' }).closest('section');
     expect(oneTimeSection).not.toBeNull();
     if (!oneTimeSection) {
       throw new Error('Expected one-time controls section');
     }
 
-    await user.click(within(oneTimeSection).getByRole('button', { name: 'Clear day' }));
-
-    await user.click(screen.getByRole('button', { name: 'Create event' }));
-    expect(screen.getByText('Add at least one date for one-time events.')).toBeInTheDocument();
+    expect(within(oneTimeSection).queryByRole('button', { name: 'Clear day' })).not.toBeInTheDocument();
+    expect(within(oneTimeSection).getByText('Choose one or more dates, then paint the times that could work.')).toBeInTheDocument();
   });
 
   it('shows recurring validation error when no weekdays are selected', async () => {
@@ -912,7 +955,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     expect(screen.queryByText('Create flow')).not.toBeInTheDocument();
-    expect(screen.getByText('Choose meeting times')).toBeInTheDocument();
+    expect(screen.getAllByText('Choose meeting times').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Continue to availability' })).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Title/), 'Mobile wizard');
@@ -1021,7 +1064,44 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
     expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
-    expect(screen.getByText('Repeat on')).toBeInTheDocument();
+    expect(screen.getAllByText('Repeat on').length).toBeGreaterThan(0);
+  });
+
+  it('warns when adding a one-time date that already exists', async () => {
+    renderCreatePage('/');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add another date' }));
+
+    expect(screen.getByText('That date is already added.')).toBeInTheDocument();
+  });
+
+  it('prevents adding past dates for one-time events', async () => {
+    renderCreatePage('/');
+
+    const dateInput = screen.getByLabelText('Date') as HTMLInputElement;
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    await userEvent.clear(dateInput);
+    await userEvent.type(dateInput, toISODate(yesterday));
+    await userEvent.click(screen.getByRole('button', { name: 'Add another date' }));
+
+    expect(screen.getByText('Choose a future date.')).toBeInTheDocument();
+  });
+
+  it('advances the one-time date after adding a new day', async () => {
+    renderCreatePage('/');
+
+    const dateInput = screen.getByLabelText('Date') as HTMLInputElement;
+    const today = new Date();
+    const tomorrow = new Date();
+    tomorrow.setDate(today.getDate() + 1);
+
+    await userEvent.clear(dateInput);
+    await userEvent.type(dateInput, toISODate(today));
+    await userEvent.click(screen.getByRole('button', { name: 'Add another date' }));
+
+    expect(dateInput.value).toBe(toISODate(tomorrow));
   });
 
 });
