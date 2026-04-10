@@ -42,6 +42,10 @@ type CreateEventInput struct {
 	SlotDurationMins   int
 	AllowIfNeeded      bool
 	AnonymousMode      bool
+	RequireContact     bool
+	ContactLabel       string
+	RequireComment     bool
+	CommentLabel       string
 	AccessPasscodeHash string
 	StartDate          string
 	EndDate            string
@@ -56,6 +60,8 @@ type CreateParticipantInput struct {
 	EventID           string
 	Name              string
 	Timezone          string
+	ContactValue      string
+	OrganizerNote     string
 	NotificationEmail string
 	NotifyOnFinalize  bool
 	EditTokenHash     string
@@ -192,7 +198,9 @@ func (r *PostgresRepo) UpdateEventTitle(ctx context.Context, slug string, organi
 		UPDATE events
 		SET title = $3
 		WHERE slug = $1 AND organizer_token_hash = $2
-		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
+		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
+			require_contact, contact_label, require_comment, comment_label,
+			start_date::text, end_date::text,
 			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
 	`, slug, organizerTokenHash, title)
@@ -234,12 +242,14 @@ func (r *PostgresRepo) CreateEvent(ctx context.Context, in CreateEventInput) (mo
 	row := tx.QueryRow(ctx, `
 		INSERT INTO events (
 			id, slug, title, background_image_data_url, event_type, event_timezone, slot_duration_minutes, start_date, end_date, daily_start_time, daily_end_time,
-			allow_if_needed, anonymous_mode, access_passcode_hash, organizer_token_hash, expires_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
-			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
+			allow_if_needed, anonymous_mode, require_contact, contact_label, require_comment, comment_label,
+			access_passcode_hash, organizer_token_hash, expires_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
+			require_contact, contact_label, require_comment, comment_label,
+			start_date::text, end_date::text, daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
-	`, id, in.Slug, in.Title, in.BackgroundImage, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.AnonymousMode, in.AccessPasscodeHash, in.OrganizerTokenHash, in.ExpiresAt)
+	`, id, in.Slug, in.Title, in.BackgroundImage, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.AnonymousMode, in.RequireContact, in.ContactLabel, in.RequireComment, in.CommentLabel, in.AccessPasscodeHash, in.OrganizerTokenHash, in.ExpiresAt)
 
 	ev, err := scanEvent(row)
 	if err != nil {
@@ -284,8 +294,9 @@ func (r *PostgresRepo) EventSlugExists(ctx context.Context, slug string) (bool, 
 
 func (r *PostgresRepo) GetEventBySlug(ctx context.Context, slug string) (models.Event, error) {
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
-			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
+		SELECT id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
+			require_contact, contact_label, require_comment, comment_label,
+			start_date::text, end_date::text, daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
 		FROM events
 		WHERE slug = $1
@@ -339,13 +350,13 @@ func (r *PostgresRepo) GetEventSlots(ctx context.Context, eventID string) ([]mod
 func (r *PostgresRepo) CreateParticipant(ctx context.Context, in CreateParticipantInput) (models.Participant, error) {
 	id := uuid.NewString()
 	row := r.pool.QueryRow(ctx, `
-		INSERT INTO participants (id, event_id, name, timezone, notification_email, notify_on_finalize, edit_token_hash)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		RETURNING id, event_id, name, timezone, notification_email, notify_on_finalize, created_at
-	`, id, in.EventID, in.Name, in.Timezone, in.NotificationEmail, in.NotifyOnFinalize, in.EditTokenHash)
+		INSERT INTO participants (id, event_id, name, timezone, contact_value, organizer_note, notification_email, notify_on_finalize, edit_token_hash)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		RETURNING id, event_id, name, timezone, contact_value, organizer_note, notification_email, notify_on_finalize, created_at
+	`, id, in.EventID, in.Name, in.Timezone, in.ContactValue, in.OrganizerNote, in.NotificationEmail, in.NotifyOnFinalize, in.EditTokenHash)
 
 	var p models.Participant
-	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.ContactValue, &p.OrganizerNote, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
 		return models.Participant{}, mapPgErr(err)
 	}
 	return p, nil
@@ -557,6 +568,7 @@ func (r *PostgresRepo) GetSlotVoters(ctx context.Context, eventID string) ([]Slo
 func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]models.Participant, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT participants.id, participants.event_id, participants.name, participants.timezone,
+			participants.contact_value, participants.organizer_note,
 			participants.notification_email, participants.notify_on_finalize, participants.created_at
 		FROM participants
 		LEFT JOIN participant_event_hides h
@@ -572,7 +584,7 @@ func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]m
 	out := make([]models.Participant, 0)
 	for rows.Next() {
 		var p models.Participant
-		if err := rows.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.ContactValue, &p.OrganizerNote, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -582,12 +594,12 @@ func (r *PostgresRepo) GetParticipants(ctx context.Context, eventID string) ([]m
 
 func (r *PostgresRepo) GetParticipantByID(ctx context.Context, participantID string) (models.Participant, error) {
 	row := r.pool.QueryRow(ctx, `
-		SELECT id, event_id, name, timezone, notification_email, notify_on_finalize, created_at
+		SELECT id, event_id, name, timezone, contact_value, organizer_note, notification_email, notify_on_finalize, created_at
 		FROM participants
 		WHERE id = $1
 	`, participantID)
 	var p models.Participant
-	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.EventID, &p.Name, &p.Timezone, &p.ContactValue, &p.OrganizerNote, &p.NotificationEmail, &p.NotifyOnFinalize, &p.CreatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.Participant{}, ErrNotFound
 		}
@@ -727,6 +739,10 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	var tz string
 	var allowIfNeeded bool
 	var anonymousMode bool
+	var requireContact bool
+	var contactLabel string
+	var requireComment bool
+	var commentLabel string
 	var title string
 	var backgroundImageDataURL string
 	var startDate string
@@ -741,7 +757,9 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 
 	err = tx.QueryRow(ctx, `
 			SELECT id, is_locked, locked_slot_start_utc, locked_slot_end_utc,
-				title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode, start_date::text, end_date::text,
+				title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
+				require_contact, contact_label, require_comment, comment_label,
+				start_date::text, end_date::text,
 				daily_start_time::text, daily_end_time::text, slot_duration_minutes, created_at, expires_at, last_accessed_at, access_passcode_hash
 			FROM events
 			WHERE slug = $1 AND organizer_token_hash = $2
@@ -757,6 +775,10 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		&tz,
 		&allowIfNeeded,
 		&anonymousMode,
+		&requireContact,
+		&contactLabel,
+		&requireComment,
+		&commentLabel,
 		&startDate,
 		&endDate,
 		&dailyStart,
@@ -844,6 +866,10 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		SlotDurationMins:       slotDurationMins,
 		AllowIfNeeded:          allowIfNeeded,
 		AnonymousMode:          anonymousMode,
+		RequireContact:         requireContact,
+		ContactLabel:           contactLabel,
+		RequireComment:         requireComment,
+		CommentLabel:           commentLabel,
 		AccessPasscodeRequired: strings.TrimSpace(accessPasscodeHash) != "",
 		StartDate:              startDate,
 		EndDate:                endDate,
@@ -870,6 +896,10 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 	var tz string
 	var allowIfNeeded bool
 	var anonymousMode bool
+	var requireContact bool
+	var contactLabel string
+	var requireComment bool
+	var commentLabel string
 	var title string
 	var backgroundImageDataURL string
 	var startDate string
@@ -884,6 +914,7 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 
 	err = tx.QueryRow(ctx, `
 			SELECT id, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
+				require_contact, contact_label, require_comment, comment_label,
 				start_date::text, end_date::text, daily_start_time::text, daily_end_time::text, slot_duration_minutes,
 				created_at, expires_at, last_accessed_at, access_passcode_hash
 			FROM events
@@ -897,6 +928,10 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 		&tz,
 		&allowIfNeeded,
 		&anonymousMode,
+		&requireContact,
+		&contactLabel,
+		&requireComment,
+		&commentLabel,
 		&startDate,
 		&endDate,
 		&dailyStart,
@@ -980,6 +1015,10 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 		SlotDurationMins:       slotDurationMins,
 		AllowIfNeeded:          allowIfNeeded,
 		AnonymousMode:          anonymousMode,
+		RequireContact:         requireContact,
+		ContactLabel:           contactLabel,
+		RequireComment:         requireComment,
+		CommentLabel:           commentLabel,
 		StartDate:              startDate,
 		EndDate:                endDate,
 		DailyStartTime:         dailyStart,
@@ -1296,6 +1335,10 @@ func scanEvent(row rowScanner) (models.Event, error) {
 		&ev.EventTimezone,
 		&ev.AllowIfNeeded,
 		&ev.AnonymousMode,
+		&ev.RequireContact,
+		&ev.ContactLabel,
+		&ev.RequireComment,
+		&ev.CommentLabel,
 		&ev.StartDate,
 		&ev.EndDate,
 		&ev.DailyStartTime,

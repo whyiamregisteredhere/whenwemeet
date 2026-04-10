@@ -90,24 +90,36 @@ export function AvailabilityGrid({
     );
   }, [heatmap, participantCount]);
   const { minScore, maxScore } = scoreBounds;
-  const maxCount = useMemo(() => heatmap.reduce((max, slot) => (slot.count > max ? slot.count : max), 0), [heatmap]);
+  const maxAvailable = useMemo(() => {
+    return heatmap.reduce((max, slot) => {
+      const total = slot.count ?? 0;
+      const available = slot.available_count ?? Math.max(0, total - (slot.if_needed_count ?? 0));
+      return available > max ? available : max;
+    }, 0);
+  }, [heatmap]);
 
   const [dragging, setDragging] = useState(false);
   const [dragTarget, setDragTarget] = useState<SlotVoteState>('available');
   const [voteBrush, setVoteBrush] = useState<'available' | 'if_needed' | 'cannot_make'>('available');
 
   const legendCounts = useMemo(() => {
-    if (maxCount <= 0) {
+    if (maxAvailable <= 0) {
       return [0];
     }
-    if (maxCount <= 8) {
-      return Array.from({ length: maxCount + 1 }, (_, index) => index);
+    if (maxAvailable <= 8) {
+      return Array.from({ length: maxAvailable + 1 }, (_, index) => index);
     }
-    const candidates = [0, 1, Math.round(maxCount * 0.25), Math.round(maxCount * 0.5), Math.round(maxCount * 0.75), maxCount].map(
-      (value) => Math.max(0, Math.min(maxCount, value))
+    const candidates = [
+      0,
+      1,
+      Math.round(maxAvailable * 0.25),
+      Math.round(maxAvailable * 0.5),
+      Math.round(maxAvailable * 0.75),
+      maxAvailable
+    ].map((value) => Math.max(0, Math.min(maxAvailable, value))
     );
     return [...new Set(candidates)].sort((a, b) => a - b);
-  }, [maxCount]);
+  }, [maxAvailable]);
 
   const bestThreshold = useMemo(() => {
     if (maxScore <= minScore) {
@@ -183,6 +195,10 @@ export function AvailabilityGrid({
     return `hsl(172 78% ${lightness.toFixed(1)}%)`;
   };
 
+  const legendColorForCount = (count: number): string => {
+    return slotBackground(slotScore(count, 0, 0, participantCount));
+  };
+
   const countTextClass = (score: number): string => {
     if (maxScore <= minScore) {
       return 'text-slate-500';
@@ -248,6 +264,12 @@ export function AvailabilityGrid({
             <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-emerald-300" />
             {pick('Darker means more people available', 'Темніше = більше людей можуть')}
           </span>
+          <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[9px] text-slate-500">
+              P
+            </span>
+            {pick('Number shows people who can make it', 'Число = люди, які можуть')}
+          </span>
         </div>
       )}
       {!isReadOnly && !isEventLocked && (
@@ -301,8 +323,9 @@ export function AvailabilityGrid({
           <div className="flex flex-wrap gap-2">
             {legendCounts.map((count) => (
               <span key={count} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">
-                <span className="h-3 w-3 rounded-sm border border-emerald-200" style={{ backgroundColor: slotBackground(count) }} />
-                <span>
+                <span className="h-3 w-3 rounded-sm border border-emerald-200" style={{ backgroundColor: legendColorForCount(count) }} />
+                <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-slate-300 text-[8px] text-slate-500">P</span>
                   {count}/{participantCount || 0}
                 </span>
               </span>
@@ -340,7 +363,9 @@ export function AvailabilityGrid({
                 const isBestFocused = counts.score >= bestThreshold;
                 const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
 
-                let className = 'relative flex h-16 min-h-[64px] max-h-[64px] flex-col items-end justify-between rounded-md border pb-0.5 pr-1 transition touch-none';
+                let className = compactChrome
+                  ? 'relative flex h-20 min-h-[72px] max-h-[72px] flex-col items-end justify-between rounded-md border pb-1 pr-1 transition touch-none'
+                  : 'relative flex h-16 min-h-[64px] max-h-[64px] flex-col items-end justify-between rounded-md border pb-0.5 pr-1 transition touch-none';
                 if (locked) {
                   className += ' border-amber-400 bg-amber-200';
                 } else if (selectedState === 'available') {
@@ -419,7 +444,16 @@ export function AvailabilityGrid({
                       ) : null}
                     </span>
                     <span className={`pointer-events-none block h-4 text-[10px] font-semibold ${countClass}`} style={{ minHeight: 16, lineHeight: '16px' }}>
-                      {isDimmed ? '·' : counts.total}
+                      {isDimmed ? (
+                        '·'
+                      ) : (
+                        <span className="inline-flex items-center gap-1">
+                          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-current text-[7px] font-semibold leading-none">
+                            P
+                          </span>
+                          {counts.available}
+                        </span>
+                      )}
                     </span>
                     <span className="sr-only">
                       {allowIfNeeded

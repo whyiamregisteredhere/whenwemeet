@@ -8,6 +8,10 @@ export type EventRecord = {
   slot_duration_minutes: number;
   allow_if_needed: boolean;
   anonymous_mode: boolean;
+  require_contact?: boolean;
+  contact_label?: string;
+  require_comment?: boolean;
+  comment_label?: string;
   access_passcode_required?: boolean;
   start_date: string;
   end_date: string;
@@ -27,6 +31,8 @@ export type Participant = {
   event_id: string;
   name: string;
   timezone: string;
+  contact_value?: string;
+  organizer_note?: string;
   anonymous?: boolean;
   created_at: string;
 };
@@ -166,6 +172,10 @@ export type CreateEventPayload = {
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
   anonymous_mode?: boolean;
+  require_contact?: boolean;
+  contact_label?: string;
+  require_comment?: boolean;
+  comment_label?: string;
   proposed_slots: Array<{
     date?: string;
     weekday?: number;
@@ -191,6 +201,8 @@ export type CreateParticipantPayload = {
   anonymous?: boolean;
   access_passcode?: string;
   turnstile_token?: string;
+  contact_value?: string;
+  organizer_note?: string;
   notification_email?: string;
   notify_on_finalize?: boolean;
 };

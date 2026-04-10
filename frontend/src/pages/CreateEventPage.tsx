@@ -10,6 +10,7 @@ import {
   hideParticipantEvent
 } from '../api/client';
 import { DeferredMount } from '../components/DeferredMount';
+import { MobileActionBar } from '../components/MobileActionBar';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
 import { getIntlLocale, type Locale, useI18n } from '../lib/i18n';
@@ -265,6 +266,10 @@ export function CreateEventPage() {
   const [title, setTitle] = useState('');
   const [eventType, setEventType] = useState<'one_time' | 'recurring'>('one_time');
   const [anonymousMode, setAnonymousMode] = useState(false);
+  const [requireContact, setRequireContact] = useState(false);
+  const [contactLabel, setContactLabel] = useState('');
+  const [requireComment, setRequireComment] = useState(false);
+  const [commentLabel, setCommentLabel] = useState('');
   const [slotDurationMinutes, setSlotDurationMinutes] = useState(DEFAULT_SLOT_DURATION_MINUTES);
   const [slotGranularityMinutes, setSlotGranularityMinutes] = useState<number>(DEFAULT_SLOT_GRANULARITY_MINUTES);
   const [allDayDuration, setAllDayDuration] = useState(false);
@@ -316,6 +321,8 @@ export function CreateEventPage() {
     [participantEventsRaw, organizerSlugs]
   );
   const weekdayOrder = useMemo(() => new Map(WEEKDAYS.map((day, index) => [day, index])), []);
+  const dateControlsRef = useRef<HTMLDivElement | null>(null);
+  const weekdayControlsRef = useRef<HTMLDivElement | null>(null);
   const isWorkspaceDesktop = !isMobileWizard;
   const shouldDeferAvailabilityGrid = !isWorkspaceDesktop;
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
@@ -1081,6 +1088,10 @@ export function CreateEventPage() {
         slot_duration_minutes: effectiveSlotDurationMinutes,
         allow_if_needed: true,
         anonymous_mode: anonymousMode,
+        require_contact: requireContact,
+        contact_label: requireContact ? contactLabel.trim() || pick('Email or phone', 'Email або телефон') : undefined,
+        require_comment: requireComment,
+        comment_label: requireComment ? commentLabel.trim() || pick('Note to organizer', 'Нотатка організатору') : undefined,
         proposed_slots: proposedSlots
       });
       const localShareURL = `${window.location.origin}/s/${response.slug}`;
@@ -1537,6 +1548,70 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </p>
             </section>
 
+            <section data-testid="advanced-contact-group" className="grid gap-2 border-t border-slate-200 pt-3">
+              <p className="text-sm font-medium">{pick('Participant details', 'Додаткові дані учасників')}</p>
+              <p className="text-xs text-slate-600">
+                {pick(
+                  'Optional. Ask for a contact or a private note without changing the main flow.',
+                  'Необовʼязково. Запитайте контакт або приватну нотатку без ускладнення основного потоку.'
+                )}
+              </p>
+              <label className="inline-flex items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={requireContact}
+                  onChange={(eventInput) => {
+                    const next = eventInput.target.checked;
+                    setRequireContact(next);
+                    if (next && contactLabel.trim() === '') {
+                      setContactLabel(pick('Email or phone', 'Email або телефон'));
+                    }
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+                />
+                {pick('Require contact detail', 'Запитувати контакт')}
+              </label>
+              {requireContact && (
+                <label className="grid gap-1 text-xs text-slate-600">
+                  <span>{pick('Contact prompt', 'Підказка для контакту')}</span>
+                  <input
+                    type="text"
+                    value={contactLabel}
+                    onChange={(eventInput) => setContactLabel(eventInput.target.value)}
+                    placeholder={pick('Email, WhatsApp, phone', 'Email, WhatsApp, телефон')}
+                    className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-accent"
+                  />
+                </label>
+              )}
+              <label className="inline-flex items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={requireComment}
+                  onChange={(eventInput) => {
+                    const next = eventInput.target.checked;
+                    setRequireComment(next);
+                    if (next && commentLabel.trim() === '') {
+                      setCommentLabel(pick('Note to organizer', 'Нотатка організатору'));
+                    }
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+                />
+                {pick('Require a private note', 'Запитувати нотатку')}
+              </label>
+              {requireComment && (
+                <label className="grid gap-1 text-xs text-slate-600">
+                  <span>{pick('Note prompt', 'Підказка для нотатки')}</span>
+                  <input
+                    type="text"
+                    value={commentLabel}
+                    onChange={(eventInput) => setCommentLabel(eventInput.target.value)}
+                    placeholder={pick('Anything organizer should know', 'Що організатору варто знати')}
+                    className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-accent"
+                  />
+                </label>
+              )}
+            </section>
+
         <div data-testid="advanced-length-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{pick('Event length', 'Тривалість події')}</span>
@@ -1623,10 +1698,17 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   );
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-4 font-body text-ink sm:px-6 sm:py-5">
+    <main className={`min-h-screen bg-canvas px-4 py-4 font-body text-ink sm:px-6 sm:py-5 ${!created && isMobileWizard ? 'pb-24' : ''}`}>
       <div className="mx-auto max-w-[1380px]">
         <header className="mb-2 px-1 sm:px-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">whenwemeet.io</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link to="/" className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 no-underline">
+              whenwemeet.io
+            </Link>
+            <Link to="/why-whenwemeet" className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink underline">
+              Why WhenWeMeet
+            </Link>
+          </div>
           <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
               <h1 className="font-display text-[28px] leading-[0.98] tracking-[-0.035em] text-ink sm:text-[34px]">
@@ -2018,7 +2100,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     {eventType === 'one_time' && (
                       <label className="grid gap-1 text-sm">
                         <span className="font-medium text-ink">{pick('Date', 'Дата')}</span>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div ref={dateControlsRef} className="flex flex-wrap items-center gap-2">
                           <input
                             aria-label={pick('Date', 'Дата')}
                             type="date"
@@ -2090,6 +2172,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <p className="text-sm font-medium text-ink">{pick('Repeat on', 'Повторювати в')}</p>
                       <div
                         data-testid="recurring-weekday-actions"
+                        ref={weekdayControlsRef}
                         className={isMobileWizard ? 'grid grid-cols-4 gap-2' : 'flex flex-wrap items-center gap-2'}
                       >
                         {WEEKDAYS.map((weekday) => {
@@ -2492,6 +2575,27 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </>
         )}
 
+        {!created && isMobileWizard && (
+          <MobileActionBar
+            primaryLabel={loading ? pick('Creating...', 'Створення...') : pick('Create event', 'Створити подію')}
+            primaryDisabled={loading}
+            primaryFormId="create-event-form"
+            primaryType="submit"
+            secondaryLabel={
+              eventType === 'one_time'
+                ? pick('Add date', 'Додати дату')
+                : pick('Pick weekdays', 'Обрати дні')
+            }
+            secondaryAction={() => {
+              if (eventType === 'one_time') {
+                addOneTimeDay();
+                dateControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+              }
+              weekdayControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
+          />
+        )}
       </div>
     </main>
   );

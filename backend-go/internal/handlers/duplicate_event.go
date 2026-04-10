@@ -81,6 +81,11 @@ func (h *Handler) duplicateEvent(c *gin.Context) {
 		EventTimezone:       sourceView.Event.EventTimezone,
 		SlotDurationMinutes: sourceView.Event.SlotDurationMins,
 		AllowIfNeeded:       sourceView.Event.AllowIfNeeded,
+		AnonymousMode:       sourceView.Event.AnonymousMode,
+		RequireContact:      sourceView.Event.RequireContact,
+		ContactLabel:        sourceView.Event.ContactLabel,
+		RequireComment:      sourceView.Event.RequireComment,
+		CommentLabel:        sourceView.Event.CommentLabel,
 		ProposedSlots:       proposedSlots,
 	})
 	if err != nil {

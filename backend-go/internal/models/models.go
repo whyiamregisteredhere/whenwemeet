@@ -12,6 +12,10 @@ type Event struct {
 	SlotDurationMins       int       `json:"slot_duration_minutes"`
 	AllowIfNeeded          bool      `json:"allow_if_needed"`
 	AnonymousMode          bool      `json:"anonymous_mode"`
+	RequireContact         bool      `json:"require_contact"`
+	ContactLabel           string    `json:"contact_label"`
+	RequireComment         bool      `json:"require_comment"`
+	CommentLabel           string    `json:"comment_label"`
 	AccessPasscodeHash     string    `json:"-"`
 	AccessPasscodeRequired bool      `json:"access_passcode_required"`
 	StartDate              string    `json:"start_date"`
@@ -32,6 +36,8 @@ type Participant struct {
 	EventID           string    `json:"event_id"`
 	Name              string    `json:"name"`
 	Timezone          string    `json:"timezone"`
+	ContactValue      string    `json:"contact_value,omitempty"`
+	OrganizerNote     string    `json:"organizer_note,omitempty"`
 	NotificationEmail string    `json:"-"`
 	NotifyOnFinalize  bool      `json:"-"`
 	CreatedAt         time.Time `json:"created_at"`

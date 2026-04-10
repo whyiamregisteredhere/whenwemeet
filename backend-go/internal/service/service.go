@@ -105,6 +105,10 @@ type CreateEventInput struct {
 	SlotDurationMinutes int                 `json:"slot_duration_minutes"`
 	AllowIfNeeded       bool                `json:"allow_if_needed"`
 	AnonymousMode       bool                `json:"anonymous_mode"`
+	RequireContact      bool                `json:"require_contact"`
+	ContactLabel        string              `json:"contact_label,omitempty"`
+	RequireComment      bool                `json:"require_comment"`
+	CommentLabel        string              `json:"comment_label,omitempty"`
 	ProposedSlots       []ProposedSlotInput `json:"proposed_slots"`
 }
 
@@ -159,6 +163,8 @@ type CreateParticipantInput struct {
 	Timezone          string `json:"timezone"`
 	Anonymous         bool   `json:"anonymous"`
 	AccessPasscode    string `json:"access_passcode,omitempty"`
+	ContactValue      string `json:"contact_value,omitempty"`
+	OrganizerNote     string `json:"organizer_note,omitempty"`
 	NotificationEmail string `json:"notification_email"`
 	NotifyOnFinalize  bool   `json:"notify_on_finalize"`
 }
@@ -351,6 +357,14 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 	if accessPasscode != "" {
 		accessPasscodeHash = utils.HashToken(accessPasscode)
 	}
+	contactLabel := strings.TrimSpace(in.ContactLabel)
+	if in.RequireContact && contactLabel == "" {
+		contactLabel = "Contact"
+	}
+	commentLabel := strings.TrimSpace(in.CommentLabel)
+	if in.RequireComment && commentLabel == "" {
+		commentLabel = "Note"
+	}
 
 	orgToken, err := utils.NewToken()
 	if err != nil {
@@ -382,6 +396,10 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 			SlotDurationMins:   slotDurationMins,
 			AllowIfNeeded:      in.AllowIfNeeded,
 			AnonymousMode:      in.AnonymousMode,
+			RequireContact:     in.RequireContact,
+			ContactLabel:       contactLabel,
+			RequireComment:     in.RequireComment,
+			CommentLabel:       commentLabel,
 			AccessPasscodeHash: accessPasscodeHash,
 			StartDate:          startDate,
 			EndDate:            endDate,
@@ -440,6 +458,13 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 		Participants:    readModel.participants,
 		Heatmap:         readModel.heatmap,
 		IsOrganizerView: isOrganizerView,
+	}
+
+	if !isOrganizerView {
+		for index := range out.Participants {
+			out.Participants[index].ContactValue = ""
+			out.Participants[index].OrganizerNote = ""
+		}
 	}
 
 	lockedSlots := readModel.lockedSlots
@@ -670,6 +695,14 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	if !effectiveAnonymous && trimmedName == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("name is required")
 	}
+	contactValue := strings.TrimSpace(in.ContactValue)
+	if ev.RequireContact && contactValue == "" {
+		return CreateParticipantOutput{}, fmt.Errorf("contact_value is required")
+	}
+	organizerNote := strings.TrimSpace(in.OrganizerNote)
+	if ev.RequireComment && organizerNote == "" {
+		return CreateParticipantOutput{}, fmt.Errorf("organizer_note is required")
+	}
 
 	token, err := utils.NewToken()
 	if err != nil {
@@ -685,6 +718,8 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 		EventID:           ev.ID,
 		Name:              storedName,
 		Timezone:          in.Timezone,
+		ContactValue:      contactValue,
+		OrganizerNote:     organizerNote,
 		NotificationEmail: notificationEmail,
 		NotifyOnFinalize:  notifyOnFinalize,
 		EditTokenHash:     utils.HashToken(token),

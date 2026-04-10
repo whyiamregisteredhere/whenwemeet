@@ -42,6 +42,7 @@ import {
 } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { DeferredMount } from '../components/DeferredMount';
+import { MobileActionBar } from '../components/MobileActionBar';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
@@ -344,6 +345,10 @@ export function EventPage() {
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [nameSaveError, setNameSaveError] = useState<string | null>(null);
+  const [contactDraft, setContactDraft] = useState('');
+  const [noteDraft, setNoteDraft] = useState('');
+  const [joinContactError, setJoinContactError] = useState<string | null>(null);
+  const [joinNoteError, setJoinNoteError] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
 
   const [lockSlots, setLockSlots] = useState<string[]>([]);
@@ -1185,9 +1190,23 @@ export function EventPage() {
     if (!shouldJoinAnonymous && !trimmedName && view?.is_organizer_view) {
       setJoinName(organizerFallback);
     }
+    const normalizedContact = contactDraft.trim();
+    const normalizedNote = noteDraft.trim();
+    if (view?.event.require_contact && normalizedContact === '') {
+      setJoinContactError(pick('Please add a contact detail.', 'Будь ласка, додайте контакт.'));
+      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return null;
+    }
+    if (view?.event.require_comment && normalizedNote === '') {
+      setJoinNoteError(pick('Please add a short note.', 'Будь ласка, додайте нотатку.'));
+      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return null;
+    }
     setJoinNameError(false);
     setJoinPasscodeError(null);
     setJoinNotificationError(null);
+    setJoinContactError(null);
+    setJoinNoteError(null);
     setError(null);
     try {
       let turnstileToken: string | undefined;
@@ -1203,6 +1222,8 @@ export function EventPage() {
         timezone: participantTimezone,
         anonymous: shouldJoinAnonymous,
         access_passcode: eventPasscodeRequired ? normalizedPasscode : undefined,
+        contact_value: normalizedContact || undefined,
+        organizer_note: normalizedNote || undefined,
         turnstile_token: turnstileToken,
         notification_email: joinNotifyOnFinalize ? normalizedNotificationEmail || undefined : undefined,
         notify_on_finalize: joinNotifyOnFinalize && normalizedNotificationEmail !== ''
@@ -2022,6 +2043,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         ? pick('Close voting', 'Закрити голосування')
         : pick('Copy link', 'Копіювати посилання');
   const organizerPanelState = view.event.is_locked ? 'finalized' : recommendationsReady ? 'ready_to_finalize' : 'collecting';
+  const showMobileActionBar =
+    isCompactLayout && ((isOrganizerView && !view.event.is_locked) || (isOrganizerView && view.event.is_locked) || (isParticipantView && view.event.is_locked));
+  const mobilePrimaryLabel = isOrganizerView
+    ? view.event.is_locked
+      ? pick('Share answer', 'Поділитися відповіддю')
+      : pick('Share link', 'Поділитися посиланням')
+    : pick('Share answer', 'Поділитися відповіддю');
+  const mobileSecondaryLabel = isOrganizerView
+    ? votingOpen && recommendationsReady
+      ? pick('Review & close', 'Переглянути й закрити')
+      : undefined
+    : primaryCalendarHref
+      ? pick('Add to calendar', 'Додати в календар')
+      : undefined;
   const organizerConsensusSlots = !isOrganizerView || !recommendationsReady
     ? []
     : slotChoices
@@ -3132,6 +3167,43 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               )}
               </section>
 
+              {(view.event.require_contact || view.event.require_comment) && (
+                <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Participant details', 'Дані учасників')}</p>
+                    <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      {participantCount}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {pick('Only visible to organizers.', 'Видно лише організатору.')}
+                  </p>
+                  <div className="mt-3 space-y-2 text-xs text-slate-700">
+                    {view.participants.length === 0 ? (
+                      <p className="text-xs text-slate-500">{pick('No participant details yet.', 'Дані учасників ще не надані.')}</p>
+                    ) : (
+                      view.participants.map((participant) => (
+                        <div key={participant.id} className="rounded-xl border border-emerald-100 bg-white p-2">
+                          <p className="text-xs font-semibold text-ink">
+                            {participant.name?.trim() ? participant.name : pick('Anonymous', 'Анонім')}
+                          </p>
+                          {view.event.require_contact && (
+                            <p className="mt-1 text-xs text-slate-600">
+                              {view.event.contact_label || pick('Contact', 'Контакт')}: {participant.contact_value?.trim() || '—'}
+                            </p>
+                          )}
+                          {view.event.require_comment && (
+                            <p className="mt-1 text-xs text-slate-600">
+                              {view.event.comment_label || pick('Note', 'Нотатка')}: {participant.organizer_note?.trim() || '—'}
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
+              )}
+
             </div>
           </section>
       </div>
@@ -3196,6 +3268,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         <header
           className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}
         >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+            <Link to="/" className="no-underline text-slate-500">
+              whenwemeet.io
+            </Link>
+            <Link to="/why-whenwemeet" className="text-ink underline">
+              Why WhenWeMeet
+            </Link>
+          </div>
           <div className="flex flex-wrap items-start justify-between gap-2 sm:items-center">
             <div className="flex min-w-0 items-center gap-2">
               <span
@@ -3365,11 +3445,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                               </>
                             )}
                           </div>
-                          {(joinNameError || joinNotificationError || joinPasscodeError || nameSaveError) && (
+                          {(joinNameError || joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError) && (
                             <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
                               {joinNameError
                                 ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-                                : joinNotificationError || joinPasscodeError || nameSaveError}
+                                : joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError}
                             </p>
                           )}
                           {!credentials && !isOrganizerView && !joinNameError && !joinNotificationError && !joinPasscodeError && !nameSaveError && (
@@ -3378,6 +3458,50 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                             </p>
                           )}
                         </>
+                      )}
+                      {!credentials && !isOrganizerView && (view.event.require_contact || view.event.require_comment) && (
+                        <div className="mt-3 grid gap-2 border-t border-emerald-100 pt-3 text-xs text-slate-600">
+                          {view.event.require_contact && (
+                            <label className="grid gap-1">
+                              <span className="font-semibold text-slate-700">
+                                {view.event.contact_label || pick('Contact', 'Контакт')}
+                              </span>
+                              <input
+                                value={contactDraft}
+                                onChange={(e) => {
+                                  setContactDraft(e.target.value);
+                                  if (joinContactError && e.target.value.trim()) {
+                                    setJoinContactError(null);
+                                  }
+                                }}
+                                className={`h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-accent ${
+                                  joinContactError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
+                                }`}
+                                placeholder={pick('Email, WhatsApp, phone', 'Email, WhatsApp, телефон')}
+                              />
+                            </label>
+                          )}
+                          {view.event.require_comment && (
+                            <label className="grid gap-1">
+                              <span className="font-semibold text-slate-700">
+                                {view.event.comment_label || pick('Note to organizer', 'Нотатка організатору')}
+                              </span>
+                              <textarea
+                                value={noteDraft}
+                                onChange={(e) => {
+                                  setNoteDraft(e.target.value);
+                                  if (joinNoteError && e.target.value.trim()) {
+                                    setJoinNoteError(null);
+                                  }
+                                }}
+                                className={`min-h-[70px] w-full rounded-lg border px-3 py-2 text-sm outline-none focus:border-accent ${
+                                  joinNoteError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
+                                }`}
+                                placeholder={pick('Short note for the organizer', 'Коротка нотатка для організатора')}
+                              />
+                            </label>
+                          )}
+                        </div>
                       )}
                       {shouldHideJoinNameField && joinNotificationError && (
                         <p className="mt-2 text-xs text-rose-700">{joinNotificationError}</p>
@@ -3651,17 +3775,61 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 	                      )}
 	                    </div>
 	                  )}
+	                  {!credentials && !isOrganizerView && (view.event.require_contact || view.event.require_comment) && (
+	                    <div className="mt-3 grid gap-2 border-t border-emerald-100 pt-3 text-xs text-slate-600">
+	                      {view.event.require_contact && (
+	                        <label className="grid gap-1">
+	                          <span className="font-semibold text-slate-700">
+	                            {view.event.contact_label || pick('Contact', 'Контакт')}
+	                          </span>
+	                          <input
+	                            value={contactDraft}
+	                            onChange={(e) => {
+	                              setContactDraft(e.target.value);
+	                              if (joinContactError && e.target.value.trim()) {
+	                                setJoinContactError(null);
+	                              }
+	                            }}
+	                            className={`h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-accent ${
+	                              joinContactError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
+	                            }`}
+	                            placeholder={pick('Email, WhatsApp, phone', 'Email, WhatsApp, телефон')}
+	                          />
+	                        </label>
+	                      )}
+	                      {view.event.require_comment && (
+	                        <label className="grid gap-1">
+	                          <span className="font-semibold text-slate-700">
+	                            {view.event.comment_label || pick('Note to organizer', 'Нотатка організатору')}
+	                          </span>
+	                          <textarea
+	                            value={noteDraft}
+	                            onChange={(e) => {
+	                              setNoteDraft(e.target.value);
+	                              if (joinNoteError && e.target.value.trim()) {
+	                                setJoinNoteError(null);
+	                              }
+	                            }}
+	                            className={`min-h-[70px] w-full rounded-lg border px-3 py-2 text-sm outline-none focus:border-accent ${
+	                              joinNoteError ? 'border-rose-400 focus:border-rose-500' : 'border-emerald-200'
+	                            }`}
+	                            placeholder={pick('Short note for the organizer', 'Коротка нотатка для організатора')}
+	                          />
+	                        </label>
+	                      )}
+	                    </div>
+	                  )}
 	                  {showJoinSectionTimezone && (
 	                    <div className="mt-3">{openParticipantTimezonePanel}</div>
                     )}
-	                  {(joinNameError || joinNotificationError || joinPasscodeError || nameSaveError) && (
+	                  {(joinNameError || joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError) && (
 	                    <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
 	                      {joinNameError
 	                        ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-	                        : joinNotificationError || joinPasscodeError || nameSaveError}
+	                        : joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError}
 	                    </p>
 	                  )}
-	                  {!shouldHideJoinNameField && !credentials && !isOrganizerView && !joinNameError && !joinNotificationError && !joinPasscodeError && !nameSaveError && (
+	                  {!shouldHideJoinNameField && !credentials && !isOrganizerView && !joinNameError && !joinContactError && !joinNoteError && !joinNotificationError && !joinPasscodeError && !nameSaveError && (
 	                    <p id="join-name-help" className="mt-2 text-xs text-slate-600">
 	                      {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
 	                    </p>
@@ -3996,6 +4164,28 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </>
         )}
 
+        <MobileActionBar
+          hidden={!showMobileActionBar}
+          primaryLabel={mobilePrimaryLabel}
+          primaryAction={() => {
+            if (isOrganizerView) {
+              void onOrganizerPrimaryShareAction();
+              return;
+            }
+            void onNativeShare();
+          }}
+          secondaryLabel={mobileSecondaryLabel}
+          secondaryAction={() => {
+            if (isOrganizerView && votingOpen && recommendationsReady) {
+              setShowFinalizeMode(true);
+              return;
+            }
+            if (primaryCalendarHref) {
+              window.open(primaryCalendarHref, '_blank', 'noopener,noreferrer');
+            }
+          }}
+          statusText={shareStatus === 'copied' ? pick('Link copied', 'Посилання скопійовано') : undefined}
+        />
       </div>
     </main>
   );

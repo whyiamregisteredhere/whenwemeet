@@ -108,14 +108,17 @@ const PROOF_STEPS = [
 function SimpleNav() {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <Link to="/" className="text-sm font-semibold text-ink no-underline">
+      <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+        <Link to="/" className="text-[12px] font-semibold uppercase tracking-[0.12em] text-ink no-underline">
           whenwemeet.io
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-4 text-[12px] font-semibold uppercase tracking-[0.12em]">
+          <Link to="/why-whenwemeet" className="text-ink underline">
+            Why
+          </Link>
           <Link
             to="/"
-            className="inline-flex h-10 items-center justify-center rounded-xl bg-accent px-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-white no-underline"
+            className="inline-flex h-10 items-center justify-center rounded-xl bg-accent px-4 text-[12px] font-semibold uppercase tracking-[0.12em] text-white no-underline"
           >
             Create an event
           </Link>
@@ -128,8 +131,8 @@ function SimpleNav() {
 function SectionHeader({ title, body }: { title: string; body?: string }) {
   return (
     <div className="max-w-3xl">
-      <h2 className="text-[26px] font-semibold leading-tight text-ink sm:text-[32px]">{title}</h2>
-      {body ? <p className="mt-3 text-[15px] leading-7 text-slate-600 sm:text-[16px]">{body}</p> : null}
+      <h2 className="text-[28px] font-semibold leading-tight text-ink sm:text-[34px]">{title}</h2>
+      {body ? <p className="mt-3 text-[16px] leading-7 text-slate-600 sm:text-[17px]">{body}</p> : null}
     </div>
   );
 }
@@ -144,23 +147,23 @@ export function WhyWhenWeMeetPage() {
   });
 
   return (
-    <main className="min-h-screen bg-canvas text-ink">
+    <main className="min-h-screen bg-white text-ink">
       <SimpleNav />
 
-      <div className="mx-auto flex max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 lg:px-8">
-        <section className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start">
+      <div className="mx-auto flex max-w-5xl flex-col gap-14 px-4 py-10 sm:px-6 lg:px-8">
+        <section className="grid gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">WHY WHENWEMEET</p>
-            <h1 className="mt-4 text-[38px] font-semibold leading-[1.05] text-ink sm:text-[50px]">
+            <h1 className="mt-4 text-[40px] font-semibold leading-[1.05] text-ink sm:text-[54px]">
               The simplest modern way to coordinate a group fast
             </h1>
-            <p className="mt-4 text-[18px] leading-7 text-slate-700 sm:text-[20px]">
+            <p className="mt-4 text-[19px] leading-7 text-slate-700 sm:text-[21px]">
               Simple enough to start instantly. Strong enough to finish clearly.
             </p>
             <p className="mt-6 text-[20px] font-semibold leading-7 text-ink sm:text-[22px]">
               Stop chasing people in chat to find a time.
             </p>
-            <p className="mt-3 text-[15px] leading-7 text-slate-600 sm:text-[16px]">
+            <p className="mt-3 text-[16px] leading-7 text-slate-600 sm:text-[17px]">
               Create an event, share one link, and get to a clear answer fast — on any device, in every timezone.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -187,7 +190,7 @@ export function WhyWhenWeMeetPage() {
           </div>
 
           <aside className="rounded-2xl border border-slate-200 bg-white p-6">
-            <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-500">Create → Share → Decide</h2>
+            <h2 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Create → Share → Decide</h2>
             <div className="mt-5 grid gap-4">
               {PROOF_STEPS.map((step, index) => (
                 <div key={step.title} className="flex items-start gap-4 border-t border-slate-100 pt-4 first:border-t-0 first:pt-0">
@@ -204,26 +207,24 @@ export function WhyWhenWeMeetPage() {
           </aside>
         </section>
 
-        <section id="why-simple" className="grid gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start">
+        <section id="why-simple" className="border-t border-slate-200 pt-10">
           <SectionHeader title="Why group scheduling still needs a simple tool" body="Not every plan belongs in a calendar." />
-          <div className="max-w-2xl">
-            <p className="text-[15px] leading-7 text-slate-600 sm:text-[16px]">
+          <div className="mt-4 max-w-2xl">
+            <p className="text-[16px] leading-7 text-slate-600 sm:text-[17px]">
               Most group plans are too casual for scheduling software and too messy for chat. When you just need to find a time that works, the fastest tool is still a shared availability view.
             </p>
-            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-ink">
               {GRID_REASONS.map((reason) => (
-                <div key={reason} className="border-l-2 border-slate-200 pl-3 text-sm text-ink">
-                  {reason}
-                </div>
+                <li key={reason}>{reason}</li>
               ))}
-            </div>
+            </ul>
             <p className="mt-4 text-[16px] font-semibold text-ink">
               A shared availability view is still the fastest way to get to an answer.
             </p>
           </div>
         </section>
 
-        <section>
+        <section className="border-t border-slate-200 pt-10">
           <SectionHeader title="The idea is simple. The experience often isn’t." body="The grid works. The friction around it is what slows people down." />
           <div className="mt-6 grid gap-6 lg:grid-cols-3">
             {FRICTION_BLOCKS.map((block) => (
@@ -236,7 +237,7 @@ export function WhyWhenWeMeetPage() {
           <p className="mt-4 text-[16px] font-semibold text-ink">Simple to start shouldn’t mean unclear at the end.</p>
         </section>
 
-        <section>
+        <section className="border-t border-slate-200 pt-10">
           <SectionHeader title="What we kept. What we fixed." />
           <p className="mt-3 max-w-2xl text-[15px] text-slate-600">
             We kept the speed that makes grid scheduling useful. We fixed the parts that make it frustrating in real use.
@@ -261,7 +262,7 @@ export function WhyWhenWeMeetPage() {
           </div>
         </section>
 
-        <section id="how-it-works">
+        <section id="how-it-works" className="border-t border-slate-200 pt-10">
           <SectionHeader title="Group scheduling should feel this simple" />
           <div className="mt-6 grid gap-6 lg:grid-cols-3">
             {HOW_IT_WORKS.map((item) => (
@@ -275,7 +276,7 @@ export function WhyWhenWeMeetPage() {
           <p className="mt-4 text-[14px] text-slate-600">Simple for the first action. Useful all the way to the final answer.</p>
         </section>
 
-        <section>
+        <section className="border-t border-slate-200 pt-10">
           <SectionHeader title="Why groups choose WhenWeMeet" />
           <div className="mt-6 grid gap-6 sm:grid-cols-2">
             {VALUE_BLOCKS.map((block) => (
@@ -287,7 +288,7 @@ export function WhyWhenWeMeetPage() {
           </div>
         </section>
 
-        <section id="comparison">
+        <section id="comparison" className="border-t border-slate-200 pt-10">
           <SectionHeader title="A simpler upgrade from older scheduling tools" />
           <div className="mt-5 grid gap-5">
             {COMPARISON_ROWS.map((row) => (
@@ -306,8 +307,9 @@ export function WhyWhenWeMeetPage() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white px-6 py-7">
-          <h2 className="text-[26px] font-semibold text-ink">Create the event. Share the link. Get the answer.</h2>
+        <section className="border-t border-slate-200 pt-10">
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-7">
+            <h2 className="text-[28px] font-semibold text-ink">Create the event. Share the link. Get the answer.</h2>
           <p className="mt-2 text-[15px] text-slate-600">No signup. Fast setup. A faster way to get your group to a decision.</p>
           <div className="mt-4">
             <Link
@@ -318,6 +320,7 @@ export function WhyWhenWeMeetPage() {
             </Link>
           </div>
           <p className="mt-3 text-xs text-slate-500">No signup required • Works on any device • Fast to create</p>
+          </div>
         </section>
       </div>
     </main>
