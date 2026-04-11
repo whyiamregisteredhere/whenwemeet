@@ -156,6 +156,26 @@ function formatMinutesToHHMM(value: number): string {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
+function buildSelectableTimes(
+  rangeStart: string,
+  rangeEnd: string,
+  stepMinutes: number,
+  durationMinutes: number
+): string[] {
+  const startMinutes = parseTimeToMinutes(rangeStart);
+  const endMinutes = parseTimeToMinutes(rangeEnd);
+  if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
+    return [];
+  }
+  const step = Math.max(MIN_SLOT_DURATION_MINUTES, stepMinutes);
+  const duration = Math.max(MIN_SLOT_DURATION_MINUTES, durationMinutes);
+  const times: string[] = [];
+  for (let cursor = startMinutes; cursor + duration <= endMinutes; cursor += step) {
+    times.push(formatMinutesToHHMM(cursor));
+  }
+  return times;
+}
+
 function normalizeCustomSlugInput(value: string): string {
   return value
     .toLowerCase()
@@ -1017,9 +1037,6 @@ export function CreateEventPage() {
   }
 
   function validateAvailabilityStep(): string | null {
-    if (selectedSlots.size === 0) {
-      return pick('Paint at least one proposed time slot.', 'Позначте щонайменше один запропонований часовий слот.');
-    }
     return null;
   }
 
@@ -1048,8 +1065,31 @@ export function CreateEventPage() {
       return;
     }
 
+    let effectiveSelectedSlots = selectedSlots;
+    if (effectiveSelectedSlots.size === 0) {
+      const autoTimes = buildSelectableTimes(
+        slotRangeStart,
+        slotRangeEnd,
+        slotGranularityMinutes,
+        effectiveSlotDurationMinutes
+      );
+      if (autoTimes.length === 0) {
+        setError(pick('Choose a valid time window.', 'Оберіть коректний часовий діапазон.'));
+        window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+        return;
+      }
+      const autoSelected = new Set<string>();
+      for (const day of dayColumns) {
+        for (const time of autoTimes) {
+          autoSelected.add(`${day.key}${SLOT_KEY_SEP}${time}`);
+        }
+      }
+      effectiveSelectedSlots = autoSelected;
+      setSelectedSlots(autoSelected);
+    }
+
     const proposedSlots: Array<{ date?: string; weekday?: number; time: string }> = [];
-    for (const key of selectedSlots) {
+    for (const key of effectiveSelectedSlots) {
       const parsed = parseProposedSlotKey(key);
       if (!parsed) {
         continue;
@@ -2203,7 +2243,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <p className="mb-1 text-sm font-semibold text-ink">{pick('Choose meeting times', 'Оберіть часи зустрічі')}</p>
                   {selectedSlots.size === 0 && (
                     <p className="mb-2 text-xs font-semibold text-ink">
-                      {pick('Then: paint times below.', 'Далі: позначте часи нижче.')}
+                      {pick(
+                        'Optional: paint times below, or leave it to allow any time in range.',
+                        'Необовʼязково: позначте часи нижче або залиште, щоб дозволити будь-який час у діапазоні.'
+                      )}
                     </p>
                   )}
                   {isPortraitMobile && (

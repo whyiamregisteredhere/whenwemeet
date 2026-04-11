@@ -955,7 +955,8 @@ describe('CreateEventPage UI behavior', () => {
     await user.type(screen.getByLabelText(/Title/), 'Mobile wizard');
     await user.click(screen.getByRole('button', { name: 'Create event' }));
 
-    expect(screen.getByText('Paint at least one proposed time slot.')).toBeInTheDocument();
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(screen.queryByText('Paint at least one proposed time slot.')).not.toBeInTheDocument();
     expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });
 
@@ -1041,7 +1042,8 @@ describe('CreateEventPage UI behavior', () => {
     expect(createButton).toBeEnabled();
     await user.click(createButton);
 
-    expect(screen.getByText('Paint at least one proposed time slot.')).toBeInTheDocument();
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(screen.queryByText('Paint at least one proposed time slot.')).not.toBeInTheDocument();
     expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });
 
