@@ -2176,7 +2176,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           </p>
                         )}
                       </div>
-                    )}
                   </div>
 
                   {eventType === 'one_time' ? (
