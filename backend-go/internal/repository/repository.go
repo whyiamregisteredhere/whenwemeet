@@ -46,6 +46,9 @@ type CreateEventInput struct {
 	ContactLabel       string
 	RequireComment     bool
 	CommentLabel       string
+	AnyTime            bool
+	OneTimeDates       []string
+	RecurringWeekdays  []int
 	AccessPasscodeHash string
 	StartDate          string
 	EndDate            string
@@ -199,7 +202,7 @@ func (r *PostgresRepo) UpdateEventTitle(ctx context.Context, slug string, organi
 		SET title = $3
 		WHERE slug = $1 AND organizer_token_hash = $2
 		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
-			require_contact, contact_label, require_comment, comment_label,
+			require_contact, contact_label, require_comment, comment_label, any_time, one_time_dates, recurring_weekdays,
 			start_date::text, end_date::text,
 			daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
@@ -243,13 +246,14 @@ func (r *PostgresRepo) CreateEvent(ctx context.Context, in CreateEventInput) (mo
 		INSERT INTO events (
 			id, slug, title, background_image_data_url, event_type, event_timezone, slot_duration_minutes, start_date, end_date, daily_start_time, daily_end_time,
 			allow_if_needed, anonymous_mode, require_contact, contact_label, require_comment, comment_label,
+			any_time, one_time_dates, recurring_weekdays,
 			access_passcode_hash, organizer_token_hash, expires_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
 		RETURNING id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
-			require_contact, contact_label, require_comment, comment_label,
+			require_contact, contact_label, require_comment, comment_label, any_time, one_time_dates, recurring_weekdays,
 			start_date::text, end_date::text, daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
-	`, id, in.Slug, in.Title, in.BackgroundImage, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.AnonymousMode, in.RequireContact, in.ContactLabel, in.RequireComment, in.CommentLabel, in.AccessPasscodeHash, in.OrganizerTokenHash, in.ExpiresAt)
+	`, id, in.Slug, in.Title, in.BackgroundImage, in.EventType, in.EventTimezone, in.SlotDurationMins, in.StartDate, in.EndDate, in.DailyStartTime, in.DailyEndTime, in.AllowIfNeeded, in.AnonymousMode, in.RequireContact, in.ContactLabel, in.RequireComment, in.CommentLabel, in.AnyTime, in.OneTimeDates, in.RecurringWeekdays, in.AccessPasscodeHash, in.OrganizerTokenHash, in.ExpiresAt)
 
 	ev, err := scanEvent(row)
 	if err != nil {
@@ -295,7 +299,7 @@ func (r *PostgresRepo) EventSlugExists(ctx context.Context, slug string) (bool, 
 func (r *PostgresRepo) GetEventBySlug(ctx context.Context, slug string) (models.Event, error) {
 	row := r.pool.QueryRow(ctx, `
 		SELECT id, slug, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
-			require_contact, contact_label, require_comment, comment_label,
+			require_contact, contact_label, require_comment, comment_label, any_time, one_time_dates, recurring_weekdays,
 			start_date::text, end_date::text, daily_start_time::text, daily_end_time::text, slot_duration_minutes, is_locked,
 			locked_slot_start_utc, locked_slot_end_utc, created_at, expires_at, last_accessed_at, access_passcode_hash
 		FROM events
@@ -743,6 +747,9 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	var contactLabel string
 	var requireComment bool
 	var commentLabel string
+	var anyTime bool
+	var oneTimeDates []string
+	var recurringWeekdays []int
 	var title string
 	var backgroundImageDataURL string
 	var startDate string
@@ -758,7 +765,7 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 	err = tx.QueryRow(ctx, `
 			SELECT id, is_locked, locked_slot_start_utc, locked_slot_end_utc,
 				title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
-				require_contact, contact_label, require_comment, comment_label,
+				require_contact, contact_label, require_comment, comment_label, any_time, one_time_dates, recurring_weekdays,
 				start_date::text, end_date::text,
 				daily_start_time::text, daily_end_time::text, slot_duration_minutes, created_at, expires_at, last_accessed_at, access_passcode_hash
 			FROM events
@@ -779,6 +786,9 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		&contactLabel,
 		&requireComment,
 		&commentLabel,
+		&anyTime,
+		&oneTimeDates,
+		&recurringWeekdays,
 		&startDate,
 		&endDate,
 		&dailyStart,
@@ -870,6 +880,9 @@ func (r *PostgresRepo) LockEvent(ctx context.Context, slug string, organizerToke
 		ContactLabel:           contactLabel,
 		RequireComment:         requireComment,
 		CommentLabel:           commentLabel,
+		AnyTime:                anyTime,
+		OneTimeDates:           oneTimeDates,
+		RecurringWeekdays:      recurringWeekdays,
 		AccessPasscodeRequired: strings.TrimSpace(accessPasscodeHash) != "",
 		StartDate:              startDate,
 		EndDate:                endDate,
@@ -900,6 +913,9 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 	var contactLabel string
 	var requireComment bool
 	var commentLabel string
+	var anyTime bool
+	var oneTimeDates []string
+	var recurringWeekdays []int
 	var title string
 	var backgroundImageDataURL string
 	var startDate string
@@ -914,7 +930,7 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 
 	err = tx.QueryRow(ctx, `
 			SELECT id, title, background_image_data_url, event_type, event_timezone, allow_if_needed, anonymous_mode,
-				require_contact, contact_label, require_comment, comment_label,
+				require_contact, contact_label, require_comment, comment_label, any_time, one_time_dates, recurring_weekdays,
 				start_date::text, end_date::text, daily_start_time::text, daily_end_time::text, slot_duration_minutes,
 				created_at, expires_at, last_accessed_at, access_passcode_hash
 			FROM events
@@ -932,6 +948,9 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 		&contactLabel,
 		&requireComment,
 		&commentLabel,
+		&anyTime,
+		&oneTimeDates,
+		&recurringWeekdays,
 		&startDate,
 		&endDate,
 		&dailyStart,
@@ -1019,6 +1038,9 @@ func (r *PostgresRepo) UpdateLockedSlots(ctx context.Context, slug string, organ
 		ContactLabel:           contactLabel,
 		RequireComment:         requireComment,
 		CommentLabel:           commentLabel,
+		AnyTime:                anyTime,
+		OneTimeDates:           oneTimeDates,
+		RecurringWeekdays:      recurringWeekdays,
 		StartDate:              startDate,
 		EndDate:                endDate,
 		DailyStartTime:         dailyStart,
@@ -1339,6 +1361,9 @@ func scanEvent(row rowScanner) (models.Event, error) {
 		&ev.ContactLabel,
 		&ev.RequireComment,
 		&ev.CommentLabel,
+		&ev.AnyTime,
+		&ev.OneTimeDates,
+		&ev.RecurringWeekdays,
 		&ev.StartDate,
 		&ev.EndDate,
 		&ev.DailyStartTime,

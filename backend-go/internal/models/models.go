@@ -16,6 +16,9 @@ type Event struct {
 	ContactLabel           string    `json:"contact_label"`
 	RequireComment         bool      `json:"require_comment"`
 	CommentLabel           string    `json:"comment_label"`
+	AnyTime                bool      `json:"any_time"`
+	OneTimeDates           []string  `json:"one_time_dates,omitempty"`
+	RecurringWeekdays      []int     `json:"recurring_weekdays,omitempty"`
 	AccessPasscodeHash     string    `json:"-"`
 	AccessPasscodeRequired bool      `json:"access_passcode_required"`
 	StartDate              string    `json:"start_date"`

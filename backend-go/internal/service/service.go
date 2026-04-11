@@ -110,6 +110,11 @@ type CreateEventInput struct {
 	RequireComment      bool                `json:"require_comment"`
 	CommentLabel        string              `json:"comment_label,omitempty"`
 	ProposedSlots       []ProposedSlotInput `json:"proposed_slots"`
+	AnyTime             bool                `json:"any_time"`
+	OneTimeDates        []string            `json:"one_time_dates,omitempty"`
+	RecurringWeekdays   []int               `json:"recurring_weekdays,omitempty"`
+	DailyStartTime      string              `json:"daily_start_time,omitempty"`
+	DailyEndTime        string              `json:"daily_end_time,omitempty"`
 }
 
 type CreateEventOutput struct {
@@ -323,9 +328,117 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 		return CreateEventOutput{}, err
 	}
 
-	slots, startDate, endDate, dailyStart, dailyEnd, err := normalizeProposedSlots(in.ProposedSlots, mode, loc, slotDurationMins)
-	if err != nil {
-		return CreateEventOutput{}, err
+	var slots []repository.CreateEventSlotInput
+	var startDate string
+	var endDate string
+	var dailyStart string
+	var dailyEnd string
+	anyTime := in.AnyTime && len(in.ProposedSlots) == 0
+	var oneTimeDates []string
+	var recurringWeekdays []int
+
+	if len(in.ProposedSlots) > 0 {
+		var err error
+		slots, startDate, endDate, dailyStart, dailyEnd, err = normalizeProposedSlots(in.ProposedSlots, mode, loc, slotDurationMins)
+		if err != nil {
+			return CreateEventOutput{}, err
+		}
+	} else if anyTime {
+		startMins, err := parseDayTimeAllow24(in.DailyStartTime, false)
+		if err != nil {
+			return CreateEventOutput{}, err
+		}
+		endMins, err := parseDayTimeAllow24(in.DailyEndTime, true)
+		if err != nil {
+			return CreateEventOutput{}, err
+		}
+		if endMins <= startMins {
+			return CreateEventOutput{}, fmt.Errorf("daily_end_time must be after daily_start_time")
+		}
+		if endMins-startMins < minSlotDurationMins {
+			return CreateEventOutput{}, fmt.Errorf("daily time range must be at least %d minutes", minSlotDurationMins)
+		}
+		dailyStart = formatMinutes(startMins)
+		dailyEnd = formatMinutes(endMins)
+
+		if mode == eventTypeOneTime {
+			rawDates := make([]string, 0, len(in.OneTimeDates))
+			for _, d := range in.OneTimeDates {
+				if strings.TrimSpace(d) != "" {
+					rawDates = append(rawDates, strings.TrimSpace(d))
+				}
+			}
+			if len(rawDates) == 0 {
+				return CreateEventOutput{}, fmt.Errorf("one_time_dates must not be empty")
+			}
+			if len(rawDates) > 10 {
+				return CreateEventOutput{}, fmt.Errorf("one_time events can include up to 10 days")
+			}
+			seen := map[string]time.Time{}
+			for _, d := range rawDates {
+				parsed, err := time.ParseInLocation("2006-01-02", d, loc)
+				if err != nil {
+					return CreateEventOutput{}, fmt.Errorf("invalid date: %s", d)
+				}
+				key := parsed.Format("2006-01-02")
+				seen[key] = parsed
+			}
+			keys := make([]string, 0, len(seen))
+			for key := range seen {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			oneTimeDates = keys
+			minDate := seen[keys[0]]
+			maxDate := seen[keys[0]]
+			for _, key := range keys[1:] {
+				d := seen[key]
+				if d.Before(minDate) {
+					minDate = d
+				}
+				if d.After(maxDate) {
+					maxDate = d
+				}
+			}
+			startDate = minDate.Format("2006-01-02")
+			endDate = maxDate.Format("2006-01-02")
+		} else {
+			rawWeekdays := in.RecurringWeekdays
+			if len(rawWeekdays) == 0 {
+				rawWeekdays = []int{0, 1, 2, 3, 4, 5, 6}
+			}
+			seen := map[int]struct{}{}
+			for _, w := range rawWeekdays {
+				if w < 0 || w > 6 {
+					return CreateEventOutput{}, fmt.Errorf("weekday must be between 0 and 6")
+				}
+				seen[w] = struct{}{}
+			}
+			weekdays := make([]int, 0, len(seen))
+			for w := range seen {
+				weekdays = append(weekdays, w)
+			}
+			sort.Ints(weekdays)
+			recurringWeekdays = weekdays
+			const recurringReferenceMonday = "2026-01-05"
+			referenceMonday, _ := time.ParseInLocation("2006-01-02", recurringReferenceMonday, loc)
+			minDate := referenceMonday
+			maxDate := referenceMonday
+			for _, w := range weekdays {
+				offsetFromMonday := (w + 6) % 7
+				dayDate := referenceMonday.AddDate(0, 0, offsetFromMonday)
+				if dayDate.Before(minDate) {
+					minDate = dayDate
+				}
+				if dayDate.After(maxDate) {
+					maxDate = dayDate
+				}
+			}
+			startDate = minDate.Format("2006-01-02")
+			endDate = maxDate.Format("2006-01-02")
+		}
+	} else {
+		return CreateEventOutput{}, fmt.Errorf("proposed_slots must not be empty")
 	}
 
 	customSlug, err := normalizeCustomSlug(in.CustomSlug)
@@ -400,6 +513,9 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 			ContactLabel:       contactLabel,
 			RequireComment:     in.RequireComment,
 			CommentLabel:       commentLabel,
+			AnyTime:            anyTime,
+			OneTimeDates:       oneTimeDates,
+			RecurringWeekdays:  recurringWeekdays,
 			AccessPasscodeHash: accessPasscodeHash,
 			StartDate:          startDate,
 			EndDate:            endDate,
@@ -447,7 +563,7 @@ func (s *Service) GetEvent(ctx context.Context, slug string, participantID strin
 	compactMode := !isOrganizerView && compactRequested
 
 	includeParticipants := isOrganizerView || !compactMode
-	readModel, err := s.getCachedEventReadModel(ctx, ev.ID, includeParticipants, isOrganizerView)
+	readModel, err := s.getCachedEventReadModel(ctx, ev, includeParticipants, isOrganizerView)
 	if err != nil {
 		return EventView{}, err
 	}
@@ -548,37 +664,37 @@ func (s *Service) ValidateEventStream(ctx context.Context, slug string) error {
 	return err
 }
 
-func (s *Service) getCachedEventReadModel(ctx context.Context, eventID string, includeParticipants bool, includeOrganizerVotes bool) (cachedEventReadModel, error) {
+func (s *Service) getCachedEventReadModel(ctx context.Context, ev models.Event, includeParticipants bool, includeOrganizerVotes bool) (cachedEventReadModel, error) {
 	s.cacheMu.RLock()
-	cached, ok := s.cache[eventID]
+	cached, ok := s.cache[ev.ID]
 	if ok && time.Since(cached.loadedAt) < eventReadCacheTTL && (!includeOrganizerVotes || cached.slotVotes != nil) && (!includeParticipants || cached.participants != nil) {
 		s.cacheMu.RUnlock()
 		return cloneCachedEventReadModel(cached), nil
 	}
 	s.cacheMu.RUnlock()
 
-	eventSlots, err := s.repo.GetEventSlots(ctx, eventID)
+	eventSlots, err := s.getEventSlotsForEvent(ctx, ev)
 	if err != nil {
 		return cachedEventReadModel{}, err
 	}
 	participants := []models.Participant(nil)
 	if includeParticipants {
-		participants, err = s.repo.GetParticipants(ctx, eventID)
+		participants, err = s.repo.GetParticipants(ctx, ev.ID)
 		if err != nil {
 			return cachedEventReadModel{}, err
 		}
 	}
-	heatmap, err := s.repo.GetHeatmap(ctx, eventID)
+	heatmap, err := s.repo.GetHeatmap(ctx, ev.ID)
 	if err != nil {
 		return cachedEventReadModel{}, err
 	}
-	lockedSlots, err := s.repo.GetLockedSlots(ctx, eventID)
+	lockedSlots, err := s.repo.GetLockedSlots(ctx, ev.ID)
 	if err != nil {
 		return cachedEventReadModel{}, err
 	}
 	var votes map[string][]SlotVoteParticipant
 	if includeOrganizerVotes {
-		slotVoters, err := s.repo.GetSlotVoters(ctx, eventID)
+		slotVoters, err := s.repo.GetSlotVoters(ctx, ev.ID)
 		if err != nil {
 			return cachedEventReadModel{}, err
 		}
@@ -607,12 +723,12 @@ func (s *Service) getCachedEventReadModel(ctx context.Context, eventID string, i
 	}
 
 	s.cacheMu.Lock()
-	existing, exists := s.cache[eventID]
+	existing, exists := s.cache[ev.ID]
 	if exists && time.Since(existing.loadedAt) < eventReadCacheTTL && (!includeOrganizerVotes || existing.slotVotes != nil) {
 		s.cacheMu.Unlock()
 		return cloneCachedEventReadModel(existing), nil
 	}
-	s.cache[eventID] = fresh
+	s.cache[ev.ID] = fresh
 	s.cacheMu.Unlock()
 	return cloneCachedEventReadModel(fresh), nil
 }
@@ -639,6 +755,13 @@ func cloneCachedEventReadModel(in cachedEventReadModel) cachedEventReadModel {
 		lockedSlots:  append([]repository.LockedSlot(nil), in.lockedSlots...),
 		slotVotes:    cloneSlotVotesMap(in.slotVotes),
 	}
+}
+
+func (s *Service) getEventSlotsForEvent(ctx context.Context, ev models.Event) ([]models.EventSlot, error) {
+	if ev.AnyTime {
+		return buildAnyTimeSlots(ev)
+	}
+	return s.repo.GetEventSlots(ctx, ev.ID)
 }
 
 func (s *Service) invalidateEventCache(eventID string) {
@@ -790,7 +913,7 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 		return ReplaceAvailabilityOutput{}, repository.ErrNotFound
 	}
 
-	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
+	eventSlots, err := s.getEventSlotsForEvent(ctx, ev)
 	if err != nil {
 		return ReplaceAvailabilityOutput{}, err
 	}
@@ -964,7 +1087,7 @@ func (s *Service) LockEvent(ctx context.Context, slug string, in LockEventInput)
 		return LockEventOutput{}, err
 	}
 
-	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
+	eventSlots, err := s.getEventSlotsForEvent(ctx, ev)
 	if err != nil {
 		return LockEventOutput{}, err
 	}
@@ -1030,7 +1153,7 @@ func (s *Service) UpdateLockedEvent(ctx context.Context, slug string, in LockEve
 		return LockEventOutput{}, err
 	}
 
-	eventSlots, err := s.repo.GetEventSlots(ctx, ev.ID)
+	eventSlots, err := s.getEventSlotsForEvent(ctx, ev)
 	if err != nil {
 		return LockEventOutput{}, err
 	}
@@ -1283,6 +1406,142 @@ func normalizeProposedSlots(inputs []ProposedSlotInput, mode string, loc *time.L
 	return out, startDate, endDate, dailyStart, dailyEnd, nil
 }
 
+func buildAnyTimeSlots(ev models.Event) ([]models.EventSlot, error) {
+	loc, err := utils.ParseTimezone(ev.EventTimezone)
+	if err != nil {
+		return nil, err
+	}
+	startMins, err := parseDayTimeAllow24(ev.DailyStartTime, false)
+	if err != nil {
+		return nil, err
+	}
+	endMins, err := parseDayTimeAllow24(ev.DailyEndTime, true)
+	if err != nil {
+		return nil, err
+	}
+	if endMins <= startMins {
+		return nil, fmt.Errorf("daily_end_time must be after daily_start_time")
+	}
+	if endMins-startMins < minSlotDurationMins {
+		return nil, fmt.Errorf("daily time range must be at least %d minutes", minSlotDurationMins)
+	}
+	slotDurationMins := ev.SlotDurationMins
+	if slotDurationMins == 0 {
+		slotDurationMins = defaultSlotDurationMins
+	}
+
+	type dayItem struct {
+		key     string
+		label   string
+		sort    int
+		dayDate time.Time
+	}
+	days := []dayItem{}
+	switch ev.EventType {
+	case eventTypeOneTime:
+		if len(ev.OneTimeDates) == 0 {
+			return nil, fmt.Errorf("one_time_dates must not be empty")
+		}
+		seen := map[string]time.Time{}
+		for _, d := range ev.OneTimeDates {
+			if strings.TrimSpace(d) == "" {
+				continue
+			}
+			parsed, err := time.ParseInLocation("2006-01-02", d, loc)
+			if err != nil {
+				return nil, fmt.Errorf("invalid date: %s", d)
+			}
+			key := parsed.Format("2006-01-02")
+			seen[key] = parsed
+		}
+		keys := make([]string, 0, len(seen))
+		for key := range seen {
+			keys = append(keys, key)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			return seen[keys[i]].Before(seen[keys[j]])
+		})
+		for idx, key := range keys {
+			dayDate := seen[key]
+			days = append(days, dayItem{
+				key:     key,
+				label:   dayDate.Format("Mon 2006-01-02"),
+				sort:    idx,
+				dayDate: dayDate,
+			})
+		}
+	case eventTypeRecurring:
+		weekdays := ev.RecurringWeekdays
+		if len(weekdays) == 0 {
+			weekdays = []int{0, 1, 2, 3, 4, 5, 6}
+		}
+		seen := map[int]struct{}{}
+		for _, w := range weekdays {
+			if w < 0 || w > 6 {
+				return nil, fmt.Errorf("weekday must be between 0 and 6")
+			}
+			seen[w] = struct{}{}
+		}
+		ordered := make([]int, 0, len(seen))
+		for w := range seen {
+			ordered = append(ordered, w)
+		}
+		sort.Ints(ordered)
+		const recurringReferenceMonday = "2026-01-05"
+		referenceMonday, _ := time.ParseInLocation("2006-01-02", recurringReferenceMonday, loc)
+		for _, w := range ordered {
+			offsetFromMonday := (w + 6) % 7
+			dayDate := referenceMonday.AddDate(0, 0, offsetFromMonday)
+			days = append(days, dayItem{
+				key:     strconv.Itoa(w),
+				label:   weekdayLabel(w),
+				sort:    w,
+				dayDate: dayDate,
+			})
+		}
+	default:
+		return nil, fmt.Errorf("event_type must be one_time or recurring")
+	}
+
+	out := make([]models.EventSlot, 0)
+	for _, day := range days {
+		for minutes := startMins; minutes+slotDurationMins <= endMins; minutes += slotStartStepMins {
+			hour := minutes / 60
+			minute := minutes % 60
+			localStart := time.Date(day.dayDate.Year(), day.dayDate.Month(), day.dayDate.Day(), hour, minute, 0, 0, loc)
+			localEnd := localStart.Add(time.Duration(slotDurationMins) * time.Minute)
+			if localEnd.Year() != localStart.Year() || localEnd.Month() != localStart.Month() || localEnd.Day() != localStart.Day() {
+				if !(localEnd.Hour() == 0 && localEnd.Minute() == 0 && localEnd.Second() == 0) {
+					return nil, fmt.Errorf("slot duration pushes a slot past day end")
+				}
+			}
+			timeLabel := formatMinutes(minutes)
+			out = append(out, models.EventSlot{
+				SlotStartUTC: localStart.UTC().Format(time.RFC3339),
+				SlotEndUTC:   localEnd.UTC().Format(time.RFC3339),
+				DayKey:       day.key,
+				DayLabel:     day.label,
+				DaySort:      day.sort,
+				TimeKey:      timeLabel,
+				TimeLabel:    timeLabel,
+				TimeSort:     minutes,
+			})
+		}
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].DaySort == out[j].DaySort {
+			if out[i].TimeSort == out[j].TimeSort {
+				return out[i].SlotStartUTC < out[j].SlotStartUTC
+			}
+			return out[i].TimeSort < out[j].TimeSort
+		}
+		return out[i].DaySort < out[j].DaySort
+	})
+
+	return out, nil
+}
+
 func (s *Service) UpsertCalendarConnection(ctx context.Context, in repository.UpsertCalendarConnectionInput) (repository.CalendarConnection, error) {
 	return s.repo.UpsertCalendarConnection(ctx, in)
 }
@@ -1328,6 +1587,31 @@ func parseSlotTime(raw string) (int, int, error) {
 		return 0, 0, fmt.Errorf("time must be in 15-minute increments")
 	}
 	return hour, minute, nil
+}
+
+func parseDayTimeAllow24(raw string, allow24 bool) (int, error) {
+	parts := strings.Split(strings.TrimSpace(raw), ":")
+	if len(parts) != 2 {
+		return 0, fmt.Errorf("invalid time: %s", raw)
+	}
+	hour, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return 0, fmt.Errorf("invalid time: %s", raw)
+	}
+	minute, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return 0, fmt.Errorf("invalid time: %s", raw)
+	}
+	if hour == 24 && minute == 0 && allow24 {
+		return 24 * 60, nil
+	}
+	if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
+		return 0, fmt.Errorf("invalid time: %s", raw)
+	}
+	if minute%slotStartStepMins != 0 {
+		return 0, fmt.Errorf("time must be in 15-minute increments")
+	}
+	return hour*60 + minute, nil
 }
 
 func normalizeSlotDurationMinutes(raw int) (int, error) {

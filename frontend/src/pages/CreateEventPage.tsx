@@ -156,26 +156,6 @@ function formatMinutesToHHMM(value: number): string {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
-function buildSelectableTimes(
-  rangeStart: string,
-  rangeEnd: string,
-  stepMinutes: number,
-  durationMinutes: number
-): string[] {
-  const startMinutes = parseTimeToMinutes(rangeStart);
-  const endMinutes = parseTimeToMinutes(rangeEnd);
-  if (startMinutes === null || endMinutes === null || endMinutes <= startMinutes) {
-    return [];
-  }
-  const step = Math.max(MIN_SLOT_DURATION_MINUTES, stepMinutes);
-  const duration = Math.max(MIN_SLOT_DURATION_MINUTES, durationMinutes);
-  const times: string[] = [];
-  for (let cursor = startMinutes; cursor + duration <= endMinutes; cursor += step) {
-    times.push(formatMinutesToHHMM(cursor));
-  }
-  return times;
-}
-
 function normalizeCustomSlugInput(value: string): string {
   return value
     .toLowerCase()
@@ -1065,35 +1045,14 @@ export function CreateEventPage() {
       return;
     }
 
-    let effectiveSelectedSlots = selectedSlots;
-    if (effectiveSelectedSlots.size === 0) {
-      const autoTimes = buildSelectableTimes(
-        slotRangeStart,
-        slotRangeEnd,
-        slotGranularityMinutes,
-        effectiveSlotDurationMinutes
-      );
-      if (autoTimes.length === 0) {
-        setError(pick('Choose a valid time window.', 'Оберіть коректний часовий діапазон.'));
-        window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
-        return;
-      }
-      const autoSelected = new Set<string>();
-      for (const day of dayColumns) {
-        for (const time of autoTimes) {
-          autoSelected.add(`${day.key}${SLOT_KEY_SEP}${time}`);
-        }
-      }
-      effectiveSelectedSlots = autoSelected;
-      setSelectedSlots(autoSelected);
-    }
-
+    const anyTime = selectedSlots.size === 0;
     const proposedSlots: Array<{ date?: string; weekday?: number; time: string }> = [];
-    for (const key of effectiveSelectedSlots) {
-      const parsed = parseProposedSlotKey(key);
-      if (!parsed) {
-        continue;
-      }
+    if (!anyTime) {
+      for (const key of selectedSlots) {
+        const parsed = parseProposedSlotKey(key);
+        if (!parsed) {
+          continue;
+        }
       if (eventType === 'one_time') {
         if (!oneTimeDays.includes(parsed.dayKey)) {
           continue;
@@ -1108,7 +1067,7 @@ export function CreateEventPage() {
       }
     }
 
-    if (proposedSlots.length === 0) {
+    if (!anyTime && proposedSlots.length === 0) {
       setError(pick('No valid proposed slots found.', 'Не знайдено коректних запропонованих слотів.'));
       window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
       return;
@@ -1152,6 +1111,11 @@ export function CreateEventPage() {
         contact_label: requireContact ? contactLabel.trim() || pick('Email or phone', 'Email або телефон') : undefined,
         require_comment: requireComment,
         comment_label: requireComment ? commentLabel.trim() || pick('Note to organizer', 'Нотатка організатору') : undefined,
+        any_time: anyTime,
+        one_time_dates: anyTime && eventType === 'one_time' ? oneTimeDays : undefined,
+        recurring_weekdays: anyTime && eventType === 'recurring' ? recurringWeekdays : undefined,
+        daily_start_time: anyTime ? slotRangeStart : undefined,
+        daily_end_time: anyTime ? slotRangeEnd : undefined,
         proposed_slots: proposedSlots
       });
       const localShareURL = `${window.location.origin}/s/${response.slug}`;

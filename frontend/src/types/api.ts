@@ -176,6 +176,11 @@ export type CreateEventPayload = {
   contact_label?: string;
   require_comment?: boolean;
   comment_label?: string;
+  any_time?: boolean;
+  one_time_dates?: string[];
+  recurring_weekdays?: number[];
+  daily_start_time?: string;
+  daily_end_time?: string;
   proposed_slots: Array<{
     date?: string;
     weekday?: number;
