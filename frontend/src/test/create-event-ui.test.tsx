@@ -231,27 +231,23 @@ describe('CreateEventPage UI behavior', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders recurring weekdays Monday-first and keeps labels when unselected', async () => {
+  it('shows recurring summary and allows weekday selection in advanced settings', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
 
-    const section = screen.getByText('Repeat on').closest('section');
-    expect(section).not.toBeNull();
-    if (!section) {
-      throw new Error('Recurring weekday section was not rendered');
-    }
+    expect(screen.getByText('Repeats weekly')).toBeInTheDocument();
+    expect(screen.getByText('Repeats every day. Change in advanced settings.')).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
+    await user.click(screen.getByLabelText('Choose specific days'));
+
+    const section = screen.getByTestId('advanced-weekday-group');
     const labels = within(section)
       .getAllByRole('button')
       .map((button) => button.textContent?.trim());
     expect(labels).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
-
-    await user.click(within(section).getByRole('button', { name: 'Mon' }));
-    expect(within(section).getByRole('button', { name: 'Mon' })).toBeInTheDocument();
-    expect(within(section).queryByRole('button', { name: /^0$/ })).not.toBeInTheDocument();
-    expect(within(section).queryByRole('button', { name: /^1$/ })).not.toBeInTheDocument();
   });
 
   it('marks the heavy create-grid panel with deferred rendering hints on mobile', async () => {
@@ -286,7 +282,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'One-time' }));
 
     expect(screen.getByRole('button', { name: 'Add another date' })).toBeInTheDocument();
-    expect(screen.queryByText('Repeat on')).not.toBeInTheDocument();
+    expect(screen.queryByText('Repeats weekly')).not.toBeInTheDocument();
   });
 
   it('keeps event type guidance separate from the top control rows', async () => {
@@ -904,10 +900,12 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
-    await user.type(screen.getByLabelText(/Title/), 'Recurring without weekdays');
-    for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+    await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
+    await user.click(screen.getByLabelText('Choose specific days'));
+    for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
       await user.click(screen.getByRole('button', { name: weekday }));
     }
+    await user.type(screen.getByLabelText(/Title/), 'Recurring without weekdays');
 
     await user.click(screen.getByRole('button', { name: 'Create event' }));
     expect(screen.getByText('Select at least one weekday for recurring events.')).toBeInTheDocument();
@@ -994,18 +992,20 @@ describe('CreateEventPage UI behavior', () => {
     expect(actionRow).not.toHaveClass('flex');
   });
 
-  it('stacks recurring weekday buttons into a mobile grid', async () => {
+  it('stacks recurring weekday buttons into a mobile grid in advanced settings', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
+    await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
+    await user.click(screen.getByLabelText('Choose specific days'));
 
     const actionGrid = screen.getByTestId('recurring-weekday-actions');
     expect(actionGrid).toHaveClass('grid');
     expect(actionGrid).toHaveClass('grid-cols-4');
     expect(actionGrid).not.toHaveClass('flex');
-    expect(screen.getByText('Repeat on')).toBeInTheDocument();
+    expect(screen.getByText('Repeats weekly')).toBeInTheDocument();
   });
 
   it('hides the landscape tip on mobile landscape', () => {
@@ -1064,7 +1064,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
     expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
-    expect(screen.getAllByText('Repeat on').length).toBeGreaterThan(0);
+    expect(screen.getByText('Repeats weekly')).toBeInTheDocument();
   });
 
   it('warns when adding a one-time date that already exists', async () => {

@@ -285,7 +285,8 @@ export function CreateEventPage() {
   const oneTimeDayNoticeTimerRef = useRef<number | null>(null);
   const [highlightOneTimeDay, setHighlightOneTimeDay] = useState<string | null>(null);
   const highlightDayTimerRef = useRef<number | null>(null);
-  const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([1, 2, 3, 4, 5, 6, 0]);
+  const [useSpecificWeekdays, setUseSpecificWeekdays] = useState(false);
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
   const [slotPickerRevision, setSlotPickerRevision] = useState(0);
   const [customSlugInput, setCustomSlugInput] = useState('');
@@ -323,6 +324,7 @@ export function CreateEventPage() {
   const weekdayOrder = useMemo(() => new Map(WEEKDAYS.map((day, index) => [day, index])), []);
   const dateControlsRef = useRef<HTMLDivElement | null>(null);
   const weekdayControlsRef = useRef<HTMLDivElement | null>(null);
+  const advancedSettingsRef = useRef<HTMLDivElement | null>(null);
   const isWorkspaceDesktop = !isMobileWizard;
   const shouldDeferAvailabilityGrid = !isWorkspaceDesktop;
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
@@ -370,6 +372,12 @@ export function CreateEventPage() {
         return pick('Sat', 'Сб');
     }
   };
+
+  useEffect(() => {
+    if (eventType === 'recurring' && !useSpecificWeekdays) {
+      setRecurringWeekdays(WEEKDAYS);
+    }
+  }, [eventType, useSpecificWeekdays]);
   const closeTemplateSheet = useCallback(() => {
     setShowTemplateSheet(false);
   }, []);
@@ -832,7 +840,13 @@ export function CreateEventPage() {
       const nextWeekdays = [...new Set(template.proposed_slots.map((slot) => slot.weekday).filter((value): value is number => Number.isInteger(value)))].sort(
         (a, b) => (weekdayOrder.get(a) ?? 0) - (weekdayOrder.get(b) ?? 0)
       );
-      setRecurringWeekdays(nextWeekdays.length > 0 ? nextWeekdays : [1, 2, 3, 4, 5]);
+      if (nextWeekdays.length > 0) {
+        setUseSpecificWeekdays(true);
+        setRecurringWeekdays(nextWeekdays);
+      } else {
+        setUseSpecificWeekdays(false);
+        setRecurringWeekdays(WEEKDAYS);
+      }
       for (const slot of template.proposed_slots) {
         if (!Number.isInteger(slot.weekday) || !slot.time) {
           continue;
@@ -977,7 +991,7 @@ export function CreateEventPage() {
     if (eventType === 'one_time' && oneTimeDays.length === 0) {
       return pick('Add at least one date for one-time events.', 'Додайте щонайменше одну дату для одноразової події.');
     }
-    if (eventType === 'recurring' && recurringWeekdays.length === 0) {
+    if (eventType === 'recurring' && useSpecificWeekdays && recurringWeekdays.length === 0) {
       return pick('Select at least one weekday for recurring events.', 'Оберіть щонайменше один день тижня для повторюваної події.');
     }
     if (slotWindowMinutes < MIN_SLOT_DURATION_MINUTES) {
@@ -1376,7 +1390,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   const advancedSettingsPanel = (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_22px_rgba(20,32,25,0.05)]">
+    <section
+      ref={advancedSettingsRef}
+      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_22px_rgba(20,32,25,0.05)]"
+    >
       <button
         type="button"
         aria-expanded={advancedSettingsOpen}
@@ -1611,6 +1628,59 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </label>
               )}
             </section>
+
+        {eventType === 'recurring' && (
+          <section data-testid="advanced-weekday-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
+            <label className="flex items-center gap-2 text-sm font-medium text-ink">
+              <input
+                type="checkbox"
+                checked={useSpecificWeekdays}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setUseSpecificWeekdays(next);
+                  if (!next) {
+                    setRecurringWeekdays(WEEKDAYS);
+                  } else if (recurringWeekdays.length === 0) {
+                    setRecurringWeekdays(WEEKDAYS);
+                  }
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+              />
+              {pick('Choose specific days', 'Вибрати конкретні дні')}
+            </label>
+            <p className="text-xs text-slate-500">
+              {pick('Default is every day. Enable to pick weekdays.', 'За замовчуванням — усі дні. Увімкніть, щоб вибрати.')}
+            </p>
+            {useSpecificWeekdays && (
+              <div
+                data-testid="recurring-weekday-actions"
+                ref={weekdayControlsRef}
+                className={isMobileWizard ? 'grid grid-cols-4 gap-2' : 'flex flex-wrap items-center gap-2'}
+              >
+                {WEEKDAYS.map((weekday) => {
+                  const selected = recurringWeekdays.includes(weekday);
+                  return (
+                    <button
+                      key={weekday}
+                      type="button"
+                      onClick={() => toggleRecurringWeekday(weekday)}
+                      className={`touch-target min-h-[38px] min-w-0 rounded-full border px-3 text-xs font-semibold ${
+                        selected ? 'border-accent bg-accent text-white' : 'border-slate-300 bg-white text-slate-700'
+                      }`}
+                    >
+                      {weekdayLabel(weekday)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {useSpecificWeekdays && recurringWeekdays.length === 0 && (
+              <p className="text-xs font-semibold text-ink">
+                {pick('Next: pick weekdays.', 'Далі: оберіть дні тижня.')}
+              </p>
+            )}
+          </section>
+        )}
 
         <div data-testid="advanced-length-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2169,33 +2239,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </section>
                   ) : (
                     <section className="grid gap-2">
-                      <p className="text-sm font-medium text-ink">{pick('Repeat on', 'Повторювати в')}</p>
-                      <div
-                        data-testid="recurring-weekday-actions"
-                        ref={weekdayControlsRef}
-                        className={isMobileWizard ? 'grid grid-cols-4 gap-2' : 'flex flex-wrap items-center gap-2'}
-                      >
-                        {WEEKDAYS.map((weekday) => {
-                          const selected = recurringWeekdays.includes(weekday);
-                          return (
-                            <button
-                              key={weekday}
-                              type="button"
-                              onClick={() => toggleRecurringWeekday(weekday)}
-                              className={`touch-target min-h-[38px] min-w-0 rounded-full border px-3 text-xs font-semibold ${
-                                selected
-                                  ? 'border-accent bg-accent text-white'
-                                  : 'border-slate-300 bg-white text-slate-700'
-                              }`}
-                            >
-                              {weekdayLabel(weekday)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {recurringWeekdays.length === 0 && (
-                        <p className="text-xs font-semibold text-ink">
-                          {pick('Next: pick weekdays.', 'Далі: оберіть дні тижня.')}
+                      <p className="text-sm font-medium text-ink">{pick('Repeats weekly', 'Повторюється щотижня')}</p>
+                      {useSpecificWeekdays ? (
+                        <p className="text-xs text-slate-600">
+                          {pick('Repeats on', 'Повторюється в')}: {recurringWeekdays.map((weekday) => weekdayLabel(weekday)).join(', ')}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          {pick('Repeats every day. Change in advanced settings.', 'Повторюється щодня. Змініть у розширених параметрах.')}
                         </p>
                       )}
                     </section>
@@ -2584,7 +2635,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             secondaryLabel={
               eventType === 'one_time'
                 ? pick('Add date', 'Додати дату')
-                : pick('Pick weekdays', 'Обрати дні')
+                : useSpecificWeekdays
+                  ? pick('Pick weekdays', 'Обрати дні')
+                  : pick('Advanced settings', 'Розширені параметри')
             }
             secondaryAction={() => {
               if (eventType === 'one_time') {
@@ -2592,7 +2645,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 dateControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return;
               }
-              weekdayControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              if (useSpecificWeekdays) {
+                weekdayControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+              }
+              setAdvancedSettingsOpen(true);
+              advancedSettingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }}
           />
         )}
