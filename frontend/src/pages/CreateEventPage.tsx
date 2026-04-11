@@ -1438,7 +1438,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   const advancedSettingsPanel = (
     <section
       ref={advancedSettingsRef}
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_8px_22px_rgba(20,32,25,0.05)]"
+      className={`rounded-2xl border border-slate-200 bg-white shadow-[0_8px_22px_rgba(20,32,25,0.05)] ${
+        isMobileWizard ? 'p-3' : 'p-4'
+      }`}
     >
       <button
         type="button"
@@ -1462,7 +1464,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         </span>
       </button>
       {advancedSettingsOpen && (
-        <div id={advancedSettingsPanelId} className="mt-3 grid gap-3">
+        <div id={advancedSettingsPanelId} className={`grid ${isMobileWizard ? 'mt-2 gap-2' : 'mt-3 gap-3'}`}>
         {showTemplateLibrary && templates.length > 0 && (
           <section className="rounded-2xl border border-slate-200 bg-white p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1511,7 +1513,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        <section data-testid="advanced-timezone-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
+        <section
+          data-testid="advanced-timezone-group"
+          className={`grid gap-2 border-t border-slate-200 text-sm ${isMobileWizard ? 'pt-2' : 'pt-3'}`}
+        >
           <span className="font-medium text-ink">{pick('Timezone', 'Часовий пояс')}</span>
           <DeferredTimezoneSelect value={eventTimezone} onChange={onEventTimezoneChange} />
           <span className="text-xs text-slate-500">
@@ -1595,7 +1600,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </label>
             </section>
 
-            <section data-testid="advanced-identity-group" className="grid gap-2 border-t border-slate-200 pt-3">
+            <section
+              data-testid="advanced-identity-group"
+              className={`grid gap-2 border-t border-slate-200 ${isMobileWizard ? 'pt-2' : 'pt-3'}`}
+            >
               <p className="text-sm font-medium">{pick('Participant identity', 'Ідентифікація учасників')}</p>
               <label className="inline-flex items-center gap-2 text-sm text-ink">
                 <input
@@ -1619,7 +1627,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               </p>
             </section>
 
-            <section data-testid="advanced-contact-group" className="grid gap-2 border-t border-slate-200 pt-3">
+            <section
+              data-testid="advanced-contact-group"
+              className={`grid gap-2 border-t border-slate-200 ${isMobileWizard ? 'pt-2' : 'pt-3'}`}
+            >
               <p className="text-sm font-medium">{pick('Participant details', 'Додаткові дані учасників')}</p>
               <p className="text-xs text-slate-600">
                 {pick(
@@ -1684,7 +1695,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             </section>
 
         {eventType === 'recurring' && (
-          <section data-testid="advanced-weekday-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
+          <section
+            data-testid="advanced-weekday-group"
+            className={`grid gap-2 border-t border-slate-200 text-sm ${isMobileWizard ? 'pt-2' : 'pt-3'}`}
+          >
             <label className="flex items-center gap-2 text-sm font-medium text-ink">
               <input
                 type="checkbox"
@@ -1736,7 +1750,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
-        <div data-testid="advanced-length-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
+        <div
+          data-testid="advanced-length-group"
+          className={`grid gap-2 border-t border-slate-200 text-sm ${isMobileWizard ? 'pt-2' : 'pt-3'}`}
+        >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{pick('Event length', 'Тривалість події')}</span>
                 <button
@@ -1822,9 +1839,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   );
 
   return (
-    <main className={`min-h-screen bg-canvas px-4 py-4 font-body text-ink sm:px-6 sm:py-5 ${!created && isMobileWizard ? 'pb-24' : ''}`}>
+    <main className={`min-h-screen bg-canvas px-4 py-3 font-body text-ink sm:px-6 sm:py-5 ${!created && isMobileWizard ? 'pb-24' : ''}`}>
       <div className="mx-auto max-w-[1380px]">
-        <header className="mb-2 px-1 sm:px-0">
+        <header className="mb-1 px-1 sm:mb-2 sm:px-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Link to="/" className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 no-underline">
               whenwemeet.io
@@ -1833,7 +1850,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               Why WhenWeMeet
             </Link>
           </div>
-          <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
+          <div className="mt-1 flex flex-col gap-2 lg:mt-2 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
               <h1 className="font-display text-[28px] leading-[0.98] tracking-[-0.035em] text-ink sm:text-[34px]">
                 {pick('Create event', 'Створити подію')}
@@ -1850,7 +1867,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         {created && (
           showCreatedDesktopBoard ? (
-            <section className="mb-4 grid gap-4 xl:grid-cols-[minmax(360px,0.82fr)_minmax(0,1.18fr)] xl:items-start">
+            <section className="mb-3 grid gap-4 sm:mb-4 xl:grid-cols-[minmax(360px,0.82fr)_minmax(0,1.18fr)] xl:items-start">
               <section
                 ref={createdSectionRef}
                 tabIndex={-1}
@@ -1974,7 +1991,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               ref={createdSectionRef}
               tabIndex={-1}
               aria-live="polite"
-              className="mb-4 rounded-3xl border border-slate-300 bg-white p-5 shadow-panel outline-none focus:ring-2 focus:ring-emerald-400"
+              className="mb-3 rounded-3xl border border-slate-300 bg-white p-5 shadow-panel outline-none focus:ring-2 focus:ring-emerald-400 sm:mb-4"
             >
               <div className={`grid gap-4 ${isMobileWizard ? '' : 'lg:grid-cols-[minmax(0,1.55fr)_minmax(360px,0.85fr)] lg:items-start'}`}>
                 <div>
@@ -2055,14 +2072,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             <form
               id="create-event-form"
               data-testid="create-event-form"
-              className="grid min-w-0 gap-3"
+              className={`grid min-w-0 ${isMobileWizard ? 'gap-2' : 'gap-3'}`}
               onSubmit={onSubmit}
             >
               <div
                 data-testid="create-details-main"
-                className={`grid min-w-0 gap-3 ${!isMobileWizard ? 'border-b border-slate-200 pb-3' : ''}`}
+                className={`grid min-w-0 ${isMobileWizard ? 'gap-2' : 'gap-3'} ${!isMobileWizard ? 'border-b border-slate-200 pb-3' : ''}`}
               >
-                <div className="grid gap-3">
+                <div className={`grid ${isMobileWizard ? 'gap-2' : 'gap-3'}`}>
                   {eventType === 'one_time' && oneTimeDays.length === 0 && selectedSlots.size === 0 && (
                     <p className="text-xs font-semibold text-ink">
                       {pick('Start here: choose one-time or recurring.', 'Почніть тут: оберіть одноразову або повторювану.')}
@@ -2073,7 +2090,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   </p>
                   <div
                     data-testid="create-primary-fields-row"
-                    className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.95fr)] lg:items-start"
+                    className={`grid ${isMobileWizard ? 'gap-2' : 'gap-3'} lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.95fr)] lg:items-start`}
                   >
                     <label className="grid gap-1 text-sm">
                       <span className="font-medium text-ink">{pick('Title (optional)', 'Назва (необовʼязково)')}</span>
@@ -2237,7 +2254,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
               <div
                 data-testid="create-availability-main"
-                className={`grid min-w-0 gap-3 ${!isMobileWizard ? 'pt-0.5' : ''}`}
+                className={`grid min-w-0 ${isMobileWizard ? 'gap-2' : 'gap-3'} ${!isMobileWizard ? 'pt-0.5' : ''}`}
               >
                 <div>
                   <p className="mb-1 text-sm font-semibold text-ink">{pick('Choose meeting times', 'Оберіть часи зустрічі')}</p>
