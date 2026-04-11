@@ -2222,12 +2222,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 className={`grid min-w-0 ${isMobileWizard ? 'gap-2' : 'gap-3'} ${!isMobileWizard ? 'pt-0.5' : ''}`}
               >
                 <div>
-                  <p className="mb-1 text-sm font-semibold text-ink">{pick('Choose meeting times', 'Оберіть часи зустрічі')}</p>
+                  <p className="mb-1 text-sm font-semibold text-ink">{pick('Time options', 'Часові опції')}</p>
                   {selectedSlots.size === 0 && (
                     <p className="mb-2 text-xs font-semibold text-ink">
                       {pick(
-                        'Optional: paint times below, or leave it to allow any time in range.',
-                        'Необовʼязково: позначте часи нижче або залиште, щоб дозволити будь-який час у діапазоні.'
+                        'Optional: pick specific slots below, or leave blank to allow any time in the range. Adjust start/end in Advanced.',
+                        'Необовʼязково: виберіть слоти нижче або залиште порожнім, щоб дозволити будь-який час у діапазоні. Початок/кінець — у розширених.'
                       )}
                     </p>
                   )}
@@ -2250,8 +2250,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   {!showQuickAvailabilityBlocks && !allDayDuration && (
                     <p className="mb-2 text-xs text-slate-600">
                       {pick(
-                        'Set a range, then click the times that could work.',
-                        'Встановіть діапазон, потім натисніть часи, які можуть підійти.'
+                        'Pick the times that could work.',
+                        'Оберіть часи, які можуть підійти.'
                       )}
                     </p>
                   )}
