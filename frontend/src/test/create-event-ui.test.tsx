@@ -878,7 +878,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(titleInput).toHaveValue('Mobile advanced');
   });
 
-  it('keeps one-time flow anchored on selected dates without a clear-day action', async () => {
+  it('shows calendar guidance for one-time dates', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
@@ -889,7 +889,6 @@ describe('CreateEventPage UI behavior', () => {
       throw new Error('Expected one-time controls section');
     }
 
-    expect(within(oneTimeSection).queryByRole('button', { name: 'Clear day' })).not.toBeInTheDocument();
     expect(within(oneTimeSection).getByText('Click multiple dates to include them.')).toBeInTheDocument();
   });
 

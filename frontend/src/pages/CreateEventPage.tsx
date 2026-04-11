@@ -2179,33 +2179,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </div>
                   )}
 
-                  {eventType === 'one_time' ? (
-                    <section className="grid gap-2">
-                      {oneTimeDays.length === 0 && (
-                        <p className="text-xs font-semibold text-ink">
-                          {pick('Next: select dates.', 'Далі: оберіть дати.')}
-                        </p>
-                      )}
-                      {(oneTimeDays.length > 1 || highlightOneTimeDay) && (
-                        <div className="mt-1 flex flex-wrap gap-2">
-                          {oneTimeDays.map((day) => (
-                            <button
-                              key={day}
-                              type="button"
-                              onClick={() => removeOneTimeDay(day)}
-                              className={`touch-target rounded-full border px-3 py-1 text-xs ${
-                                highlightOneTimeDay === day
-                                  ? 'animate-highlight-date border-emerald-400 bg-emerald-50 text-emerald-800'
-                                  : 'border-slate-300 bg-white text-slate-700'
-                              }`}
-                            >
-                              {formatOneTimeDay(day, locale)} ×
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </section>
-                  ) : (
+                  {eventType === 'recurring' && (
                     <section className="grid gap-2">
                       <p className="text-sm font-medium text-ink">{pick('Repeats weekly', 'Повторюється щотижня')}</p>
                       {useSpecificWeekdays ? (
@@ -2333,20 +2307,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </div>
                   )}
                 </div>
-                {isMobileWizard && (
-                  <div className="grid grid-cols-1 gap-2">
-                    {error && (
-                      <p ref={errorRef} className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                        {error}
-                      </p>
-                    )}
-                    <button
-                      type="submit"
-                      className="touch-target rounded-xl bg-accent px-3 text-sm font-semibold text-white"
-                    >
-                      {loading ? pick('Creating...', 'Створення...') : pick('Create event', 'Створити подію')}
-                    </button>
-                  </div>
+                {isMobileWizard && error && (
+                  <p ref={errorRef} className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                    {error}
+                  </p>
                 )}
               </div>
 
