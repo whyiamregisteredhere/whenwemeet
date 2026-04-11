@@ -1053,17 +1053,18 @@ export function CreateEventPage() {
         if (!parsed) {
           continue;
         }
-      if (eventType === 'one_time') {
-        if (!oneTimeDays.includes(parsed.dayKey)) {
-          continue;
+        if (eventType === 'one_time') {
+          if (!oneTimeDays.includes(parsed.dayKey)) {
+            continue;
+          }
+          proposedSlots.push({ date: parsed.dayKey, time: parsed.time });
+        } else {
+          const weekday = Number.parseInt(parsed.dayKey, 10);
+          if (Number.isNaN(weekday) || !recurringWeekdays.includes(weekday)) {
+            continue;
+          }
+          proposedSlots.push({ weekday, time: parsed.time });
         }
-        proposedSlots.push({ date: parsed.dayKey, time: parsed.time });
-      } else {
-        const weekday = Number.parseInt(parsed.dayKey, 10);
-        if (Number.isNaN(weekday) || !recurringWeekdays.includes(weekday)) {
-          continue;
-        }
-        proposedSlots.push({ weekday, time: parsed.time });
       }
     }
 
