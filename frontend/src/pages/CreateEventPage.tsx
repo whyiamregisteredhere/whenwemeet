@@ -2177,6 +2177,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         )}
                       </div>
                     </div>
+                  )}
 
                   {eventType === 'one_time' ? (
                     <section className="grid gap-2">
