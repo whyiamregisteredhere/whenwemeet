@@ -441,6 +441,13 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 		return CreateEventOutput{}, fmt.Errorf("proposed_slots must not be empty")
 	}
 
+	if oneTimeDates == nil {
+		oneTimeDates = []string{}
+	}
+	if recurringWeekdays == nil {
+		recurringWeekdays = []int{}
+	}
+
 	customSlug, err := normalizeCustomSlug(in.CustomSlug)
 	if err != nil {
 		return CreateEventOutput{}, err
