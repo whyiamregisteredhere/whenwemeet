@@ -1598,7 +1598,7 @@ func parseSlotTime(raw string) (int, int, error) {
 
 func parseDayTimeAllow24(raw string, allow24 bool) (int, error) {
 	parts := strings.Split(strings.TrimSpace(raw), ":")
-	if len(parts) != 2 {
+	if len(parts) < 2 || len(parts) > 3 {
 		return 0, fmt.Errorf("invalid time: %s", raw)
 	}
 	hour, err := strconv.Atoi(parts[0])
