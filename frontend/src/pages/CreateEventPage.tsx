@@ -43,9 +43,6 @@ const DURATION_MINUTE_OPTIONS = [0, 15, 30, 45];
 const DEFAULT_SLOT_DURATION_MINUTES = 30;
 const DEFAULT_SLOT_GRANULARITY_MINUTES = 30;
 const SLOT_GRANULARITY_OPTIONS = [15, 30, 60] as const;
-const SIMPLE_DURATION_PRESETS_MINUTES = [
-  15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 600, 720, 960, 1200, 1440
-];
 const DEFAULT_EXPIRATION_DAYS = 14;
 const EXPIRATION_DAY_OPTIONS = [1, 7, 14, 30] as const;
 const MIN_SLOT_DURATION_MINUTES = 15;
@@ -106,6 +103,22 @@ function formatDurationLabel(totalMinutes: number): string {
     return `${hours}h`;
   }
   return `${minutes}m`;
+}
+
+function formatMonthLabel(value: Date, locale: Locale): string {
+  return new Intl.DateTimeFormat(getIntlLocale(locale), { month: 'long', year: 'numeric' }).format(value);
+}
+
+function startOfMonth(value: Date): Date {
+  return new Date(value.getFullYear(), value.getMonth(), 1);
+}
+
+function addMonths(value: Date, offset: number): Date {
+  return new Date(value.getFullYear(), value.getMonth() + offset, 1);
+}
+
+function toISODate(value: Date): string {
+  return value.toISOString().slice(0, 10);
 }
 
 function areSlotSetsEqual(a: Set<string>, b: Set<string>): boolean {
@@ -279,8 +292,8 @@ export function CreateEventPage() {
   const [eventTimezone, setEventTimezone] = useState(initialTimezoneDetection.timezone);
   const isMobileWizard = useMediaQuery('(max-width: 768px)');
   const isPortraitMobile = useMediaQuery('(max-width: 768px) and (orientation: portrait)');
-  const [dayInput, setDayInput] = useState(todayISO());
   const [oneTimeDays, setOneTimeDays] = useState<string[]>([todayISO()]);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [oneTimeDayNotice, setOneTimeDayNotice] = useState<string | null>(null);
   const oneTimeDayNoticeTimerRef = useRef<number | null>(null);
   const [highlightOneTimeDay, setHighlightOneTimeDay] = useState<string | null>(null);
@@ -372,6 +385,25 @@ export function CreateEventPage() {
         return pick('Sat', 'Сб');
     }
   };
+
+  const calendarWeeks = useMemo(() => {
+    const monthStart = startOfMonth(calendarMonth);
+    const year = monthStart.getFullYear();
+    const month = monthStart.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const startOffset = (monthStart.getDay() + 6) % 7;
+    const totalCells = startOffset + daysInMonth;
+    const rows = Math.ceil(totalCells / 7);
+    const cells = Array.from({ length: rows * 7 }, (_, index) => {
+      const dayNumber = index - startOffset + 1;
+      if (dayNumber <= 0 || dayNumber > daysInMonth) {
+        return null;
+      }
+      const date = new Date(year, month, dayNumber);
+      return toISODate(date);
+    });
+    return { cells, rows };
+  }, [calendarMonth]);
 
   useEffect(() => {
     if (eventType === 'recurring' && !useSpecificWeekdays) {
@@ -619,16 +651,6 @@ export function CreateEventPage() {
       }),
     [maxSlotDurationMinutes, slotDurationHours]
   );
-  const simpleDurationOptions = useMemo(() => {
-    const next = SIMPLE_DURATION_PRESETS_MINUTES.filter(
-      (minutes) => minutes >= MIN_SLOT_DURATION_MINUTES && minutes <= maxSlotDurationMinutes
-    );
-    if (slotDurationMinutes >= MIN_SLOT_DURATION_MINUTES && slotDurationMinutes <= maxSlotDurationMinutes && !next.includes(slotDurationMinutes)) {
-      next.push(slotDurationMinutes);
-    }
-    return next.sort((a, b) => a - b);
-  }, [maxSlotDurationMinutes, slotDurationMinutes]);
-
   const slotRowCount = useMemo(() => {
     const rows = Math.floor(slotWindowMinutes / slotGranularityMinutes);
     return Math.max(1, rows);
@@ -748,25 +770,8 @@ export function CreateEventPage() {
     return Boolean(day) && day < todayISO();
   }
 
-  function addDaysToISO(day: string, offset: number): string {
-    const date = new Date(`${day}T00:00:00`);
-    if (Number.isNaN(date.getTime())) {
-      return day;
-    }
-    date.setDate(date.getDate() + offset);
-    return date.toISOString().slice(0, 10);
-  }
-
-  function addOneTimeDay() {
-    if (!dayInput) {
-      setOneTimeDayNoticeMessage(pick('Pick a date first.', 'Спочатку оберіть дату.'));
-      trackEvent('create_component_used', {
-        component: 'one_time_date',
-        action: 'missing'
-      });
-      return;
-    }
-    if (isPastOneTimeDay(dayInput)) {
+  function toggleOneTimeDay(day: string) {
+    if (isPastOneTimeDay(day)) {
       setOneTimeDayNoticeMessage(pick('Choose a future date.', 'Оберіть майбутню дату.'));
       trackEvent('create_component_used', {
         component: 'one_time_date',
@@ -776,15 +781,13 @@ export function CreateEventPage() {
     }
     clearOverlay();
     setOneTimeDays((prev) => {
-      if (prev.includes(dayInput)) {
-        setOneTimeDayNoticeMessage(pick('That date is already added.', 'Ця дата вже додана.'));
-        setHighlightDay(dayInput);
-        setDayInput(addDaysToISO(dayInput, 1));
+      if (prev.includes(day)) {
         trackEvent('create_component_used', {
           component: 'one_time_date',
-          action: 'duplicate'
+          action: 'remove',
+          value: day
         });
-        return prev;
+        return prev.filter((item) => item !== day);
       }
       if (prev.length >= 10) {
         setError(pick('One-time events support up to 10 days.', 'Одноразові події підтримують до 10 днів.'));
@@ -796,13 +799,13 @@ export function CreateEventPage() {
       }
       setError(null);
       setOneTimeDayNoticeMessage(null);
-      setHighlightDay(dayInput);
-      setDayInput(addDaysToISO(dayInput, 1));
+      setHighlightDay(day);
       trackEvent('create_component_used', {
         component: 'one_time_date',
-        action: 'add'
+        action: 'add',
+        value: day
       });
-      return [...prev, dayInput].sort((a, b) => a.localeCompare(b));
+      return [...prev, day].sort((a, b) => a.localeCompare(b));
     });
   }
 
@@ -830,6 +833,9 @@ export function CreateEventPage() {
         a.localeCompare(b)
       );
       setOneTimeDays(nextDays.length > 0 ? nextDays : [todayISO()]);
+      if (nextDays.length > 0) {
+        setCalendarMonth(startOfMonth(new Date(`${nextDays[0]}T00:00:00`)));
+      }
       for (const slot of template.proposed_slots) {
         if (!slot.date || !slot.time) {
           continue;
@@ -1465,6 +1471,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </section>
         )}
 
+        <section data-testid="advanced-timezone-group" className="grid gap-2 border-t border-slate-200 pt-3 text-sm">
+          <span className="font-medium text-ink">{pick('Timezone', 'Часовий пояс')}</span>
+          <DeferredTimezoneSelect value={eventTimezone} onChange={onEventTimezoneChange} />
+          <span className="text-xs text-slate-500">
+            {pick('Default is auto-detected.', 'За замовчуванням визначається автоматично.')}
+          </span>
+        </section>
+
         <section data-testid="advanced-url-group" className="grid gap-2 text-sm">
               <label className="grid gap-1">
                 <span className="font-medium">{pick('Custom event URL', 'Кастомна URL-назва')}</span>
@@ -2090,116 +2104,70 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       'Одноразова подія — для конкретних дат. Повторювана — для того самого щотижневого розкладу.'
                     )}
                   </p>
-                  <div
-                    data-testid="create-scheduling-basics-row"
-                    className={`grid gap-2 ${
-                      eventType === 'one_time'
-                        ? 'lg:grid-cols-[minmax(0,1fr)_150px_minmax(0,0.9fr)]'
-                        : 'lg:grid-cols-[minmax(0,1fr)_150px]'
-                    } lg:items-start`}
-                  >
-                    {eventType === 'one_time' && (
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 lg:col-span-3">
+                  {eventType === 'one_time' && (
+                    <div data-testid="create-scheduling-basics-row" className="grid gap-2 lg:items-start">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
                         {pick('Dates', 'Дати')}
                       </p>
-                    )}
-                    {eventType === 'recurring' && (
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 lg:col-span-2">
-                        {pick('Weekdays', 'Дні тижня')}
-                      </p>
-                    )}
-                    <label className="grid gap-1 text-sm">
-                      <span className="font-medium text-ink">{pick('Timezone', 'Часовий пояс')}</span>
-                      <DeferredTimezoneSelect value={eventTimezone} onChange={onEventTimezoneChange} />
-                    </label>
-                    {isSimplePlanningMode ? (
                       <label className="grid gap-1 text-sm">
-                        <span className="font-medium text-ink">{pick('Length', 'Тривалість')}</span>
-                        <select
-                          aria-label={pick('Event length', 'Тривалість події')}
-                          value={allDayDuration ? 'all_day' : String(slotDurationMinutes)}
-                          onChange={(event) => {
-                            if (event.target.value === 'all_day') {
-                              setAllDayDurationEnabled(true);
-                              trackEvent('create_component_used', {
-                                component: 'event_length',
-                                action: 'all_day'
-                              });
-                              return;
-                            }
-                            const totalMinutes = Number.parseInt(event.target.value, 10);
-                            setAllDayDurationEnabled(false);
-                            setSlotDuration(Math.floor(totalMinutes / 60), totalMinutes % 60);
-                            trackEvent('create_component_used', {
-                              component: 'event_length',
-                              action: 'preset',
-                              value: totalMinutes
-                            });
-                          }}
-                          className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-accent"
-                        >
-                          <option value="all_day">{pick('All day', 'Весь день')}</option>
-                          {simpleDurationOptions.map((minutes) => (
-                            <option key={minutes} value={minutes}>
-                              {formatDurationLabel(minutes)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : (
-                      <div className="grid gap-1 text-sm">
-                        <span className="font-medium text-ink">{pick('Length', 'Тривалість')}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = !allDayDuration;
-                            setAllDayDurationEnabled(next);
-                            trackEvent('create_component_used', {
-                              component: 'event_length',
-                              action: next ? 'all_day' : 'custom'
-                            });
-                          }}
-                          className={`h-11 rounded-xl border px-3 text-sm font-semibold ${
-                            allDayDuration ? selectedChoiceClass : unselectedChoiceClass
-                          }`}
-                        >
-                          {allDayDuration ? allDayDurationLabel : formatDurationLabel(slotDurationMinutes)}
-                        </button>
-                      </div>
-                    )}
-                    {eventType === 'one_time' && (
-                      <label className="grid gap-1 text-sm">
-                        <span className="font-medium text-ink">{pick('Date', 'Дата')}</span>
-                        <div ref={dateControlsRef} className="flex flex-wrap items-center gap-2">
-                          <input
-                            aria-label={pick('Date', 'Дата')}
-                            type="date"
-                            value={dayInput}
-                            min={todayISO()}
-                            onChange={(e) => {
-                              setDayInput(e.target.value);
-                              setOneTimeDayNoticeMessage(null);
-                              setHighlightDay(null);
-                            }}
-                            className="h-11 min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-white px-3"
-                          />
-                          <button
-                            type="button"
-                            onClick={addOneTimeDay}
-                            className="touch-target h-11 rounded-xl border border-accent px-4 text-sm font-semibold text-ink"
-                          >
-                            {pick('Add another date', 'Додати ще одну дату')}
-                          </button>
+                        <span className="font-medium text-ink">{pick('Select dates', 'Оберіть дати')}</span>
+                        <div ref={dateControlsRef} className="grid min-w-0 gap-3">
+                          <div className="flex items-center justify-between">
+                            <button
+                              type="button"
+                              onClick={() => setCalendarMonth((prev) => addMonths(prev, -1))}
+                              className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-ink"
+                              aria-label={pick('Previous month', 'Попередній місяць')}
+                            >
+                              ‹
+                            </button>
+                            <span className="text-sm font-semibold text-ink">{formatMonthLabel(calendarMonth, locale)}</span>
+                            <button
+                              type="button"
+                              onClick={() => setCalendarMonth((prev) => addMonths(prev, 1))}
+                              className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-ink"
+                              aria-label={pick('Next month', 'Наступний місяць')}
+                            >
+                              ›
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-7 gap-2 text-[11px] text-slate-500">
+                            {WEEKDAYS.map((weekday) => (
+                              <span key={weekday} className="text-center">
+                                {weekdayLabel(weekday)}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-7 gap-2">
+                            {calendarWeeks.cells.map((day, index) => {
+                              if (!day) {
+                                return <div key={`empty-${index}`} />;
+                              }
+                              const selected = oneTimeDays.includes(day);
+                              const isPast = isPastOneTimeDay(day);
+                              return (
+                                <button
+                                  key={day}
+                                  type="button"
+                                  onClick={() => toggleOneTimeDay(day)}
+                                  className={`h-9 rounded-lg text-xs font-semibold ${
+                                    selected
+                                      ? 'border-accent bg-accent text-white'
+                                      : 'border border-slate-300 bg-white text-ink'
+                                  } ${isPast ? 'cursor-not-allowed opacity-40' : ''}`}
+                                  aria-pressed={selected}
+                                  aria-disabled={isPast}
+                                >
+                                  {Number(day.slice(-2))}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </label>
-                    )}
-                    {eventType === 'one_time' && (
-                      <div className="text-[11px] text-slate-500 lg:col-start-3">
+                      <div className="text-[11px] text-slate-500">
                         <p>
-                          {pick(
-                            'Press Add again to include the next day automatically.',
-                            'Натисніть "Додати" ще раз, щоб автоматично додати наступний день.'
-                          )}
+                          {pick('Click multiple dates to include them.', 'Натискайте кілька дат, щоб додати їх.')}
                         </p>
                         {oneTimeDayNotice && <p className="mt-1 text-rose-600">{oneTimeDayNotice}</p>}
                         {oneTimeDays.length > 1 && (
@@ -2215,11 +2183,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     <section className="grid gap-2">
                       {oneTimeDays.length === 0 && (
                         <p className="text-xs font-semibold text-ink">
-                          {pick('Next: add a date.', 'Далі: додайте дату.')}
+                          {pick('Next: select dates.', 'Далі: оберіть дати.')}
                         </p>
                       )}
                       {(oneTimeDays.length > 1 || highlightOneTimeDay) && (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="mt-1 flex flex-wrap gap-2">
                           {oneTimeDays.map((day) => (
                             <button
                               key={day}
@@ -2634,14 +2602,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             primaryType="submit"
             secondaryLabel={
               eventType === 'one_time'
-                ? pick('Add date', 'Додати дату')
+                ? pick('Pick dates', 'Обрати дати')
                 : useSpecificWeekdays
                   ? pick('Pick weekdays', 'Обрати дні')
                   : pick('Advanced settings', 'Розширені параметри')
             }
             secondaryAction={() => {
               if (eventType === 'one_time') {
-                addOneTimeDay();
                 dateControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return;
               }

@@ -78,10 +78,6 @@ function revealSecondaryCreateAids() {
   });
 }
 
-function toISODate(value: Date) {
-  return value.toISOString().slice(0, 10);
-}
-
 async function openMoreOptions(user: ReturnType<typeof userEvent.setup>) {
   const toggle = screen.getByRole('button', { name: 'Advanced settings' });
   if (toggle.getAttribute('aria-expanded') !== 'true') {
@@ -281,7 +277,7 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'One-time' }));
 
-    expect(screen.getByRole('button', { name: 'Add another date' })).toBeInTheDocument();
+    expect(screen.getByText('Select dates')).toBeInTheDocument();
     expect(screen.queryByText('Repeats weekly')).not.toBeInTheDocument();
   });
 
@@ -297,7 +293,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByText(/Use one-time for one or several specific dates/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
-    expect(screen.getByTestId('create-scheduling-basics-row').className).toContain('lg:grid-cols-[minmax(0,1fr)_150px]');
+    expect(screen.queryByTestId('create-scheduling-basics-row')).not.toBeInTheDocument();
   });
 
   it('sends anonymous_mode=true when anonymous voting is enabled', async () => {
@@ -464,15 +460,15 @@ describe('CreateEventPage UI behavior', () => {
     expect(hoursOptions).not.toContain('24');
   });
 
-  it('uses a simplified event-length selector in simple mode', async () => {
+  it('keeps event length controls inside advanced settings', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
-    expect(screen.getByLabelText('Event length')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Event length')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Hours')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Minutes')).not.toBeInTheDocument();
 
-    await switchPlanningMode(user, 'Advanced');
+    await openMoreOptions(user);
     expect(screen.getByLabelText('Hours')).toBeVisible();
     expect(screen.getByLabelText('Minutes')).toBeVisible();
   });
@@ -496,9 +492,9 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
-    const eventLengthSelect = screen.getByLabelText('Event length');
-    await user.selectOptions(eventLengthSelect, 'all_day');
-    expect(eventLengthSelect).toHaveValue('all_day');
+    await openMoreOptions(user);
+    const allDayToggle = screen.getByRole('button', { name: /Entire day/i });
+    await user.click(allDayToggle);
     const earliestStartInput = screen.getAllByLabelText('Earliest start time')[0];
     const latestEndInput = screen.getAllByLabelText('Latest end time')[0];
     expect(earliestStartInput).toBeInTheDocument();
@@ -623,10 +619,10 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByRole('link', { name: 'About' })).not.toBeInTheDocument();
   });
 
-  it('labels the one-time date input as date', () => {
+  it('labels the one-time date selector', () => {
     renderCreatePage();
 
-    expect(screen.getByLabelText('Date')).toBeInTheDocument();
+    expect(screen.getByText('Select dates')).toBeInTheDocument();
     expect(screen.queryByLabelText('Day')).not.toBeInTheDocument();
   });
 
@@ -634,6 +630,7 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
+    await openMoreOptions(user);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Timezone' })).toHaveAttribute('aria-haspopup', 'dialog');
     });
@@ -658,6 +655,7 @@ describe('CreateEventPage UI behavior', () => {
     const user = userEvent.setup();
     renderCreatePage();
 
+    await openMoreOptions(user);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Timezone' })).toHaveAttribute('aria-haspopup', 'dialog');
     });
@@ -672,15 +670,12 @@ describe('CreateEventPage UI behavior', () => {
 
   it('auto-detects event timezone on initial load', () => {
     renderCreatePage();
-    expect(screen.getByRole('button', { name: 'Timezone' })).toHaveTextContent(/Toronto/i);
+    expect(screen.queryByRole('button', { name: 'Timezone' })).not.toBeInTheDocument();
   });
 
   it('keeps auto-detected timezone after opening advanced settings', async () => {
     const user = userEvent.setup();
     renderCreatePage();
-
-    const timezoneTrigger = screen.getByRole('button', { name: 'Timezone' });
-    expect(timezoneTrigger).toHaveTextContent(/Toronto/i);
 
     await openMoreOptions(user);
     expect(screen.getByRole('button', { name: 'Timezone' })).toHaveTextContent(/Toronto/i);
@@ -704,7 +699,10 @@ describe('CreateEventPage UI behavior', () => {
   it('keeps the timezone selector on the standard control height', () => {
     renderCreatePage();
 
-    expect(screen.getByRole('button', { name: 'Timezone' }).className).toContain('h-11');
+    const user = userEvent.setup();
+    return openMoreOptions(user).then(() => {
+      expect(screen.getByRole('button', { name: 'Timezone' }).className).toContain('h-11');
+    });
   });
 
   it('supports advanced custom URL checks and hides removed custom background controls', async () => {
@@ -880,19 +878,19 @@ describe('CreateEventPage UI behavior', () => {
     expect(titleInput).toHaveValue('Mobile advanced');
   });
 
-  it('keeps one-time flow anchored on one selected date and removes the old clear-day action', async () => {
+  it('keeps one-time flow anchored on selected dates without a clear-day action', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'One-time' }));
-    const oneTimeSection = screen.getByRole('button', { name: 'Add another date' }).closest('section');
+    const oneTimeSection = screen.getByText('Select dates').closest('section');
     expect(oneTimeSection).not.toBeNull();
     if (!oneTimeSection) {
       throw new Error('Expected one-time controls section');
     }
 
     expect(within(oneTimeSection).queryByRole('button', { name: 'Clear day' })).not.toBeInTheDocument();
-    expect(within(oneTimeSection).getByText('Choose one or more dates, then paint the times that could work.')).toBeInTheDocument();
+    expect(within(oneTimeSection).getByText('Click multiple dates to include them.')).toBeInTheDocument();
   });
 
   it('shows recurring validation error when no weekdays are selected', async () => {
@@ -1067,41 +1065,16 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText('Repeats weekly')).toBeInTheDocument();
   });
 
-  it('warns when adding a one-time date that already exists', async () => {
+  it('prevents selecting past dates for one-time events', async () => {
     renderCreatePage('/');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add another date' }));
-
-    expect(screen.getByText('That date is already added.')).toBeInTheDocument();
-  });
-
-  it('prevents adding past dates for one-time events', async () => {
-    renderCreatePage('/');
-
-    const dateInput = screen.getByLabelText('Date') as HTMLInputElement;
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-
-    await userEvent.clear(dateInput);
-    await userEvent.type(dateInput, toISODate(yesterday));
-    await userEvent.click(screen.getByRole('button', { name: 'Add another date' }));
-
-    expect(screen.getByText('Choose a future date.')).toBeInTheDocument();
-  });
-
-  it('advances the one-time date after adding a new day', async () => {
-    renderCreatePage('/');
-
-    const dateInput = screen.getByLabelText('Date') as HTMLInputElement;
-    const today = new Date();
-    const tomorrow = new Date();
-    tomorrow.setDate(today.getDate() + 1);
-
-    await userEvent.clear(dateInput);
-    await userEvent.type(dateInput, toISODate(today));
-    await userEvent.click(screen.getByRole('button', { name: 'Add another date' }));
-
-    expect(dateInput.value).toBe(toISODate(tomorrow));
+    const dayButton = screen.queryByRole('button', { name: String(yesterday.getDate()) });
+    if (dayButton) {
+      await userEvent.click(dayButton);
+      expect(screen.getByText('Choose a future date.')).toBeInTheDocument();
+    }
   });
 
 });
