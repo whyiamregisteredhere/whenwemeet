@@ -2181,14 +2181,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
                   {eventType === 'recurring' && (
                     <section className="grid gap-2">
-                      <p className="text-sm font-medium text-ink">{pick('Repeats weekly', 'Повторюється щотижня')}</p>
                       {useSpecificWeekdays ? (
                         <p className="text-xs text-slate-600">
-                          {pick('Repeats on', 'Повторюється в')}: {recurringWeekdays.map((weekday) => weekdayLabel(weekday)).join(', ')}
+                          {pick('Days', 'Дні')}: {recurringWeekdays.map((weekday) => weekdayLabel(weekday)).join(', ')}
                         </p>
                       ) : (
                         <p className="text-xs text-slate-600">
-                          {pick('Repeats every day. Change in advanced settings.', 'Повторюється щодня. Змініть у розширених параметрах.')}
+                          {pick('Days: every day. Change in advanced settings.', 'Дні: щодня. Змініть у розширених параметрах.')}
                         </p>
                       )}
                     </section>
@@ -2268,6 +2267,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                               onRangeEndChange={onRangeEndChanged}
                               onSelectedSlotsChange={setSelectedSlots}
                               denseDesktop={isWorkspaceDesktop}
+                              rangeControlsPosition={isMobileWizard ? 'bottom' : 'top'}
                             />
                           </Suspense>
                         </DeferredMount>
@@ -2292,6 +2292,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                               onRangeEndChange={onRangeEndChanged}
                               onSelectedSlotsChange={setSelectedSlots}
                               denseDesktop={isWorkspaceDesktop}
+                              rangeControlsPosition={isMobileWizard ? 'bottom' : 'top'}
                             />
                           </div>
                         </Suspense>

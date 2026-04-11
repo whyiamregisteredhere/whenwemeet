@@ -22,6 +22,7 @@ type Props = {
   overlayBusySlots?: Set<string>;
   overlaySuggestedSlots?: Set<string>;
   denseDesktop?: boolean;
+  rangeControlsPosition?: 'top' | 'bottom' | 'hidden';
 };
 
 const MINUTES_IN_HOUR = 60;
@@ -111,7 +112,8 @@ export function ProposedSlotsPicker({
   overlayEnabled = false,
   overlayBusySlots = new Set<string>(),
   overlaySuggestedSlots = new Set<string>(),
-  denseDesktop = false
+  denseDesktop = false,
+  rangeControlsPosition = 'top'
 }: Props) {
   const { pick } = useI18n();
   const stepMinutes = Number.isFinite(slotGranularityMinutes) && slotGranularityMinutes > 0 ? slotGranularityMinutes : 30;
@@ -241,49 +243,56 @@ export function ProposedSlotsPicker({
     onSelectedSlotsChange(next);
   };
 
+  const rangeControls =
+    rangeControlsPosition === 'hidden' ? null : (
+      <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs text-slate-600">
+            <span>{pick('Earliest start time', 'Найраніший час початку')}</span>
+            <select
+              value={rangeStart}
+              onChange={(e) => onRangeStartChange(e.target.value)}
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            >
+              {startTimeOptions.map((option) => (
+                <option key={`start-${option}`} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs text-slate-600">
+            <span>{pick('Latest end time', 'Найпізніший час завершення')}</span>
+            <select
+              value={rangeEnd}
+              onChange={(e) => onRangeEndChange(e.target.value)}
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3"
+            >
+              {endTimeOptions.map((option) => (
+                <option key={`end-${option}`} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          {pick(
+            'Earliest is the first allowed start. Latest is the end boundary, so selected slots must finish by this time.',
+            'Найраніший — це перший дозволений час початку. Найпізніший — межа завершення, тому обрані слоти мають закінчуватися до цього часу.'
+          )}
+        </p>
+        <p className="text-[11px] text-slate-500">
+          {pick('Selected time window', 'Обране вікно часу')}: {rangeStart} {pick('to', 'до')} {rangeEnd}.{' '}
+          {pick('Tap a start time every', 'Оберіть час початку кожні')} {stepMinutes}{' '}
+          {pick('minutes. Each selected start covers', 'хвилин. Кожен старт покриває')} {formatDurationLabel(slotDurationMinutes)}.
+        </p>
+      </div>
+    );
+
   return (
     <section className={`grid min-w-0 ${denseDesktop ? 'gap-2' : 'gap-3'}`}>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className="grid gap-1 text-xs text-slate-600">
-          <span>{pick('Earliest start time', 'Найраніший час початку')}</span>
-          <select
-            value={rangeStart}
-            onChange={(e) => onRangeStartChange(e.target.value)}
-            className="h-10 rounded-xl border border-slate-300 bg-white px-3"
-          >
-            {startTimeOptions.map((option) => (
-              <option key={`start-${option}`} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-xs text-slate-600">
-          <span>{pick('Latest end time', 'Найпізніший час завершення')}</span>
-          <select
-            value={rangeEnd}
-            onChange={(e) => onRangeEndChange(e.target.value)}
-            className="h-10 rounded-xl border border-slate-300 bg-white px-3"
-          >
-            {endTimeOptions.map((option) => (
-              <option key={`end-${option}`} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <p className="text-[11px] text-slate-500">
-        {pick(
-          'Earliest is the first allowed start. Latest is the end boundary, so selected slots must finish by this time.',
-          'Найраніший — це перший дозволений час початку. Найпізніший — межа завершення, тому обрані слоти мають закінчуватися до цього часу.'
-        )}
-      </p>
-      <p className="text-[11px] text-slate-500">
-        {pick('Selected time window', 'Обране вікно часу')}: {rangeStart} {pick('to', 'до')} {rangeEnd}.{' '}
-        {pick('Tap a start time every', 'Оберіть час початку кожні')} {stepMinutes} {pick('minutes. Each selected start covers', 'хвилин. Кожен старт покриває')}{' '}
-        {formatDurationLabel(slotDurationMinutes)}.
-      </p>
+      {rangeControlsPosition === 'top' && rangeControls}
 
       {days.length === 0 ? (
         <p className="text-sm text-slate-600">
@@ -461,6 +470,7 @@ export function ProposedSlotsPicker({
           </div>
         </div>
       )}
+      {rangeControlsPosition === 'bottom' && rangeControls}
       <div className={`flex flex-wrap gap-2 text-[11px] text-slate-600 ${denseDesktop ? 'mt-2' : 'mt-3'}`}>
         <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1">
           <span className="h-2.5 w-2.5 rounded-sm bg-accent" />

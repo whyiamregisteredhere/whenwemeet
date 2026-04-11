@@ -233,8 +233,7 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
 
-    expect(screen.getByText('Repeats weekly')).toBeInTheDocument();
-    expect(screen.getByText('Repeats every day. Change in advanced settings.')).toBeInTheDocument();
+    expect(screen.getByText('Days: every day. Change in advanced settings.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
     await user.click(screen.getByLabelText('Choose specific days'));
@@ -278,7 +277,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'One-time' }));
 
     expect(screen.getByText('Select dates')).toBeInTheDocument();
-    expect(screen.queryByText('Repeats weekly')).not.toBeInTheDocument();
+    expect(screen.queryByText('Days: every day. Change in advanced settings.')).not.toBeInTheDocument();
   });
 
   it('keeps event type guidance separate from the top control rows', async () => {
@@ -1002,7 +1001,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(actionGrid).toHaveClass('grid');
     expect(actionGrid).toHaveClass('grid-cols-4');
     expect(actionGrid).not.toHaveClass('flex');
-    expect(screen.getByText('Repeats weekly')).toBeInTheDocument();
+    expect(screen.getByText('Days: every day. Change in advanced settings.')).toBeInTheDocument();
   });
 
   it('hides the landscape tip on mobile landscape', () => {
@@ -1061,7 +1060,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
     expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
-    expect(screen.getByText('Repeats weekly')).toBeInTheDocument();
+    expect(screen.getByText('Days: every day. Change in advanced settings.')).toBeInTheDocument();
   });
 
   it('prevents selecting past dates for one-time events', async () => {
