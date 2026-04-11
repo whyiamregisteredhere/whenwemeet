@@ -1202,7 +1202,9 @@ func normalizeProposedSlots(inputs []ProposedSlotInput, mode string, loc *time.L
 		localStart := time.Date(dayDate.Year(), dayDate.Month(), dayDate.Day(), hour, minute, 0, 0, loc)
 		localEnd := localStart.Add(time.Duration(slotDurationMins) * time.Minute)
 		if localEnd.Year() != localStart.Year() || localEnd.Month() != localStart.Month() || localEnd.Day() != localStart.Day() {
-			return nil, "", "", "", "", fmt.Errorf("slot duration pushes a slot past day end")
+			if !(localEnd.Hour() == 0 && localEnd.Minute() == 0 && localEnd.Second() == 0) {
+				return nil, "", "", "", "", fmt.Errorf("slot duration pushes a slot past day end")
+			}
 		}
 		normalized = append(normalized, normalizedSlot{
 			repoSlot: repository.CreateEventSlotInput{
@@ -1356,8 +1358,8 @@ func formatMinutes(total int) string {
 	if total < 0 {
 		total = 0
 	}
-	if total > 24*60-1 {
-		total = 24*60 - 1
+	if total >= 24*60 {
+		return "24:00"
 	}
 	h := total / 60
 	m := total % 60
