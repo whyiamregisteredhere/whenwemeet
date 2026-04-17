@@ -22,31 +22,31 @@ describe('WhyWhenWeMeetPage positioning surface', () => {
   it('renders the required hero copy and CTA', () => {
     renderWhyPage();
 
-    expect(screen.getByRole('heading', { name: 'Pick a time. Fast.' })).toBeInTheDocument();
-    expect(screen.getByText('Create a poll, share one link, decide clearly.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The fastest way to find a group time' })).toBeInTheDocument();
+    expect(screen.getByText('Create a poll, share one link, and see the best time clearly. No signup. No booking flow. No messy finish.')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Create event' }).length).toBeGreaterThan(0);
     expect(screen.getByText('No signup')).toBeInTheDocument();
-    expect(screen.getByText('Works on mobile')).toBeInTheDocument();
+    expect(screen.getByText('Mobile-first')).toBeInTheDocument();
     expect(screen.getByText('Timezone-safe')).toBeInTheDocument();
-    expect(screen.getByText('Under 30 seconds')).toBeInTheDocument();
+    expect(screen.getByText('Share by link')).toBeInTheDocument();
   });
 
   it('shows how it works, product proof, and final CTA', () => {
     renderWhyPage();
 
     expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument();
-    expect(screen.getByText('Create poll')).toBeInTheDocument();
-    expect(screen.getByText('Pick times in seconds')).toBeInTheDocument();
-    expect(screen.getByText('Share link')).toBeInTheDocument();
-    expect(screen.getByText('Send it anywhere')).toBeInTheDocument();
-    expect(screen.getByText('Decide')).toBeInTheDocument();
-    expect(screen.getByText('See the best time')).toBeInTheDocument();
+    expect(screen.getAllByText('Create').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Set time options fast').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Share').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Send one link').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Decide').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('See the strongest overlap').length).toBeGreaterThan(0);
 
-    expect(screen.getByRole('heading', { name: 'Product proof' })).toBeInTheDocument();
-    expect(screen.getByText('A simple grid with time options across days.')).toBeInTheDocument();
-    expect(screen.getByText('Cells show who can make it.')).toBeInTheDocument();
-    expect(screen.getByText('The strongest overlap stands out instantly.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'A clear answer, not just a grid' })).toBeInTheDocument();
+    expect(screen.getByText('People vote in their own timezone. Darker slots show stronger overlap. The organizer can spot the best option without decoding a wall of responses.')).toBeInTheDocument();
+    expect(screen.getByText('Lighter = fewer people')).toBeInTheDocument();
+    expect(screen.getByText('Darker = more people')).toBeInTheDocument();
 
-    expect(screen.getByRole('heading', { name: 'Create the poll. Get the answer.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create the poll. Share the link. Get the answer.' })).toBeInTheDocument();
   });
 });

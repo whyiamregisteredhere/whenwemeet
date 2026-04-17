@@ -2,18 +2,18 @@ import { Link } from 'react-router-dom';
 
 import { usePageMetadata } from '../lib/metadata';
 
-const TRUST_CHIPS = ['No signup', 'Works on mobile', 'Timezone-safe', 'Under 30 seconds'] as const;
+const TRUST_CHIPS = ['No signup', 'Mobile-first', 'Timezone-safe', 'Share by link'] as const;
 
 const HOW_STEPS = [
-  { title: 'Create poll', body: 'Pick times in seconds' },
-  { title: 'Share link', body: 'Send it anywhere' },
-  { title: 'Decide', body: 'See the best time' }
+  { label: 'Create', title: 'Set time options fast' },
+  { label: 'Share', title: 'Send one link' },
+  { label: 'Decide', title: 'See the strongest overlap' }
 ] as const;
 
 function SimpleNav() {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
         <Link to="/" className="text-[12px] font-semibold uppercase tracking-[0.16em] text-ink no-underline">
           whenwemeet.io
         </Link>
@@ -33,10 +33,48 @@ function SimpleNav() {
   );
 }
 
+function ProofGrid() {
+  return (
+    <div className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-[0_18px_40px_rgba(20,32,25,0.06)] sm:p-5">
+      <div className="grid grid-cols-[72px_repeat(3,minmax(0,1fr))] gap-2 text-xs text-slate-600">
+        <div />
+        <div className="rounded-lg bg-canvas px-2 py-2 text-center font-semibold text-ink">Mon</div>
+        <div className="rounded-lg bg-canvas px-2 py-2 text-center font-semibold text-ink">Wed</div>
+        <div className="rounded-lg bg-canvas px-2 py-2 text-center font-semibold text-ink">Sat</div>
+
+        <div className="flex items-center text-slate-500">18:00</div>
+        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">2 free</div>
+        <div className="rounded-lg border border-emerald-300 bg-emerald-300 px-2 py-3 text-center font-semibold text-emerald-950">4 free</div>
+        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">2 free</div>
+
+        <div className="flex items-center text-slate-500">18:30</div>
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-3 text-center font-semibold text-slate-500">1 free</div>
+        <div className="rounded-lg border border-emerald-400 bg-emerald-500 px-2 py-3 text-center font-semibold text-white">5 free</div>
+        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">3 free</div>
+
+        <div className="flex items-center text-slate-500">19:00</div>
+        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">2 free</div>
+        <div className="rounded-lg border border-emerald-300 bg-emerald-300 px-2 py-3 text-center font-semibold text-emerald-950">4 free</div>
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-3 text-center font-semibold text-slate-500">1 free</div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
+        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1">
+          <span className="h-3 w-3 rounded-sm bg-emerald-100" />
+          Lighter = fewer people
+        </span>
+        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1">
+          <span className="h-3 w-3 rounded-sm bg-emerald-500" />
+          Darker = more people
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function WhyWhenWeMeetPage() {
   usePageMetadata({
-    title: 'Why WhenWeMeet | Pick a time fast',
-    description: 'Create a poll, share one link, decide clearly. No signup required.',
+    title: 'Why WhenWeMeet | Group scheduling without the friction',
+    description: 'Create a poll, share one link, and see the best time clearly. No signup required.',
     path: '/why-whenwemeet',
     type: 'website'
   });
@@ -45,20 +83,29 @@ export function WhyWhenWeMeetPage() {
     <main className="min-h-screen bg-white text-ink">
       <SimpleNav />
 
-      <div className="mx-auto flex max-w-5xl flex-col gap-14 px-4 py-12 sm:px-6 lg:px-8">
-        <section className="grid gap-8">
+      <div className="mx-auto flex max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+        <section className="grid gap-8 border-b border-slate-200 pb-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:items-center">
           <div className="max-w-2xl">
-            <h1 className="text-[40px] font-semibold leading-[1.05] text-ink sm:text-[52px]">Pick a time. Fast.</h1>
-            <p className="mt-3 text-[18px] leading-7 text-slate-700 sm:text-[20px]">
-              Create a poll, share one link, decide clearly.
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Why WhenWeMeet</p>
+            <h1 className="mt-3 text-[42px] font-semibold leading-[0.98] tracking-[-0.04em] text-ink sm:text-[56px] lg:text-[68px]">
+              The fastest way to find a group time
+            </h1>
+            <p className="mt-4 max-w-[34rem] text-[17px] leading-7 text-slate-700 sm:text-[19px]">
+              Create a poll, share one link, and see the best time clearly. No signup. No booking flow. No messy finish.
             </p>
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 to="/"
                 className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-6 text-[13px] font-semibold uppercase tracking-[0.08em] text-white no-underline"
               >
                 Create event
               </Link>
+              <a
+                href="#how-it-works"
+                className="inline-flex h-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-6 text-[13px] font-semibold uppercase tracking-[0.08em] text-ink no-underline"
+              >
+                See how it works
+              </a>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {TRUST_CHIPS.map((chip) => (
@@ -71,35 +118,62 @@ export function WhyWhenWeMeetPage() {
               ))}
             </div>
           </div>
+
+          <div className="rounded-[28px] border border-slate-200 bg-canvas/50 p-4 shadow-[0_18px_40px_rgba(20,32,25,0.06)] sm:p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Create → Share → Decide</p>
+            <div className="mt-4 grid gap-3">
+              {HOW_STEPS.map((step, index) => (
+                <div key={step.label} className="rounded-2xl border border-slate-200 bg-white p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-base font-semibold text-ink">{step.label}</p>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">0{index + 1}</span>
+                  </div>
+                  <p className="mt-1 text-sm text-slate-600">{step.title}</p>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
 
-        <section className="border-t border-slate-200 pt-10">
-          <h2 className="text-[22px] font-semibold text-ink">How it works</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <section id="how-it-works" className="grid gap-5">
+          <div className="max-w-2xl">
+            <h2 className="text-[30px] font-semibold leading-tight text-ink sm:text-[38px]">How it works</h2>
+            <p className="mt-2 text-base leading-7 text-slate-700">
+              This is for quick coordination. Set time options, share one link, and let the overlap become obvious.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
             {HOW_STEPS.map((step) => (
-              <div key={step.title} className="border-t border-slate-200 pt-3">
-                <p className="text-sm font-semibold text-ink">{step.title}</p>
-                <p className="mt-1 text-sm text-slate-600">{step.body}</p>
+              <div key={step.label} className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-sm font-semibold uppercase tracking-[0.12em] text-slate-500">{step.label}</p>
+                <p className="mt-3 text-xl font-semibold text-ink">{step.title}</p>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="border-t border-slate-200 pt-10">
-          <h2 className="text-[22px] font-semibold text-ink">Product proof</h2>
-          <div className="mt-3 grid gap-2 text-sm text-slate-700">
-            <p>A simple grid with time options across days.</p>
-            <p>Cells show who can make it.</p>
-            <p>The strongest overlap stands out instantly.</p>
+        <section className="grid gap-5 border-t border-slate-200 pt-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-start">
+          <div className="max-w-lg">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Product proof</p>
+            <h2 className="mt-3 text-[30px] font-semibold leading-tight text-ink sm:text-[38px]">A clear answer, not just a grid</h2>
+            <p className="mt-3 text-base leading-7 text-slate-700">
+              People vote in their own timezone. Darker slots show stronger overlap. The organizer can spot the best option without decoding a wall of responses.
+            </p>
           </div>
+          <ProofGrid />
         </section>
 
-        <section className="border-t border-slate-200 pt-10">
-          <h2 className="text-[24px] font-semibold text-ink">Create the poll. Get the answer.</h2>
-          <div className="mt-4">
+        <section className="rounded-[28px] bg-ink px-5 py-8 text-white sm:px-8 sm:py-10">
+          <h2 className="max-w-2xl text-[32px] font-semibold leading-[1.02] tracking-[-0.03em] sm:text-[42px]">
+            Create the poll. Share the link. Get the answer.
+          </h2>
+          <p className="mt-3 max-w-xl text-base leading-7 text-white/80">
+            Fast to start. Clear to finish. Built for groups that just need a time that works.
+          </p>
+          <div className="mt-6">
             <Link
               to="/"
-              className="inline-flex h-12 items-center justify-center rounded-xl bg-accent px-6 text-[13px] font-semibold uppercase tracking-[0.08em] text-white no-underline"
+              className="inline-flex h-12 items-center justify-center rounded-xl bg-white px-6 text-[13px] font-semibold uppercase tracking-[0.08em] text-ink no-underline"
             >
               Create event
             </Link>

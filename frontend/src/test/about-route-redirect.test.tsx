@@ -25,7 +25,7 @@ describe('/about redirect', () => {
     renderAppAt('/about');
 
     await screen.findByRole('heading', {
-      name: 'The simplest modern way to coordinate a group fast'
+      name: 'The fastest way to find a group time'
     });
 
     await waitFor(() => {

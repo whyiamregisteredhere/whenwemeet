@@ -1035,13 +1035,21 @@ export function CreateEventPage() {
     const detailsValidationError = validateDetailsStep();
     if (detailsValidationError) {
       setError(detailsValidationError);
-      window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+      window.setTimeout(() => {
+        if (typeof errorRef.current?.scrollIntoView === 'function') {
+          errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 0);
       return;
     }
     const availabilityValidationError = validateAvailabilityStep();
     if (availabilityValidationError) {
       setError(availabilityValidationError);
-      window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+      window.setTimeout(() => {
+        if (typeof errorRef.current?.scrollIntoView === 'function') {
+          errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 0);
       return;
     }
 
@@ -1070,7 +1078,11 @@ export function CreateEventPage() {
 
     if (!anyTime && proposedSlots.length === 0) {
       setError(pick('No valid proposed slots found.', 'Не знайдено коректних запропонованих слотів.'));
-      window.setTimeout(() => errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+      window.setTimeout(() => {
+        if (typeof errorRef.current?.scrollIntoView === 'function') {
+          errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 0);
       return;
     }
 
@@ -1659,62 +1671,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               )}
             </section>
 
-        {eventType === 'recurring' && (
-          <section
-            data-testid="advanced-weekday-group"
-            className={`grid gap-2 border-t border-slate-200 text-sm ${isMobileWizard ? 'pt-2' : 'pt-3'}`}
-          >
-            <label className="flex items-center gap-2 text-sm font-medium text-ink">
-              <input
-                type="checkbox"
-                checked={useSpecificWeekdays}
-                onChange={(event) => {
-                  const next = event.target.checked;
-                  setUseSpecificWeekdays(next);
-                  if (!next) {
-                    setRecurringWeekdays(WEEKDAYS);
-                  } else if (recurringWeekdays.length === 0) {
-                    setRecurringWeekdays(WEEKDAYS);
-                  }
-                }}
-                className="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
-              />
-              {pick('Choose specific days', 'Вибрати конкретні дні')}
-            </label>
-            <p className="text-xs text-slate-500">
-              {pick('Default is every day. Enable to pick weekdays.', 'За замовчуванням — усі дні. Увімкніть, щоб вибрати.')}
-            </p>
-            {useSpecificWeekdays && (
-              <div
-                data-testid="recurring-weekday-actions"
-                ref={weekdayControlsRef}
-                className={isMobileWizard ? 'grid grid-cols-4 gap-2' : 'flex flex-wrap items-center gap-2'}
-              >
-                {WEEKDAYS.map((weekday) => {
-                  const selected = recurringWeekdays.includes(weekday);
-                  return (
-                    <button
-                      key={weekday}
-                      type="button"
-                      onClick={() => toggleRecurringWeekday(weekday)}
-                      className={`touch-target min-h-[38px] min-w-0 rounded-full border px-3 text-xs font-semibold ${
-                        selected ? 'border-accent bg-accent text-white' : 'border-slate-300 bg-white text-slate-700'
-                      }`}
-                    >
-                      {weekdayLabel(weekday)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {useSpecificWeekdays && recurringWeekdays.length === 0 && (
-              <p className="text-xs font-semibold text-ink">
-                {pick('Next: pick weekdays.', 'Далі: оберіть дні тижня.')}
-              </p>
-            )}
-          </section>
-        )}
-
         <div
           data-testid="advanced-length-group"
           className={`grid gap-2 border-t border-slate-200 text-sm ${isMobileWizard ? 'pt-2' : 'pt-3'}`}
@@ -2202,14 +2158,70 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   )}
 
                   {eventType === 'recurring' && (
-                    <section className="grid gap-2">
-                      {useSpecificWeekdays ? (
-                        <p className="text-xs text-slate-600">
-                          {pick('Days', 'Дні')}: {recurringWeekdays.map((weekday) => weekdayLabel(weekday)).join(', ')}
+                    <section
+                      data-testid="recurring-weekday-main-group"
+                      className="grid gap-2 rounded-2xl border border-slate-200 bg-canvas/40 p-3"
+                    >
+                      <div className="grid gap-1">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                          {pick('Days', 'Дні')}
                         </p>
+                        <p className="text-sm font-medium text-ink">
+                          {pick('Pick the weekdays voters should see.', 'Оберіть дні тижня, які бачитимуть учасники.')}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {useSpecificWeekdays
+                            ? pick('Selected days appear in the grid below.', 'Вибрані дні з’являються в сітці нижче.')
+                            : pick('Default is every day. Turn this on only if you want specific weekdays.', 'За замовчуванням — усі дні. Увімкніть лише якщо потрібні конкретні дні.')}
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={useSpecificWeekdays}
+                          onChange={(event) => {
+                            const next = event.target.checked;
+                            setUseSpecificWeekdays(next);
+                            if (!next) {
+                              setRecurringWeekdays(WEEKDAYS);
+                            } else if (recurringWeekdays.length === 0) {
+                              setRecurringWeekdays(WEEKDAYS);
+                            }
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"
+                        />
+                        {pick('Use specific weekdays', 'Використовувати конкретні дні')}
+                      </label>
+                      {useSpecificWeekdays ? (
+                        <div
+                          data-testid="recurring-weekday-actions"
+                          ref={weekdayControlsRef}
+                          className={isMobileWizard ? 'grid grid-cols-4 gap-2' : 'flex flex-wrap items-center gap-2'}
+                        >
+                          {WEEKDAYS.map((weekday) => {
+                            const selected = recurringWeekdays.includes(weekday);
+                            return (
+                              <button
+                                key={weekday}
+                                type="button"
+                                onClick={() => toggleRecurringWeekday(weekday)}
+                                className={`touch-target min-h-[38px] min-w-0 rounded-full border px-3 text-xs font-semibold ${
+                                  selected ? 'border-accent bg-accent text-white' : 'border-slate-300 bg-white text-slate-700'
+                                }`}
+                              >
+                                {weekdayLabel(weekday)}
+                              </button>
+                            );
+                          })}
+                        </div>
                       ) : (
                         <p className="text-xs text-slate-600">
-                          {pick('Days: every day. Change in advanced settings.', 'Дні: щодня. Змініть у розширених параметрах.')}
+                          {pick('Every day will appear in the grid below.', 'У сітці нижче з’являться всі дні тижня.')}
+                        </p>
+                      )}
+                      {useSpecificWeekdays && recurringWeekdays.length === 0 && (
+                        <p className="text-xs font-semibold text-ink">
+                          {pick('Next: pick weekdays.', 'Далі: оберіть дні тижня.')}
                         </p>
                       )}
                     </section>

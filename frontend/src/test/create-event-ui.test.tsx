@@ -227,18 +227,16 @@ describe('CreateEventPage UI behavior', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows recurring summary and allows weekday selection in advanced settings', async () => {
+  it('shows recurring weekday controls in the main flow before the grid', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
 
-    expect(screen.getByText('Days: every day. Change in advanced settings.')).toBeInTheDocument();
+    expect(screen.getByText('Pick the weekdays voters should see.')).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Use specific weekdays'));
 
-    await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
-    await user.click(screen.getByLabelText('Choose specific days'));
-
-    const section = screen.getByTestId('advanced-weekday-group');
+    const section = screen.getByTestId('recurring-weekday-main-group');
     const labels = within(section)
       .getAllByRole('button')
       .map((button) => button.textContent?.trim());
@@ -277,7 +275,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'One-time' }));
 
     expect(screen.getByText('Select dates')).toBeInTheDocument();
-    expect(screen.queryByText('Days: every day. Change in advanced settings.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pick the weekdays voters should see.')).not.toBeInTheDocument();
   });
 
   it('keeps event type guidance separate from the top control rows', async () => {
@@ -352,11 +350,12 @@ describe('CreateEventPage UI behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(mockedTrackEvent).toHaveBeenCalledWith(
-      'share_cta_variant_clicked',
+      'poll_shared',
       expect.objectContaining({
         poll_id: 'new-event',
-        variant: 'copy_link',
-        surface: 'create_end'
+        share_method: 'copy_link',
+        surface: 'create_end',
+        result: 'success'
       })
     );
   });
@@ -394,7 +393,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getAllByRole('heading', { name: 'Create event' })[0]).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create event' })).toBeInTheDocument();
     expect(screen.getByText('Event type')).toBeInTheDocument();
-    expect(screen.getAllByText('Choose meeting times').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Time options').length).toBeGreaterThan(0);
   });
 
   it('shows organizer restore link only after event creation without manual restore fields', async () => {
@@ -631,10 +630,10 @@ describe('CreateEventPage UI behavior', () => {
 
     await openMoreOptions(user);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Timezone' })).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(screen.getByRole('button', { name: /Toronto/i })).toHaveAttribute('aria-haspopup', 'dialog');
     });
 
-    const timezoneTrigger = screen.getByRole('button', { name: 'Timezone' });
+    const timezoneTrigger = screen.getByRole('button', { name: /Toronto/i });
     await user.click(timezoneTrigger);
     expect(await screen.findByPlaceholderText('Search city, country, or timezone')).toBeInTheDocument();
 
@@ -646,7 +645,7 @@ describe('CreateEventPage UI behavior', () => {
     }
     await user.click(tokyoOptionButton);
 
-    expect(screen.getByRole('button', { name: 'Timezone' })).toHaveTextContent(/Tokyo/i);
+    expect(screen.getByRole('button', { name: /Tokyo/i })).toHaveTextContent(/Tokyo/i);
     expect(screen.queryByPlaceholderText('Search city, country, or timezone')).not.toBeInTheDocument();
   });
 
@@ -656,10 +655,10 @@ describe('CreateEventPage UI behavior', () => {
 
     await openMoreOptions(user);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Timezone' })).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(screen.getByRole('button', { name: /Toronto/i })).toHaveAttribute('aria-haspopup', 'dialog');
     });
 
-    await user.click(screen.getByRole('button', { name: 'Timezone' }));
+    await user.click(screen.getByRole('button', { name: /Toronto/i }));
 
     expect(await screen.findByPlaceholderText('Search city, country, or timezone')).toBeInTheDocument();
     const options = await screen.findAllByRole('option');
@@ -669,7 +668,7 @@ describe('CreateEventPage UI behavior', () => {
 
   it('auto-detects event timezone on initial load', () => {
     renderCreatePage();
-    expect(screen.queryByRole('button', { name: 'Timezone' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Toronto/i })).not.toBeInTheDocument();
   });
 
   it('keeps auto-detected timezone after opening advanced settings', async () => {
@@ -677,7 +676,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     await openMoreOptions(user);
-    expect(screen.getByRole('button', { name: 'Timezone' })).toHaveTextContent(/Toronto/i);
+    expect(screen.getByRole('button', { name: /Toronto/i })).toHaveTextContent(/Toronto/i);
   });
 
   it('keeps advanced controls collapsed until advanced settings are opened', async () => {
@@ -700,7 +699,7 @@ describe('CreateEventPage UI behavior', () => {
 
     const user = userEvent.setup();
     return openMoreOptions(user).then(() => {
-      expect(screen.getByRole('button', { name: 'Timezone' }).className).toContain('h-11');
+      expect(screen.getByRole('button', { name: /Toronto/i }).className).toContain('h-11');
     });
   });
 
@@ -896,15 +895,14 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
-    await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
-    await user.click(screen.getByLabelText('Choose specific days'));
+    await user.click(screen.getByLabelText('Use specific weekdays'));
     for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
       await user.click(screen.getByRole('button', { name: weekday }));
     }
     await user.type(screen.getByLabelText(/Title/), 'Recurring without weekdays');
 
     await user.click(screen.getByRole('button', { name: 'Create event' }));
-    expect(screen.getByText('Select at least one weekday for recurring events.')).toBeInTheDocument();
+    expect(screen.getAllByText('Select at least one weekday for recurring events.').length).toBeGreaterThan(0);
   });
 
   it('uses 24-hour range selectors without AM/PM labels', async () => {
@@ -949,7 +947,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     expect(screen.queryByText('Create flow')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Choose meeting times').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Time options').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Continue to availability' })).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Title/), 'Mobile wizard');
@@ -976,33 +974,31 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText('Tip: rotate your phone to landscape for a wider scheduling grid.')).toBeInTheDocument();
   });
 
-  it('stacks one-time day actions into their own mobile row', async () => {
+  it('keeps the one-time date picker stacked cleanly on mobile', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'One-time' }));
 
-    const actionRow = screen.getByTestId('one-time-day-actions');
-    expect(actionRow).toHaveClass('grid');
-    expect(actionRow).toHaveClass('justify-items-start');
-    expect(actionRow).not.toHaveClass('flex');
+    const dateSection = screen.getByTestId('create-scheduling-basics-row');
+    expect(dateSection).toHaveClass('grid');
+    expect(within(dateSection).getByText('Select dates')).toBeInTheDocument();
   });
 
-  it('stacks recurring weekday buttons into a mobile grid in advanced settings', async () => {
+  it('stacks recurring weekday buttons into a mobile grid in the main flow', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
-    await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
-    await user.click(screen.getByLabelText('Choose specific days'));
+    await user.click(screen.getByLabelText('Use specific weekdays'));
 
     const actionGrid = screen.getByTestId('recurring-weekday-actions');
     expect(actionGrid).toHaveClass('grid');
     expect(actionGrid).toHaveClass('grid-cols-4');
     expect(actionGrid).not.toHaveClass('flex');
-    expect(screen.getByText('Days: every day. Change in advanced settings.')).toBeInTheDocument();
+    expect(screen.getByText('Pick the weekdays voters should see.')).toBeInTheDocument();
   });
 
   it('hides the landscape tip on mobile landscape', () => {
@@ -1062,7 +1058,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
     expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
-    expect(screen.getByText('Days: every day. Change in advanced settings.')).toBeInTheDocument();
+    expect(screen.getByText('Pick the weekdays voters should see.')).toBeInTheDocument();
   });
 
   it('prevents selecting past dates for one-time events', async () => {

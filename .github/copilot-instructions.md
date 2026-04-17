@@ -1,0 +1,78 @@
+# GitHub Copilot Instructions
+
+Work in this repository as a pragmatic product engineer.
+
+## What this repo is
+
+WhenWeMeet is a lightweight scheduling tool:
+
+- create an event
+- share one link
+- collect availability
+- make the best time obvious
+
+The product is not a booking system. Bias toward speed, clarity, and low friction.
+
+## Codebase priorities
+
+1. Keep the hot path simple.
+2. Preserve mobile-first usability.
+3. Avoid adding abstractions unless they clearly remove duplication.
+4. Prefer editing existing scripts and components over creating parallel systems.
+5. Keep deploy and onboarding docs current when workflows change.
+
+## Repo layout
+
+- `frontend/`: React/Vite/Tailwind app and tests
+- `backend-go/`: primary API
+- `backend-python/`: secondary backend/admin surface
+- `tools/`: build, start, test, deploy wrappers
+- `deploy/`: production config and certificates
+- `docs/`: operator and development documentation
+
+## Expected commands
+
+Local:
+
+```bash
+./tools/build.sh
+./tools/start.sh
+./tools/tests.sh --skip-e2e
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm test -- --run
+npm run build
+```
+
+Production:
+
+```bash
+./tools/publish_prod.sh
+```
+
+## Secrets
+
+Do not add secrets to source-controlled files.
+
+Examples are committed here:
+
+- `.env.example`
+- `deploy/.env.prod.example`
+
+Real local values live in ignored files:
+
+- `.env`
+- `deploy/.env.prod`
+- `deploy/cloudflare-origin.crt`
+- `deploy/cloudflare-origin.key`
+
+## UI guidance
+
+- Short copy wins.
+- Every block must earn its place.
+- If a user can misunderstand the next action, the UI is wrong.
+- Organizer, participant, mobile, desktop, open, and closed states should show only relevant controls.
