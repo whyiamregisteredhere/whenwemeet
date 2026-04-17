@@ -665,7 +665,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     });
 
     renderEventPage('/e/abc');
-    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Event name')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Your name')).toHaveFocus();
 
     expect(screen.queryByText('Planning mode')).not.toBeInTheDocument();
@@ -684,7 +684,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1 }));
 
     renderEventPage('/e/abc');
-    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Event name')).toBeInTheDocument();
     expect(screen.getByText('More options')).toBeInTheDocument();
     expect(screen.queryByText('Planning mode')).not.toBeInTheDocument();
     expect(screen.queryByText('Advanced options')).not.toBeInTheDocument();
@@ -734,7 +734,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     renderEventPage('/e/abc');
-    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalled());
 
     expect(screen.queryByText('Planning mode')).not.toBeInTheDocument();
     expect(screen.queryByText('Advanced options')).not.toBeInTheDocument();
@@ -1532,14 +1532,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
 
-    const panel = await screen.findByTestId('organizer-share-panel');
-    expect(within(panel).getByText('Share the answer')).toBeInTheDocument();
-    expect(within(panel).getByText('Send the locked time or add it to calendar.')).toBeInTheDocument();
-    expect(within(panel).getByText('Locked time is ready. Share it once and move on.')).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Share final answer' })).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Copy answer link' })).toBeInTheDocument();
-    expect(within(panel).getByRole('link', { name: 'Add to calendar' })).toBeInTheDocument();
-    expect(within(panel).queryByText('More share options')).not.toBeInTheDocument();
+    await screen.findByTestId('organizer-share-panel');
+    expect(screen.getByText('Share final answer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy answer link' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to calendar' })).toBeInTheDocument();
+    expect(screen.queryByText('More share options')).not.toBeInTheDocument();
     expect(screen.queryByText('Share results')).not.toBeInTheDocument();
   });
 

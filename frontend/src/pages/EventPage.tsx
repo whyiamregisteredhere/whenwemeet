@@ -2970,103 +2970,105 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               ? pick('Enough responses are in. Review the best spots and lock the answer.', 'Відповідей уже достатньо. Перегляньте найкращі слоти й зафіксуйте відповідь.')
               : pick('Locked time is ready. Share it once and move on.', 'Зафіксований час готовий. Поділіться ним один раз і завершіть.')}
         </p>
-        <details className="mt-3 rounded-xl border border-emerald-100 bg-white p-3">
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
-            {pick('More share options', 'Більше варіантів поширення')}
-          </summary>
-          <div className={`mt-3 grid gap-2 ${isOrganizerDesktopLayout ? 'grid-cols-2' : 'sm:grid-cols-3'}`}>
-            <button
-              type="button"
-              onClick={() => void onCopyLink()}
-              className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
-            >
-              {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void onNativeShare()}
-              className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
-            >
-              {pick('Share', 'Поділитися')}
-            </button>
-            <a
-              href={organizerEmailHref}
-              onClick={trackShareByEmail}
-              className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
-            >
-              {pick('Email', 'Email')}
-            </a>
-            <button
-              type="button"
-              onClick={() => void onOpenQR()}
-              className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
-            >
-              {pick('QR code', 'QR-код')}
-            </button>
-            {!view.event.is_locked && duplicatePollEnabled && (
+        {organizerPanelState !== 'finalized' && (
+          <details className="mt-3 rounded-xl border border-emerald-100 bg-white p-3">
+            <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
+              {pick('More share options', 'Більше варіантів поширення')}
+            </summary>
+            <div className={`mt-3 grid gap-2 ${isOrganizerDesktopLayout ? 'grid-cols-2' : 'sm:grid-cols-3'}`}>
               <button
                 type="button"
-                onClick={() => void onDuplicate('organizer')}
-                disabled={duplicatingFrom !== 'idle'}
-                className="touch-target rounded-lg border border-emerald-300 px-2 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                onClick={() => void onCopyLink()}
+                className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
               >
-                {duplicatingFrom === 'organizer' ? pick('Duplicating...', 'Дублюємо...') : pick('Duplicate this event', 'Дублювати цю подію')}
+                {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
               </button>
-            )}
-            {view.event.is_locked && lockedSlotStartUTCList.length > 0 && (
-              <>
-                <a
-                  href={icsUrl(slug)}
-                  onClick={() => {
-                    trackEvent('ics_downloaded', { event_slug: slug });
-                    trackEvent('calendar_add_clicked', {
-                      poll_id: slug,
-                      provider: 'ics',
-                      surface: 'organizer_share_block',
-                    });
-                  }}
-                  className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+              <button
+                type="button"
+                onClick={() => void onNativeShare()}
+                className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+              >
+                {pick('Share', 'Поділитися')}
+              </button>
+              <a
+                href={organizerEmailHref}
+                onClick={trackShareByEmail}
+                className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+              >
+                {pick('Email', 'Email')}
+              </a>
+              <button
+                type="button"
+                onClick={() => void onOpenQR()}
+                className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+              >
+                {pick('QR code', 'QR-код')}
+              </button>
+              {!view.event.is_locked && duplicatePollEnabled && (
+                <button
+                  type="button"
+                  onClick={() => void onDuplicate('organizer')}
+                  disabled={duplicatingFrom !== 'idle'}
+                  className="touch-target rounded-lg border border-emerald-300 px-2 text-xs font-semibold text-emerald-800 disabled:opacity-50"
                 >
-                  {pick('Download ICS', 'Завантажити ICS')}
-                </a>
-                {googleAddCalendarURL && (
+                  {duplicatingFrom === 'organizer' ? pick('Duplicating...', 'Дублюємо...') : pick('Duplicate this event', 'Дублювати цю подію')}
+                </button>
+              )}
+              {view.event.is_locked && lockedSlotStartUTCList.length > 0 && (
+                <>
                   <a
-                    href={googleAddCalendarURL}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() =>
+                    href={icsUrl(slug)}
+                    onClick={() => {
+                      trackEvent('ics_downloaded', { event_slug: slug });
                       trackEvent('calendar_add_clicked', {
                         poll_id: slug,
-                        provider: 'google',
+                        provider: 'ics',
                         surface: 'organizer_share_block',
-                      })
-                    }
+                      });
+                    }}
                     className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
                   >
-                    {pick('Add to Google', 'Додати в Google')}
+                    {pick('Download ICS', 'Завантажити ICS')}
                   </a>
-                )}
-                {outlookAddCalendarURL && (
-                  <a
-                    href={outlookAddCalendarURL}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() =>
-                      trackEvent('calendar_add_clicked', {
-                        poll_id: slug,
-                        provider: 'outlook',
-                        surface: 'organizer_share_block',
-                      })
-                    }
-                    className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
-                  >
-                    {pick('Add to Outlook', 'Додати в Outlook')}
-                  </a>
-                )}
-              </>
-            )}
-          </div>
-        </details>
+                  {googleAddCalendarURL && (
+                    <a
+                      href={googleAddCalendarURL}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() =>
+                        trackEvent('calendar_add_clicked', {
+                          poll_id: slug,
+                          provider: 'google',
+                          surface: 'organizer_share_block',
+                        })
+                      }
+                      className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+                    >
+                      {pick('Add to Google', 'Додати в Google')}
+                    </a>
+                  )}
+                  {outlookAddCalendarURL && (
+                    <a
+                      href={outlookAddCalendarURL}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() =>
+                        trackEvent('calendar_add_clicked', {
+                          poll_id: slug,
+                          provider: 'outlook',
+                          surface: 'organizer_share_block',
+                        })
+                      }
+                      className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink"
+                    >
+                      {pick('Add to Outlook', 'Додати в Outlook')}
+                    </a>
+                  )}
+                </>
+              )}
+            </div>
+          </details>
+        )}
         {shareStatus === 'error' && (
           <p className="mt-2 text-xs text-rose-700">{pick('Copy failed in this browser.', 'Копіювання не вдалося у цьому браузері.')}</p>
         )}
