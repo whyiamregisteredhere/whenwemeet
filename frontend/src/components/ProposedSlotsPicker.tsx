@@ -121,10 +121,15 @@ export function ProposedSlotsPicker({
   const [dragging, setDragging] = useState(false);
   const suppressClickRef = useRef(false);
   const selectedSlotsRef = useRef(selectedSlots);
+  const dragListenerCleanupRef = useRef<(() => void) | null>(null);
+  const dragPointerRef = useRef<{ target: HTMLButtonElement | null; pointerId: number | null }>({ target: null, pointerId: null });
   const dragStateRef = useRef<{
-    dayKey: string;
-    rowIndex: number;
+    anchorDayKey: string;
+    anchorRowIndex: number;
+    currentDayKey: string;
+    currentRowIndex: number;
     mode: 'add' | 'remove';
+    baseSelectedSlots: Set<string>;
   } | null>(null);
   const touchGestureRef = useRef<{
     active: boolean;
@@ -262,11 +267,16 @@ export function ProposedSlotsPicker({
     commitSelectedSlots(next);
   };
 
-  const applyDragRange = (dayKey: string, startRowIndex: number, endRowIndex: number, mode: 'add' | 'remove') => {
-    const next = new Set(selectedSlotsRef.current);
+  const applyRangeToSnapshot = (
+    baseSelectedSlots: Set<string>,
+    dayKey: string,
+    startRowIndex: number,
+    endRowIndex: number,
+    mode: 'add' | 'remove'
+  ) => {
+    const next = new Set(baseSelectedSlots);
     const from = Math.min(startRowIndex, endRowIndex);
     const to = Math.max(startRowIndex, endRowIndex);
-    let changed = false;
     for (let index = from; index <= to; index += 1) {
       const row = rows[index];
       if (!row || !selectableTimes.has(row)) {
@@ -274,17 +284,12 @@ export function ProposedSlotsPicker({
       }
       const key = toProposedSlotKey(dayKey, row);
       if (mode === 'add') {
-        if (!next.has(key)) {
-          next.add(key);
-          changed = true;
-        }
-      } else if (next.delete(key)) {
-        changed = true;
+        next.add(key);
+      } else {
+        next.delete(key);
       }
     }
-    if (changed) {
-      commitSelectedSlots(next);
-    }
+    return next;
   };
 
   const extendDragSelection = (dayKey: string, rowIndex: number) => {
@@ -292,25 +297,88 @@ export function ProposedSlotsPicker({
     if (!dragState) {
       return;
     }
-    if (dragState.dayKey === dayKey) {
-      applyDragRange(dayKey, dragState.rowIndex, rowIndex, dragState.mode);
+    let next: Set<string>;
+    if (dragState.anchorDayKey === dayKey) {
+      next = applyRangeToSnapshot(dragState.baseSelectedSlots, dayKey, dragState.anchorRowIndex, rowIndex, dragState.mode);
     } else {
+      next = new Set(dragState.baseSelectedSlots);
       const row = rows[rowIndex];
-      if (row) {
-        toggleSlot(dayKey, row, dragState.mode);
+      if (row && selectableTimes.has(row)) {
+        const key = toProposedSlotKey(dayKey, row);
+        if (dragState.mode === 'add') {
+          next.add(key);
+        } else {
+          next.delete(key);
+        }
       }
     }
+    commitSelectedSlots(next);
     dragStateRef.current = {
       ...dragState,
-      dayKey,
-      rowIndex
+      currentDayKey: dayKey,
+      currentRowIndex: rowIndex
     };
   };
 
   const clearDragState = () => {
+    if (dragPointerRef.current.target && dragPointerRef.current.pointerId !== null && dragPointerRef.current.target.hasPointerCapture?.(dragPointerRef.current.pointerId)) {
+      try {
+        dragPointerRef.current.target.releasePointerCapture(dragPointerRef.current.pointerId);
+      } catch {
+        // ignore release failures when the browser already ended the capture
+      }
+    }
+    dragPointerRef.current = { target: null, pointerId: null };
+    dragListenerCleanupRef.current?.();
+    dragListenerCleanupRef.current = null;
     setDragging(false);
     dragStateRef.current = null;
     touchGestureRef.current = null;
+  };
+
+  const slotMetaFromElement = (element: Element | null): { dayKey: string; rowIndex: number } | null => {
+    const slotElement = element?.closest<HTMLButtonElement>('[data-slot-key][data-slot-row-index]');
+    if (!slotElement) {
+      return null;
+    }
+    const slotKey = slotElement.dataset.slotKey;
+    const rawRowIndex = slotElement.dataset.slotRowIndex;
+    if (!slotKey || rawRowIndex === undefined) {
+      return null;
+    }
+    const parsed = parseProposedSlotKey(slotKey);
+    const rowIndex = Number.parseInt(rawRowIndex, 10);
+    if (!parsed || Number.isNaN(rowIndex)) {
+      return null;
+    }
+    return { dayKey: parsed.dayKey, rowIndex };
+  };
+
+  const attachGlobalDragListeners = () => {
+    dragListenerCleanupRef.current?.();
+    const handlePointerMove = (eventPointer: PointerEvent) => {
+      if (!dragStateRef.current) {
+        return;
+      }
+      if (typeof document.elementFromPoint !== 'function') {
+        return;
+      }
+      const nextSlot = slotMetaFromElement(document.elementFromPoint(eventPointer.clientX, eventPointer.clientY));
+      if (nextSlot) {
+        extendDragSelection(nextSlot.dayKey, nextSlot.rowIndex);
+      }
+    };
+    const handlePointerEnd = () => {
+      clearDragState();
+    };
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+    dragListenerCleanupRef.current = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+    };
   };
 
   const rangeControls =
@@ -380,11 +448,6 @@ export function ProposedSlotsPicker({
             style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`, minWidth: `${minGridWidth}px` }}
             onPointerUp={clearDragState}
             onPointerCancel={clearDragState}
-            onPointerMove={(eventPointer) => {
-              if (dragStateRef.current) {
-                eventPointer.preventDefault();
-              }
-            }}
           >
             <div />
             {days.map((day) => (
@@ -449,10 +512,24 @@ export function ProposedSlotsPicker({
                         const mode: 'add' | 'remove' = selectedSlotsRef.current.has(key) ? 'remove' : 'add';
                         if (eventPointer.pointerType === 'mouse') {
                           eventPointer.preventDefault();
+                          try {
+                            eventPointer.currentTarget.setPointerCapture(eventPointer.pointerId);
+                            dragPointerRef.current = { target: eventPointer.currentTarget, pointerId: eventPointer.pointerId };
+                          } catch {
+                            dragPointerRef.current = { target: null, pointerId: null };
+                          }
                           setDragging(true);
-                          dragStateRef.current = { dayKey: day.key, rowIndex, mode };
+                          dragStateRef.current = {
+                            anchorDayKey: day.key,
+                            anchorRowIndex: rowIndex,
+                            currentDayKey: day.key,
+                            currentRowIndex: rowIndex,
+                            mode,
+                            baseSelectedSlots: new Set(selectedSlotsRef.current)
+                          };
+                          attachGlobalDragListeners();
                           suppressClickRef.current = true;
-                          applyDragRange(day.key, rowIndex, rowIndex, mode);
+                          extendDragSelection(day.key, rowIndex);
                           return;
                         }
                         touchGestureRef.current = {
@@ -464,6 +541,12 @@ export function ProposedSlotsPicker({
                           rowIndex,
                           mode
                         };
+                        try {
+                          eventPointer.currentTarget.setPointerCapture(eventPointer.pointerId);
+                          dragPointerRef.current = { target: eventPointer.currentTarget, pointerId: eventPointer.pointerId };
+                        } catch {
+                          dragPointerRef.current = { target: null, pointerId: null };
+                        }
                       }}
                       onPointerMove={(eventPointer) => {
                         const touchGesture = touchGestureRef.current;
@@ -483,11 +566,15 @@ export function ProposedSlotsPicker({
                           touchGesture.moved = true;
                           setDragging(true);
                           dragStateRef.current = {
-                            dayKey: touchGesture.dayKey,
-                            rowIndex: touchGesture.rowIndex,
-                            mode: touchGesture.mode
+                            anchorDayKey: touchGesture.dayKey,
+                            anchorRowIndex: touchGesture.rowIndex,
+                            currentDayKey: touchGesture.dayKey,
+                            currentRowIndex: touchGesture.rowIndex,
+                            mode: touchGesture.mode,
+                            baseSelectedSlots: new Set(selectedSlotsRef.current)
                           };
-                          applyDragRange(touchGesture.dayKey, touchGesture.rowIndex, touchGesture.rowIndex, touchGesture.mode);
+                          attachGlobalDragListeners();
+                          extendDragSelection(touchGesture.dayKey, touchGesture.rowIndex);
                         }
                         extendDragSelection(day.key, rowIndex);
                       }}

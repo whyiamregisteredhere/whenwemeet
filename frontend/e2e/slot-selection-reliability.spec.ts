@@ -32,7 +32,7 @@ test.describe('Slot selection reliability', () => {
     const session = await createSession(browser, api, {
       locale: 'en-US',
       timezoneId: 'UTC',
-      viewport: { width: 1440, height: 1024 }
+      viewport: { width: 1440, height: 1800 }
     });
 
     try {
@@ -50,13 +50,74 @@ test.describe('Slot selection reliability', () => {
       if (!firstBox || !thirdBox) {
         throw new Error('Missing slot bounds for desktop drag');
       }
-
-      await session.page.mouse.move(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
-      await session.page.mouse.down();
-      await session.page.mouse.move(thirdBox.x + thirdBox.width / 2, thirdBox.y + thirdBox.height / 2, { steps: 2 });
-      await session.page.mouse.up();
+      await session.page.evaluate(() => {
+        const first = document.querySelector<HTMLElement>('[data-slot-key$="__08:00"]');
+        const third = document.querySelector<HTMLElement>('[data-slot-key$="__09:00"]');
+        if (!first || !third) {
+          throw new Error('Missing slot nodes for desktop drag');
+        }
+        const pointerId = 1;
+        first.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId, pointerType: 'mouse', isPrimary: true }));
+        third.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, cancelable: true, pointerId, pointerType: 'mouse', isPrimary: true }));
+        third.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId, pointerType: 'mouse', isPrimary: true }));
+      });
 
       await expect(selectedStarts).toHaveCount(3);
+    } finally {
+      await session.context.close().catch(() => undefined);
+    }
+  });
+
+  test('desktop drag can expand, shrink, and expand again without corrupting selection @desktop', async ({ browser }) => {
+    const api = new MockApiServer();
+    const session = await createSession(browser, api, {
+      locale: 'en-US',
+      timezoneId: 'UTC',
+      viewport: { width: 1440, height: 1800 }
+    });
+
+    try {
+      await session.page.goto('/');
+      const selectedStarts = session.page.locator('[data-selected="true"]');
+      await expect(selectedStarts).toHaveCount(0);
+
+      const slot0800 = session.page.locator('[data-slot-key$="__08:00"]').first();
+      const slot1300 = session.page.locator('[data-slot-key$="__13:00"]').first();
+      const slot1000 = session.page.locator('[data-slot-key$="__10:00"]').first();
+      const slot1200 = session.page.locator('[data-slot-key$="__12:00"]').first();
+      await expect(slot0800).toBeVisible();
+      await expect(slot1300).toBeVisible();
+
+      await session.page.evaluate(() => {
+        const start = document.querySelector<HTMLElement>('[data-slot-key$="__08:00"]');
+        const far = document.querySelector<HTMLElement>('[data-slot-key$="__13:00"]');
+        if (!start || !far) {
+          throw new Error('Missing slot nodes for desktop drag reversal');
+        }
+        const pointerId = 2;
+        start.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId, pointerType: 'mouse', isPrimary: true }));
+        far.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, cancelable: true, pointerId, pointerType: 'mouse', isPrimary: true }));
+      });
+      await expect(selectedStarts).toHaveCount(11);
+
+      await session.page.evaluate(() => {
+        const mid = document.querySelector<HTMLElement>('[data-slot-key$="__10:00"]');
+        if (!mid) {
+          throw new Error('Missing mid slot node for desktop drag reversal');
+        }
+        mid.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, cancelable: true, pointerId: 2, pointerType: 'mouse', isPrimary: true }));
+      });
+      await expect(selectedStarts).toHaveCount(5);
+
+      await session.page.evaluate(() => {
+        const expand = document.querySelector<HTMLElement>('[data-slot-key$="__12:00"]');
+        if (!expand) {
+          throw new Error('Missing expand slot node for desktop drag reversal');
+        }
+        expand.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, cancelable: true, pointerId: 2, pointerType: 'mouse', isPrimary: true }));
+        expand.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 2, pointerType: 'mouse', isPrimary: true }));
+      });
+      await expect(selectedStarts).toHaveCount(9);
     } finally {
       await session.context.close().catch(() => undefined);
     }

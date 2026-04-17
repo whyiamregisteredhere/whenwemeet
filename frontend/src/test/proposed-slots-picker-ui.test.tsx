@@ -15,7 +15,7 @@ function ProposedSlotsHarness() {
         selectedSlots={selectedSlots}
         slotDurationMinutes={30}
         rangeStart="09:00"
-        rangeEnd="11:00"
+        rangeEnd="15:00"
         onRangeStartChange={() => undefined}
         onRangeEndChange={() => undefined}
         onSelectedSlotsChange={setSelectedSlots}
