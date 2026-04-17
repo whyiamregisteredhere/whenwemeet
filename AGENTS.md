@@ -87,6 +87,7 @@ Defaults baked in:
 ## Development expectations
 
 Repository policy lives in [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md). Historical context and major product decisions live in [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md).
+Local-model preparation and repo reasoning bottlenecks live in [docs/LOCAL_MODEL_READINESS.md](/Users/yube/git/when2plan/docs/LOCAL_MODEL_READINESS.md).
 
 
 - Keep the main path simple before clever.

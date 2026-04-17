@@ -23,6 +23,7 @@ Start with these files on a new machine:
 
 - [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md)
 - [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md)
+- [docs/LOCAL_MODEL_READINESS.md](/Users/yube/git/when2plan/docs/LOCAL_MODEL_READINESS.md)
 
 - [AGENTS.md](/Users/yube/git/when2plan/AGENTS.md)
 - [.github/copilot-instructions.md](/Users/yube/git/when2plan/.github/copilot-instructions.md)
