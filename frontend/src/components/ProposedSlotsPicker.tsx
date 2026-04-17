@@ -119,11 +119,21 @@ export function ProposedSlotsPicker({
   const stepMinutes = Number.isFinite(slotGranularityMinutes) && slotGranularityMinutes > 0 ? slotGranularityMinutes : 30;
   const minGridWidth = 64 + days.length * (denseDesktop ? 124 : 136);
   const [dragging, setDragging] = useState(false);
-  const [dragMode, setDragMode] = useState<'add' | 'remove'>('add');
   const suppressClickRef = useRef(false);
+  const selectedSlotsRef = useRef(selectedSlots);
+  const dragStateRef = useRef<{
+    dayKey: string;
+    rowIndex: number;
+    mode: 'add' | 'remove';
+  } | null>(null);
   const touchGestureRef = useRef<{
     active: boolean;
     moved: boolean;
+    startX: number;
+    startY: number;
+    dayKey: string;
+    rowIndex: number;
+    mode: 'add' | 'remove';
   } | null>(null);
 
   const rows = useMemo(() => buildRows(rangeStart, rangeEnd, stepMinutes), [rangeStart, rangeEnd, stepMinutes]);
@@ -203,6 +213,10 @@ export function ProposedSlotsPicker({
   }, [rows, selectedSlots, slotDurationMinutes, stepMinutes]);
 
   useEffect(() => {
+    selectedSlotsRef.current = selectedSlots;
+  }, [selectedSlots]);
+
+  useEffect(() => {
     const validDays = new Set(days.map((day) => day.key));
     const validTimes = selectableTimes;
     let changed = false;
@@ -224,23 +238,79 @@ export function ProposedSlotsPicker({
     }
   }, [days, selectableTimes, selectedSlots, onSelectedSlotsChange]);
 
+  const commitSelectedSlots = (next: Set<string>) => {
+    selectedSlotsRef.current = next;
+    onSelectedSlotsChange(next);
+  };
+
   const toggleSlot = (dayKey: string, row: string, mode: 'add' | 'remove') => {
     if (!selectableTimes.has(row)) {
       return;
     }
     const key = toProposedSlotKey(dayKey, row);
     const nextSelected = mode === 'add';
-    const alreadySelected = selectedSlots.has(key);
+    const alreadySelected = selectedSlotsRef.current.has(key);
     if (alreadySelected === nextSelected) {
       return;
     }
-    const next = new Set(selectedSlots);
+    const next = new Set(selectedSlotsRef.current);
     if (nextSelected) {
       next.add(key);
     } else {
       next.delete(key);
     }
-    onSelectedSlotsChange(next);
+    commitSelectedSlots(next);
+  };
+
+  const applyDragRange = (dayKey: string, startRowIndex: number, endRowIndex: number, mode: 'add' | 'remove') => {
+    const next = new Set(selectedSlotsRef.current);
+    const from = Math.min(startRowIndex, endRowIndex);
+    const to = Math.max(startRowIndex, endRowIndex);
+    let changed = false;
+    for (let index = from; index <= to; index += 1) {
+      const row = rows[index];
+      if (!row || !selectableTimes.has(row)) {
+        continue;
+      }
+      const key = toProposedSlotKey(dayKey, row);
+      if (mode === 'add') {
+        if (!next.has(key)) {
+          next.add(key);
+          changed = true;
+        }
+      } else if (next.delete(key)) {
+        changed = true;
+      }
+    }
+    if (changed) {
+      commitSelectedSlots(next);
+    }
+  };
+
+  const extendDragSelection = (dayKey: string, rowIndex: number) => {
+    const dragState = dragStateRef.current;
+    if (!dragState) {
+      return;
+    }
+    if (dragState.dayKey === dayKey) {
+      applyDragRange(dayKey, dragState.rowIndex, rowIndex, dragState.mode);
+    } else {
+      const row = rows[rowIndex];
+      if (row) {
+        toggleSlot(dayKey, row, dragState.mode);
+      }
+    }
+    dragStateRef.current = {
+      ...dragState,
+      dayKey,
+      rowIndex
+    };
+  };
+
+  const clearDragState = () => {
+    setDragging(false);
+    dragStateRef.current = null;
+    touchGestureRef.current = null;
   };
 
   const rangeControls =
@@ -308,10 +378,10 @@ export function ProposedSlotsPicker({
           <div
             className={`grid gap-1 ${denseDesktop ? 'p-1.5' : 'p-2'}`}
             style={{ gridTemplateColumns: `64px repeat(${days.length}, minmax(0, 1fr))`, minWidth: `${minGridWidth}px` }}
-            onPointerUp={() => setDragging(false)}
-            onPointerCancel={() => setDragging(false)}
+            onPointerUp={clearDragState}
+            onPointerCancel={clearDragState}
             onPointerMove={(eventPointer) => {
-              if (dragging) {
+              if (dragStateRef.current) {
                 eventPointer.preventDefault();
               }
             }}
@@ -337,6 +407,7 @@ export function ProposedSlotsPicker({
                   const covered = !selected && Boolean(coverage);
                   const busyByOverlay = overlayEnabled && overlayBusySlots.has(key);
                   const suggestedByOverlay = overlayEnabled && overlaySuggestedSlots.has(key);
+                  const rowIndex = rows.indexOf(row);
                   const rangeLabel = coverage
                     ? `${coverage.start} ${pick('to', 'до')} ${coverage.end}`
                     : `${row} ${pick('to', 'до')} ${formatTime((parseTime(row) || 0) + slotDurationMinutes)}`;
@@ -361,6 +432,9 @@ export function ProposedSlotsPicker({
                                   : 'border-slate-100 bg-slate-50'
                       }`}
                       disabled={!selectable}
+                      data-slot-key={key}
+                      data-slot-row-index={rowIndex}
+                      data-selected={selected ? 'true' : 'false'}
                       title={
                         selected
                           ? `${pick('Start slot', 'Стартовий слот')} ${rangeLabel}`
@@ -372,35 +446,59 @@ export function ProposedSlotsPicker({
                         if (!selectable) {
                           return;
                         }
+                        const mode: 'add' | 'remove' = selectedSlotsRef.current.has(key) ? 'remove' : 'add';
                         if (eventPointer.pointerType === 'mouse') {
                           eventPointer.preventDefault();
-                          const mode = selected ? 'remove' : 'add';
-                          setDragMode(mode);
                           setDragging(true);
+                          dragStateRef.current = { dayKey: day.key, rowIndex, mode };
                           suppressClickRef.current = true;
-                          toggleSlot(day.key, row, mode);
+                          applyDragRange(day.key, rowIndex, rowIndex, mode);
                           return;
                         }
                         touchGestureRef.current = {
                           active: true,
-                          moved: false
+                          moved: false,
+                          startX: eventPointer.clientX,
+                          startY: eventPointer.clientY,
+                          dayKey: day.key,
+                          rowIndex,
+                          mode
                         };
                       }}
-                      onPointerMove={() => {
+                      onPointerMove={(eventPointer) => {
                         const touchGesture = touchGestureRef.current;
                         if (!touchGesture || !touchGesture.active) {
                           return;
                         }
-                        touchGesture.moved = true;
+                        const deltaX = Math.abs(eventPointer.clientX - touchGesture.startX);
+                        const deltaY = Math.abs(eventPointer.clientY - touchGesture.startY);
+                        if (!touchGesture.moved && Math.max(deltaX, deltaY) < 6) {
+                          return;
+                        }
+                        if (touchGesture.dayKey === day.key && touchGesture.rowIndex === rowIndex) {
+                          touchGesture.moved = true;
+                          return;
+                        }
+                        if (!touchGesture.moved) {
+                          touchGesture.moved = true;
+                          setDragging(true);
+                          dragStateRef.current = {
+                            dayKey: touchGesture.dayKey,
+                            rowIndex: touchGesture.rowIndex,
+                            mode: touchGesture.mode
+                          };
+                          applyDragRange(touchGesture.dayKey, touchGesture.rowIndex, touchGesture.rowIndex, touchGesture.mode);
+                        }
+                        extendDragSelection(day.key, rowIndex);
                       }}
                       onPointerEnter={() => {
-                        if (dragging) {
-                          toggleSlot(day.key, row, dragMode);
+                        if (dragStateRef.current) {
+                          extendDragSelection(day.key, rowIndex);
                         }
                       }}
                       onPointerUp={(eventPointer) => {
                         if (eventPointer.pointerType === 'mouse') {
-                          setDragging(false);
+                          clearDragState();
                           if (suppressClickRef.current) {
                             window.setTimeout(() => {
                               suppressClickRef.current = false;
@@ -411,9 +509,9 @@ export function ProposedSlotsPicker({
                         const touchGesture = touchGestureRef.current;
                         if (touchGesture?.active) {
                           if (!touchGesture.moved) {
-                            toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                            toggleSlot(day.key, row, selectedSlotsRef.current.has(key) ? 'remove' : 'add');
                           }
-                          touchGestureRef.current = null;
+                          clearDragState();
                           suppressClickRef.current = true;
                           window.setTimeout(() => {
                             suppressClickRef.current = false;
@@ -421,10 +519,7 @@ export function ProposedSlotsPicker({
                         }
                       }}
                       onPointerCancel={() => {
-                        if (dragging) {
-                          setDragging(false);
-                        }
-                        touchGestureRef.current = null;
+                        clearDragState();
                       }}
                       onClick={() => {
                         if (!selectable) {
@@ -433,7 +528,7 @@ export function ProposedSlotsPicker({
                         if (suppressClickRef.current) {
                           return;
                         }
-                        toggleSlot(day.key, row, selected ? 'remove' : 'add');
+                        toggleSlot(day.key, row, selectedSlotsRef.current.has(key) ? 'remove' : 'add');
                       }}
                     >
                       {selected && (

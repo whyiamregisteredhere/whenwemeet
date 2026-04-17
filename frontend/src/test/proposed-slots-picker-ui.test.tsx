@@ -15,7 +15,7 @@ function ProposedSlotsHarness() {
         selectedSlots={selectedSlots}
         slotDurationMinutes={30}
         rangeStart="09:00"
-        rangeEnd="10:00"
+        rangeEnd="11:00"
         onRangeStartChange={() => undefined}
         onRangeEndChange={() => undefined}
         onSelectedSlotsChange={setSelectedSlots}
@@ -58,5 +58,19 @@ describe('ProposedSlotsPicker mobile interactions', () => {
     fireEvent.click(slotButton);
 
     expect(screen.getByTestId('selected-count')).toHaveTextContent('1');
+  });
+
+  it('supports touch drag to paint a range', () => {
+    render(<ProposedSlotsHarness />);
+
+    const slot0900 = screen.getByRole('button', { name: /Mon 09:00/i });
+    const slot1000 = screen.getByRole('button', { name: /Mon 10:00/i });
+
+    fireEvent.pointerDown(slot0900, { pointerType: 'touch', clientX: 20, clientY: 20 });
+    fireEvent.pointerMove(slot1000, { pointerType: 'touch', clientX: 20, clientY: 40 });
+    fireEvent.pointerEnter(slot1000, { pointerType: 'touch', clientX: 20, clientY: 40 });
+    fireEvent.pointerUp(slot1000, { pointerType: 'touch', clientX: 20, clientY: 40 });
+
+    expect(screen.getByTestId('selected-count')).toHaveTextContent('3');
   });
 });
