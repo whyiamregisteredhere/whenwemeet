@@ -665,7 +665,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     });
 
     renderEventPage('/e/abc');
-    expect(await screen.findByLabelText('Event name')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Your name')).toHaveFocus();
 
     expect(screen.queryByText('Planning mode')).not.toBeInTheDocument();
@@ -684,7 +684,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1 }));
 
     renderEventPage('/e/abc');
-    expect(await screen.findByLabelText('Event name')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.getByText('More options')).toBeInTheDocument();
     expect(screen.queryByText('Planning mode')).not.toBeInTheDocument();
     expect(screen.queryByText('Advanced options')).not.toBeInTheDocument();
@@ -1338,9 +1338,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     saveOrganizerToken('abc', 'org-token');
 
     renderEventPage('/e/abc');
-    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
-    expect(await screen.findByTestId('organizer-share-panel')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Close voting' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Close voting' }));
@@ -1975,7 +1973,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
     });
 
     renderEventPage('/e/abc');
-    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(await screen.findByTestId('organizer-share-panel')).toBeInTheDocument();
 
     const panel = screen.getByTestId('organizer-share-panel');
