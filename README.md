@@ -21,6 +21,9 @@ This repo contains the web app, API, infra, and production deploy scripts for [w
 
 Start with these files on a new machine:
 
+- [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md)
+- [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md)
+
 - [AGENTS.md](/Users/yube/git/when2plan/AGENTS.md)
 - [.github/copilot-instructions.md](/Users/yube/git/when2plan/.github/copilot-instructions.md)
 - [docs/DEVELOPMENT.md](/Users/yube/git/when2plan/docs/DEVELOPMENT.md)

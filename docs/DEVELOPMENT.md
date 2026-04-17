@@ -2,6 +2,9 @@
 
 ## Stack
 
+Before making product-shape changes, read [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md) and [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md).
+
+
 - Frontend: React 18, Vite, Tailwind, Vitest, Playwright
 - Main API: Go
 - Secondary backend/admin surface: Python

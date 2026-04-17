@@ -5,9 +5,9 @@ import { usePageMetadata } from '../lib/metadata';
 const TRUST_CHIPS = ['No signup', 'Mobile-first', 'Timezone-safe', 'Share by link'] as const;
 
 const HOW_STEPS = [
-  { label: 'Create', title: 'Set time options fast' },
-  { label: 'Share', title: 'Send one link' },
-  { label: 'Decide', title: 'See the strongest overlap' }
+  { label: 'Set times', title: 'Pick the options once' },
+  { label: 'Collect votes', title: 'People respond on one grid' },
+  { label: 'Pick the best', title: 'The strongest overlap stands out' }
 ] as const;
 
 function SimpleNav() {
@@ -87,6 +87,16 @@ export function WhyWhenWeMeetPage() {
         <section className="grid gap-8 border-b border-slate-200 pb-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:items-center">
           <div className="max-w-2xl">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Why WhenWeMeet</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {TRUST_CHIPS.map((chip) => (
+                <span
+                  key={chip}
+                  className="rounded-full border border-slate-300 bg-canvas px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-700"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
             <h1 className="mt-3 text-[42px] font-semibold leading-[0.98] tracking-[-0.04em] text-ink sm:text-[56px] lg:text-[68px]">
               The fastest way to find a group time
             </h1>
@@ -107,20 +117,10 @@ export function WhyWhenWeMeetPage() {
                 See how it works
               </a>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {TRUST_CHIPS.map((chip) => (
-                <span
-                  key={chip}
-                  className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-slate-600"
-                >
-                  {chip}
-                </span>
-              ))}
-            </div>
           </div>
 
           <div className="rounded-[28px] border border-slate-200 bg-canvas/50 p-4 shadow-[0_18px_40px_rgba(20,32,25,0.06)] sm:p-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Create → Share → Decide</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">What happens next</p>
             <div className="mt-4 grid gap-3">
               {HOW_STEPS.map((step, index) => (
                 <div key={step.label} className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -139,7 +139,7 @@ export function WhyWhenWeMeetPage() {
           <div className="max-w-2xl">
             <h2 className="text-[30px] font-semibold leading-tight text-ink sm:text-[38px]">How it works</h2>
             <p className="mt-2 text-base leading-7 text-slate-700">
-              This is for quick coordination. Set time options, share one link, and let the overlap become obvious.
+              Set the range once, let people mark what works, then choose from the clearest overlap.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -165,7 +165,7 @@ export function WhyWhenWeMeetPage() {
 
         <section className="rounded-[28px] bg-ink px-5 py-8 text-white sm:px-8 sm:py-10">
           <h2 className="max-w-2xl text-[32px] font-semibold leading-[1.02] tracking-[-0.03em] sm:text-[42px]">
-            Create the poll. Share the link. Get the answer.
+            Start the event. Get the answer.
           </h2>
           <p className="mt-3 max-w-xl text-base leading-7 text-white/80">
             Fast to start. Clear to finish. Built for groups that just need a time that works.

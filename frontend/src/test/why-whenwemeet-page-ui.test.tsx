@@ -35,18 +35,19 @@ describe('WhyWhenWeMeetPage positioning surface', () => {
     renderWhyPage();
 
     expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument();
-    expect(screen.getAllByText('Create').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Set time options fast').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Share').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Send one link').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Decide').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('See the strongest overlap').length).toBeGreaterThan(0);
+    expect(screen.getByText('Set the range once, let people mark what works, then choose from the clearest overlap.')).toBeInTheDocument();
+    expect(screen.getAllByText('Set times').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Pick the options once').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Collect votes').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('People respond on one grid').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Pick the best').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('The strongest overlap stands out').length).toBeGreaterThan(0);
 
     expect(screen.getByRole('heading', { name: 'A clear answer, not just a grid' })).toBeInTheDocument();
     expect(screen.getByText('People vote in their own timezone. Darker slots show stronger overlap. The organizer can spot the best option without decoding a wall of responses.')).toBeInTheDocument();
     expect(screen.getByText('Lighter = fewer people')).toBeInTheDocument();
     expect(screen.getByText('Darker = more people')).toBeInTheDocument();
 
-    expect(screen.getByRole('heading', { name: 'Create the poll. Share the link. Get the answer.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Start the event. Get the answer.' })).toBeInTheDocument();
   });
 });

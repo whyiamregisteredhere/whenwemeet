@@ -234,13 +234,14 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
 
     expect(screen.getByText('Pick the weekdays voters should see.')).toBeInTheDocument();
-    await user.click(screen.getByLabelText('Use specific weekdays'));
-
     const section = screen.getByTestId('recurring-weekday-main-group');
     const labels = within(section)
       .getAllByRole('button')
       .map((button) => button.textContent?.trim());
     expect(labels).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+    for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
+      expect(screen.getByRole('button', { name: weekday })).toHaveClass('bg-accent');
+    }
   });
 
   it('marks the heavy create-grid panel with deferred rendering hints on mobile', async () => {
@@ -895,8 +896,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
-    await user.click(screen.getByLabelText('Use specific weekdays'));
-    for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+    for (const weekday of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
       await user.click(screen.getByRole('button', { name: weekday }));
     }
     await user.type(screen.getByLabelText(/Title/), 'Recurring without weekdays');
@@ -992,7 +992,6 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
-    await user.click(screen.getByLabelText('Use specific weekdays'));
 
     const actionGrid = screen.getByTestId('recurring-weekday-actions');
     expect(actionGrid).toHaveClass('grid');

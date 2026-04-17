@@ -15,6 +15,10 @@ The product is not a booking system. Bias toward speed, clarity, and low frictio
 
 ## Codebase priorities
 
+Repository rules: [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md)
+Historical decisions: [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md)
+
+
 1. Keep the hot path simple.
 2. Preserve mobile-first usability.
 3. Avoid adding abstractions unless they clearly remove duplication.
