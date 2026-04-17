@@ -17,17 +17,12 @@ function SimpleNav() {
         <Link to="/" className="text-[12px] font-semibold uppercase tracking-[0.16em] text-ink no-underline">
           whenwemeet.io
         </Link>
-        <div className="flex items-center gap-4 text-[12px] font-semibold uppercase tracking-[0.16em]">
-          <Link to="/why-whenwemeet" className="text-ink underline">
-            Why
-          </Link>
-          <Link
-            to="/"
-            className="inline-flex h-10 items-center justify-center rounded-xl bg-accent px-4 text-[12px] font-semibold uppercase tracking-[0.12em] text-white no-underline"
-          >
-            Create event
-          </Link>
-        </div>
+        <Link
+          to="/"
+          className="inline-flex h-10 items-center justify-center rounded-xl bg-accent px-4 text-[12px] font-semibold uppercase tracking-[0.12em] text-white no-underline"
+        >
+          Create event
+        </Link>
       </div>
     </header>
   );
