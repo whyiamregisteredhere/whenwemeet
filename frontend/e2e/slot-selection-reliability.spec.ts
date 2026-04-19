@@ -144,17 +144,9 @@ test.describe('Slot selection reliability', () => {
       await expect(firstSlot).toBeVisible();
       await expect(thirdSlot).toBeVisible();
 
-      const firstBox = await firstSlot.boundingBox();
-      if (!firstBox) {
-        throw new Error('Missing first slot bounds for mobile tap');
-      }
-      await session.page.touchscreen.tap(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
+      await firstSlot.tap();
       await expect(selectedStarts).toHaveCount(1);
-      const thirdBox = await thirdSlot.boundingBox();
-      if (!thirdBox) {
-        throw new Error('Missing third slot bounds for mobile tap');
-      }
-      await session.page.touchscreen.tap(thirdBox.x + thirdBox.width / 2, thirdBox.y + thirdBox.height / 2);
+      await thirdSlot.tap();
       await expect(selectedStarts).toHaveCount(2);
     } finally {
       await session.context.close().catch(() => undefined);

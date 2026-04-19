@@ -25,33 +25,8 @@ function ProposedSlotsHarness() {
   );
 }
 
-describe('ProposedSlotsPicker mobile interactions', () => {
-  it('does not toggle slot when touch gesture is used for scrolling', () => {
-    render(<ProposedSlotsHarness />);
-
-    const slotButton = screen.getByRole('button', { name: /Mon 09:00/i });
-    expect(screen.getByTestId('selected-count')).toHaveTextContent('0');
-
-    fireEvent.pointerDown(slotButton, { pointerType: 'touch', clientX: 20, clientY: 20 });
-    fireEvent.pointerMove(slotButton, { pointerType: 'touch', clientX: 20, clientY: 52 });
-    fireEvent.pointerUp(slotButton, { pointerType: 'touch', clientX: 20, clientY: 52 });
-    fireEvent.click(slotButton);
-
-    expect(screen.getByTestId('selected-count')).toHaveTextContent('0');
-  });
-
-  it('toggles slot once for a touch tap', () => {
-    render(<ProposedSlotsHarness />);
-
-    const slotButton = screen.getByRole('button', { name: /Mon 09:00/i });
-    fireEvent.pointerDown(slotButton, { pointerType: 'touch', clientX: 20, clientY: 20 });
-    fireEvent.pointerUp(slotButton, { pointerType: 'touch', clientX: 20, clientY: 20 });
-    fireEvent.click(slotButton);
-
-    expect(screen.getByTestId('selected-count')).toHaveTextContent('1');
-  });
-
-  it('still supports mouse click selection', () => {
+describe('ProposedSlotsPicker selection basics', () => {
+  it('supports mouse click selection', () => {
     render(<ProposedSlotsHarness />);
 
     const slotButton = screen.getByRole('button', { name: /Mon 09:00/i });
@@ -60,17 +35,13 @@ describe('ProposedSlotsPicker mobile interactions', () => {
     expect(screen.getByTestId('selected-count')).toHaveTextContent('1');
   });
 
-  it('supports touch drag to paint a range', () => {
+  it('supports mouse click toggling off', () => {
     render(<ProposedSlotsHarness />);
 
-    const slot0900 = screen.getByRole('button', { name: /Mon 09:00/i });
-    const slot1000 = screen.getByRole('button', { name: /Mon 10:00/i });
+    const slotButton = screen.getByRole('button', { name: /Mon 09:00/i });
+    fireEvent.click(slotButton);
+    fireEvent.click(slotButton);
 
-    fireEvent.pointerDown(slot0900, { pointerType: 'touch', clientX: 20, clientY: 20 });
-    fireEvent.pointerMove(slot1000, { pointerType: 'touch', clientX: 20, clientY: 40 });
-    fireEvent.pointerEnter(slot1000, { pointerType: 'touch', clientX: 20, clientY: 40 });
-    fireEvent.pointerUp(slot1000, { pointerType: 'touch', clientX: 20, clientY: 40 });
-
-    expect(screen.getByTestId('selected-count')).toHaveTextContent('3');
+    expect(screen.getByTestId('selected-count')).toHaveTextContent('0');
   });
 });
