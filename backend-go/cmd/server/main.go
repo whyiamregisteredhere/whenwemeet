@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	_ "time/tzdata"
 
@@ -181,10 +185,31 @@ func main() {
 
 	addr := fmt.Sprintf(":%s", cfg.ServerPort)
 	logger.Info("starting server", "addr", addr, "storage_backend", cfg.StorageBackend)
-	if err := r.Run(addr); err != nil {
-		logger.Error("server error", "error", err)
+
+	srv := &http.Server{
+		Addr:    addr,
+		Handler: r,
+	}
+
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("server error", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	sig := <-quit
+	logger.Info("shutting down server", "signal", sig.String())
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Error("server forced to shutdown", "error", err)
 		os.Exit(1)
 	}
+	logger.Info("server stopped gracefully")
 }
 
 func resolveMigrationPaths() ([]string, error) {

@@ -99,9 +99,19 @@ func (h *Handler) updateReminders(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid deadline_utc"})
 		return
 	}
+	if deadline.Before(time.Now().UTC()) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "deadline_utc must not be in the past"})
+		return
+	}
 	cadence := strings.TrimSpace(req.Cadence)
 	if cadence == "" {
 		cadence = "daily"
+	}
+	switch cadence {
+	case "daily", "weekly", "once":
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "cadence must be daily, weekly, or once"})
+		return
 	}
 	enabled := true
 	if req.Enabled != nil {

@@ -40,6 +40,11 @@ const (
 	minExpirationDays       = 1
 	maxExpirationDays       = 30
 	maxParticipantsPerEvent = 100
+	maxTitleLen             = 200
+	maxNameLen              = 100
+	maxContactValueLen      = 200
+	maxOrganizerNoteLen     = 500
+	maxSlotVotesPerRequest  = 500
 	eventReadCacheTTL       = 2 * time.Second
 )
 
@@ -372,13 +377,17 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 				return CreateEventOutput{}, fmt.Errorf("one_time_dates must not be empty")
 			}
 			if len(rawDates) > 10 {
-				return CreateEventOutput{}, fmt.Errorf("one_time events can include up to 10 days")
+				return CreateEventOutput{}, fmt.Errorf("one_time events must not exceed 10 days")
 			}
 			seen := map[string]time.Time{}
+			todayLocal := time.Now().In(loc).Truncate(24 * time.Hour)
 			for _, d := range rawDates {
 				parsed, err := time.ParseInLocation("2006-01-02", d, loc)
 				if err != nil {
 					return CreateEventOutput{}, fmt.Errorf("invalid date: %s", d)
+				}
+				if parsed.Before(todayLocal) {
+					return CreateEventOutput{}, fmt.Errorf("date must not be in the past: %s", d)
 				}
 				key := parsed.Format("2006-01-02")
 				seen[key] = parsed
@@ -494,6 +503,9 @@ func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateE
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		title = defaultEventTitle
+	}
+	if len([]rune(title)) > maxTitleLen {
+		return CreateEventOutput{}, fmt.Errorf("title must be at most %d characters", maxTitleLen)
 	}
 	expiresAt := time.Now().UTC().AddDate(0, 0, expirationDays)
 
@@ -825,13 +837,22 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 	if !effectiveAnonymous && trimmedName == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("name is required")
 	}
+	if len([]rune(trimmedName)) > maxNameLen {
+		return CreateParticipantOutput{}, fmt.Errorf("name must be at most %d characters", maxNameLen)
+	}
 	contactValue := strings.TrimSpace(in.ContactValue)
 	if ev.RequireContact && contactValue == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("contact_value is required")
 	}
+	if len([]rune(contactValue)) > maxContactValueLen {
+		return CreateParticipantOutput{}, fmt.Errorf("contact_value must be at most %d characters", maxContactValueLen)
+	}
 	organizerNote := strings.TrimSpace(in.OrganizerNote)
 	if ev.RequireComment && organizerNote == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("organizer_note is required")
+	}
+	if len([]rune(organizerNote)) > maxOrganizerNoteLen {
+		return CreateParticipantOutput{}, fmt.Errorf("organizer_note must be at most %d characters", maxOrganizerNoteLen)
 	}
 
 	token, err := utils.NewToken()
@@ -876,6 +897,9 @@ func (s *Service) UpdateEvent(ctx context.Context, slug string, in UpdateEventIn
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return UpdateEventOutput{}, fmt.Errorf("title is required")
+	}
+	if len([]rune(title)) > maxTitleLen {
+		return UpdateEventOutput{}, fmt.Errorf("title must be at most %d characters", maxTitleLen)
 	}
 	updated, err := s.repo.UpdateEventTitle(ctx, slug, utils.HashToken(in.OrganizerToken), title)
 	if err != nil {
@@ -933,7 +957,11 @@ func (s *Service) ReplaceAvailability(ctx context.Context, slug string, particip
 		allowed[slot.SlotStartUTC] = slotEnd.UTC()
 	}
 
-	votesBySlot := make(map[string]string, len(in.SlotStartsUTC)+len(in.IfNeededSlotStartsUTC)+len(in.CannotMakeSlotStartsUTC))
+	totalSlotVotes := len(in.SlotStartsUTC) + len(in.IfNeededSlotStartsUTC) + len(in.CannotMakeSlotStartsUTC)
+	if totalSlotVotes > maxSlotVotesPerRequest {
+		return ReplaceAvailabilityOutput{}, fmt.Errorf("slot_start_utc must contain at most %d entries", maxSlotVotesPerRequest)
+	}
+	votesBySlot := make(map[string]string, totalSlotVotes)
 	parseAndValidate := func(raw string) (string, time.Time, error) {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
@@ -1296,6 +1324,10 @@ func normalizeProposedSlots(inputs []ProposedSlotInput, mode string, loc *time.L
 			if err != nil {
 				return nil, "", "", "", "", fmt.Errorf("invalid date: %s", slot.Date)
 			}
+			today := time.Now().In(loc).Truncate(24 * time.Hour)
+			if dayDate.Before(today) {
+				return nil, "", "", "", "", fmt.Errorf("date must not be in the past: %s", slot.Date)
+			}
 			dayKey = dayDate.Format("2006-01-02")
 			dayLabel = dayDate.Format("Mon 2006-01-02")
 			daySort = 0
@@ -1353,7 +1385,7 @@ func normalizeProposedSlots(inputs []ProposedSlotInput, mode string, loc *time.L
 	}
 
 	if mode == eventTypeOneTime && len(daySeen) > 10 {
-		return nil, "", "", "", "", fmt.Errorf("one_time events can include up to 10 days")
+		return nil, "", "", "", "", fmt.Errorf("one_time events must not exceed 10 days")
 	}
 
 	if mode == eventTypeOneTime {

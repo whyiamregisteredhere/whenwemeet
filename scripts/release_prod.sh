@@ -89,6 +89,7 @@ CADDY_TLS_MODE_VALUE="$(read_env_value CADDY_TLS_MODE "$ENV_FILE")"
 if [[ -z "$CADDY_TLS_MODE_VALUE" ]]; then
   CADDY_TLS_MODE_VALUE="auto"
 fi
+ALIAS_DOMAINS_VALUE="$(read_env_value ALIAS_DOMAINS "$ENV_FILE")"
 
 COMPOSE_PROFILES=()
 if [[ "$GO_STORAGE_BACKEND_VALUE" == "postgres" && "$POSTGRES_DEPLOY_MODE_VALUE" == "local" ]]; then
@@ -188,7 +189,7 @@ if [[ "$CADDY_TLS_MODE_VALUE" == "cloudflare_origin" ]]; then
 fi
 
 ssh "${SSH_OPTS[@]}" "$SSH_TARGET" \
-  "APP_ROOT='$APP_ROOT' RELEASE_ID='$RELEASE_ID' KEEP_RELEASES='$KEEP_RELEASES' USE_REMOTE_REGISTRY_IMAGES='$USE_REMOTE_REGISTRY_IMAGES' REMOTE_COMPOSE_PROFILE_ENV='$REMOTE_COMPOSE_PROFILE_ENV' APP_DOMAIN_VALUE='$APP_DOMAIN_VALUE' CADDY_TLS_MODE_VALUE='$CADDY_TLS_MODE_VALUE' COMPOSE_PROJECT_NAME_VALUE='$COMPOSE_PROJECT_NAME_VALUE' bash -s" <<'EOF'
+  "APP_ROOT='$APP_ROOT' RELEASE_ID='$RELEASE_ID' KEEP_RELEASES='$KEEP_RELEASES' USE_REMOTE_REGISTRY_IMAGES='$USE_REMOTE_REGISTRY_IMAGES' REMOTE_COMPOSE_PROFILE_ENV='$REMOTE_COMPOSE_PROFILE_ENV' APP_DOMAIN_VALUE='$APP_DOMAIN_VALUE' CADDY_TLS_MODE_VALUE='$CADDY_TLS_MODE_VALUE' COMPOSE_PROJECT_NAME_VALUE='$COMPOSE_PROJECT_NAME_VALUE' ALIAS_DOMAINS_VALUE='$ALIAS_DOMAINS_VALUE' bash -s" <<'EOF'
 set -euo pipefail
 
 ln -sfn "$APP_ROOT/releases/$RELEASE_ID" "$APP_ROOT/current"
@@ -263,6 +264,31 @@ ${APP_DOMAIN_VALUE}, www.${APP_DOMAIN_VALUE} {
   }
 }
 CADDYFILE
+fi
+
+# Append alias domain redirect blocks
+if [[ -n "${ALIAS_DOMAINS_VALUE:-}" ]]; then
+  IFS=',' read -ra ALIAS_ARR <<< "$ALIAS_DOMAINS_VALUE"
+  for alias_domain in "${ALIAS_ARR[@]}"; do
+    alias_domain="$(echo "$alias_domain" | xargs)"  # trim whitespace
+    [[ -z "$alias_domain" ]] && continue
+    if [[ "$CADDY_TLS_MODE_VALUE" == "cloudflare_origin" ]]; then
+      cat >>"$APP_ROOT/shared/Caddyfile.runtime" <<ALIASCADDY
+
+${alias_domain}, www.${alias_domain} {
+  tls internal
+  redir https://${APP_DOMAIN_VALUE}{uri} 301
+}
+ALIASCADDY
+    else
+      cat >>"$APP_ROOT/shared/Caddyfile.runtime" <<ALIASCADDY
+
+${alias_domain}, www.${alias_domain} {
+  redir https://${APP_DOMAIN_VALUE}{uri} 301
+}
+ALIASCADDY
+    fi
+  done
 fi
 
 compose_cmd=(sudo docker compose -p "$COMPOSE_PROJECT_NAME_VALUE" -f docker-compose.prod.yml --env-file "$APP_ROOT/shared/.env")

@@ -400,6 +400,10 @@ func (h *Handler) lockEvent(c *gin.Context) {
 	}
 	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	idempotencyHeader := strings.TrimSpace(c.GetHeader("X-Idempotency-Key"))
+	if len(idempotencyHeader) > 128 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "X-Idempotency-Key must be at most 128 characters"})
+		return
+	}
 	storeKey := ""
 	if idempotencyHeader != "" {
 		storeKey = strings.Join([]string{
@@ -472,6 +476,10 @@ func (h *Handler) updateLockedEvent(c *gin.Context) {
 	}
 	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	idempotencyHeader := strings.TrimSpace(c.GetHeader("X-Idempotency-Key"))
+	if len(idempotencyHeader) > 128 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "X-Idempotency-Key must be at most 128 characters"})
+		return
+	}
 	storeKey := ""
 	if idempotencyHeader != "" {
 		storeKey = strings.Join([]string{
@@ -591,7 +599,7 @@ func (h *Handler) handleErr(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": "conflict"})
 	default:
 		msg := err.Error()
-		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") || strings.Contains(msg, "must use") || strings.Contains(msg, "reserved") || strings.Contains(msg, "too large") {
+		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") || strings.Contains(msg, "must not") || strings.Contains(msg, "must use") || strings.Contains(msg, "must contain") || strings.Contains(msg, "reserved") || strings.Contains(msg, "too large") || strings.Contains(msg, "at most") || strings.Contains(msg, "past day end") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 			return
 		}

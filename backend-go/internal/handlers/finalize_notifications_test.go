@@ -45,7 +45,7 @@ func (m *recordingFinalizeMailer) snapshot() []recordedMail {
 }
 
 func TestBuildFinalizeEmail_WithLockedSlotIncludesCalendarLinks(t *testing.T) {
-	end := "2026-01-10T09:30:00Z"
+	end := "2027-06-15T09:30:00Z"
 	view := service.EventView{
 		Event: models.Event{
 			Slug:                   "abc",
@@ -53,7 +53,7 @@ func TestBuildFinalizeEmail_WithLockedSlotIncludesCalendarLinks(t *testing.T) {
 			EventTimezone:          "UTC",
 			SlotDurationMins:       30,
 			IsLocked:               true,
-			LockedSlotStartUTCList: []string{"2026-01-10T09:00:00Z"},
+			LockedSlotStartUTCList: []string{"2027-06-15T09:00:00Z"},
 			LockedSlotEndUTC:       &end,
 		},
 	}

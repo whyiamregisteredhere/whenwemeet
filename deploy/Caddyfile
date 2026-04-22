@@ -28,3 +28,6 @@
     reverse_proxy frontend:80
   }
 }
+
+# Alias domains – redirect to primary domain (populated at runtime)
+# {$ALIAS_DOMAIN_BLOCK}

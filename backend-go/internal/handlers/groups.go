@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"commontime-go/internal/service"
+	"commontime-go/internal/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -164,6 +165,9 @@ func normalizeGroupEventType(raw string) string {
 func normalizeGroupTimezone(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
+		return "UTC"
+	}
+	if _, err := utils.ParseTimezone(trimmed); err != nil {
 		return "UTC"
 	}
 	return trimmed

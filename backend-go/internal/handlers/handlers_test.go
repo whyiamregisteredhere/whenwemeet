@@ -755,8 +755,8 @@ func createEventForHandlersTest(t *testing.T, r *gin.Engine) (slug string, organ
 		"event_timezone":"UTC",
 		"slot_duration_minutes":30,
 		"proposed_slots":[
-			{"date":"2026-01-10","time":"09:00"},
-			{"date":"2026-01-10","time":"09:30"}
+			{"date":"2027-06-15","time":"09:00"},
+			{"date":"2027-06-15","time":"09:30"}
 		]
 	}`
 	resp := performRequest(r, http.MethodPost, "/api/events", payload)
@@ -910,7 +910,7 @@ func TestCreateEvent_InvalidTimezone_Returns400(t *testing.T) {
 		"title":"Bad TZ",
 		"event_type":"one_time",
 		"event_timezone":"Mars/Phobos",
-		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+		"proposed_slots":[{"date":"2027-06-15","time":"09:00"}]
 	}`
 	resp := performRequest(r, http.MethodPost, "/api/events", payload)
 	if resp.Code != http.StatusBadRequest {
@@ -929,7 +929,7 @@ func TestCreateEvent_CustomSlugConflict_Returns409(t *testing.T) {
 		"event_type":"one_time",
 		"event_timezone":"UTC",
 		"slot_duration_minutes":30,
-		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+		"proposed_slots":[{"date":"2027-06-15","time":"09:00"}]
 	}`
 	firstResp := performRequest(r, http.MethodPost, "/api/events", first)
 	if firstResp.Code != http.StatusCreated {
@@ -965,7 +965,7 @@ func TestEventSlugAvailability_ReflectsExistingEvents(t *testing.T) {
 		"event_type":"one_time",
 		"event_timezone":"UTC",
 		"slot_duration_minutes":30,
-		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+		"proposed_slots":[{"date":"2027-06-15","time":"09:00"}]
 	}`)
 	if createResp.Code != http.StatusCreated {
 		t.Fatalf("expected create 201, got %d, body=%s", createResp.Code, createResp.Body.String())
@@ -1031,7 +1031,7 @@ func TestCreateParticipant_AllowsEmptyNameWhenEventAnonymousModeEnabled(t *testi
 		"event_timezone":"UTC",
 		"slot_duration_minutes":30,
 		"anonymous_mode":true,
-		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+		"proposed_slots":[{"date":"2027-06-15","time":"09:00"}]
 	}`)
 	if createResp.Code != http.StatusCreated {
 		t.Fatalf("expected create 201, got %d, body=%s", createResp.Code, createResp.Body.String())
@@ -1057,7 +1057,7 @@ func TestCreateParticipant_RequiresValidEventPasscodeWhenConfigured(t *testing.T
 		"event_timezone":"UTC",
 		"slot_duration_minutes":30,
 		"access_passcode":"team-secret",
-		"proposed_slots":[{"date":"2026-01-10","time":"09:00"}]
+		"proposed_slots":[{"date":"2027-06-15","time":"09:00"}]
 	}`)
 	if createResp.Code != http.StatusCreated {
 		t.Fatalf("expected create 201, got %d, body=%s", createResp.Code, createResp.Body.String())
@@ -1131,7 +1131,7 @@ func TestReplaceAvailability_InvalidToken_Returns401(t *testing.T) {
 		r,
 		http.MethodPut,
 		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
-		`{"timezone":"UTC","edit_token":"wrong-token","slot_start_utc":["2026-01-10T09:00:00Z"]}`,
+		`{"timezone":"UTC","edit_token":"wrong-token","slot_start_utc":["2027-06-15T09:00:00Z"]}`,
 	)
 	if resp.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d, body=%s", resp.Code, resp.Body.String())
@@ -1166,7 +1166,7 @@ func TestReplaceAvailability_OutOfEventRange_Returns400(t *testing.T) {
 		r,
 		http.MethodPut,
 		fmt.Sprintf("/api/events/%s/participants/%s/availability", slug, participantID),
-		fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T11:00:00Z"]}`, editToken),
+		fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2027-06-15T11:00:00Z"]}`, editToken),
 	)
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d, body=%s", resp.Code, resp.Body.String())
@@ -1188,8 +1188,8 @@ func TestReplaceAvailability_WithCannotMakeVotes(t *testing.T) {
 		fmt.Sprintf(`{
 			"timezone":"UTC",
 			"edit_token":%q,
-			"slot_start_utc":["2026-01-10T09:00:00Z"],
-			"cannot_make_slot_start_utc":["2026-01-10T09:30:00Z"]
+			"slot_start_utc":["2027-06-15T09:00:00Z"],
+			"cannot_make_slot_start_utc":["2027-06-15T09:30:00Z"]
 		}`, editToken),
 	)
 	if resp.Code != http.StatusOK {
@@ -1222,7 +1222,7 @@ func TestReplaceAvailability_WithCannotMakeVotes(t *testing.T) {
 		t.Fatalf("unmarshal response: %v", err)
 	}
 
-	if len(out.MyCannotMakeAvailability) != 1 || out.MyCannotMakeAvailability[0] != "2026-01-10T09:30:00Z" {
+	if len(out.MyCannotMakeAvailability) != 1 || out.MyCannotMakeAvailability[0] != "2027-06-15T09:30:00Z" {
 		t.Fatalf("expected cannot_make availability for 09:30, got %v", out.MyCannotMakeAvailability)
 	}
 
@@ -1239,13 +1239,13 @@ func TestReplaceAvailability_WithCannotMakeVotes(t *testing.T) {
 			CannotMakeCount: row.CannotMakeCount,
 		}
 	}
-	if got := heatmapByStart["2026-01-10T09:00:00Z"].Count; got != 1 {
+	if got := heatmapByStart["2027-06-15T09:00:00Z"].Count; got != 1 {
 		t.Fatalf("expected positive count=1 for 09:00, got %d", got)
 	}
-	if got := heatmapByStart["2026-01-10T09:30:00Z"].CannotMakeCount; got != 1 {
+	if got := heatmapByStart["2027-06-15T09:30:00Z"].CannotMakeCount; got != 1 {
 		t.Fatalf("expected cannot_make_count=1 for 09:30, got %d", got)
 	}
-	if got := heatmapByStart["2026-01-10T09:30:00Z"].Count; got != 0 {
+	if got := heatmapByStart["2027-06-15T09:30:00Z"].Count; got != 0 {
 		t.Fatalf("expected availability count=0 for cannot_make-only slot, got %d", got)
 	}
 }
@@ -1258,7 +1258,7 @@ func TestLockEvent_InvalidOrganizerToken_Returns401(t *testing.T) {
 		r,
 		http.MethodPost,
 		fmt.Sprintf("/api/events/%s/lock", slug),
-		`{"organizer_token":"wrong-token","slot_start_utc":"2026-01-10T09:00:00Z"}`,
+		`{"organizer_token":"wrong-token","slot_start_utc":"2027-06-15T09:00:00Z"}`,
 	)
 	if resp.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d, body=%s", resp.Code, resp.Body.String())
@@ -1268,9 +1268,9 @@ func TestLockEvent_InvalidOrganizerToken_Returns401(t *testing.T) {
 func TestLockEvent_IdempotencyKeyReturnsCachedResponse(t *testing.T) {
 	r := newHandlersTestRouter()
 	slug, organizerToken := createEventForHandlersTest(t, r)
-	payload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	payload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2027-06-15T09:00:00Z"]}`, organizerToken)
 	headers := map[string]string{
-		"X-Idempotency-Key": "lock:" + slug + ":2026-01-10T09:00:00Z",
+		"X-Idempotency-Key": "lock:" + slug + ":2027-06-15T09:00:00Z",
 	}
 
 	first := performRequestWithHeaders(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), payload, headers)
@@ -1306,7 +1306,7 @@ func TestDownloadICS_InteroperabilityFieldsAndMultipleEvents(t *testing.T) {
 
 	lockPayload := fmt.Sprintf(`{
 		"organizer_token":%q,
-		"slot_start_utc_list":["2026-01-10T09:00:00Z","2026-01-10T09:30:00Z"]
+		"slot_start_utc_list":["2027-06-15T09:00:00Z","2027-06-15T09:30:00Z"]
 	}`, organizerToken)
 	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
 	if lockResp.Code != http.StatusOK {
@@ -1960,7 +1960,7 @@ func TestSharePage_LockedPollIncludesFinalAnswerSummary(t *testing.T) {
 	slug, organizerToken := createEventForHandlersTest(t, r)
 	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
 
-	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken)
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2027-06-15T09:00:00Z"]}`, editToken)
 	replaceResp := performRequest(
 		r,
 		http.MethodPut,
@@ -1971,7 +1971,7 @@ func TestSharePage_LockedPollIncludesFinalAnswerSummary(t *testing.T) {
 		t.Fatalf("expected availability replace 200, got %d, body=%s", replaceResp.Code, replaceResp.Body.String())
 	}
 
-	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2027-06-15T09:00:00Z"]}`, organizerToken)
 	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
 	if lockResp.Code != http.StatusOK {
 		t.Fatalf("expected lock 200, got %d, body=%s", lockResp.Code, lockResp.Body.String())
@@ -1989,7 +1989,7 @@ func TestSharePage_LockedPollIncludesFinalAnswerSummary(t *testing.T) {
 	if !strings.Contains(body, "Final answer ready") {
 		t.Fatalf("expected finalized status line, body=%s", body)
 	}
-	if !strings.Contains(body, "Final answer: Sat Jan 10 09:00-09:30.") {
+	if !strings.Contains(body, "Final answer: Tue Jun 15 09:00-09:30.") {
 		t.Fatalf("expected final answer summary in share page, body=%s", body)
 	}
 	if !strings.Contains(body, "Continue to final answer") {
@@ -2033,7 +2033,7 @@ func TestResultsImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
 	slug, organizerToken := createEventForHandlersTest(t, r)
 	participantID, editToken := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
 
-	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken)
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2027-06-15T09:00:00Z"]}`, editToken)
 	replaceResp := performRequest(
 		r,
 		http.MethodPut,
@@ -2044,7 +2044,7 @@ func TestResultsImage_ReturnsPNGWithCacheHeaders(t *testing.T) {
 		t.Fatalf("expected availability replace 200, got %d, body=%s", replaceResp.Code, replaceResp.Body.String())
 	}
 
-	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2026-01-10T09:00:00Z"]}`, organizerToken)
+	lockPayload := fmt.Sprintf(`{"organizer_token":%q,"slot_start_utc_list":["2027-06-15T09:00:00Z"]}`, organizerToken)
 	lockResp := performRequest(r, http.MethodPost, fmt.Sprintf("/api/events/%s/lock", slug), lockPayload)
 	if lockResp.Code != http.StatusOK {
 		t.Fatalf("expected lock 200, got %d, body=%s", lockResp.Code, lockResp.Body.String())
@@ -2070,10 +2070,10 @@ func TestResultsImageLines_UsesFinalAnswerCopyForLockedEvents(t *testing.T) {
 		Event: models.Event{
 			Title:                  "Team sync",
 			IsLocked:               true,
-			StartDate:              "2026-01-10",
-			EndDate:                "2026-01-10",
+			StartDate:              "2027-06-15",
+			EndDate:                "2027-06-15",
 			EventTimezone:          "UTC",
-			LockedSlotStartUTCList: []string{"2026-01-10T09:00:00Z"},
+			LockedSlotStartUTCList: []string{"2027-06-15T09:00:00Z"},
 		},
 		Participants: []models.Participant{{ID: "p-1"}},
 	}
@@ -2238,7 +2238,7 @@ func TestReminders_ConfigStatusAndSend(t *testing.T) {
 	participantID1, editToken1 := createParticipantForHandlersTest(t, r, slug, "Alice", "UTC")
 	_, _ = createParticipantForHandlersTest(t, r, slug, "Bob", "UTC")
 
-	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2026-01-10T09:00:00Z"]}`, editToken1)
+	availabilityPayload := fmt.Sprintf(`{"timezone":"UTC","edit_token":%q,"slot_start_utc":["2027-06-15T09:00:00Z"]}`, editToken1)
 	availabilityResp := performRequest(
 		r,
 		http.MethodPut,
@@ -2361,7 +2361,7 @@ func TestGroupsLifecycle_CreateGetHistoryAndRecurringFilter(t *testing.T) {
 		`{
 			"title":"Quarterly Retro",
 			"event_type":"one_time",
-			"proposed_slots":[{"date":"2026-01-21","time":"16:00"}]
+			"proposed_slots":[{"date":"2027-06-15","time":"16:00"}]
 		}`,
 	)
 	if createOneTimeResp.Code != http.StatusCreated {
