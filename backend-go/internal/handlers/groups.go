@@ -182,9 +182,16 @@ func normalizeGroupDuration(raw int) int {
 
 func defaultGroupSlots(eventType string) []service.ProposedSlotInput {
 	if eventType == "one_time" {
+		now := time.Now()
+		// Find the next Tuesday and Wednesday from today
+		nextTue := now
+		for nextTue.Weekday() != time.Tuesday {
+			nextTue = nextTue.AddDate(0, 0, 1)
+		}
+		nextWed := nextTue.AddDate(0, 0, 1)
 		return []service.ProposedSlotInput{
-			{Date: "2026-01-20", Time: "18:00"},
-			{Date: "2026-01-21", Time: "18:00"},
+			{Date: nextTue.Format("2006-01-02"), Time: "18:00"},
+			{Date: nextWed.Format("2006-01-02"), Time: "18:00"},
 		}
 	}
 	return []service.ProposedSlotInput{
