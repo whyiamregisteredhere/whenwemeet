@@ -3407,8 +3407,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                     setNameSaveError(null);
                                     setEditingName(true);
                                   }}
-                                  className="text-xs font-semibold text-accent underline"
+                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-accent hover:bg-emerald-100"
+                                  title={pick('Edit your name', 'Змінити ваше ім\'я')}
                                 >
+                                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3"><path d="M13.488 2.513a1.75 1.75 0 0 0-2.475 0L3.22 10.306a1 1 0 0 0-.26.445l-.96 3.358a.25.25 0 0 0 .308.308l3.358-.96a1 1 0 0 0 .445-.26l7.793-7.793a1.75 1.75 0 0 0 0-2.475l-.416-.416Z" /></svg>
                                   {pick('Edit', 'Змінити')}
                                 </button>
                               </>
@@ -3481,6 +3483,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                 }`}
                                 placeholder={pick('Email, WhatsApp, phone', 'Email, WhatsApp, телефон')}
                               />
+                              {contactDraft.trim() && /email/i.test(view.event.contact_label || '') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactDraft.trim()) && (
+                                <p className="text-[11px] text-amber-600">{pick('This doesn\'t look like a valid email address', 'Це не схоже на правильну email-адресу')}</p>
+                              )}
                             </label>
                           )}
                           {view.event.require_comment && (
@@ -3654,7 +3659,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                 </p>
                               </div>
                               <div className="flex flex-col items-end gap-1">
-                                <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700" title={pick('Fit = (can make + half of if-needed) ÷ total participants', 'Підходить = (можуть + половина якщо потрібно) ÷ всього учасників')}>
                                   {pick('Fit', 'Підходить')}: {slot.fitPercent}%
                                 </span>
                                 <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
@@ -3672,7 +3677,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                               {pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}:{' '}
                               {slot.cannotMake}
                             </p>
-                            <p className="mt-1 text-[11px] text-slate-500">
+                            <p className="mt-1 text-[11px] text-slate-500" title={pick('Risk = percentage of participants who cannot make this time', 'Ризик = відсоток учасників, які не можуть у цей час')}>
                               {pick('Risk', 'Ризик')}: {slot.riskPercent}%
                             </p>
                             {votingOpen && (
@@ -3797,6 +3802,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 	                            }`}
 	                            placeholder={pick('Email, WhatsApp, phone', 'Email, WhatsApp, телефон')}
 	                          />
+	                          {contactDraft.trim() && /email/i.test(view.event.contact_label || '') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactDraft.trim()) && (
+	                            <p className="text-[11px] text-amber-600">{pick('This doesn\'t look like a valid email address', 'Це не схоже на правильну email-адресу')}</p>
+	                          )}
 	                        </label>
 	                      )}
 	                      {view.event.require_comment && (

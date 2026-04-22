@@ -1,9 +1,17 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { formatInTimeZone } from 'date-fns-tz';
 
 import { getIntlLocale, useI18n } from '../lib/i18n';
 import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
+
+const ONBOARDING_KEY = 'when2plan_grid_onboarded';
+function hasSeenOnboarding(): boolean {
+  try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
+}
+function markOnboardingSeen(): void {
+  try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* noop */ }
+}
 
 type SlotVoteState = 'none' | 'available' | 'if_needed' | 'cannot_make';
 
@@ -104,6 +112,14 @@ export function AvailabilityGrid({
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [useAltPalette, setUseAltPalette] = useState(false);
+
+  useEffect(() => {
+    if (!isReadOnly && !isEventLocked && !hasSeenOnboarding()) {
+      setShowOnboarding(true);
+    }
+  }, [isReadOnly, isEventLocked]);
 
   const getNextCycleState = (current: SlotVoteState): SlotVoteState => {
     const cycle: SlotVoteState[] = allowIfNeeded
@@ -200,7 +216,13 @@ export function AvailabilityGrid({
       return '#f6f7f3';
     }
     const normalized = (score - minScore) / (maxScore - minScore);
-    // Higher availability should appear visually darker.
+    if (useAltPalette) {
+      // Blue-to-orange colorblind-friendly palette
+      const r = Math.round(45 + normalized * 200);
+      const g = Math.round(100 + normalized * 80);
+      const b = Math.round(180 - normalized * 140);
+      return `rgb(${r} ${g} ${b})`;
+    }
     const lightness = 92 - normalized * 62;
     return `hsl(172 78% ${lightness.toFixed(1)}%)`;
   };
@@ -214,7 +236,19 @@ export function AvailabilityGrid({
       return 'text-slate-500';
     }
     const normalized = (score - minScore) / (maxScore - minScore);
-    return normalized >= 0.45 ? 'text-white drop-shadow-sm' : 'text-teal-900';
+    return normalized >= 0.45 ? 'text-white drop-shadow-sm' : useAltPalette ? 'text-slate-900' : 'text-teal-900';
+  };
+
+  const formatDualTz = (slotStartUTC: string): string | null => {
+    if (eventTimezoneMatchesParticipant) return null;
+    const start = new Date(slotStartUTC);
+    const eventStart = formatInTimeZone(start, event.event_timezone, 'HH:mm');
+    const eventEnd = formatInTimeZone(
+      new Date(start.getTime() + slotLengthMinutes * 60_000),
+      event.event_timezone,
+      'HH:mm'
+    );
+    return `${eventStart}-${eventEnd}`;
   };
 
   return (
@@ -225,6 +259,30 @@ export function AvailabilityGrid({
       onPointerUp={() => setDragging(false)}
       onPointerCancel={() => setDragging(false)}
     >
+      {/* Onboarding hint — shown once per user */}
+      {showOnboarding && !isReadOnly && !isEventLocked && (
+        <div className="mb-3 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
+          <span className="mt-0.5 text-base">💡</span>
+          <div className="flex-1 text-[12px] text-sky-900">
+            {compactChrome
+              ? pick(
+                  'Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can\'t make → clear. Swipe left/right to switch days.',
+                  'Натисніть на слот, щоб обрати: ✓ Можу → ~ Якщо потрібно → × Не можу → очистити. Свайп ліворуч/праворуч для зміни дня.'
+                )
+              : pick(
+                  'Choose a vote type above (Can make / If needed / Can\'t make), then click and drag across slots to paint your availability.',
+                  'Оберіть тип голосу вище (Можу / Якщо потрібно / Не можу), потім клікніть і перетягніть по слотах.'
+                )}
+          </div>
+          <button
+            type="button"
+            onClick={() => { setShowOnboarding(false); markOnboardingSeen(); }}
+            className="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+          >
+            {pick('Got it', 'Зрозуміло')}
+          </button>
+        </div>
+      )}
       {showContextMeta &&
         (compactChrome ? (
           <div className="mb-3 flex flex-wrap gap-2 text-[11px] text-slate-700">
@@ -232,7 +290,7 @@ export function AvailabilityGrid({
               {pick('Times shown in', 'Час показано в')}: {participantTimezone}
             </span>
             {!eventTimezoneMatchesParticipant && (
-              <span className="inline-flex items-center rounded-full border border-emerald-100 bg-canvas/60 px-2 py-1">
+              <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-1">
                 {pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}
               </span>
             )}
@@ -242,6 +300,11 @@ export function AvailabilityGrid({
             <p>{pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}</p>
             <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
             <p>{pick('Event length', 'Тривалість події')}: {eventLengthDisplay}</p>
+            {!eventTimezoneMatchesParticipant && (
+              <p className="col-span-full rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800">
+                {pick('Times below are in YOUR timezone. Event organizer\'s timezone differs.', 'Часи нижче у ВАШОМУ часовому поясі. Часовий пояс організатора відрізняється.')}
+              </p>
+            )}
           </div>
         ))}
       {!compactChrome && (
@@ -278,8 +341,17 @@ export function AvailabilityGrid({
             <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[9px] text-slate-500">
               P
             </span>
-            {pick('Number shows people who can make it', 'Число = люди, які можуть')}
+            {pick('P = number of people who can make it', 'P = кількість людей, які можуть')}
           </span>
+          <button
+            type="button"
+            onClick={() => setUseAltPalette((v) => !v)}
+            className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700 hover:bg-slate-200"
+            title={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
+          >
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: useAltPalette ? 'hsl(172 78% 55%)' : 'linear-gradient(135deg, #2d64b4, #e88c30)' }} />
+            {useAltPalette ? pick('Default colors', 'Стандартні кольори') : pick('Colorblind mode', 'Режим дальтонізму')}
+          </button>
         </div>
       )}
       {!isReadOnly && !isEventLocked && !compactChrome && (
@@ -392,10 +464,47 @@ export function AvailabilityGrid({
                   key={day.key}
                   type="button"
                   onClick={() => setCurrentDayIndex(i)}
-                  className={`h-2 w-2 rounded-full transition-colors ${i === currentDayIndex ? 'bg-accent' : 'bg-emerald-200'}`}
+                  className={`h-3 w-3 rounded-full transition-colors ${i === currentDayIndex ? 'bg-accent' : 'bg-emerald-200'}`}
                   aria-label={day.label}
                 />
               ))}
+            </div>
+          )}
+          {/* Bulk select / clear buttons */}
+          {!isReadOnly && !isEventLocked && (
+            <div className="mb-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const day = grid.days[currentDayIndex];
+                  if (!day) return;
+                  for (const row of grid.rowTimes) {
+                    const slotStart = matrix[`${day.key}|${row.key}`];
+                    if (slotStart && getSelectedState(slotStart) !== 'available') {
+                      onSetSlot(slotStart, 'available');
+                    }
+                  }
+                }}
+                className="flex-1 rounded-lg border border-emerald-300 bg-emerald-50 py-1.5 text-xs font-semibold text-emerald-800"
+              >
+                ✓ {pick('Select all', 'Обрати всі')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const day = grid.days[currentDayIndex];
+                  if (!day) return;
+                  for (const row of grid.rowTimes) {
+                    const slotStart = matrix[`${day.key}|${row.key}`];
+                    if (slotStart && getSelectedState(slotStart) !== 'none') {
+                      onSetSlot(slotStart, 'none');
+                    }
+                  }
+                }}
+                className="flex-1 rounded-lg border border-slate-300 bg-slate-50 py-1.5 text-xs font-semibold text-slate-700"
+              >
+                {pick('Clear all', 'Очистити всі')}
+              </button>
             </div>
           )}
           {/* Slot list for current day */}
@@ -476,10 +585,13 @@ export function AvailabilityGrid({
                     onSetSlot(slotStartUTC, nextState);
                   }}
                 >
-                  <span className="text-sm font-medium text-ink">{localLabel}</span>
+                  <span className="flex flex-col">
+                    <span className="text-sm font-medium text-ink">{localLabel}</span>
+                    {(() => { const dtz = formatDualTz(slotStartUTC); return dtz ? <span className="text-[10px] text-slate-500">{pick('Event tz', 'Час події')}: {dtz}</span> : null; })()}
+                  </span>
                   <span className="flex items-center gap-2">
                     {stateIcon}
-                    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${countClass}`}>
+                    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${countClass}`} title={pick('People who can make it', 'Людей, які можуть')}>
                       <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-[8px] font-semibold leading-none">
                         P
                       </span>
@@ -548,9 +660,11 @@ export function AvailabilityGrid({
                     : selectedState === 'cannot_make'
                       ? 'text-rose-700'
                       : countTextClass(counts.score);
-                const titleText = allowIfNeeded
+                const dualTzLabel = formatDualTz(slotStartUTC);
+                const titleText = (allowIfNeeded
                   ? `${counts.available} ${pick('can make', 'можуть')}, ${counts.ifNeeded} ${pick('if needed', 'якщо потрібно')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}, ${participantCount} ${pick('participants', 'учасників')}`
-                  : `${counts.available} ${pick('can make', 'можуть')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}, ${participantCount} ${pick('participants', 'учасників')}`;
+                  : `${counts.available} ${pick('can make', 'можуть')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}, ${participantCount} ${pick('participants', 'учасників')}`)
+                  + (dualTzLabel ? `\n${pick('Event tz', 'Час події')}: ${dualTzLabel}` : '');
 
                 return (
                   <button
