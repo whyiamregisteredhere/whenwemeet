@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CreateEventPage } from './pages/CreateEventPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineBanner } from './components/OfflineBanner';
 
 const EventPage = lazy(() => import('./pages/EventPage').then((module) => ({ default: module.EventPage })));
 const OrganizerRestorePage = lazy(() => import('./pages/OrganizerRestorePage').then((module) => ({ default: module.OrganizerRestorePage })));
@@ -49,8 +50,15 @@ function AppRoutes() {
 
   return (
     <>
+      <OfflineBanner />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       <AnalyticsTracker />
-      <Suspense fallback={<main className="min-h-screen bg-canvas" />}>
+      <Suspense fallback={<main id="main-content" className="min-h-screen bg-canvas" />}>
         <Routes>
           <Route path="/" element={<CreateEventPage />} />
           <Route path="/why-whenwemeet" element={<WhyWhenWeMeetPage />} />
