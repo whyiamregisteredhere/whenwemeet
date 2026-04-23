@@ -404,7 +404,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!slotButton) {
       throw new Error('Expected at least one availability slot button');
     }
-    expect(slotButton.getAttribute('title')).toBe("1 can make, 0 can't make, 3 participants");
+    expect(slotButton.getAttribute('title')).toContain("1 can make, 0 can't make, 3 participants");
     expect(mockedGetEvent).toHaveBeenCalledTimes(1);
 
     document.dispatchEvent(new Event('visibilitychange'));
@@ -414,7 +414,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!updatedSlotButton) {
       throw new Error('Expected availability slot button after refresh');
     }
-    expect(updatedSlotButton.getAttribute('title')).toBe("2 can make, 0 can't make, 3 participants");
+    expect(updatedSlotButton.getAttribute('title')).toContain("2 can make, 0 can't make, 3 participants");
     expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 

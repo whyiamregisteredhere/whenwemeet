@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatInTimeZone } from 'date-fns-tz';
 
 import { getIntlLocale, useI18n } from '../lib/i18n';
@@ -6,6 +6,13 @@ import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
 
 const ONBOARDING_KEY = 'when2plan_grid_onboarded';
+const ALT_PALETTE_KEY = 'when2plan_alt_palette';
+function loadAltPalette(): boolean {
+  try { return localStorage.getItem(ALT_PALETTE_KEY) === '1'; } catch { return false; }
+}
+function saveAltPalette(v: boolean): void {
+  try { localStorage.setItem(ALT_PALETTE_KEY, v ? '1' : '0'); } catch { /* noop */ }
+}
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
 }
@@ -113,20 +120,22 @@ export function AvailabilityGrid({
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [useAltPalette, setUseAltPalette] = useState(false);
+  const [useAltPalette, setUseAltPalette] = useState(loadAltPalette);
+  const focusCellRef = useRef<[number, number]>([0, 0]);
 
   useEffect(() => {
     if (!isReadOnly && !isEventLocked && !hasSeenOnboarding()) {
-      setShowOnboarding(true);
+      const timer = setTimeout(() => setShowOnboarding(true), 800);
+      return () => clearTimeout(timer);
     }
   }, [isReadOnly, isEventLocked]);
 
-  const getNextCycleState = (current: SlotVoteState): SlotVoteState => {
+  const getNextCycleState = useCallback((current: SlotVoteState): SlotVoteState => {
     const cycle: SlotVoteState[] = allowIfNeeded
       ? ['none', 'available', 'if_needed', 'cannot_make']
       : ['none', 'available', 'cannot_make'];
     return cycle[(cycle.indexOf(current) + 1) % cycle.length];
-  };
+  }, [allowIfNeeded]);
 
   const legendCounts = useMemo(() => {
     if (maxAvailable <= 0) {
@@ -161,6 +170,63 @@ export function AvailabilityGrid({
   for (const cell of grid.cells) {
     matrix[`${cell.dayKey}|${cell.timeKey}`] = cell.slotStartUTC;
   }
+  const lockedSlotSet = useMemo(() => new Set(lockedSlotStartUTCList), [lockedSlotStartUTCList]);
+
+  const getSelectedState = useCallback((slotStartUTC: string): SlotVoteState => {
+    if (selectedSlots.has(slotStartUTC)) {
+      return 'available';
+    }
+    if (ifNeededSlots.has(slotStartUTC)) {
+      return 'if_needed';
+    }
+    if (cannotMakeSlots.has(slotStartUTC)) {
+      return 'cannot_make';
+    }
+    return 'none';
+  }, [selectedSlots, ifNeededSlots, cannotMakeSlots]);
+
+  const gridRef = useRef<HTMLDivElement | null>(null);
+
+  const focusCell = useCallback((rowIdx: number, colIdx: number) => {
+    focusCellRef.current = [rowIdx, colIdx];
+    const el = gridRef.current?.querySelector<HTMLElement>(`[data-row="${rowIdx}"][data-col="${colIdx}"]`);
+    el?.focus();
+  }, []);
+
+  const handleGridKeyDown = useCallback((e: React.KeyboardEvent) => {
+    const [row, col] = focusCellRef.current;
+    let nextRow = row;
+    let nextCol = col;
+    switch (e.key) {
+      case 'ArrowRight': nextCol = Math.min(col + 1, colCount - 1); break;
+      case 'ArrowLeft': nextCol = Math.max(col - 1, 0); break;
+      case 'ArrowDown': nextRow = Math.min(row + 1, rowCount - 1); break;
+      case 'ArrowUp': nextRow = Math.max(row - 1, 0); break;
+      case 'Home': nextCol = 0; break;
+      case 'End': nextCol = colCount - 1; break;
+      case 'Escape': (e.target as HTMLElement).blur(); return;
+      case 'Enter':
+      case ' ': {
+        e.preventDefault();
+        const day = grid.days[col];
+        const rowTime = grid.rowTimes[row];
+        if (day && rowTime) {
+          const slotStartUTC = matrix[`${day.key}|${rowTime.key}`];
+          if (slotStartUTC && !isEventLocked && !isReadOnly) {
+            const current = getSelectedState(slotStartUTC);
+            const nextState = getNextCycleState(current);
+            onSetSlot(slotStartUTC, nextState);
+          }
+        }
+        return;
+      }
+      default: return;
+    }
+    if (nextRow !== row || nextCol !== col) {
+      e.preventDefault();
+      focusCell(nextRow, nextCol);
+    }
+  }, [colCount, rowCount, grid.days, grid.rowTimes, matrix, isEventLocked, isReadOnly, getSelectedState, getNextCycleState, onSetSlot, focusCell]);
 
   const formatTimeRange = (slotStartUTC: string): string => {
     const start = new Date(slotStartUTC);
@@ -186,19 +252,6 @@ export function AvailabilityGrid({
       ifNeeded,
       cannotMake
     };
-  };
-
-  const getSelectedState = (slotStartUTC: string): SlotVoteState => {
-    if (selectedSlots.has(slotStartUTC)) {
-      return 'available';
-    }
-    if (ifNeededSlots.has(slotStartUTC)) {
-      return 'if_needed';
-    }
-    if (cannotMakeSlots.has(slotStartUTC)) {
-      return 'cannot_make';
-    }
-    return 'none';
   };
 
   const applySlot = (slotStartUTC: string, nextState: SlotVoteState) => {
@@ -345,8 +398,9 @@ export function AvailabilityGrid({
           </span>
           <button
             type="button"
-            onClick={() => setUseAltPalette((v) => !v)}
+            onClick={() => setUseAltPalette((v) => { const next = !v; saveAltPalette(next); return next; })}
             className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700 hover:bg-slate-200"
+            aria-label={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
             title={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
           >
             <span className="h-2.5 w-2.5 rounded-sm" style={{ background: useAltPalette ? 'hsl(172 78% 55%)' : 'linear-gradient(135deg, #2d64b4, #e88c30)' }} />
@@ -480,8 +534,8 @@ export function AvailabilityGrid({
                   if (!day) return;
                   for (const row of grid.rowTimes) {
                     const slotStart = matrix[`${day.key}|${row.key}`];
-                    if (slotStart && getSelectedState(slotStart) !== 'available') {
-                      onSetSlot(slotStart, 'available');
+                    if (slotStart && getSelectedState(slotStart) !== voteBrush) {
+                      onSetSlot(slotStart, voteBrush);
                     }
                   }
                 }}
@@ -507,6 +561,18 @@ export function AvailabilityGrid({
               </button>
             </div>
           )}
+          {/* Colorblind toggle (mobile) */}
+          <div className="mb-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setUseAltPalette((v) => { const next = !v; saveAltPalette(next); return next; })}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-[11px] text-slate-700"
+              aria-label={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
+            >
+              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: useAltPalette ? 'hsl(172 78% 55%)' : 'linear-gradient(135deg, #2d64b4, #e88c30)' }} />
+              {useAltPalette ? pick('Default colors', 'Стандартні кольори') : pick('Colorblind mode', 'Режим дальтонізму')}
+            </button>
+          </div>
           {/* Slot list for current day */}
           <div
             className="space-y-1.5"
@@ -532,7 +598,7 @@ export function AvailabilityGrid({
 
               const counts = getSlotCounts(slotStartUTC);
               const selectedState = getSelectedState(slotStartUTC);
-              const locked = lockedSlotStartUTCList.includes(slotStartUTC);
+              const locked = lockedSlotSet.has(slotStartUTC);
               const localLabel = formatTimeRange(slotStartUTC);
               const isBestFocused = counts.score >= bestThreshold;
               const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
@@ -605,10 +671,17 @@ export function AvailabilityGrid({
         </div>
       ) : (
         /* ── Desktop: standard CSS Grid with brush + drag ── */
-        <div className="grid gap-1" style={{ gridTemplateColumns: `64px repeat(${colCount}, minmax(0, 1fr))` }}>
-          <div />
+        <div
+          ref={gridRef}
+          role="grid"
+          aria-label={pick('Availability grid', 'Таблиця доступності')}
+          className="grid gap-1"
+          style={{ gridTemplateColumns: `64px repeat(${colCount}, minmax(0, 1fr))` }}
+          onKeyDown={handleGridKeyDown}
+        >
+          <div role="presentation" />
           {grid.days.map((day) => (
-            <div key={day.key} className="rounded-md bg-soft px-1 py-1 text-center text-[10px] font-semibold text-ink sm:text-xs">
+            <div key={day.key} role="columnheader" className="rounded-md bg-soft px-1 py-1 text-center text-[10px] font-semibold text-ink sm:text-xs">
               {day.label}
             </div>
           ))}
@@ -621,8 +694,8 @@ export function AvailabilityGrid({
 
             return (
               <Fragment key={`row-${row.key}`}>
-                <div className="flex items-center justify-end pr-1 text-[10px] font-medium text-slate-500 sm:text-xs">{localLabel}</div>
-                {grid.days.map((day) => {
+                <div role="rowheader" className="flex items-center justify-end pr-1 text-[10px] font-medium text-slate-500 sm:text-xs">{localLabel}</div>
+                {grid.days.map((day, colIndex) => {
                   const slotStartUTC = matrix[`${day.key}|${row.key}`];
                   if (!slotStartUTC) {
                     return <div key={`${day.key}-${row.key}`} className="h-10 rounded-md border border-transparent bg-transparent" />;
@@ -630,13 +703,13 @@ export function AvailabilityGrid({
 
                 const counts = getSlotCounts(slotStartUTC);
                 const selectedState = getSelectedState(slotStartUTC);
-                const locked = lockedSlotStartUTCList.includes(slotStartUTC);
+                const locked = lockedSlotSet.has(slotStartUTC);
                 const isBestFocused = counts.score >= bestThreshold;
                 const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
 
                 let className = compactChrome
                   ? 'relative flex h-20 min-h-[72px] max-h-[72px] flex-col items-end justify-between rounded-md border pb-1 pr-1 transition touch-none'
-                  : 'relative flex h-16 min-h-[64px] max-h-[64px] flex-col items-end justify-between rounded-md border pb-0.5 pr-1 transition touch-none';
+                  : 'relative flex h-[70px] min-h-[70px] max-h-[70px] flex-col items-end justify-between rounded-md border pb-0.5 pr-1 transition touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent';
                 if (locked) {
                   className += ' border-amber-400 bg-amber-200';
                 } else if (selectedState === 'available') {
@@ -670,7 +743,10 @@ export function AvailabilityGrid({
                   <button
                     key={`${day.key}-${row.key}`}
                     type="button"
+                    data-row={rowIndex}
+                    data-col={colIndex}
                     aria-label={`${day.label} ${localLabel}`}
+                    aria-pressed={selectedState !== 'none'}
                     className={className}
                     disabled={isEventLocked || isReadOnly}
                     title={titleText}
@@ -685,7 +761,8 @@ export function AvailabilityGrid({
                             backgroundColor: slotBackground(counts.score)
                           }
                     }
-                    tabIndex={-1}
+                    tabIndex={rowIndex === 0 && colIndex === 0 ? 0 : -1}
+                    onFocus={() => { focusCellRef.current = [rowIndex, colIndex]; }}
                     onPointerDown={(eventPointer) => {
                       if (isEventLocked || isReadOnly) {
                         return;
@@ -705,7 +782,7 @@ export function AvailabilityGrid({
                     onPointerUp={() => {
                       setDragging(false);
                     }}
-                    onClick={(eventClick) => eventClick.currentTarget.blur()}
+                    onClick={(eventClick) => { if (!(eventClick.target as HTMLElement).matches(':focus-visible')) eventClick.currentTarget.blur(); }}
                   >
                     <span style={{ minHeight: 16, display: 'block', height: 16, lineHeight: '16px', width: '100%' }}>
                       {selectedState === 'available' && !locked ? (
@@ -716,7 +793,7 @@ export function AvailabilityGrid({
                         <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-rose-700">×</span>
                       ) : null}
                     </span>
-                    <span className={`pointer-events-none block h-4 text-[10px] font-semibold ${countClass}`} style={{ minHeight: 16, lineHeight: '16px' }}>
+                    <span className={`pointer-events-none block text-[10px] font-semibold ${countClass}`} style={{ minHeight: 16, lineHeight: '16px' }}>
                       {isDimmed ? (
                         '·'
                       ) : (
@@ -728,11 +805,9 @@ export function AvailabilityGrid({
                         </span>
                       )}
                     </span>
-                    <span className="sr-only">
-                      {allowIfNeeded
-                        ? `${counts.available} ${pick('can make', 'можуть')}, ${counts.ifNeeded} ${pick('if needed', 'якщо потрібно')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}`
-                        : `${counts.available} ${pick('can make', 'можуть')}, ${counts.cannotMake} ${pick("can't make", 'не можуть')}`}
-                    </span>
+                    {dualTzLabel && !isDimmed && (
+                      <span className="pointer-events-none block text-[7px] leading-tight text-slate-500">{dualTzLabel}</span>
+                    )}
                   </button>
                 );
               })}

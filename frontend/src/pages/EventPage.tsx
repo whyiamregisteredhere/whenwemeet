@@ -43,6 +43,8 @@ import {
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { DeferredMount } from '../components/DeferredMount';
 import { MobileActionBar } from '../components/MobileActionBar';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Toast } from '../components/Toast';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
@@ -91,12 +93,22 @@ function getDaysUntilExpiry(expiresAt: string | null | undefined): number | null
   return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
 }
 
-function isMissingEventError(error: string | null): boolean {
+function isMissingEventError(error: unknown): boolean {
   if (!error) {
     return false;
   }
-  const normalized = error.toLowerCase();
-  return normalized.includes('not found') || normalized.includes('deleted') || normalized.includes('expired');
+  if (error instanceof ApiError) {
+    return error.status === 404 || error.status === 410;
+  }
+  if (typeof error === 'string') {
+    const normalized = error.toLowerCase();
+    return normalized.includes('not found') || normalized.includes('deleted') || normalized.includes('expired');
+  }
+  if (error instanceof Error) {
+    const normalized = error.message.toLowerCase();
+    return normalized.includes('not found') || normalized.includes('deleted') || normalized.includes('expired');
+  }
+  return false;
 }
 
 function toSelectionKey(availableSlots: string[], ifNeededSlots: string[], cannotMakeSlots: string[]): string {
@@ -342,6 +354,8 @@ export function EventPage() {
   const [cannotMakeSlots, setCannotMakeSlots] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showSavedToast, setShowSavedToast] = useState(false);
+  const dismissSavedToast = useCallback(() => setShowSavedToast(false), []);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [nameSaveError, setNameSaveError] = useState<string | null>(null);
@@ -390,6 +404,11 @@ export function EventPage() {
   const shareDialogCloseRef = useRef<HTMLButtonElement | null>(null);
   const qrDialogRef = useRef<HTMLDivElement | null>(null);
   const qrDialogCloseRef = useRef<HTMLButtonElement | null>(null);
+
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string; message: string; confirmLabel?: string; destructive?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
 
   const lastSynced = useRef<{ slotsKey: string; timezone: string }>({
     slotsKey: '',
@@ -569,8 +588,7 @@ export function EventPage() {
             participantId: savedCreds?.participantId
           });
         } catch (err) {
-          const message = err instanceof Error ? err.message : '';
-          if (!isMissingEventError(message)) {
+          if (!isMissingEventError(err)) {
             continue;
           }
           purgeStoredEvent(savedSlug);
@@ -727,7 +745,7 @@ export function EventPage() {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : pick('Failed to load event', 'Не вдалося завантажити подію');
-      if (isMissingEventError(message) && slug) {
+      if (isMissingEventError(err) && slug) {
         purgeStoredEvent(slug);
         setOrganizerEvents(loadOrganizerEvents());
         setParticipantEvents(loadParticipantEvents());
@@ -780,6 +798,13 @@ export function EventPage() {
   useEffect(() => {
     interactionRef.current = { dirty, saving, locking };
   }, [dirty, saving, locking]);
+
+  useEffect(() => {
+    if (!dirty && !saving) return;
+    const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty, saving]);
 
   useEffect(() => {
     if (!view || !slug) {
@@ -1118,6 +1143,7 @@ export function EventPage() {
             time_from_share_sec: timeFromShareSec,
           });
         }
+        setShowSavedToast(true);
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
         const message = err instanceof Error ? err.message : '';
@@ -1267,23 +1293,23 @@ export function EventPage() {
   }
 
   function onRemoveParticipantEvent(slug: string, titleText: string) {
-    const confirmed = window.confirm(
-      `${pick('Remove from your list?', 'Видалити з вашого списку?')}
-${titleText}
-${pick('This does not remove your vote.', 'Це не видаляє ваш голос.')}`
-    );
-    if (!confirmed) {
-      return;
-    }
-    removeParticipantEvent(slug);
-    trackEvent('participant_event_removed_local', { event_slug: slug });
-    setParticipantEvents(loadParticipantEvents());
-    const creds = credentials ?? loadParticipantCredentials(slug);
-    if (!creds) {
-      return;
-    }
-    hideParticipantEvent(slug, creds.participantId, creds.editToken).catch((err) => {
-      trackApiError('/api/events/:slug/participants/:participant_id/hide', err);
+    setConfirmDialog({
+      title: pick('Remove from your list?', 'Видалити з вашого списку?'),
+      message: `${titleText}\n${pick('This does not remove your vote.', 'Це не видаляє ваш голос.')}`,
+      confirmLabel: pick('Remove', 'Видалити'),
+      onConfirm: () => {
+        setConfirmDialog(null);
+        removeParticipantEvent(slug);
+        trackEvent('participant_event_removed_local', { event_slug: slug });
+        setParticipantEvents(loadParticipantEvents());
+        const creds = credentials ?? loadParticipantCredentials(slug);
+        if (!creds) {
+          return;
+        }
+        hideParticipantEvent(slug, creds.participantId, creds.editToken).catch((err) => {
+          trackApiError('/api/events/:slug/participants/:participant_id/hide', err);
+        });
+      }
     });
   }
 
@@ -1638,38 +1664,38 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   }
 
   async function onRemoveOrganizerEvent(slugToRemove: string, titleText: string) {
-    const confirmed = window.confirm(
-      `${pick('Delete event for everyone?', 'Видалити подію для всіх?')}\n${titleText}\n${pick(
-        'If you delete an event, the link stops working for everyone.',
-        'Якщо ви видалите подію, посилання перестане працювати для всіх.'
-      )}`
-    );
-    if (!confirmed) {
-      return;
-    }
-    setError(null);
-    if (!hasOrganizerAccess) {
-      setError(pick('Failed to delete event', 'Не вдалося видалити подію'));
-      return;
-    }
-    setLoading(true);
-    try {
-      await deleteEvent(slugToRemove, organizerToken || undefined);
-      removeOrganizerEvent(slugToRemove);
-      removeParticipantEvent(slugToRemove);
-      clearOrganizerToken(slugToRemove);
-      trackEvent('event_deleted', { event_slug: slugToRemove });
-      setOrganizerEvents(loadOrganizerEvents());
-      setParticipantEvents(loadParticipantEvents());
-      if (slugToRemove === slug) {
-        navigate('/', { replace: true });
+    setConfirmDialog({
+      title: pick('Delete event for everyone?', 'Видалити подію для всіх?'),
+      message: `${titleText}\n${pick('If you delete an event, the link stops working for everyone.', 'Якщо ви видалите подію, посилання перестане працювати для всіх.')}`,
+      confirmLabel: pick('Delete', 'Видалити'),
+      destructive: true,
+      onConfirm: async () => {
+        setConfirmDialog(null);
+        setError(null);
+        if (!hasOrganizerAccess) {
+          setError(pick('Failed to delete event', 'Не вдалося видалити подію'));
+          return;
+        }
+        setLoading(true);
+        try {
+          await deleteEvent(slugToRemove, organizerToken || undefined);
+          removeOrganizerEvent(slugToRemove);
+          removeParticipantEvent(slugToRemove);
+          clearOrganizerToken(slugToRemove);
+          trackEvent('event_deleted', { event_slug: slugToRemove });
+          setOrganizerEvents(loadOrganizerEvents());
+          setParticipantEvents(loadParticipantEvents());
+          if (slugToRemove === slug) {
+            navigate('/', { replace: true });
+          }
+        } catch (err) {
+          trackApiError('/api/events/:slug', err);
+          setError(err instanceof Error ? err.message : pick('Failed to delete event', 'Не вдалося видалити подію'));
+        } finally {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      trackApiError('/api/events/:slug', err);
-      setError(err instanceof Error ? err.message : pick('Failed to delete event', 'Не вдалося видалити подію'));
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   async function onDuplicate(source: 'organizer' | 'participant') {
@@ -1841,8 +1867,19 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   if (loading) {
     return (
       <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
-        <div className="mx-auto max-w-4xl rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
-          {pick('Loading event...', 'Завантаження події...')}
+        <div className="mx-auto max-w-4xl space-y-4">
+          <div className="rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
+            <div className="h-6 w-48 animate-pulse rounded bg-slate-200" />
+            <div className="mt-3 h-4 w-72 animate-pulse rounded bg-slate-100" />
+            <div className="mt-2 h-4 w-56 animate-pulse rounded bg-slate-100" />
+          </div>
+          <div className="rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
+            <div className="grid grid-cols-5 gap-2">
+              {Array.from({ length: 20 }).map((_, i) => (
+                <div key={i} className="h-12 animate-pulse rounded-md bg-slate-100" />
+              ))}
+            </div>
+          </div>
         </div>
       </main>
     );
@@ -4197,6 +4234,21 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           statusText={shareStatus === 'copied' ? pick('Link copied', 'Посилання скопійовано') : undefined}
         />
       </div>
+      <ConfirmDialog
+        open={confirmDialog !== null}
+        title={confirmDialog?.title ?? ''}
+        message={confirmDialog?.message ?? ''}
+        confirmLabel={confirmDialog?.confirmLabel}
+        destructive={confirmDialog?.destructive}
+        onConfirm={() => confirmDialog?.onConfirm()}
+        onCancel={() => setConfirmDialog(null)}
+      />
+      {saving && (
+        <div role="status" aria-live="polite" className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-panel sm:bottom-6">
+          {pick('Saving...', 'Збереження...')}
+        </div>
+      )}
+      <Toast message={pick('Saved ✓', 'Збережено ✓')} visible={showSavedToast} onDismiss={dismissSavedToast} />
     </main>
   );
 }
