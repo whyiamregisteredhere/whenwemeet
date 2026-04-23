@@ -536,5 +536,8 @@ export const translations = {
   "Tap a slot to cycle: ✓ Can make → × Can't make → clear": "स्लॉट पर टैप करें: ✓ हो सकता है → × नहीं हो सकता → हटाएं",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Swipe left/right to switch days.": "किसी भी समय स्लॉट पर टैप करें: ✓ हो सकता है → ~ यदि आवश्यक → × नहीं हो सकता → हटाएं। दिन बदलने के लिए बाएं/दाएं स्वाइप करें।",
   "This doesn't look like a valid email address": "यह एक मान्य ईमेल पता नहीं लगता",
-  "Times below are in YOUR timezone. Event organizer's timezone differs.": "नीचे दिए गए समय आपके समय क्षेत्र में हैं। आयोजक का समय क्षेत्र भिन्न है।"
+  "Times below are in YOUR timezone. Event organizer's timezone differs.": "नीचे दिए गए समय आपके समय क्षेत्र में हैं। आयोजक का समय क्षेत्र भिन्न है।",
+  "Filter by name...": "नाम से खोजें...",
+  "No matches.": "कोई परिणाम नहीं।",
+  "View in grid": "ग्रिड में देखें",
 } as const;

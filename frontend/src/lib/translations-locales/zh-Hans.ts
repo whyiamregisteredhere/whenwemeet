@@ -598,5 +598,8 @@ export const translations = {
   "Tap a slot to cycle: ✓ Can make → × Can't make → clear": "点击时段切换：✓ 可以 → × 不行 → 清除",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Swipe left/right to switch days.": "点击任意时段切换：✓ 可以 → ~ 如有需要 → × 不行 → 清除。左右滑动切换日期。",
   "This doesn't look like a valid email address": "这看起来不像有效的电子邮件地址",
-  "Times below are in YOUR timezone. Event organizer's timezone differs.": "以下时间为您的时区。活动组织者的时区不同。"
+  "Times below are in YOUR timezone. Event organizer's timezone differs.": "以下时间为您的时区。活动组织者的时区不同。",
+  "Filter by name...": "按名称筛选...",
+  "No matches.": "无匹配结果。",
+  "View in grid": "在表格中查看",
 } as const;

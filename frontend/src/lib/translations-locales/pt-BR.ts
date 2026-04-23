@@ -598,5 +598,8 @@ export const translations = {
   "Tap a slot to cycle: ✓ Can make → × Can't make → clear": "Toque em um horário para alternar: ✓ Posso → × Não posso → limpar",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Swipe left/right to switch days.": "Toque em qualquer horário para alternar: ✓ Posso → ~ Se necessário → × Não posso → limpar. Deslize para esquerda/direita para trocar de dia.",
   "This doesn't look like a valid email address": "Isso não parece ser um endereço de e-mail válido",
-  "Times below are in YOUR timezone. Event organizer's timezone differs.": "Os horários abaixo estão no SEU fuso horário. O fuso do organizador é diferente."
+  "Times below are in YOUR timezone. Event organizer's timezone differs.": "Os horários abaixo estão no SEU fuso horário. O fuso do organizador é diferente.",
+  "Filter by name...": "Filtrar por nome...",
+  "No matches.": "Nenhum resultado.",
+  "View in grid": "Ver na grade",
 } as const;

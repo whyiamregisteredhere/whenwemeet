@@ -54,14 +54,16 @@ function writeCookie(key: string, rawValue: string, maxAgeDays = 30): void {
     return;
   }
   const maxAge = maxAgeDays * 24 * 60 * 60;
-  document.cookie = `${cookieName(key)}=${encodeURIComponent(rawValue)}; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${cookieName(key)}=${encodeURIComponent(rawValue)}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
 }
 
 function removeCookie(key: string): void {
   if (typeof document === 'undefined') {
     return;
   }
-  document.cookie = `${cookieName(key)}=; Max-Age=0; Path=/; SameSite=Lax`;
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${cookieName(key)}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
 }
 
 function readCookie(key: string): string | null {

@@ -116,6 +116,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const [dragging, setDragging] = useState(false);
   const [dragTarget, setDragTarget] = useState<SlotVoteState>('available');
   const [voteBrush, setVoteBrush] = useState<'available' | 'if_needed' | 'cannot_make'>('available');
+  const lastPaintRef = useRef<{ slotStart: string; previousState: SlotVoteState }[]>([]);
+  const currentPaintRef = useRef<{ slotStart: string; previousState: SlotVoteState }[]>([]);
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -129,6 +131,24 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       return () => clearTimeout(timer);
     }
   }, [isReadOnly, isEventLocked]);
+
+  // Ctrl+Z / Cmd+Z undo for last paint stroke
+  useEffect(() => {
+    if (isReadOnly || isEventLocked) return;
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+        const ops = lastPaintRef.current;
+        if (ops.length === 0) return;
+        e.preventDefault();
+        for (const op of ops) {
+          onSetSlot(op.slotStart, op.previousState);
+        }
+        lastPaintRef.current = [];
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [isReadOnly, isEventLocked, onSetSlot]);
 
   const getNextCycleState = useCallback((current: SlotVoteState): SlotVoteState => {
     const cycle: SlotVoteState[] = allowIfNeeded
@@ -312,8 +332,20 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       data-testid="availability-grid-surface"
       className="defer-render overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
       style={{ overflowAnchor: 'none' }}
-      onPointerUp={() => setDragging(false)}
-      onPointerCancel={() => setDragging(false)}
+      onPointerUp={() => {
+        if (currentPaintRef.current.length > 0) {
+          lastPaintRef.current = currentPaintRef.current;
+          currentPaintRef.current = [];
+        }
+        setDragging(false);
+      }}
+      onPointerCancel={() => {
+        if (currentPaintRef.current.length > 0) {
+          lastPaintRef.current = currentPaintRef.current;
+          currentPaintRef.current = [];
+        }
+        setDragging(false);
+      }}
     >
       {/* Onboarding hint — shown once per user */}
       {showOnboarding && !isReadOnly && !isEventLocked && (
@@ -651,6 +683,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   onClick={() => {
                     if (isEventLocked || isReadOnly) return;
                     const nextState = getNextCycleState(selectedState);
+                    lastPaintRef.current = [{ slotStart: slotStartUTC, previousState: selectedState }];
                     onSetSlot(slotStartUTC, nextState);
                   }}
                 >
@@ -775,14 +808,21 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       const nextState: SlotVoteState = current === voteBrush ? 'none' : voteBrush;
                       setDragTarget(nextState);
                       setDragging(true);
+                      currentPaintRef.current = [{ slotStart: slotStartUTC, previousState: current }];
                       applySlot(slotStartUTC, nextState);
                     }}
                     onPointerEnter={() => {
                       if (dragging) {
+                        const prev = getSelectedState(slotStartUTC);
+                        currentPaintRef.current.push({ slotStart: slotStartUTC, previousState: prev });
                         applySlot(slotStartUTC, dragTarget);
                       }
                     }}
                     onPointerUp={() => {
+                      if (currentPaintRef.current.length > 0) {
+                        lastPaintRef.current = currentPaintRef.current;
+                        currentPaintRef.current = [];
+                      }
                       setDragging(false);
                     }}
                     onClick={(eventClick) => { if (!(eventClick.target as HTMLElement).matches(':focus-visible')) eventClick.currentTarget.blur(); }}

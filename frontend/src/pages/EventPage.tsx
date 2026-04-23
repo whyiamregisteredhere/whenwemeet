@@ -56,6 +56,53 @@ import { useVoting } from '../hooks/useVoting';
 import { useJoinFlow } from '../hooks/useJoinFlow';
 import { useParticipantEdit } from '../hooks/useParticipantEdit';
 
+const PARTICIPANT_FILTER_THRESHOLD = 10;
+
+function ParticipantDetailsList({ participants, event, pick }: {
+  participants: EventView['participants'];
+  event: EventView['event'];
+  pick: (en: string, uk: string) => string;
+}) {
+  const [filter, setFilter] = useState('');
+  const filtered = filter
+    ? participants.filter((p) => (p.name || '').toLowerCase().includes(filter.toLowerCase()))
+    : participants;
+  return (
+    <>
+      {participants.length >= PARTICIPANT_FILTER_THRESHOLD && (
+        <input
+          type="text"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder={pick('Filter by name...', 'Фільтр за іменем...')}
+          className="mb-2 w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs text-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent/30"
+        />
+      )}
+      {filtered.length === 0 ? (
+        <p className="text-xs text-slate-500">{pick('No matches.', 'Нічого не знайдено.')}</p>
+      ) : (
+        filtered.map((participant) => (
+          <div key={participant.id} className="rounded-xl border border-emerald-100 bg-white p-2">
+            <p className="text-xs font-semibold text-ink">
+              {participant.name?.trim() ? participant.name : pick('Anonymous', 'Анонім')}
+            </p>
+            {event.require_contact && (
+              <p className="mt-1 text-xs text-slate-600">
+                {event.contact_label || pick('Contact', 'Контакт')}: {participant.contact_value?.trim() || '—'}
+              </p>
+            )}
+            {event.require_comment && (
+              <p className="mt-1 text-xs text-slate-600">
+                {event.comment_label || pick('Note', 'Нотатка')}: {participant.organizer_note?.trim() || '—'}
+              </p>
+            )}
+          </div>
+        ))
+      )}
+    </>
+  );
+}
+
 export function EventPage() {
   const { locale, pick } = useI18n();
   const { runChallenge: runJoinChallenge } = useTurnstile('join_event');
@@ -1769,23 +1816,7 @@ export function EventPage() {
                     {view.participants.length === 0 ? (
                       <p className="text-xs text-slate-500">{pick('No participant details yet.', 'Дані учасників ще не надані.')}</p>
                     ) : (
-                      view.participants.map((participant) => (
-                        <div key={participant.id} className="rounded-xl border border-emerald-100 bg-white p-2">
-                          <p className="text-xs font-semibold text-ink">
-                            {participant.name?.trim() ? participant.name : pick('Anonymous', 'Анонім')}
-                          </p>
-                          {view.event.require_contact && (
-                            <p className="mt-1 text-xs text-slate-600">
-                              {view.event.contact_label || pick('Contact', 'Контакт')}: {participant.contact_value?.trim() || '—'}
-                            </p>
-                          )}
-                          {view.event.require_comment && (
-                            <p className="mt-1 text-xs text-slate-600">
-                              {view.event.comment_label || pick('Note', 'Нотатка')}: {participant.organizer_note?.trim() || '—'}
-                            </p>
-                          )}
-                        </div>
-                      ))
+                      <ParticipantDetailsList participants={view.participants} event={view.event} pick={pick} />
                     )}
                   </div>
                 </section>
@@ -1963,6 +1994,7 @@ export function EventPage() {
                             {!credentials ? (
                               <input
                                 required
+                                maxLength={100}
                                 value={joinName}
                                 onChange={(e) => {
                                   setJoinName(e.target.value);
@@ -2056,6 +2088,7 @@ export function EventPage() {
                                 {view.event.contact_label || pick('Contact', 'Контакт')}
                               </span>
                               <input
+                                maxLength={200}
                                 value={contactDraft}
                                 onChange={(e) => {
                                   setContactDraft(e.target.value);
@@ -2079,6 +2112,7 @@ export function EventPage() {
                                 {view.event.comment_label || pick('Note to organizer', 'Нотатка організатору')}
                               </span>
                               <textarea
+                                maxLength={500}
                                 value={noteDraft}
                                 onChange={(e) => {
                                   setNoteDraft(e.target.value);
@@ -2252,28 +2286,50 @@ export function EventPage() {
                                 </span>
                               </div>
                             </div>
-                            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                              <div
-                                className="h-full bg-emerald-500"
-                                style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
-                              />
+                            <div className="mt-2 flex gap-2">
+                              <div className="flex-1">
+                                <p className="text-micro font-semibold text-emerald-700">{pick('Fit', 'Підходить')} {slot.fitPercent}%</p>
+                                <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                                  <div
+                                    className="h-full bg-emerald-500"
+                                    style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex-1">
+                                <p className="text-micro font-semibold text-rose-600">{pick('Risk', 'Ризик')} {slot.riskPercent}%</p>
+                                <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                                  <div
+                                    className="h-full bg-rose-400"
+                                    style={{ width: `${Math.max(0, Math.min(100, slot.riskPercent))}%` }}
+                                  />
+                                </div>
+                              </div>
                             </div>
                             <p className="mt-2 text-2xs text-slate-600">
                               {pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}:{' '}
                               {slot.cannotMake}
                             </p>
-                            <p className="mt-1 text-2xs text-slate-500" title={pick('Risk = percentage of participants who cannot make this time', 'Ризик = відсоток учасників, які не можуть у цей час')}>
-                              {pick('Risk', 'Ризик')}: {slot.riskPercent}%
-                            </p>
                             {votingOpen && (
-                              <button
-                                type="button"
-                                onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
-                                disabled={locking}
-                                className="mt-2 inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
-                              >
-                                {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
-                              </button>
+                              <div className="mt-2 flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
+                                  disabled={locking}
+                                  className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
+                                >
+                                  {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    document.querySelector('[data-testid="availability-grid-surface"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }}
+                                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-2xs font-semibold text-slate-600"
+                                >
+                                  {pick('View in grid', 'Дивитись у таблиці')}
+                                </button>
+                              </div>
                             )}
                           </article>
                         ))}
@@ -2297,6 +2353,7 @@ export function EventPage() {
 	                      {!credentials ? (
 	                        <input
 	                          required
+	                          maxLength={100}
 	                          value={joinName}
 	                          onChange={(e) => {
 	                            setJoinName(e.target.value);
@@ -2375,6 +2432,7 @@ export function EventPage() {
 	                            {view.event.contact_label || pick('Contact', 'Контакт')}
 	                          </span>
 	                          <input
+	                            maxLength={200}
 	                            value={contactDraft}
 	                            onChange={(e) => {
 	                              setContactDraft(e.target.value);
@@ -2398,6 +2456,7 @@ export function EventPage() {
 	                            {view.event.comment_label || pick('Note to organizer', 'Нотатка організатору')}
 	                          </span>
 	                          <textarea
+	                            maxLength={500}
 	                            value={noteDraft}
 	                            onChange={(e) => {
 	                              setNoteDraft(e.target.value);
@@ -2593,27 +2652,49 @@ export function EventPage() {
                         {pick('Fit', 'Підходить')}: {slot.fitPercent}%
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className="h-full bg-emerald-500"
-                        style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
-                      />
+                    <div className="mt-2 flex gap-2">
+                      <div className="flex-1">
+                        <p className="text-micro font-semibold text-emerald-700">{pick('Fit', 'Підходить')} {slot.fitPercent}%</p>
+                        <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-emerald-500"
+                            style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex-1">
+                        <p className="text-micro font-semibold text-rose-600">{pick('Risk', 'Ризик')} {slot.riskPercent}%</p>
+                        <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full bg-rose-400"
+                            style={{ width: `${Math.max(0, Math.min(100, slot.riskPercent))}%` }}
+                          />
+                        </div>
+                      </div>
                     </div>
                     <p className="mt-2 text-2xs text-slate-600">
                       {pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}: {slot.cannotMake}
                     </p>
-                    <p className="mt-1 text-2xs text-slate-500">
-                      {pick('Risk', 'Ризик')}: {slot.riskPercent}%
-                    </p>
                     {votingOpen && (
-                      <button
-                        type="button"
-                        onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
-                        disabled={locking}
-                        className="mt-2 inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
-                      >
-                        {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
-                      </button>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
+                          disabled={locking}
+                          className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
+                        >
+                          {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            document.querySelector('[data-testid="availability-grid-surface"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }}
+                          className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-2xs font-semibold text-slate-600"
+                        >
+                          {pick('View in grid', 'Дивитись у таблиці')}
+                        </button>
+                      </div>
                     )}
                   </article>
                 ))}

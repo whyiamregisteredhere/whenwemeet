@@ -536,5 +536,8 @@ export const translations = {
   "Tap a slot to cycle: ✓ Can make → × Can't make → clear": "Dotknij przedziału: ✓ Mogę → × Nie mogę → wyczyść",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Swipe left/right to switch days.": "Dotknij dowolnego przedziału: ✓ Mogę → ~ Jeśli trzeba → × Nie mogę → wyczyść. Przesuń w lewo/prawo, aby zmienić dzień.",
   "This doesn't look like a valid email address": "To nie wygląda na prawidłowy adres e-mail",
-  "Times below are in YOUR timezone. Event organizer's timezone differs.": "Poniższe godziny są w TWOJEJ strefie czasowej. Strefa organizatora jest inna."
+  "Times below are in YOUR timezone. Event organizer's timezone differs.": "Poniższe godziny są w TWOJEJ strefie czasowej. Strefa organizatora jest inna.",
+  "Filter by name...": "Filtruj po nazwie...",
+  "No matches.": "Brak wyników.",
+  "View in grid": "Pokaż w tabeli",
 } as const;
