@@ -253,7 +253,7 @@ interface OrganizerStatusPanelProps {
   onCopyLink: () => Promise<void>;
   onNativeShare: () => Promise<void>;
   onOpenQR: () => Promise<void>;
-  onDuplicate: (source: string) => Promise<void>;
+  onDuplicate: (source: 'organizer' | 'participant') => Promise<void>;
   duplicatingFrom: string;
   trackShareByEmail: () => void;
   setShowAdvancedOrganizerTools: Dispatch<SetStateAction<boolean>>;
