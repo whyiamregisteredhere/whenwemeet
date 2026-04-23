@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatInTimeZone } from 'date-fns-tz';
 
 import { getIntlLocale, useI18n } from '../lib/i18n';
@@ -57,7 +57,7 @@ function slotScore(available: number, ifNeeded: number, cannotMake: number, part
   return available * 100 + ifNeeded * 10 - cannotMake * (1 / normalizedParticipants);
 }
 
-export function AvailabilityGrid({
+export const AvailabilityGrid = memo(function AvailabilityGrid({
   event,
   eventSlots,
   participantTimezone,
@@ -166,10 +166,13 @@ export function AvailabilityGrid({
 
   const rowCount = grid.rowTimes.length;
   const colCount = grid.days.length;
-  const matrix: Record<string, string> = {};
-  for (const cell of grid.cells) {
-    matrix[`${cell.dayKey}|${cell.timeKey}`] = cell.slotStartUTC;
-  }
+  const matrix: Record<string, string> = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const cell of grid.cells) {
+      m[`${cell.dayKey}|${cell.timeKey}`] = cell.slotStartUTC;
+    }
+    return m;
+  }, [grid.cells]);
   const lockedSlotSet = useMemo(() => new Set(lockedSlotStartUTCList), [lockedSlotStartUTCList]);
 
   const getSelectedState = useCallback((slotStartUTC: string): SlotVoteState => {
@@ -228,15 +231,15 @@ export function AvailabilityGrid({
     }
   }, [colCount, rowCount, grid.days, grid.rowTimes, matrix, isEventLocked, isReadOnly, getSelectedState, getNextCycleState, onSetSlot, focusCell]);
 
-  const formatTimeRange = (slotStartUTC: string): string => {
+  const formatTimeRange = useCallback((slotStartUTC: string): string => {
     const start = new Date(slotStartUTC);
     const end = new Date(start.getTime() + slotLengthMinutes * 60_000);
     const startLabel = formatInTimeZone(start, participantTimezone, 'HH:mm');
     const endLabel = formatInTimeZone(end, participantTimezone, 'HH:mm');
     return `${startLabel}-${endLabel}`;
-  };
+  }, [slotLengthMinutes, participantTimezone]);
 
-  const getSlotCounts = (slotStartUTC: string): SlotCounts => {
+  const getSlotCounts = useCallback((slotStartUTC: string): SlotCounts => {
     const row = heatmapBySlot.get(slotStartUTC);
     if (!row) {
       return { total: 0, score: 0, available: 0, ifNeeded: 0, cannotMake: 0 };
@@ -252,9 +255,9 @@ export function AvailabilityGrid({
       ifNeeded,
       cannotMake
     };
-  };
+  }, [heatmapBySlot, participantCount]);
 
-  const applySlot = (slotStartUTC: string, nextState: SlotVoteState) => {
+  const applySlot = useCallback((slotStartUTC: string, nextState: SlotVoteState) => {
     if (isEventLocked || isReadOnly) {
       return;
     }
@@ -262,9 +265,9 @@ export function AvailabilityGrid({
     if (currentState !== nextState) {
       onSetSlot(slotStartUTC, nextState);
     }
-  };
+  }, [isEventLocked, isReadOnly, getSelectedState, onSetSlot]);
 
-  const slotBackground = (score: number): string => {
+  const slotBackground = useCallback((score: number): string => {
     if (maxScore <= minScore) {
       return '#f6f7f3';
     }
@@ -278,21 +281,21 @@ export function AvailabilityGrid({
     }
     const lightness = 92 - normalized * 62;
     return `hsl(172 78% ${lightness.toFixed(1)}%)`;
-  };
+  }, [minScore, maxScore, useAltPalette]);
 
-  const legendColorForCount = (count: number): string => {
+  const legendColorForCount = useCallback((count: number): string => {
     return slotBackground(slotScore(count, 0, 0, participantCount));
-  };
+  }, [slotBackground, participantCount]);
 
-  const countTextClass = (score: number): string => {
+  const countTextClass = useCallback((score: number): string => {
     if (maxScore <= minScore) {
       return 'text-slate-500';
     }
     const normalized = (score - minScore) / (maxScore - minScore);
     return normalized >= 0.45 ? 'text-white drop-shadow-sm' : useAltPalette ? 'text-slate-900' : 'text-teal-900';
-  };
+  }, [minScore, maxScore, useAltPalette]);
 
-  const formatDualTz = (slotStartUTC: string): string | null => {
+  const formatDualTz = useCallback((slotStartUTC: string): string | null => {
     if (eventTimezoneMatchesParticipant) return null;
     const start = new Date(slotStartUTC);
     const eventStart = formatInTimeZone(start, event.event_timezone, 'HH:mm');
@@ -302,7 +305,7 @@ export function AvailabilityGrid({
       'HH:mm'
     );
     return `${eventStart}-${eventEnd}`;
-  };
+  }, [eventTimezoneMatchesParticipant, event.event_timezone, slotLengthMinutes]);
 
   return (
     <div
@@ -818,4 +821,4 @@ export function AvailabilityGrid({
       )}
     </div>
   );
-}
+});

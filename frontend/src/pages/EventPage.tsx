@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   hasOrganizerAccessHint,
@@ -173,6 +173,10 @@ export function EventPage() {
     ensureParticipant: () => ensureParticipantRef.current(),
     lastSynced,
   });
+
+  const handleSetSlot = useCallback((slotStartUTC: string, nextState: 'none' | 'available' | 'if_needed' | 'cannot_make') => {
+    void onSetSlot(slotStartUTC, nextState);
+  }, [onSetSlot]);
 
   const topSlotsViewedTrackedRef = useRef(false);
   const currentParticipant = useMemo(
@@ -483,11 +487,10 @@ export function EventPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
+      <main id="main-content" aria-busy="true" className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
         <div className="mx-auto max-w-4xl space-y-4">
           <div className="rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
             <div className="h-6 w-48 animate-pulse rounded bg-slate-200" />
-            <div className="mt-3 h-4 w-72 animate-pulse rounded bg-slate-100" />
             <div className="mt-2 h-4 w-56 animate-pulse rounded bg-slate-100" />
           </div>
           <div className="rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
@@ -506,7 +509,7 @@ export function EventPage() {
     if (isMissingEventError(error)) {
       const isOrganizerAttempt = hasOrganizerAccess && organizerEvents.some((eventItem) => eventItem.slug === slug);
       return (
-        <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
+        <main id="main-content" className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
           <div className="mx-auto max-w-4xl rounded-2xl border border-amber-200 bg-white p-6 shadow-panel">
             <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
               {pick('Link unavailable', 'Посилання недоступне')}
@@ -547,7 +550,7 @@ export function EventPage() {
     }
 
     return (
-      <main className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
+      <main id="main-content" className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
         <div className="mx-auto max-w-4xl rounded-2xl border border-rose-200 bg-white p-6 text-rose-700 shadow-panel">
           {error}
           <div className="mt-4">
@@ -1220,9 +1223,7 @@ export function EventPage() {
       isEventLocked={view.event.is_locked}
       isReadOnly={!votingOpen}
       stickyVoteBrush={!isOrganizerView && isCompactLayout}
-      onSetSlot={(slotStartUTC, nextState) => {
-        void onSetSlot(slotStartUTC, nextState);
-      }}
+      onSetSlot={handleSetSlot}
       lockedSlotStartUTCList={lockedSlotStartUTCList}
     />
   );
@@ -1849,7 +1850,7 @@ export function EventPage() {
   ) : null;
 
   return (
-    <main className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
+    <main id="main-content" className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
       <div className="mx-auto max-w-[1920px] space-y-4">
         <header
           className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}
