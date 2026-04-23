@@ -33,6 +33,10 @@ function organizerStorageKey(slug: string): string {
   return `commontime:org:${slug}`;
 }
 
+function organizerHintKey(slug: string): string {
+  return `commontime:org:hint:${slug}`;
+}
+
 function organizerEventsStorageKey(): string {
   return 'commontime:org:events';
 }
@@ -105,21 +109,26 @@ function readLocalStorage(key: string): string | null {
 }
 
 export function saveOrganizerAccessHint(slug: string): void {
-  const key = organizerStorageKey(slug);
+  const key = organizerHintKey(slug);
   writeLocalStorage(key, '1');
-  removeCookie(key);
 }
 
 export function hasOrganizerAccessHint(slug: string): boolean {
-  const key = organizerStorageKey(slug);
-  const local = readLocalStorage(key);
-  if (local && local.trim()) {
+  // Check dedicated hint key first
+  const hintLocal = readLocalStorage(organizerHintKey(slug));
+  if (hintLocal && hintLocal.trim()) {
     return true;
   }
-  const cookie = readCookie(key);
+  // Backward compat: old shared key may still hold a token or '1'
+  const legacyKey = organizerStorageKey(slug);
+  const legacy = readLocalStorage(legacyKey);
+  if (legacy && legacy.trim()) {
+    return true;
+  }
+  const cookie = readCookie(legacyKey);
   if (cookie) {
-    writeLocalStorage(key, '1');
-    removeCookie(key);
+    writeLocalStorage(organizerHintKey(slug), '1');
+    removeCookie(legacyKey);
     return true;
   }
   return false;
@@ -147,6 +156,7 @@ export function clearOrganizerToken(slug: string): void {
   const key = organizerStorageKey(slug);
   removeLocalStorage(key);
   removeCookie(key);
+  removeLocalStorage(organizerHintKey(slug));
 }
 
 export function saveParticipantCredentials(slug: string, credentials: ParticipantCredentials): void {

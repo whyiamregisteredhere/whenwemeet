@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   createEvent,
   deleteEvent,
-  getEvent,
   getEventSlugAvailability,
   getTemplates,
   hideParticipantEvent
@@ -20,17 +19,18 @@ import {
   loadOrganizerEvents,
   loadParticipantCredentials,
   loadParticipantEvents,
-  purgeStoredEvent,
   removeOrganizerEvent,
   removeParticipantEvent,
   saveOrganizerAccessHint,
   saveOrganizerEvent,
   saveOrganizerToken,
+  saveParticipantEvent,
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone-detect';
 import { useTurnstile } from '../lib/useTurnstile';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useDialogA11y } from '../lib/useDialogA11y';
+import { useStoredEvents } from '../hooks/useStoredEvents';
 import type { TemplateSummary } from '../types/api';
 
 function todayISO(): string {
@@ -327,13 +327,7 @@ export function CreateEventPage() {
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [createdFromTemplateName, setCreatedFromTemplateName] = useState<string | null>(null);
-  const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
-  const [participantEventsRaw, setParticipantEvents] = useState(() => loadParticipantEvents());
-  const organizerSlugs = useMemo(() => new Set(organizerEvents.map((eventItem) => eventItem.slug)), [organizerEvents]);
-  const participantEvents = useMemo(
-    () => participantEventsRaw.filter((eventItem) => !organizerSlugs.has(eventItem.slug)),
-    [participantEventsRaw, organizerSlugs]
-  );
+  const { organizerEvents, participantEvents, refreshStoredEvents } = useStoredEvents('');
   const weekdayOrder = useMemo(() => new Map(WEEKDAYS.map((day, index) => [day, index])), []);
   const dateControlsRef = useRef<HTMLDivElement | null>(null);
   const advancedSettingsRef = useRef<HTMLDivElement | null>(null);
@@ -409,60 +403,6 @@ export function CreateEventPage() {
   }, []);
   const closeCreatedQR = useCallback(() => {
     setShowCreatedQR(false);
-  }, []);
-
-  useEffect(() => {
-    const syncEventLists = () => {
-      setOrganizerEvents(loadOrganizerEvents());
-      setParticipantEvents(loadParticipantEvents());
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        syncEventLists();
-      }
-    };
-    window.addEventListener('focus', syncEventLists);
-    window.addEventListener('storage', syncEventLists);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.removeEventListener('focus', syncEventLists);
-      window.removeEventListener('storage', syncEventLists);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const cleanupStoredEvents = async () => {
-      const savedSlugs = Array.from(new Set([...loadOrganizerEvents().map((item) => item.slug), ...loadParticipantEvents().map((item) => item.slug)]));
-      if (savedSlugs.length === 0) {
-        return;
-      }
-      let removedAny = false;
-      for (const savedSlug of savedSlugs) {
-        try {
-          const savedCreds = loadParticipantCredentials(savedSlug);
-          await getEvent(savedSlug, {
-            participantId: savedCreds?.participantId
-          });
-        } catch (err) {
-          const message = err instanceof Error ? err.message : '';
-          if (!isMissingEventError(message)) {
-            continue;
-          }
-          purgeStoredEvent(savedSlug);
-          removedAny = true;
-        }
-      }
-      if (active && removedAny) {
-        setOrganizerEvents(loadOrganizerEvents());
-        setParticipantEvents(loadParticipantEvents());
-      }
-    };
-    cleanupStoredEvents().catch(() => undefined);
-    return () => {
-      active = false;
-    };
   }, []);
 
   useDialogA11y(showTemplateSheetDialog, templateSheetRef, closeTemplateSheet, {
@@ -687,7 +627,7 @@ export function CreateEventPage() {
     }
     setShowSecondaryCreateAids(true);
     const handle = window.setTimeout(() => {
-      createdSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      createdSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
       copyLinkButtonRef.current?.focus();
     }, 120);
     return () => window.clearTimeout(handle);
@@ -1140,7 +1080,7 @@ export function CreateEventPage() {
         shareUrl: localShareURL,
         createdAt: response.event.created_at
       });
-      setOrganizerEvents(loadOrganizerEvents());
+      refreshStoredEvents();
       trackEvent('poll_created', {
         poll_id: response.slug,
         mode: eventType,
@@ -1367,8 +1307,7 @@ export function CreateEventPage() {
     const previousParticipantEvents = loadParticipantEvents();
     removeOrganizerEvent(slug);
     removeParticipantEvent(slug);
-    setOrganizerEvents(loadOrganizerEvents());
-    setParticipantEvents(loadParticipantEvents());
+    refreshStoredEvents();
     try {
       await deleteEvent(slug);
       trackEvent('event_deleted', { event_slug: slug });
@@ -1377,8 +1316,10 @@ export function CreateEventPage() {
       const message = err instanceof Error ? err.message : '';
       if (!isMissingEventError(message)) {
         setError(message || pick('Failed to delete event', 'Не вдалося видалити подію'));
-        setOrganizerEvents(previousOrganizerEvents);
-        setParticipantEvents(previousParticipantEvents);
+        // Restore events on error: re-save and refresh
+        for (const ev of previousOrganizerEvents) saveOrganizerEvent(ev);
+        for (const ev of previousParticipantEvents) saveParticipantEvent(ev);
+        refreshStoredEvents();
       }
     }
   }
@@ -1394,7 +1335,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
     }
     removeParticipantEvent(slug);
     trackEvent('participant_event_removed_local', { event_slug: slug });
-    setParticipantEvents(loadParticipantEvents());
+    refreshStoredEvents();
     const creds = loadParticipantCredentials(slug);
     if (!creds) {
       return;
@@ -2101,17 +2042,18 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                               ›
                             </button>
                           </div>
-                          <div className="grid grid-cols-7 gap-2 text-2xs text-slate-500">
+                          <div role="grid" aria-label={pick('Date picker', 'Вибір дати')}>
+                          <div role="row" className="grid grid-cols-7 gap-2 text-2xs text-slate-500">
                             {WEEKDAYS.map((weekday) => (
-                              <span key={weekday} className="text-center">
+                              <span key={weekday} role="columnheader" className="text-center">
                                 {weekdayLabel(weekday)}
                               </span>
                             ))}
                           </div>
-                          <div className="grid grid-cols-7 gap-2">
+                          <div role="row" className="grid grid-cols-7 gap-2">
                             {calendarWeeks.cells.map((day, index) => {
                               if (!day) {
-                                return <div key={`empty-${index}`} />;
+                                return <div key={`empty-${index}`} role="gridcell" />;
                               }
                               const selected = oneTimeDays.includes(day);
                               const isPast = isPastOneTimeDay(day);
@@ -2119,6 +2061,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                 <button
                                   key={day}
                                   type="button"
+                                  role="gridcell"
                                   onClick={() => toggleOneTimeDay(day)}
                                   className={`h-9 rounded-lg text-xs font-semibold ${
                                     selected
@@ -2132,6 +2075,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                                 </button>
                               );
                             })}
+                          </div>
                           </div>
                         </div>
                       </label>

@@ -113,7 +113,8 @@ export function useStoredEvents(slug: string) {
         if (Date.now() - last < ONE_HOUR) return;
       } catch { /* proceed if localStorage fails */ }
 
-      const savedSlugs = Array.from(new Set([...loadOrganizerEvents().map((item) => item.slug), ...loadParticipantEvents().map((item) => item.slug)]));
+      const savedSlugs = Array.from(new Set([...loadOrganizerEvents().map((item) => item.slug), ...loadParticipantEvents().map((item) => item.slug)]))
+        .filter((s) => s !== slug);
       if (savedSlugs.length === 0) {
         return;
       }

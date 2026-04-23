@@ -32,7 +32,7 @@ describe('session-store auth hardening', () => {
     saveOrganizerAccessHint('event-org');
 
     expect(hasOrganizerAccessHint('event-org')).toBe(true);
-    expect(window.localStorage.getItem('commontime:org:event-org')).toBe('1');
+    expect(window.localStorage.getItem('commontime:org:hint:event-org')).toBe('1');
     expect(document.cookie).not.toContain('organizer-token');
   });
 

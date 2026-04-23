@@ -7,7 +7,6 @@ import {
 } from '../api/client';
 import {
   clearOrganizerToken,
-  purgeStoredEvent,
   saveOrganizerAccessHint,
 } from '../lib/sessionStore';
 import { trackApiError, trackEvent } from '../lib/analytics';
@@ -40,7 +39,6 @@ export interface EventDataDeps {
   pick: (en: string, uk: string) => string;
   syncOrganizerEventSummary: (event: EventView['event']) => void;
   syncParticipantEventSummary: (event: EventView['event'], createdAt?: string) => void;
-  refreshStoredEvents: () => void;
   setSelectedSlots: React.Dispatch<React.SetStateAction<Set<string>>>;
   setIfNeededSlots: React.Dispatch<React.SetStateAction<Set<string>>>;
   setCannotMakeSlots: React.Dispatch<React.SetStateAction<Set<string>>>;
@@ -73,15 +71,15 @@ export function useEventData(deps: EventDataDeps) {
   async function refresh(
     currentCreds: Credentials | null,
     options?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }
-  ) {
+  ): Promise<{ ok: boolean; transient: boolean }> {
     const { slug, hasOrganizerAccess, organizerToken, participantTimezone, pick,
-      syncOrganizerEventSummary, syncParticipantEventSummary, refreshStoredEvents,
+      syncOrganizerEventSummary, syncParticipantEventSummary,
       setSelectedSlots, setIfNeededSlots, setCannotMakeSlots,
       setTimezoneTouched, setParticipantTimezone, setHasOrganizerAccess, setLockSlots,
       lastSynced } = d.current;
 
     if (!slug) {
-      return;
+      return { ok: false, transient: false };
     }
     const setBusy = options?.setBusy ?? true;
     const syncMine = options?.syncMine ?? true;
@@ -175,16 +173,15 @@ export function useEventData(deps: EventDataDeps) {
         }
         return current.filter((slotStart) => data.event_slots.some((slot) => slot.slot_start_utc === slotStart));
       });
+      return { ok: true, transient: false };
     } catch (err) {
       const message = err instanceof Error ? err.message : d.current.pick('Failed to load event', 'Не вдалося завантажити подію');
-      if (isMissingEventError(err) && slug) {
-        purgeStoredEvent(slug);
-        refreshStoredEvents();
-      }
+      const permanent = isMissingEventError(err);
       if (!suppressErrors) {
         trackApiError('/api/events/:slug', err);
         setError(message);
       }
+      return { ok: false, transient: !permanent };
     } finally {
       if (setBusy) {
         setLoading(false);
@@ -214,13 +211,9 @@ export function useEventData(deps: EventDataDeps) {
     refreshRef.current = refresh;
   });
 
-  useEffect(() => {
-    if (!error || view || !d.current.slug) {
-      return;
-    }
-    purgeStoredEvent(d.current.slug);
-    d.current.refreshStoredEvents();
-  }, [error, view]);
+  // Stale event purge is handled by EventPage onClick handlers
+  // and useStoredEvents background housekeeping — no auto-purge here
+  // to avoid a state race that flickers the error heading.
 
   useEffect(() => {
     credentialsRef.current = d.current.credentials;
@@ -313,7 +306,7 @@ export function useEventData(deps: EventDataDeps) {
     };
   }, [deps.slug]);
 
-  // Initial fetch
+  // Initial fetch with retry on transient failures
   useEffect(() => {
     const { slug, credentials, pick } = d.current;
     if (!slug) {
@@ -322,7 +315,21 @@ export function useEventData(deps: EventDataDeps) {
       return;
     }
     longPollRevisionRef.current = 0;
-    refresh(credentials, { setBusy: true, syncMine: true }).catch(() => undefined);
+    let attempt = 0;
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const tryFetch = async () => {
+      attempt++;
+      const result = await refresh(credentials, { setBusy: true, syncMine: true });
+      if (cancelled || result.ok || !result.transient || attempt >= 3) return;
+      const delay = attempt * 1500;
+      retryTimer = setTimeout(tryFetch, delay);
+    };
+    tryFetch();
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps.hasOrganizerAccess, deps.organizerToken, deps.slug]);
 

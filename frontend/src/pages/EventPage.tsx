@@ -172,7 +172,6 @@ export function EventPage() {
     pick,
     syncOrganizerEventSummary,
     syncParticipantEventSummary,
-    refreshStoredEvents,
     setSelectedSlots,
     setIfNeededSlots,
     setCannotMakeSlots,
@@ -257,16 +256,12 @@ export function EventPage() {
   const {
     joinName, setJoinName,
     joinNameError, setJoinNameError,
-    joinNotificationEmail, setJoinNotificationEmail,
-    joinNotifyOnFinalize, setJoinNotifyOnFinalize,
-    joinNotificationError, setJoinNotificationError,
     joinPasscode, setJoinPasscode,
     joinPasscodeError, setJoinPasscodeError,
     joinContactError, setJoinContactError,
     joinNoteError, setJoinNoteError,
     joinSectionRef,
     joinNameRef,
-    joinEmailRef,
     joinPasscodeRef,
     ensureParticipant,
   } = useJoinFlow({
@@ -809,48 +804,6 @@ export function EventPage() {
     });
   };
 
-  const joinNotificationCard = !participantQuickMode && !credentials && !isOrganizerView ? (
-    <div className="rounded-xl border border-emerald-100 bg-canvas/60 p-3">
-      <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-        <input
-          type="checkbox"
-          checked={joinNotifyOnFinalize}
-          onChange={(event) => {
-            setJoinNotifyOnFinalize(event.target.checked);
-            if (!event.target.checked) {
-              setJoinNotificationError(null);
-            }
-          }}
-        />
-        {pick('Email me when final time is selected', 'Надіслати email, коли оберуть фінальний час')}
-      </label>
-      <input
-        ref={joinEmailRef}
-        type="email"
-        inputMode="email"
-        autoComplete="email"
-        disabled={!joinNotifyOnFinalize}
-        value={joinNotificationEmail}
-        onChange={(event) => {
-          setJoinNotificationEmail(event.target.value);
-          if (joinNotificationError && event.target.value.trim()) {
-            setJoinNotificationError(null);
-          }
-        }}
-        placeholder={pick('Optional email (you@example.com)', 'Необовʼязковий email (you@example.com)')}
-        className={`mt-2 h-9 w-full rounded-lg border px-3 text-sm outline-none focus:border-accent ${
-          joinNotifyOnFinalize ? 'border-emerald-200' : 'border-slate-200 bg-slate-100 text-slate-500'
-        }`}
-      />
-      <p className="mt-1 text-2xs text-slate-600">
-        {pick(
-          'You will receive finalized time details with Google/Outlook/ICS links.',
-          'Ви отримаєте деталі фінального часу з посиланнями Google/Outlook/ICS.'
-        )}
-      </p>
-    </div>
-  ) : null;
-
   const joinPasscodeCard = eventPasscodeRequired && !credentials && !isOrganizerView ? (
     <div className="rounded-xl border border-emerald-100 bg-canvas/60 p-3">
       <label className="grid gap-1 text-xs">
@@ -1101,9 +1054,6 @@ export function EventPage() {
         const isOpen = (event.currentTarget as HTMLDetailsElement).open;
         setShowParticipantOptionalTools(isOpen);
         if (!isOpen) {
-          setJoinNotifyOnFinalize(false);
-          setJoinNotificationEmail('');
-          setJoinNotificationError(null);
           setShowParticipantTimezoneOptions(false);
         }
       }}
@@ -1112,7 +1062,7 @@ export function EventPage() {
       {showParticipantOptionalTools && (
         <>
           <p className="mt-2 text-xs text-slate-600">
-            {pick('Open this only if you need timezone or email options.', 'Відкривайте це лише якщо потрібні часовий пояс або email.')}
+            {pick('Open this only if you need timezone options.', 'Відкривайте це лише якщо потрібні параметри часового поясу.')}
           </p>
           <div className="mt-3 space-y-3">
             <div
@@ -1144,7 +1094,6 @@ export function EventPage() {
               </div>
             </div>
             {openParticipantTimezonePanel}
-            {joinNotificationCard}
           </div>
         </>
       )}
@@ -1982,7 +1931,7 @@ export function EventPage() {
                   <div className="space-y-3">
                     <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
                       {shouldHideJoinNameField ? (
-                        !credentials && !joinNotificationError ? (
+                        !credentials ? (
                           <p id="join-name-help" className="text-xs text-slate-600">
                             {pick('Tap any slot to start voting.', 'Оберіть будь-який слот, щоб почати голосування.')}
                           </p>
@@ -2066,14 +2015,14 @@ export function EventPage() {
                               </>
                             )}
                           </div>
-                          {(joinNameError || joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError) && (
+                          {(joinNameError || joinContactError || joinNoteError || joinPasscodeError || nameSaveError) && (
                             <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
                               {joinNameError
                                 ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-                                : joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError}
+                                : joinContactError || joinNoteError || joinPasscodeError || nameSaveError}
                             </p>
                           )}
-                          {!credentials && !isOrganizerView && !joinNameError && !joinNotificationError && !joinPasscodeError && !nameSaveError && (
+                          {!credentials && !isOrganizerView && !joinNameError && !joinPasscodeError && !nameSaveError && (
                             <p id="join-name-help" className="mt-2 text-xs text-slate-600">
                               {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
                             </p>
@@ -2129,9 +2078,6 @@ export function EventPage() {
                           )}
                         </div>
                       )}
-                      {shouldHideJoinNameField && joinNotificationError && (
-                        <p className="mt-2 text-xs text-rose-700">{joinNotificationError}</p>
-                      )}
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-emerald-100 pt-3">
                         <p className="text-xs text-slate-600">
                           {pick('Timezone', 'Часовий пояс')}: <span className="font-medium text-slate-800">{participantTimezone}</span>
@@ -2165,7 +2111,6 @@ export function EventPage() {
                       </section>
                     )}
                     {joinPasscodeCard}
-                    {joinNotificationCard}
                   </div>
                 </div>
               )}
@@ -2342,7 +2287,7 @@ export function EventPage() {
 	                <>
 	                <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
 	                  {shouldHideJoinNameField ? (
-	                    !credentials && !joinNotificationError ? (
+	                    !credentials ? (
 	                      <p id="join-name-help" className="text-xs text-slate-600">
 	                        {pick('Tap any slot to start voting.', 'Оберіть будь-який слот, щоб почати голосування.')}
 	                      </p>
@@ -2476,21 +2421,20 @@ export function EventPage() {
 	                  {showJoinSectionTimezone && (
 	                    <div className="mt-3">{openParticipantTimezonePanel}</div>
                     )}
-	                  {(joinNameError || joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError) && (
+	                  {(joinNameError || joinContactError || joinNoteError || joinPasscodeError || nameSaveError) && (
 	                    <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
 	                      {joinNameError
 	                        ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-	                        : joinContactError || joinNoteError || joinNotificationError || joinPasscodeError || nameSaveError}
+	                        : joinContactError || joinNoteError || joinPasscodeError || nameSaveError}
 	                    </p>
 	                  )}
-	                  {!shouldHideJoinNameField && !credentials && !isOrganizerView && !joinNameError && !joinContactError && !joinNoteError && !joinNotificationError && !joinPasscodeError && !nameSaveError && (
+	                  {!shouldHideJoinNameField && !credentials && !isOrganizerView && !joinNameError && !joinContactError && !joinNoteError && !joinPasscodeError && !nameSaveError && (
 	                    <p id="join-name-help" className="mt-2 text-xs text-slate-600">
 	                      {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
 	                    </p>
 	                  )}
                 </div>
                 {joinPasscodeCard}
-                {joinNotificationCard}
                 </>
                 )}
                 {isOrganizerDesktopLayout && shareResultsEnabled && !view.event.is_locked && (

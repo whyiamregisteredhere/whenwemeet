@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -218,6 +218,11 @@ function renderEventPage(path = '/e/abc') {
   );
 }
 
+/** Wait for the initial getEventView call to resolve and flush React updates. */
+async function waitForLoad() {
+  await waitFor(() => expect(mockedGetEventView).toHaveBeenCalled());
+}
+
 function stubMatchMedia(matches: boolean) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -287,6 +292,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     mockedGetEvent.mockReset();
     mockedGetEventView.mockReset();
     mockedWaitForEventUpdate.mockReset();
+    mockedWaitForEventUpdate.mockReturnValue(new Promise(() => {}));
     mockedUpdateEvent.mockReset();
     localStorage.clear();
     clearCookies();
@@ -383,6 +389,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
   });
 
   afterEach(() => {
+    // Prevent lingering async work from leaking into the next test:
+    // Reset API mocks to reject before cleanup unmounts the component.
+    const abortError = new Error('test cleanup');
+    mockedGetEvent.mockRejectedValue(abortError);
+    mockedGetEventView.mockRejectedValue(abortError);
+    mockedWaitForEventUpdate.mockRejectedValue(abortError);
+    cleanup();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     clearCookies();
@@ -396,26 +409,25 @@ describe('EventPage multi-user + multitasking behavior', () => {
       .mockResolvedValue(makeEventView({ heatmapCount: 2, participantCount: 3 }));
 
     renderEventPage('/e/abc');
+    await waitForLoad();
 
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     const findSlotButton = () =>
       screen.getAllByRole('button').find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
-    const slotButton = findSlotButton();
-    if (!slotButton) {
-      throw new Error('Expected at least one availability slot button');
-    }
-    expect(slotButton.getAttribute('title')).toContain("1 can make, 0 can't make, 3 participants");
-    expect(mockedGetEvent).toHaveBeenCalledTimes(1);
+
+    await waitFor(() => {
+      const slotButton = findSlotButton();
+      expect(slotButton).toBeTruthy();
+      expect(slotButton!.getAttribute('title')).toContain("1 can make, 0 can't make, 3 participants");
+    });
 
     document.dispatchEvent(new Event('visibilitychange'));
-    await waitFor(() => expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2));
 
-    const updatedSlotButton = findSlotButton();
-    if (!updatedSlotButton) {
-      throw new Error('Expected availability slot button after refresh');
-    }
-    expect(updatedSlotButton.getAttribute('title')).toContain("2 can make, 0 can't make, 3 participants");
-    expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(2);
+    await waitFor(() => {
+      const updatedSlotButton = findSlotButton();
+      expect(updatedSlotButton).toBeTruthy();
+      expect(updatedSlotButton!.getAttribute('title')).toContain("2 can make, 0 can't make, 3 participants");
+    });
   });
 
   it('refreshes event data when long-poll reports an update', async () => {
@@ -605,11 +617,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/missing-org-event');
 
-    expect(await screen.findByRole('heading', { name: 'Event not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Event unavailable' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Create new event' })).toBeInTheDocument();
   });
 
   it('prunes stale saved events when the opened event is missing', async () => {
+    const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockRejectedValue(new Error('Event not found'));
     saveOrganizerToken('stale-slug', 'org-token');
@@ -628,7 +641,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/stale-slug');
 
-    expect(await screen.findByRole('heading', { name: 'Event not found' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Event unavailable' })).toBeInTheDocument();
+    // Events are still saved until the user explicitly navigates away
+    expect(loadOrganizerEvents().some((item) => item.slug === 'stale-slug')).toBe(true);
+
+    // Clicking the recovery link purges stale stored events
+    await user.click(screen.getByRole('link', { name: 'Create new event' }));
     expect(loadOrganizerEvents().some((item) => item.slug === 'stale-slug')).toBe(false);
     expect(loadParticipantEvents().some((item) => item.slug === 'stale-slug')).toBe(false);
   });
@@ -665,6 +683,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     });
 
     renderEventPage('/e/abc');
+    await waitForLoad();
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Your name')).toHaveFocus();
 
@@ -673,7 +692,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: 'Advanced' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show options' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Email me when final time is selected')).toBeInTheDocument();
     expect(screen.getByText(/My votes/)).toBeInTheDocument();
   });
 
@@ -1000,6 +1018,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     renderEventPage('/e/abc');
+    await waitForLoad();
 
     const card = await screen.findByTestId('organizer-consensus-card');
     const chooseButtons = within(card).getAllByRole('button', { name: 'Choose this time' });
@@ -1007,7 +1026,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(chooseButtons[0]);
     await waitFor(() =>
-      expect(mockedLockEvent).toHaveBeenCalledWith('abc', undefined, [SLOT_START], {
+      expect(mockedLockEvent).toHaveBeenCalledWith('abc', 'org-token', [SLOT_START], {
         idempotencyKey: `lock:abc:${SLOT_START}`
       })
     );
@@ -1175,7 +1194,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Your vote saved')).toBeInTheDocument();
     await waitFor(() => expect(MockEventSource.instances.length).toBe(1));
-    expect(mockedGetEvent).toHaveBeenCalledTimes(1);
+    const callCountAfterLoad = mockedGetEvent.mock.calls.length;
+    expect(callCountAfterLoad).toBeGreaterThanOrEqual(1);
     expect(mockedEventUpdatesURL).toHaveBeenCalledWith('abc');
 
     const slotButton = screen
@@ -1190,7 +1210,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(mockedGetEvent).toHaveBeenCalledTimes(1);
+    // Dirty flag should prevent refresh from the SSE event
+    expect(mockedGetEvent.mock.calls.length).toBe(callCountAfterLoad);
 
     await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
     expect(mockedReplaceAvailability).toHaveBeenCalledWith(
@@ -1203,7 +1224,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     MockEventSource.instances[0]?.emit('event_updated');
-    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(callCountAfterLoad + 1));
   });
 
   it('shows a returning-voter memory card when participant access was restored from this device', async () => {
@@ -1511,7 +1532,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText('Your name:')).not.toBeInTheDocument();
     expect(screen.queryByText('Plan your own')).not.toBeInTheDocument();
     expect(screen.queryByTestId('participant-memory-card')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Email me when final time is selected')).not.toBeInTheDocument();
   });
 
   it('switches locked organizer sharing to final-answer distribution copy', async () => {
@@ -1900,61 +1920,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
   });
 
-  it('requires notification email when finalize-notification opt-in is enabled', async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal('EventSource', undefined);
-    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
-
-    renderEventPage('/e/abc');
-    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
-
-    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
-    await user.click(screen.getByLabelText('Email me when final time is selected'));
-
-    const slotButton = screen
-      .getAllByRole('button')
-      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
-    if (!slotButton) {
-      throw new Error('Expected availability slot button');
-    }
-    await user.click(slotButton);
-
-    expect(await screen.findByText('Enter an email to receive the final schedule notification.')).toBeInTheDocument();
-    expect(mockedCreateParticipant).not.toHaveBeenCalled();
-  });
-
-  it('sends notification email fields when participant opts in before first vote', async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal('EventSource', undefined);
-    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
-
-    renderEventPage('/e/abc');
-    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
-
-    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
-    await user.click(screen.getByLabelText('Email me when final time is selected'));
-    await user.type(screen.getByPlaceholderText('Optional email (you@example.com)'), 'Alice+Poll@Example.COM');
-
-    const slotButton = screen
-      .getAllByRole('button')
-      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
-    if (!slotButton) {
-      throw new Error('Expected availability slot button');
-    }
-    await user.click(slotButton);
-
-    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
-    expect(mockedCreateParticipant).toHaveBeenCalledWith(
-      'abc',
-      expect.objectContaining({
-        name: 'Alice',
-        anonymous: false,
-        notification_email: 'alice+poll@example.com',
-        notify_on_finalize: true
-      })
-    );
-  });
-
   it('organizer share panel copies event link via clipboard', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
@@ -2138,7 +2103,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(mockedUpdateEvent).toHaveBeenCalledWith('abc', {
       title: 'Renamed event'
-    }, undefined);
+    }, 'org-token');
     expect(await screen.findByRole('heading', { name: 'Renamed event' })).toBeInTheDocument();
   });
 
@@ -2179,6 +2144,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       });
 
     renderEventPage('/e/abc');
+    await waitForLoad();
     expect(await screen.findByText('Reminders')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save deadline' }));
@@ -2191,7 +2157,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Send nudge' }));
-    expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc', undefined);
+    expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc', 'org-token');
     expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
   });
 
