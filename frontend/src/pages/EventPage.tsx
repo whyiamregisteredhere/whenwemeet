@@ -1,44 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  clearOrganizerToken,
   hasOrganizerAccessHint,
   loadOrganizerToken,
-  loadOrganizerEvents,
   loadParticipantCredentials,
-  loadParticipantEvents,
-  clearParticipantCredentials,
   purgeStoredEvent,
-  removeOrganizerEvent,
   removeParticipantEvent,
   saveOrganizerAccessHint,
-  saveOrganizerEvent,
-  saveOrganizerToken,
   saveParticipantCredentials,
   saveParticipantEvent
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
 
 import {
-  ApiError,
-  createParticipant,
-  deleteEvent,
-  duplicateEvent,
-  eventUpdatesUrl,
-  fetchResultsImage,
-  getEvent,
-  getEventView,
-  getReminderStatus,
   hideParticipantEvent,
   icsUrl,
-  lockEvent,
-  updateLockedEvent,
-  waitForEventUpdate,
-  replaceAvailability,
-  sendReminderNudge,
-  updateParticipant,
-  updateEvent,
-  updateReminderConfig
 } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { DeferredMount } from '../components/DeferredMount';
@@ -54,261 +30,31 @@ import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone-detect';
 import { useTurnstile } from '../lib/useTurnstile';
 import { useMediaQuery } from '../lib/useMediaQuery';
-import { useDialogA11y } from '../lib/useDialogA11y';
 import type {
-  EventSlot,
   EventView,
-  HeatmapSlot,
   ReminderStatus
 } from '../types/api';
-
-type Credentials = {
-  participantId: string;
-  editToken?: string;
-};
-
-type SlotVoteState = 'none' | 'available' | 'if_needed' | 'cannot_make';
-type LiveSyncTransport = 'sse' | 'long_poll' | 'polling' | 'manual';
-type OrganizerSharePrimaryVariant = 'share_event' | 'copy_link' | 'share';
-type ParticipantLoopCtaVariant = 'create_poll' | 'create_like_this' | 'plan_own';
-
-const LONG_POLL_TIMEOUT_MS = 25000;
-const LONG_POLL_MIN_TIMEOUT_MS = 1000;
-const LONG_POLL_MAX_TIMEOUT_MS = 45000;
-const LONG_POLL_IDLE_DELAY_MS = 500;
-const LONG_POLL_RETRY_BASE_DELAY_MS = 2500;
-const LONG_POLL_RETRY_MAX_DELAY_MS = 15000;
-const LONG_POLL_JITTER_RATIO = 0.2;
-const EXPIRY_URGENCY_DAYS = 3;
-
-function getDaysUntilExpiry(expiresAt: string | null | undefined): number | null {
-  if (!expiresAt) {
-    return null;
-  }
-  const expiryMs = new Date(expiresAt).getTime();
-  if (!Number.isFinite(expiryMs)) {
-    return null;
-  }
-  const diffMs = expiryMs - Date.now();
-  return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-}
-
-function isMissingEventError(error: unknown): boolean {
-  if (!error) {
-    return false;
-  }
-  if (error instanceof ApiError) {
-    return error.status === 404 || error.status === 410;
-  }
-  if (typeof error === 'string') {
-    const normalized = error.toLowerCase();
-    return normalized.includes('not found') || normalized.includes('deleted') || normalized.includes('expired');
-  }
-  if (error instanceof Error) {
-    const normalized = error.message.toLowerCase();
-    return normalized.includes('not found') || normalized.includes('deleted') || normalized.includes('expired');
-  }
-  return false;
-}
-
-function toSelectionKey(availableSlots: string[], ifNeededSlots: string[], cannotMakeSlots: string[]): string {
-  const available = availableSlots.slice().sort().join('|');
-  const ifNeeded = ifNeededSlots.slice().sort().join('|');
-  const cannotMake = cannotMakeSlots.slice().sort().join('|');
-  if (!available && !ifNeeded && !cannotMake) {
-    return '';
-  }
-  return `${available}::${ifNeeded}::${cannotMake}`;
-}
-
-function withJitter(delayMs: number): number {
-  if (!Number.isFinite(delayMs) || delayMs <= 0) {
-    return LONG_POLL_RETRY_BASE_DELAY_MS;
-  }
-  const delta = Math.max(1, Math.round(delayMs * LONG_POLL_JITTER_RATIO));
-  const min = Math.max(100, delayMs - delta);
-  const max = delayMs + delta;
-  return Math.floor(min + Math.random() * (max - min + 1));
-}
-
-function clampPollDelay(delayMs: number, fallback: number): number {
-  if (!Number.isFinite(delayMs) || delayMs <= 0) {
-    return fallback;
-  }
-  return Math.max(100, Math.min(Math.round(delayMs), LONG_POLL_RETRY_MAX_DELAY_MS));
-}
-
-function buildFinalizeIdempotencyKey(slug: string, slotStartsUTC: string[]): string {
-  const normalized = [...slotStartsUTC].sort().join(',');
-  return `lock:${slug}:${normalized || 'none'}`;
-}
-
-function normalizeEventView(data: EventView): EventView {
-  return {
-    ...data,
-    event_slots: data.event_slots ?? [],
-    participants: data.participants ?? [],
-    heatmap: data.heatmap ?? [],
-    my_availability: data.my_availability ?? [],
-    my_if_needed_availability: data.my_if_needed_availability ?? [],
-    my_cannot_make_availability: data.my_cannot_make_availability ?? [],
-    slot_votes: data.slot_votes ?? {}
-  };
-}
-
-function formatSlotChoice(
-  slot: EventSlot,
-  counts: HeatmapSlot | undefined,
-  timezone: string,
-  locale: Locale,
-  pick: (en: string, uk: string) => string
-): string {
-  const startDate = new Date(slot.slot_start_utc);
-  const endDate = new Date(slot.slot_end_utc);
-  const dayLabel = formatInTimeZone(startDate, timezone, 'EEE d MMM', {
-    locale: getDateFnsLocale(locale)
-  });
-  const startLabel = formatInTimeZone(startDate, timezone, 'HH:mm');
-  const endLabel = formatInTimeZone(endDate, timezone, 'HH:mm');
-  const baseLabel = `${dayLabel} ${startLabel}-${endLabel}`;
-  if (!counts) {
-    return baseLabel;
-  }
-  const ifNeeded = counts.if_needed_count ?? 0;
-  const available = counts.available_count ?? Math.max(0, (counts.count ?? 0) - ifNeeded);
-  const cannotMake = counts.cannot_make_count ?? 0;
-  return `${baseLabel} (${available} ${pick('can make', 'можуть')}, ${ifNeeded} ${pick('if needed', 'якщо потрібно')}, ${cannotMake} ${pick("can't make", 'не можуть')})`;
-}
-
-function formatSlotRange(
-  slotStartUtc: string,
-  slotDurationMinutes: number,
-  timezone: string,
-  locale: Locale
-): string {
-  const startDate = new Date(slotStartUtc);
-  const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
-  const dayLabel = formatInTimeZone(startDate, timezone, 'EEE d MMM', {
-    locale: getDateFnsLocale(locale)
-  });
-  const startLabel = formatInTimeZone(startDate, timezone, 'HH:mm');
-  const endLabel = formatInTimeZone(endDate, timezone, 'HH:mm');
-  return `${dayLabel} ${startLabel}-${endLabel}`;
-}
-
-function parseClockMinutes(value: string): number {
-  const [hoursRaw, minutesRaw] = value.split(':');
-  const hours = Number.parseInt(hoursRaw || '0', 10);
-  const minutes = Number.parseInt(minutesRaw || '0', 10);
-  const safeHours = Number.isNaN(hours) ? 0 : hours;
-  const safeMinutes = Number.isNaN(minutes) ? 0 : minutes;
-  return safeHours * 60 + safeMinutes;
-}
-
-function computeDayWindowMinutes(startTime: string, endTime: string): number {
-  const start = parseClockMinutes(startTime);
-  const end = parseClockMinutes(endTime);
-  if (end > start) {
-    return end - start;
-  }
-  if (end === start) {
-    return 24 * 60;
-  }
-  return end + 24 * 60 - start;
-}
-
-function formatEventLengthText(
-  event: EventView['event'],
-  eventSlots: EventSlot[],
-  displayTimezone: string,
-  pick: (en: string, uk: string) => string
-): string {
-  const uniqueDayCount = new Set(eventSlots.map((slot) => slot.day_key)).size;
-  const oneSlotPerDay = eventSlots.length > 0 && eventSlots.length === uniqueDayCount;
-  const dayWindowMinutes = computeDayWindowMinutes(event.daily_start_time, event.daily_end_time);
-  const looksEntireDay = oneSlotPerDay && dayWindowMinutes > 0 && event.slot_duration_minutes >= dayWindowMinutes;
-  if (!looksEntireDay) {
-    return `${event.slot_duration_minutes} ${pick('min', 'хв')}`;
-  }
-  const sampleSlot = [...eventSlots].sort((a, b) => a.slot_start_utc.localeCompare(b.slot_start_utc))[0];
-  if (!sampleSlot) {
-    return `${event.slot_duration_minutes} ${pick('min', 'хв')}`;
-  }
-  const startLabel = formatInTimeZone(new Date(sampleSlot.slot_start_utc), displayTimezone, 'HH:mm');
-  const endLabel = formatInTimeZone(new Date(sampleSlot.slot_end_utc), displayTimezone, 'HH:mm');
-  return `${pick('Entire day', 'Весь день')} ${startLabel}-${endLabel} (${displayTimezone})`;
-}
-
-function organizerConsensusTier(available: number, ifNeeded: number, participantCount: number): number {
-  if (participantCount > 0 && available === participantCount) {
-    return 3;
-  }
-  if (participantCount > 0 && available + ifNeeded === participantCount) {
-    return 2;
-  }
-  return 1;
-}
-
-function getRecommendationVoteThreshold(participantCount: number): number {
-  if (participantCount <= 3) {
-    return 2;
-  }
-  if (participantCount <= 6) {
-    return 3;
-  }
-  return 5;
-}
-
-function googleCalendarAddUrl(title: string, slotStartUtc: string, slotDurationMinutes: number, timezone: string): string {
-  const startDate = new Date(slotStartUtc);
-  const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
-  const startUtc = formatInTimeZone(startDate, 'UTC', "yyyyMMdd'T'HHmmss'Z'");
-  const endUtc = formatInTimeZone(endDate, 'UTC', "yyyyMMdd'T'HHmmss'Z'");
-  const url = new URL('https://calendar.google.com/calendar/render');
-  url.searchParams.set('action', 'TEMPLATE');
-  url.searchParams.set('text', title);
-  url.searchParams.set('dates', `${startUtc}/${endUtc}`);
-  url.searchParams.set('ctz', timezone);
-  return url.toString();
-}
-
-function outlookCalendarAddUrl(title: string, slotStartUtc: string, slotDurationMinutes: number): string {
-  const startDate = new Date(slotStartUtc);
-  const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
-  const url = new URL('https://outlook.live.com/calendar/0/deeplink/compose');
-  url.searchParams.set('path', '/calendar/action/compose');
-  url.searchParams.set('rru', 'addevent');
-  url.searchParams.set('subject', title);
-  url.searchParams.set('startdt', startDate.toISOString());
-  url.searchParams.set('enddt', endDate.toISOString());
-  return url.toString();
-}
-
-
-async function copyToClipboard(value: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(value);
-      return true;
-    }
-  } catch {
-    // continue to legacy fallback
-  }
-  try {
-    const area = document.createElement('textarea');
-    area.value = value;
-    area.style.position = 'fixed';
-    area.style.left = '-9999px';
-    document.body.appendChild(area);
-    area.focus();
-    area.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(area);
-    return ok;
-  } catch {
-    return false;
-  }
-}
+import {
+  type Credentials,
+  type LiveSyncTransport,
+  type OrganizerSharePrimaryVariant,
+  EXPIRY_URGENCY_DAYS,
+  getDaysUntilExpiry,
+  isMissingEventError,
+  formatSlotChoice,
+  formatSlotRange,
+  formatEventLengthText,
+  organizerConsensusTier,
+  getRecommendationVoteThreshold,
+  googleCalendarAddUrl,
+  outlookCalendarAddUrl,
+} from './eventPageUtils';
+import { useStoredEvents } from '../hooks/useStoredEvents';
+import { useOrganizerTools } from '../hooks/useOrganizerTools';
+import { useEventData } from '../hooks/useEventData';
+import { useVoting } from '../hooks/useVoting';
+import { useJoinFlow } from '../hooks/useJoinFlow';
+import { useParticipantEdit } from '../hooks/useParticipantEdit';
 
 export function EventPage() {
   const { locale, pick } = useI18n();
@@ -321,64 +67,74 @@ export function EventPage() {
   const [timezoneTouched, setTimezoneTouched] = useState(false);
   const isCompactLayout = useMediaQuery('(max-width: 900px)');
 
-  const [view, setView] = useState<EventView | null>(null);
-  const [heatmap, setHeatmap] = useState<HeatmapSlot[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
-
-  const [joinName, setJoinName] = useState('');
-  const [joinNameError, setJoinNameError] = useState(false);
-  const [joinNotificationEmail, setJoinNotificationEmail] = useState('');
-  const [joinNotifyOnFinalize, setJoinNotifyOnFinalize] = useState(false);
-  const [joinNotificationError, setJoinNotificationError] = useState<string | null>(null);
-  const [joinPasscode, setJoinPasscode] = useState('');
-  const [joinPasscodeError, setJoinPasscodeError] = useState<string | null>(null);
   const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
   const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
   const [hasOrganizerAccess, setHasOrganizerAccess] = useState<boolean>(slug ? hasOrganizerAccessHint(slug) : false);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
-  const [organizerEvents, setOrganizerEvents] = useState(() => loadOrganizerEvents());
-  const [participantEventsRaw, setParticipantEvents] = useState(() => loadParticipantEvents());
-
-  // Filter participant events to exclude any that are also in organizer events
-  const organizerSlugs = useMemo(() => new Set(organizerEvents.map(e => e.slug)), [organizerEvents]);
-  const participantEvents = useMemo(
-    () => participantEventsRaw.filter((e) => e.slug !== slug && !organizerSlugs.has(e.slug)),
-    [participantEventsRaw, organizerSlugs, slug]
-  );
+  const { organizerEvents, participantEvents, syncOrganizerEventSummary, syncParticipantEventSummary, refreshStoredEvents } = useStoredEvents(slug);
 
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
   const [ifNeededSlots, setIfNeededSlots] = useState<Set<string>>(new Set());
   const [cannotMakeSlots, setCannotMakeSlots] = useState<Set<string>>(new Set());
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [showSavedToast, setShowSavedToast] = useState(false);
-  const dismissSavedToast = useCallback(() => setShowSavedToast(false), []);
-  const [editingName, setEditingName] = useState(false);
-  const [nameDraft, setNameDraft] = useState('');
-  const [nameSaveError, setNameSaveError] = useState<string | null>(null);
-  const [contactDraft, setContactDraft] = useState('');
-  const [noteDraft, setNoteDraft] = useState('');
-  const [joinContactError, setJoinContactError] = useState<string | null>(null);
-  const [joinNoteError, setJoinNoteError] = useState<string | null>(null);
-  const [savingName, setSavingName] = useState(false);
+
+  const [showParticipantOptionalTools, setShowParticipantOptionalTools] = useState(false);
+  const [lockedGridExpanded, setLockedGridExpanded] = useState(false);
+
+  const [showParticipantTimezoneOptions, setShowParticipantTimezoneOptions] = useState(false);
+
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string; message: string; confirmLabel?: string; destructive?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
+
+  const lastSynced = useRef<{ slotsKey: string; timezone: string }>({
+    slotsKey: '',
+    timezone: initialTimezoneDetection.timezone
+  });
+  const openedEventSlugRef = useRef<string | null>(null);
 
   const [lockSlots, setLockSlots] = useState<string[]>([]);
   const [locking, setLocking] = useState(false);
-  const [liveTransport, setLiveTransport] = useState<LiveSyncTransport>('long_poll');
-  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
-  const [resultsExportStatus, setResultsExportStatus] = useState<'idle' | 'done' | 'error'>('idle');
-  const [exportingResultsImage, setExportingResultsImage] = useState(false);
-  const [duplicatingFrom, setDuplicatingFrom] = useState<'idle' | 'organizer' | 'participant'>('idle');
-  const [reminderStatus, setReminderStatus] = useState<ReminderStatus | null>(null);
-  const [reminderDeadlineInput, setReminderDeadlineInput] = useState('');
-  const [savingReminderConfig, setSavingReminderConfig] = useState(false);
-  const [sendingReminderNudge, setSendingReminderNudge] = useState(false);
-  const [eventTitleDraft, setEventTitleDraft] = useState('');
-  const [showParticipantOptionalTools, setShowParticipantOptionalTools] = useState(false);
-  const [lockedGridExpanded, setLockedGridExpanded] = useState(false);
+
+  // ensureParticipant is defined later — forwarded via ref
+  const ensureParticipantRef = useRef<() => Promise<Credentials | null>>(() => Promise.resolve(null));
+
+  const {
+    view, setView,
+    heatmap, setHeatmap,
+    error, setError,
+    loading, setLoading,
+    lastUpdatedAt,
+    liveTransport,
+    manualRefreshing,
+    refresh,
+    refreshManually,
+    longPollRevisionRef,
+  } = useEventData({
+    slug,
+    hasOrganizerAccess,
+    organizerToken,
+    credentials,
+    participantTimezone,
+    dirty,
+    saving,
+    locking,
+    pick,
+    syncOrganizerEventSummary,
+    syncParticipantEventSummary,
+    refreshStoredEvents,
+    setSelectedSlots,
+    setIfNeededSlots,
+    setCannotMakeSlots,
+    setTimezoneTouched,
+    setParticipantTimezone,
+    setHasOrganizerAccess,
+    setLockSlots,
+    lastSynced,
+  });
 
   const metadataEventTitle = typeof view?.event?.title === 'string' ? view.event.title.trim() : '';
   const metadataTitle = `${metadataEventTitle || 'whenwemeet.io event'} | whenwemeet.io`;
@@ -390,46 +146,34 @@ export function EventPage() {
     path: `/e/${slug}`,
     image: metadataImage
   });
-  const [savingEventTitle, setSavingEventTitle] = useState(false);
-  const [eventTitleError, setEventTitleError] = useState<string | null>(null);
-  const [eventTitleSaved, setEventTitleSaved] = useState(false);
-  const [manualRefreshing, setManualRefreshing] = useState(false);
-  const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(false);
-  const [showShareSheet, setShowShareSheet] = useState(false);
-  const [showFinalizeMode, setShowFinalizeMode] = useState(false);
-  const [showParticipantTimezoneOptions, setShowParticipantTimezoneOptions] = useState(false);
-  const [showQR, setShowQR] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const shareDialogRef = useRef<HTMLDivElement | null>(null);
-  const shareDialogCloseRef = useRef<HTMLButtonElement | null>(null);
-  const qrDialogRef = useRef<HTMLDivElement | null>(null);
-  const qrDialogCloseRef = useRef<HTMLButtonElement | null>(null);
 
-  const [confirmDialog, setConfirmDialog] = useState<{
-    title: string; message: string; confirmLabel?: string; destructive?: boolean;
-    onConfirm: () => void;
-  } | null>(null);
-
-  const lastSynced = useRef<{ slotsKey: string; timezone: string }>({
-    slotsKey: '',
-    timezone: initialTimezoneDetection.timezone
+  const { showSavedToast, dismissSavedToast, onSetSlot, resetTracking } = useVoting({
+    slug,
+    credentials,
+    participantTimezone,
+    view,
+    isOrganizerView: Boolean(view?.is_organizer_view),
+    pick,
+    joinNameRequiredMessage: pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'),
+    selectedSlots,
+    ifNeededSlots,
+    cannotMakeSlots,
+    dirty,
+    saving,
+    setSelectedSlots,
+    setIfNeededSlots,
+    setCannotMakeSlots,
+    setDirty,
+    setSaving,
+    setHeatmap,
+    setError,
+    setCredentials,
+    setRestoredParticipantAccess,
+    refresh,
+    ensureParticipant: () => ensureParticipantRef.current(),
+    lastSynced,
   });
-  const indexedOrganizerEventRef = useRef(false);
-  const joinSectionRef = useRef<HTMLElement | null>(null);
-  const joinNameRef = useRef<HTMLInputElement | null>(null);
-  const joinEmailRef = useRef<HTMLInputElement | null>(null);
-  const joinPasscodeRef = useRef<HTMLInputElement | null>(null);
-  const refreshRef = useRef(refresh);
-  const credentialsRef = useRef<Credentials | null>(credentials);
-  const interactionRef = useRef({ dirty: false, saving: false, locking: false });
-  const openedEventSlugRef = useRef<string | null>(null);
-  const liveModeTrackedRef = useRef<LiveSyncTransport | null>(null);
-  const liveTransportRef = useRef<LiveSyncTransport>('long_poll');
-  const longPollRevisionRef = useRef(0);
-  const organizerShareExposureRef = useRef<string | null>(null);
-  const voteStartedTrackedRef = useRef(false);
-  const firstVoteSavedTrackedRef = useRef(false);
-  const voteCompletedTrackedRef = useRef(false);
+
   const topSlotsViewedTrackedRef = useRef(false);
   const currentParticipant = useMemo(
     () => (credentials && view ? view.participants.find((p) => p.id === credentials.participantId) ?? null : null),
@@ -440,6 +184,61 @@ export function EventPage() {
   const eventAnonymousMode = Boolean(view?.event.anonymous_mode);
   const eventPasscodeRequired = Boolean(view?.event.access_passcode_required) && !isOrganizerView;
   const shouldHideJoinNameField = eventAnonymousMode && !isOrganizerView;
+
+  // Participant editing hook
+  const {
+    editingName, setEditingName,
+    nameDraft, setNameDraft,
+    nameSaveError, setNameSaveError,
+    contactDraft, setContactDraft,
+    noteDraft, setNoteDraft,
+    savingName,
+    onSaveName,
+  } = useParticipantEdit({
+    slug,
+    credentials,
+    currentParticipant,
+    pick,
+    setView,
+  });
+
+  // Join flow hook
+  const {
+    joinName, setJoinName,
+    joinNameError, setJoinNameError,
+    joinNotificationEmail, setJoinNotificationEmail,
+    joinNotifyOnFinalize, setJoinNotifyOnFinalize,
+    joinNotificationError, setJoinNotificationError,
+    joinPasscode, setJoinPasscode,
+    joinPasscodeError, setJoinPasscodeError,
+    joinContactError, setJoinContactError,
+    joinNoteError, setJoinNoteError,
+    joinSectionRef,
+    joinNameRef,
+    joinEmailRef,
+    joinPasscodeRef,
+    ensureParticipant,
+  } = useJoinFlow({
+    slug,
+    view,
+    credentials,
+    isOrganizerView,
+    isParticipantView,
+    participantTimezone,
+    eventPasscodeRequired,
+    shouldHideJoinNameField,
+    pick,
+    contactDraft,
+    noteDraft,
+    setError,
+    setCredentials,
+    setRestoredParticipantAccess,
+    refresh,
+    refreshStoredEvents,
+    runJoinChallenge,
+  });
+  ensureParticipantRef.current = ensureParticipant;
+
   const shareResultsEnabled = import.meta.env.VITE_ENABLE_SHARE_RESULTS === 'true';
   const organizerToolsEnabled = import.meta.env.VITE_ENABLE_ORGANIZER_TOOLS === 'true';
   const duplicatePollEnabled = import.meta.env.VITE_ENABLE_DUPLICATE_POLL === 'true';
@@ -458,51 +257,90 @@ export function EventPage() {
   const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
   const joinNameFieldMessageId = joinNameError ? 'join-name-error' : 'join-name-help';
 
-  const syncOrganizerEventSummary = useCallback((event: EventView['event']) => {
-    const shareUrl = `${window.location.origin}/s/${event.slug}`;
-    const existing = loadOrganizerEvents().find((item) => item.slug === event.slug);
-    if (
-      !existing ||
-      existing.title !== event.title ||
-      existing.eventType !== event.event_type ||
-      existing.shareUrl !== shareUrl
-    ) {
-      saveOrganizerEvent({
-        slug: event.slug,
-        title: event.title,
-        eventType: event.event_type,
-        shareUrl,
-        createdAt: event.created_at
-      });
-      setOrganizerEvents(loadOrganizerEvents());
-    } else if (!indexedOrganizerEventRef.current) {
-      setOrganizerEvents(loadOrganizerEvents());
-    }
-    indexedOrganizerEventRef.current = true;
-  }, []);
+  // Early-computed values for organizer tools hook (safe when view is null)
+  const earlyEventShareUrl = slug ? new URL(`/s/${slug}`, window.location.origin).toString() : '';
+  const earlyParticipantCount = view ? (view.participant_count ?? view.participants.length) : 0;
+  const earlyVotingOpen = view ? !view.event.is_locked : false;
+  const earlyInviteText = useMemo(() => {
+    if (!view) return '';
+    const lockedList =
+      view.event.locked_slot_start_utc_list && view.event.locked_slot_start_utc_list.length > 0
+        ? view.event.locked_slot_start_utc_list
+        : view.event.locked_slot_start_utc
+          ? [view.event.locked_slot_start_utc]
+          : [];
+    const labels = lockedList.map((s) =>
+      `${formatSlotRange(s, view.event.slot_duration_minutes, participantTimezone, locale)} (${participantTimezone})`
+    );
+    return buildInviteText(view.event.title, earlyEventShareUrl, {
+      inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
+      eventLabel: pick('Event', 'Подія'),
+      linkLabel: pick('Link', 'Посилання'),
+      noAccount: pick('No account needed.', 'Без облікового запису.'),
+      summaryLabel: view.event.is_locked ? pick('Final answer', 'Остаточна відповідь') : undefined,
+      summaryItems: view.event.is_locked && labels.length > 0 ? labels : undefined,
+      summaryEmpty:
+        view.event.is_locked && labels.length === 0
+          ? pick('Event finalized without a single locked time.', 'Подію завершено без зафіксованого фінального часу.')
+          : undefined
+    });
+  }, [view, earlyEventShareUrl, participantTimezone, locale, pick]);
+  const earlyOrganizerEmailHref = useMemo(() => {
+    if (!view) return '';
+    const subject = `${pick('Availability event', 'Подія доступності')}: ${view.event.title}`;
+    return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(earlyInviteText)}`;
+  }, [view, earlyInviteText, pick]);
 
-  const syncParticipantEventSummary = useCallback(
-    (event: EventView['event'], joinedAt?: string) => {
-      const shareUrl = `${window.location.origin}/s/${event.slug}`;
-      const existing = loadParticipantEvents().find((item) => item.slug === event.slug);
-      if (
-        !existing ||
-        existing.title !== event.title ||
-        existing.eventType !== event.event_type ||
-        existing.shareUrl !== shareUrl
-      ) {
-        saveParticipantEvent({
-          slug: event.slug,
-          title: event.title,
-          eventType: event.event_type,
-          shareUrl,
-          joinedAt
-        });
-        setParticipantEvents(loadParticipantEvents());
-      }
-    },
-    []
-  );
+  // Organizer tools hook
+  const orgTools = useOrganizerTools({
+    slug,
+    view,
+    credentials,
+    hasOrganizerAccess,
+    organizerToken,
+    isOrganizerView,
+    organizerSharePrimaryVariant,
+    participantCount: earlyParticipantCount,
+    votingOpen: earlyVotingOpen,
+    eventShareUrl: earlyEventShareUrl,
+    inviteText: earlyInviteText,
+    organizerEmailHref: earlyOrganizerEmailHref,
+    pick,
+    setError,
+    setLoading,
+    setView,
+    setConfirmDialog,
+    refresh,
+    syncOrganizerEventSummary,
+    refreshStoredEvents,
+    navigate,
+    lockSlots,
+    setLockSlots,
+    locking,
+    setLocking,
+  });
+  const {
+    shareStatus, resultsExportStatus, exportingResultsImage,
+    duplicatingFrom, reminderStatus,
+    reminderDeadlineInput, setReminderDeadlineInput,
+    savingReminderConfig, sendingReminderNudge,
+    eventTitleDraft, setEventTitleDraft,
+    savingEventTitle, eventTitleError, setEventTitleError,
+    eventTitleSaved, setEventTitleSaved,
+    showAdvancedOrganizerTools, setShowAdvancedOrganizerTools,
+    showShareSheet, setShowShareSheet,
+    showFinalizeMode, setShowFinalizeMode,
+    showQR, qrDataUrl,
+    shareDialogRef, shareDialogCloseRef,
+    qrDialogRef, qrDialogCloseRef,
+    closeShareSheet, closeQR,
+    onLock, onChooseBestTimeSlot, onExportResultsImage,
+    onShareByEmail, onCopyLink, onNativeShare, onOpenQR,
+    onOrganizerPrimaryShareAction, onSaveEventTitle,
+    onRemoveOrganizerEvent, onDuplicate,
+    onSaveReminderConfig, onSendReminder,
+    trackShareByEmail,
+  } = orgTools;
 
   useEffect(() => {
     if (initialTimezoneDetection.detected) {
@@ -524,12 +362,9 @@ export function EventPage() {
   }, [initialTimezoneDetection.detected, timezoneTouched]);
 
   useEffect(() => {
-    indexedOrganizerEventRef.current = false;
-    voteStartedTrackedRef.current = false;
-    firstVoteSavedTrackedRef.current = false;
-    voteCompletedTrackedRef.current = false;
+    resetTracking();
     topSlotsViewedTrackedRef.current = false;
-  }, [slug]);
+  }, [slug, resetTracking]);
 
   useEffect(() => {
     const storedCredentials = slug ? loadParticipantCredentials(slug) : null;
@@ -554,252 +389,6 @@ export function EventPage() {
   }, [navigate, slug]);
 
   useEffect(() => {
-    const syncEventLists = () => {
-      setOrganizerEvents(loadOrganizerEvents());
-      setParticipantEvents(loadParticipantEvents());
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        syncEventLists();
-      }
-    };
-    window.addEventListener('focus', syncEventLists);
-    window.addEventListener('storage', syncEventLists);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.removeEventListener('focus', syncEventLists);
-      window.removeEventListener('storage', syncEventLists);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const cleanupStoredEvents = async () => {
-      const savedSlugs = Array.from(new Set([...loadOrganizerEvents().map((item) => item.slug), ...loadParticipantEvents().map((item) => item.slug)]));
-      if (savedSlugs.length === 0) {
-        return;
-      }
-      let removedAny = false;
-      for (const savedSlug of savedSlugs) {
-        try {
-          const savedCreds = loadParticipantCredentials(savedSlug);
-          await getEvent(savedSlug, {
-            participantId: savedCreds?.participantId
-          });
-        } catch (err) {
-          if (!isMissingEventError(err)) {
-            continue;
-          }
-          purgeStoredEvent(savedSlug);
-          removedAny = true;
-        }
-      }
-      if (active && removedAny) {
-        setOrganizerEvents(loadOrganizerEvents());
-        setParticipantEvents(loadParticipantEvents());
-      }
-    };
-    cleanupStoredEvents().catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!editingName) {
-      setNameDraft(currentParticipant?.name || '');
-    }
-  }, [currentParticipant?.name, editingName]);
-
-  useEffect(() => {
-    if (shouldHideJoinNameField && joinNameError) {
-      setJoinNameError(false);
-    }
-  }, [shouldHideJoinNameField, joinNameError]);
-
-  useEffect(() => {
-    if (!eventPasscodeRequired && joinPasscodeError) {
-      setJoinPasscodeError(null);
-    }
-  }, [eventPasscodeRequired, joinPasscodeError]);
-
-  useEffect(() => {
-    if (!view) {
-      setEventTitleDraft('');
-      return;
-    }
-    setEventTitleDraft(view.event.title);
-  }, [view?.event.title]);
-
-  useEffect(() => {
-    if (!isOrganizerView) {
-      setShowShareSheet(false);
-    }
-  }, [isOrganizerView]);
-
-  useEffect(() => {
-    if (!isOrganizerView || view?.event.is_locked) {
-      setShowFinalizeMode(false);
-    }
-  }, [isOrganizerView, view?.event.is_locked]);
-
-  async function refresh(
-    currentCreds: Credentials | null,
-    options?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }
-  ) {
-    if (!slug) {
-      return;
-    }
-    const setBusy = options?.setBusy ?? true;
-    const syncMine = options?.syncMine ?? true;
-    const suppressErrors = options?.suppressErrors ?? false;
-
-    if (setBusy) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      let data: EventView;
-      if (hasOrganizerAccess) {
-        try {
-          data = normalizeEventView((await getEventView(slug, 'organizer', {
-            participantId: currentCreds?.participantId,
-            editToken: currentCreds?.editToken,
-            organizerToken: organizerToken || undefined
-          })) as EventView);
-        } catch (err) {
-          if (!(err instanceof ApiError) || err.status !== 401) {
-            throw err;
-          }
-          clearOrganizerToken(slug);
-          setHasOrganizerAccess(false);
-          data = normalizeEventView((await getEventView(slug, 'compact', {
-            participantId: currentCreds?.participantId,
-            editToken: currentCreds?.editToken
-          })) as EventView);
-        }
-      } else {
-        data = normalizeEventView((await getEventView(slug, 'compact', {
-          participantId: currentCreds?.participantId,
-          editToken: currentCreds?.editToken
-        })) as EventView);
-      }
-      const heatmapData = data.heatmap ?? [];
-      const myAvailability = data.my_availability ?? [];
-      const myIfNeededAvailability = data.my_if_needed_availability ?? [];
-      const myCannotMakeAvailability = data.my_cannot_make_availability ?? [];
-      setView(data);
-      setHeatmap(heatmapData);
-      setLastUpdatedAt(new Date());
-
-      if (hasOrganizerAccess && data.is_organizer_view) {
-        syncOrganizerEventSummary(data.event);
-      }
-
-      if (currentCreds && !data.is_organizer_view && !hasOrganizerAccess) {
-        syncParticipantEventSummary(
-          data.event,
-          data.participants.find((p) => p.id === currentCreds.participantId)?.created_at
-        );
-      }
-
-      if (currentCreds && syncMine) {
-        const mine = new Set(myAvailability);
-        const ifNeededMine = new Set(myIfNeededAvailability);
-        const cannotMine = new Set(myCannotMakeAvailability);
-        setSelectedSlots(mine);
-        setIfNeededSlots(ifNeededMine);
-        setCannotMakeSlots(cannotMine);
-        let syncedTimezone = participantTimezone;
-
-        const me = data.participants.find((p) => p.id === currentCreds.participantId);
-        if (me) {
-          setTimezoneTouched(true);
-          setParticipantTimezone(me.timezone);
-          syncedTimezone = me.timezone;
-        }
-        if (data.is_organizer_view) {
-          setTimezoneTouched(true);
-          setParticipantTimezone(data.event.event_timezone);
-          syncedTimezone = data.event.event_timezone;
-        }
-        lastSynced.current = {
-          slotsKey: toSelectionKey([...mine], [...ifNeededMine], [...cannotMine]),
-          timezone: syncedTimezone
-        };
-      }
-      if (data.is_organizer_view) {
-        saveOrganizerAccessHint(slug);
-        setHasOrganizerAccess(true);
-      }
-      setLockSlots((current) => {
-        const lockedList = data.event.locked_slot_start_utc_list || [];
-        if (data.event.is_locked) {
-          if (lockedList.length > 0) {
-            return lockedList;
-          }
-          return data.event.locked_slot_start_utc ? [data.event.locked_slot_start_utc] : [];
-        }
-        return current.filter((slotStart) => data.event_slots.some((slot) => slot.slot_start_utc === slotStart));
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : pick('Failed to load event', 'Не вдалося завантажити подію');
-      if (isMissingEventError(err) && slug) {
-        purgeStoredEvent(slug);
-        setOrganizerEvents(loadOrganizerEvents());
-        setParticipantEvents(loadParticipantEvents());
-      }
-      if (!suppressErrors) {
-        trackApiError('/api/events/:slug', err);
-        setError(message);
-      }
-    } finally {
-      if (setBusy) {
-        setLoading(false);
-      }
-    }
-  }
-
-  async function refreshManually() {
-    if (manualRefreshing) {
-      return;
-    }
-    setManualRefreshing(true);
-    try {
-      await refresh(credentialsRef.current, {
-        setBusy: false,
-        syncMine: Boolean(credentialsRef.current),
-        suppressErrors: false
-      });
-      setError(null);
-    } finally {
-      setManualRefreshing(false);
-    }
-  }
-
-  useEffect(() => {
-    refreshRef.current = refresh;
-  });
-
-  useEffect(() => {
-    if (!error || view || !slug) {
-      return;
-    }
-    purgeStoredEvent(slug);
-    setOrganizerEvents(loadOrganizerEvents());
-    setParticipantEvents(loadParticipantEvents());
-  }, [error, view, slug]);
-
-  useEffect(() => {
-    credentialsRef.current = credentials;
-  }, [credentials]);
-
-  useEffect(() => {
-    interactionRef.current = { dirty, saving, locking };
-  }, [dirty, saving, locking]);
-
-  useEffect(() => {
     if (!dirty && !saving) return;
     const handler = (e: BeforeUnloadEvent) => { e.preventDefault(); };
     window.addEventListener('beforeunload', handler);
@@ -821,477 +410,6 @@ export function EventPage() {
     });
   }, [slug, view]);
 
-  useEffect(() => {
-    if (!view || !slug || !isOrganizerView) {
-      return;
-    }
-    if (organizerShareExposureRef.current === slug) {
-      return;
-    }
-    organizerShareExposureRef.current = slug;
-    trackEvent('ui_experiment_exposed', {
-      poll_id: slug,
-      experiment: 'organizer_share_primary_action',
-      variant: organizerSharePrimaryVariant,
-      surface: view.event.is_locked ? 'locked_summary' : 'share_panel'
-    });
-  }, [isOrganizerView, organizerSharePrimaryVariant, slug, view]);
-
-  useEffect(() => {
-    if (!reminderDeadlineInput) {
-      const nextDay = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      setReminderDeadlineInput(nextDay.toISOString().slice(0, 16));
-    }
-  }, [reminderDeadlineInput]);
-
-  useEffect(() => {
-    if (!slug || !hasOrganizerAccess || !view?.is_organizer_view) {
-      setReminderStatus(null);
-      return;
-    }
-    let active = true;
-    getReminderStatus(slug, organizerToken || undefined)
-      .then((status) => {
-        if (!active) {
-          return;
-        }
-        setReminderStatus(status);
-        if (status.deadline_utc) {
-          const deadline = new Date(status.deadline_utc);
-          if (!Number.isNaN(deadline.getTime())) {
-            setReminderDeadlineInput(deadline.toISOString().slice(0, 16));
-          }
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setReminderStatus(null);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [hasOrganizerAccess, organizerToken, slug, view?.is_organizer_view]);
-
-  useEffect(() => {
-    liveTransportRef.current = liveTransport;
-  }, [liveTransport]);
-
-  useEffect(() => {
-    if (!slug || liveModeTrackedRef.current === liveTransport) {
-      return;
-    }
-    liveModeTrackedRef.current = liveTransport;
-    trackEvent('live_sync_mode', {
-      event_slug: slug,
-      mode: liveTransport
-    });
-  }, [liveTransport, slug]);
-
-  useEffect(() => {
-    if (!slug) {
-      setLiveTransport('long_poll');
-      return;
-    }
-    if (typeof window.EventSource === 'undefined') {
-      setLiveTransport('long_poll');
-      return;
-    }
-
-    const source = new EventSource(eventUpdatesUrl(slug));
-    let disposed = false;
-
-    source.onopen = () => {
-      if (!disposed) {
-        setLiveTransport('sse');
-      }
-    };
-
-    source.addEventListener('ready', () => {
-      if (!disposed) {
-        setLiveTransport('sse');
-      }
-    });
-
-    source.addEventListener('event_updated', (event) => {
-      const rawRevision = Number.parseInt((event as MessageEvent).data ?? '0', 10);
-      if (Number.isFinite(rawRevision) && rawRevision > longPollRevisionRef.current) {
-        longPollRevisionRef.current = rawRevision;
-      }
-      if (document.visibilityState !== 'visible') {
-        return;
-      }
-      const { dirty: isDirty, saving: isSaving, locking: isLocking } = interactionRef.current;
-      if (isDirty || isSaving || isLocking) {
-        return;
-      }
-      const activeCreds = credentialsRef.current;
-      refreshRef
-        .current(activeCreds, {
-          setBusy: false,
-          syncMine: Boolean(activeCreds),
-          suppressErrors: true
-        })
-        .catch(() => undefined);
-    });
-
-    source.onerror = () => {
-      if (!disposed) {
-        setLiveTransport('long_poll');
-        source.close();
-      }
-    };
-
-    return () => {
-      disposed = true;
-      source.close();
-    };
-  }, [slug]);
-
-  useEffect(() => {
-    if (!slug) {
-      setError(pick('Event slug missing', 'Відсутній ідентифікатор події'));
-      setLoading(false);
-      return;
-    }
-    longPollRevisionRef.current = 0;
-    refresh(credentials, { setBusy: true, syncMine: true }).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasOrganizerAccess, organizerToken, slug]);
-
-  useEffect(() => {
-    if (!slug) {
-      return;
-    }
-    if (liveTransportRef.current === 'sse') {
-      return;
-    }
-
-    let disposed = false;
-    let delayTimer: number | null = null;
-    let retryDelayMs = LONG_POLL_RETRY_BASE_DELAY_MS;
-    let timeoutMs = LONG_POLL_TIMEOUT_MS;
-    const abortController = new AbortController();
-
-    const setTransport = (mode: LiveSyncTransport) => {
-      setLiveTransport((current) => (current === mode ? current : mode));
-    };
-    const waitForDelay = (ms: number) =>
-      new Promise<void>((resolve) => {
-        delayTimer = window.setTimeout(() => {
-          delayTimer = null;
-          resolve();
-        }, ms);
-      });
-    const refreshQuietly = async () => {
-      if (document.visibilityState !== 'visible') {
-        return;
-      }
-      const { dirty: isDirty, saving: isSaving, locking: isLocking } = interactionRef.current;
-      if (isDirty || isSaving || isLocking) {
-        return;
-      }
-      const activeCreds = credentialsRef.current;
-      await refreshRef.current(activeCreds, {
-        setBusy: false,
-        syncMine: Boolean(activeCreds),
-        suppressErrors: true
-      });
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        refreshQuietly().catch(() => undefined);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    const runLongPollLoop = async () => {
-      while (!disposed) {
-        try {
-          if (liveTransportRef.current === 'sse' || liveTransportRef.current === 'manual') {
-            return;
-          }
-          if (document.visibilityState !== 'visible') {
-            await waitForDelay(LONG_POLL_IDLE_DELAY_MS);
-            continue;
-          }
-          const { dirty: isDirty, saving: isSaving, locking: isLocking } = interactionRef.current;
-          if (isDirty || isSaving || isLocking) {
-            await waitForDelay(LONG_POLL_IDLE_DELAY_MS);
-            continue;
-          }
-
-          setTransport('long_poll');
-          const response = await waitForEventUpdate(slug, {
-            timeoutMs,
-            sinceRevision: longPollRevisionRef.current,
-            signal: abortController.signal
-          });
-          if (disposed) {
-            return;
-          }
-          retryDelayMs = LONG_POLL_RETRY_BASE_DELAY_MS;
-          if (response.client_hint_timeout_ms && response.client_hint_timeout_ms > 0) {
-            timeoutMs = Math.min(LONG_POLL_MAX_TIMEOUT_MS, Math.max(LONG_POLL_MIN_TIMEOUT_MS, response.client_hint_timeout_ms));
-          }
-          if (response.client_hint_retry_ms && response.client_hint_retry_ms > 0) {
-            retryDelayMs = clampPollDelay(response.client_hint_retry_ms, LONG_POLL_RETRY_BASE_DELAY_MS);
-          }
-          if (Number.isFinite(response.revision) && response.revision > longPollRevisionRef.current) {
-            longPollRevisionRef.current = response.revision;
-          }
-          if (response.updated) {
-            await refreshQuietly();
-          } else {
-            const idleDelay = response.degraded_mode_recommended ? retryDelayMs : LONG_POLL_IDLE_DELAY_MS;
-            await waitForDelay(withJitter(idleDelay));
-          }
-        } catch (err) {
-          if (disposed) {
-            return;
-          }
-          if (err instanceof DOMException && err.name === 'AbortError') {
-            return;
-          }
-          if (
-            err instanceof ApiError &&
-            err.status === 503 &&
-            (err.details?.manual_refresh_required === true || err.message.toLowerCase().includes('temporarily disabled'))
-          ) {
-            setTransport('manual');
-            return;
-          }
-          setTransport('polling');
-          let retryDelay = retryDelayMs;
-          if (err instanceof ApiError && err.status === 429 && err.retryAfterMs && err.retryAfterMs > 0) {
-            retryDelay = clampPollDelay(err.retryAfterMs, retryDelayMs);
-          }
-          await waitForDelay(withJitter(retryDelay));
-          retryDelayMs = Math.min(LONG_POLL_RETRY_MAX_DELAY_MS, Math.round(retryDelayMs * 1.8));
-          continue;
-        }
-      }
-    };
-    runLongPollLoop().catch(() => undefined);
-
-    return () => {
-      disposed = true;
-      abortController.abort();
-      if (delayTimer !== null) {
-        window.clearTimeout(delayTimer);
-      }
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
-
-  useEffect(() => {
-    if (!slug || !credentials || !dirty || !view || view.event.is_locked) {
-      return;
-    }
-    const slotsKey = toSelectionKey([...selectedSlots], [...ifNeededSlots], [...cannotMakeSlots]);
-    const slotsChanged = slotsKey !== lastSynced.current.slotsKey;
-    const timezoneChanged = participantTimezone !== lastSynced.current.timezone;
-
-    if (!slotsChanged && !timezoneChanged) {
-      setDirty(false);
-      return;
-    }
-
-    const handle = window.setTimeout(async () => {
-      try {
-        setSaving(true);
-        const wasPreviouslyEmpty = lastSynced.current.slotsKey === '';
-        const payload = {
-          timezone: participantTimezone,
-          ...(credentials.editToken ? { edit_token: credentials.editToken } : {}),
-          slot_start_utc: [...selectedSlots].sort(),
-          if_needed_slot_start_utc: [...ifNeededSlots].sort(),
-          cannot_make_slot_start_utc: [...cannotMakeSlots].sort()
-        };
-        const response = await replaceAvailability(slug, credentials.participantId, payload);
-        lastSynced.current = { slotsKey, timezone: participantTimezone };
-        setDirty(false);
-        setHeatmap(response.heatmap);
-        const totalVotes = selectedSlots.size + ifNeededSlots.size + cannotMakeSlots.size;
-        const isFirstVote = wasPreviouslyEmpty && totalVotes > 0;
-        trackEvent('availability_submitted', {
-          poll_id: slug,
-          participant_type: view?.is_organizer_view ? 'organizer' : 'guest',
-          slots_selected: totalVotes,
-          is_first_vote: isFirstVote
-        });
-        if (isFirstVote && !firstVoteSavedTrackedRef.current) {
-          firstVoteSavedTrackedRef.current = true;
-          trackEvent('first_vote_saved', {
-            poll_id: slug,
-            slots_selected: totalVotes,
-          });
-        }
-        if (totalVotes > 0 && !voteCompletedTrackedRef.current) {
-          voteCompletedTrackedRef.current = true;
-          trackEvent('vote_completed', {
-            poll_id: slug,
-            slots_selected: totalVotes,
-          });
-        }
-        if (isFirstVote) {
-          const timeFromShareSec = Math.max(0, Math.round((Date.now() - new Date(view.event.created_at).getTime()) / 1000));
-          trackEvent('first_response', {
-            poll_id: slug,
-            time_from_share_sec: timeFromShareSec,
-          });
-        }
-        setShowSavedToast(true);
-      } catch (err) {
-        trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
-        const message = err instanceof Error ? err.message : '';
-        if (message.toLowerCase().includes('not found')) {
-          clearParticipantCredentials(slug);
-          setCredentials(null);
-          setRestoredParticipantAccess(false);
-          setSelectedSlots(new Set());
-          setIfNeededSlots(new Set());
-          setCannotMakeSlots(new Set());
-          setDirty(false);
-          setError(joinNameRequiredMessage);
-          refresh(null, { setBusy: false, syncMine: false, suppressErrors: true });
-          return;
-        }
-        setError(message || pick('Failed to save availability', 'Не вдалося зберегти доступність'));
-      } finally {
-        setSaving(false);
-      }
-    }, 450);
-
-    return () => window.clearTimeout(handle);
-  }, [slug, credentials, dirty, selectedSlots, ifNeededSlots, cannotMakeSlots, participantTimezone, view]);
-
-  async function ensureParticipant(): Promise<Credentials | null> {
-    if (credentials) {
-      return credentials;
-    }
-    if (!slug) {
-      return null;
-    }
-    const trimmedName = joinName.trim();
-    const organizerFallback = pick('Organizer', 'Організатор');
-    const shouldJoinAnonymous = Boolean(view?.event.anonymous_mode) && !view?.is_organizer_view;
-    const resolvedName = shouldJoinAnonymous ? '' : trimmedName || (view?.is_organizer_view ? organizerFallback : '');
-    if (!shouldJoinAnonymous && !resolvedName) {
-      setError(null);
-      setJoinNameError(true);
-      setJoinNotificationError(null);
-      setJoinPasscodeError(null);
-      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      window.setTimeout(() => joinNameRef.current?.focus(), 50);
-      return null;
-    }
-    const normalizedPasscode = joinPasscode.trim();
-    if (eventPasscodeRequired && normalizedPasscode === '') {
-      setError(null);
-      setJoinNameError(false);
-      setJoinNotificationError(null);
-      setJoinPasscodeError(pick('Enter the voting passcode before voting.', 'Введіть код доступу для голосування перед голосуванням.'));
-      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      window.setTimeout(() => joinPasscodeRef.current?.focus(), 50);
-      return null;
-    }
-    const normalizedNotificationEmail = joinNotificationEmail.trim().toLowerCase();
-    if (joinNotifyOnFinalize && normalizedNotificationEmail === '') {
-      setError(null);
-      setJoinNameError(false);
-      setJoinPasscodeError(null);
-      setJoinNotificationError(
-        pick(
-          'Enter an email to receive the final schedule notification.',
-          'Вкажіть email, щоб отримати сповіщення про фінальний розклад.'
-        )
-      );
-      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      window.setTimeout(() => joinEmailRef.current?.focus(), 50);
-      return null;
-    }
-    if (!shouldJoinAnonymous && !trimmedName && view?.is_organizer_view) {
-      setJoinName(organizerFallback);
-    }
-    const normalizedContact = contactDraft.trim();
-    const normalizedNote = noteDraft.trim();
-    if (view?.event.require_contact && normalizedContact === '') {
-      setJoinContactError(pick('Please add a contact detail.', 'Будь ласка, додайте контакт.'));
-      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return null;
-    }
-    if (view?.event.require_comment && normalizedNote === '') {
-      setJoinNoteError(pick('Please add a short note.', 'Будь ласка, додайте нотатку.'));
-      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      return null;
-    }
-    setJoinNameError(false);
-    setJoinPasscodeError(null);
-    setJoinNotificationError(null);
-    setJoinContactError(null);
-    setJoinNoteError(null);
-    setError(null);
-    try {
-      let turnstileToken: string | undefined;
-      try {
-        turnstileToken = await runJoinChallenge();
-      } catch (err) {
-        trackApiError('turnstile.join_event', err);
-        setError(pick('Security check failed. Please try again.', 'Перевірка безпеки не вдалася. Спробуйте ще раз.'));
-        return null;
-      }
-      const joined = await createParticipant(slug, {
-        name: resolvedName,
-        timezone: participantTimezone,
-        anonymous: shouldJoinAnonymous,
-        access_passcode: eventPasscodeRequired ? normalizedPasscode : undefined,
-        contact_value: normalizedContact || undefined,
-        organizer_note: normalizedNote || undefined,
-        turnstile_token: turnstileToken,
-        notification_email: joinNotifyOnFinalize ? normalizedNotificationEmail || undefined : undefined,
-        notify_on_finalize: joinNotifyOnFinalize && normalizedNotificationEmail !== ''
-      });
-      const newCreds = {
-        participantId: joined.participant.id,
-        editToken: joined.edit_token
-      };
-      saveParticipantCredentials(slug, newCreds);
-      setCredentials(newCreds);
-      setRestoredParticipantAccess(false);
-      if (view) {
-        const shareUrl = `${window.location.origin}/s/${view.event.slug}`;
-        saveParticipantEvent({
-          slug: view.event.slug,
-          title: view.event.title,
-          eventType: view.event.event_type,
-          shareUrl,
-          force: true
-        });
-        setParticipantEvents(loadParticipantEvents());
-      }
-      await refresh(newCreds, { setBusy: false, syncMine: true });
-      trackEvent('participant_joined', {
-        event_slug: slug,
-        anonymous: shouldJoinAnonymous,
-        event_type: view?.event.event_type || 'unknown'
-      });
-      return newCreds;
-    } catch (err) {
-      trackApiError('/api/events/:slug/participants', err);
-      const message = err instanceof Error ? err.message : pick('Failed to join event', 'Не вдалося приєднатися до події');
-      if (eventPasscodeRequired && message.toLowerCase().includes('access_passcode')) {
-        setJoinPasscodeError(pick('Incorrect voting passcode.', 'Неправильний код доступу для голосування.'));
-      } else {
-        setJoinPasscodeError(null);
-      }
-      setError(message);
-      return null;
-    }
-  }
-
   function onRemoveParticipantEvent(slug: string, titleText: string) {
     setConfirmDialog({
       title: pick('Remove from your list?', 'Видалити з вашого списку?'),
@@ -1301,7 +419,7 @@ export function EventPage() {
         setConfirmDialog(null);
         removeParticipantEvent(slug);
         trackEvent('participant_event_removed_local', { event_slug: slug });
-        setParticipantEvents(loadParticipantEvents());
+        refreshStoredEvents();
         const creds = credentials ?? loadParticipantCredentials(slug);
         if (!creds) {
           return;
@@ -1312,507 +430,6 @@ export function EventPage() {
       }
     });
   }
-
-  async function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {
-    const scrollBeforeVote = window.scrollY;
-    if (!credentials) {
-      const joined = await ensureParticipant();
-      if (!joined) {
-        return;
-      }
-      if (Math.abs(window.scrollY - scrollBeforeVote) > 1) {
-        window.scrollTo({ top: scrollBeforeVote });
-      }
-    }
-    if (!isOrganizerView && !voteStartedTrackedRef.current) {
-      voteStartedTrackedRef.current = true;
-      trackEvent('vote_started', {
-        poll_id: slug,
-        mode: view?.event.event_type || 'unknown',
-      });
-    }
-    if (nextState === 'available') {
-      setSelectedSlots((prev) => {
-        const next = new Set(prev);
-        next.add(slotStartUTC);
-        return next;
-      });
-      setIfNeededSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-      setCannotMakeSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-    } else if (nextState === 'if_needed') {
-      setIfNeededSlots((prev) => {
-        const next = new Set(prev);
-        next.add(slotStartUTC);
-        return next;
-      });
-      setSelectedSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-      setCannotMakeSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-    } else if (nextState === 'cannot_make') {
-      setCannotMakeSlots((prev) => {
-        const next = new Set(prev);
-        next.add(slotStartUTC);
-        return next;
-      });
-      setSelectedSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-      setIfNeededSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-    } else {
-      setSelectedSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-      setIfNeededSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-      setCannotMakeSlots((prev) => {
-        if (!prev.has(slotStartUTC)) {
-          return prev;
-        }
-        const next = new Set(prev);
-        next.delete(slotStartUTC);
-        return next;
-      });
-    }
-    setDirty(true);
-  }
-
-  async function onLock(finalSlots: string[] = lockSlots) {
-    if (!slug || !hasOrganizerAccess) {
-      return;
-    }
-    setError(null);
-    setLocking(true);
-    try {
-      const idempotencyKey = buildFinalizeIdempotencyKey(slug, finalSlots);
-      const isUpdatingLockedEvent = Boolean(view?.event.is_locked);
-      if (isUpdatingLockedEvent) {
-        await updateLockedEvent(slug, organizerToken || undefined, finalSlots, { idempotencyKey });
-      } else {
-        await lockEvent(slug, organizerToken || undefined, finalSlots, { idempotencyKey });
-      }
-      await refresh(credentials, { setBusy: true, syncMine: true });
-      if (isUpdatingLockedEvent) {
-        trackEvent('final_time_updated', {
-          poll_id: slug,
-          mode: view?.event.event_type || 'unknown',
-          responses_total: participantCount,
-        });
-      } else {
-        trackEvent('poll_completed', {
-          poll_id: slug,
-          mode: view?.event.event_type || 'unknown',
-          responses_total: participantCount,
-        });
-      }
-      setShowFinalizeMode(false);
-    } catch (err) {
-      trackApiError('/api/events/:slug/lock', err);
-      setError(
-        err instanceof Error
-          ? err.message
-          : view?.event.is_locked
-            ? pick('Failed to update final time', 'Не вдалося оновити фінальний час')
-            : pick('Failed to lock slot', 'Не вдалося зафіксувати слот')
-      );
-    } finally {
-      setLocking(false);
-    }
-  }
-
-  async function onChooseBestTimeSlot(slotStartUTC: string) {
-    if (!votingOpen || locking) {
-      return;
-    }
-    trackEvent('choose_top_slot_clicked', {
-      poll_id: slug,
-      slot_start_utc: slotStartUTC,
-    });
-    setLockSlots([slotStartUTC]);
-    await onLock([slotStartUTC]);
-  }
-
-  async function onExportResultsImage() {
-    if (!slug) {
-      return;
-    }
-    setResultsExportStatus('idle');
-    setExportingResultsImage(true);
-    try {
-      const blob = await fetchResultsImage(slug);
-      const filenameSafeSlug = (view?.event.slug || slug).replace(/[^a-zA-Z0-9_-]+/g, '-');
-      const objectURL = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectURL;
-      link.download = `${filenameSafeSlug}-results.png`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
-
-      trackEvent('image_exported', {
-        poll_id: slug,
-        result: 'success',
-        state: view?.event.is_locked ? 'locked' : 'open',
-        responses_total: participantCount
-      });
-      setResultsExportStatus('done');
-      window.setTimeout(() => setResultsExportStatus('idle'), 2200);
-    } catch (err) {
-      trackApiError('/api/events/:slug/results.png', err);
-      trackEvent('image_exported', {
-        poll_id: slug,
-        result: 'error',
-        state: view?.event.is_locked ? 'locked' : 'open'
-      });
-      setResultsExportStatus('error');
-    } finally {
-      setExportingResultsImage(false);
-    }
-  }
-
-  function trackShareByEmail() {
-    trackEvent('poll_shared', {
-      poll_id: slug,
-      share_method: 'email',
-      surface: 'organizer_header',
-      result: 'success',
-      variant: organizerSharePrimaryVariant
-    });
-    if (view?.event.is_locked) {
-      trackEvent('final_answer_shared', {
-        poll_id: slug,
-        share_method: 'email',
-      });
-    }
-  }
-
-  function onShareByEmail() {
-    trackShareByEmail();
-    window.location.assign(organizerEmailHref);
-  }
-
-  async function onCopyLink() {
-    const ok = await copyToClipboard(eventShareUrl);
-    setShareStatus(ok ? 'copied' : 'error');
-    trackEvent('poll_shared', {
-      poll_id: slug,
-      share_method: 'copy_link',
-      surface: 'organizer_header',
-      result: ok ? 'success' : 'error',
-      variant: organizerSharePrimaryVariant
-    });
-    if (ok && view?.event.is_locked) {
-      trackEvent('final_answer_shared', {
-        poll_id: slug,
-        share_method: 'copy_link',
-      });
-    }
-    window.setTimeout(() => setShareStatus('idle'), 1800);
-  }
-
-  async function onNativeShare() {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: view?.event.title || pick('whenwemeet.io event', 'подія whenwemeet.io'),
-          text: inviteText,
-          url: eventShareUrl
-        });
-        trackEvent('poll_shared', {
-          poll_id: slug,
-          share_method: 'native_share',
-          surface: 'organizer_header',
-          result: 'success',
-          variant: organizerSharePrimaryVariant
-        });
-        if (view?.event.is_locked) {
-          trackEvent('final_answer_shared', {
-            poll_id: slug,
-            share_method: 'native_share',
-          });
-        }
-        return;
-      } catch {
-        // user cancelled or share failed
-      }
-    }
-    await onCopyLink();
-  }
-
-  async function onOpenQR() {
-    setShowQR(true);
-    trackEvent('poll_shared', {
-      poll_id: slug,
-      share_method: 'qr_open',
-      surface: 'organizer_header',
-      result: 'success',
-      variant: organizerSharePrimaryVariant
-    });
-    if (qrDataUrl) {
-      return;
-    }
-    try {
-      const QRCode = (await import('qrcode')).default;
-      const dataUrl = await QRCode.toDataURL(eventShareUrl, {
-        margin: 1,
-        width: 280
-      });
-      setQrDataUrl(dataUrl);
-    } catch {
-      setQrDataUrl(null);
-    }
-  }
-
-  async function onOrganizerPrimaryShareAction() {
-    trackEvent('share_cta_variant_clicked', {
-      poll_id: slug,
-      surface: 'organizer_header',
-      variant: organizerSharePrimaryVariant
-    });
-    if (!view || !votingOpen || view.event.is_locked) {
-      await onNativeShare();
-      return;
-    }
-    if (organizerSharePrimaryVariant === 'copy_link' || organizerSharePrimaryVariant === 'share_event') {
-      await onCopyLink();
-      return;
-    }
-    await onNativeShare();
-  }
-
-  async function onSaveEventTitle() {
-    if (!slug || !view || !hasOrganizerAccess || savingEventTitle || view.event.is_locked) {
-      return;
-    }
-    const nextTitle = eventTitleDraft.trim();
-    if (!nextTitle) {
-      setEventTitleError(pick('Event name is required.', 'Потрібно вказати назву події.'));
-      return;
-    }
-    if (nextTitle === view.event.title) {
-      setEventTitleSaved(false);
-      setEventTitleError(null);
-      return;
-    }
-    setSavingEventTitle(true);
-    setEventTitleError(null);
-    setEventTitleSaved(false);
-    try {
-      const updated = await updateEvent(slug, {
-        title: nextTitle
-      }, organizerToken || undefined);
-      setView((prev) => (prev ? { ...prev, event: updated.event } : prev));
-      setEventTitleDraft(updated.event.title);
-      syncOrganizerEventSummary(updated.event);
-      setEventTitleSaved(true);
-    } catch (err) {
-      trackApiError('/api/events/:slug', err);
-      setEventTitleError(err instanceof Error ? err.message : pick('Failed to rename event.', 'Не вдалося перейменувати подію.'));
-    } finally {
-      setSavingEventTitle(false);
-    }
-  }
-
-  async function onRemoveOrganizerEvent(slugToRemove: string, titleText: string) {
-    setConfirmDialog({
-      title: pick('Delete event for everyone?', 'Видалити подію для всіх?'),
-      message: `${titleText}\n${pick('If you delete an event, the link stops working for everyone.', 'Якщо ви видалите подію, посилання перестане працювати для всіх.')}`,
-      confirmLabel: pick('Delete', 'Видалити'),
-      destructive: true,
-      onConfirm: async () => {
-        setConfirmDialog(null);
-        setError(null);
-        if (!hasOrganizerAccess) {
-          setError(pick('Failed to delete event', 'Не вдалося видалити подію'));
-          return;
-        }
-        setLoading(true);
-        try {
-          await deleteEvent(slugToRemove, organizerToken || undefined);
-          removeOrganizerEvent(slugToRemove);
-          removeParticipantEvent(slugToRemove);
-          clearOrganizerToken(slugToRemove);
-          trackEvent('event_deleted', { event_slug: slugToRemove });
-          setOrganizerEvents(loadOrganizerEvents());
-          setParticipantEvents(loadParticipantEvents());
-          if (slugToRemove === slug) {
-            navigate('/', { replace: true });
-          }
-        } catch (err) {
-          trackApiError('/api/events/:slug', err);
-          setError(err instanceof Error ? err.message : pick('Failed to delete event', 'Не вдалося видалити подію'));
-        } finally {
-          setLoading(false);
-        }
-      }
-    });
-  }
-
-  async function onDuplicate(source: 'organizer' | 'participant') {
-    if (!slug || duplicatingFrom !== 'idle') {
-      return;
-    }
-    setDuplicatingFrom(source);
-    setError(null);
-    try {
-      const duplicated = await duplicateEvent(slug, { organizer_token: organizerToken || undefined });
-      if (duplicated.organizer_token) {
-        saveOrganizerToken(duplicated.slug, duplicated.organizer_token);
-      } else {
-        saveOrganizerAccessHint(duplicated.slug);
-      }
-      const shareUrl = `${window.location.origin}/s/${duplicated.slug}`;
-      saveOrganizerEvent({
-        slug: duplicated.slug,
-        title: duplicated.event.title,
-        eventType: duplicated.event.event_type,
-        shareUrl,
-        createdAt: duplicated.event.created_at
-      });
-      setOrganizerEvents(loadOrganizerEvents());
-      trackEvent('poll_duplicated', {
-        poll_id: slug,
-        new_poll_id: duplicated.slug,
-        source
-      });
-      navigate(`/e/${duplicated.slug}`);
-    } catch (err) {
-      trackApiError('/api/events/:slug/duplicate', err);
-      setError(err instanceof Error ? err.message : pick('Failed to duplicate event', 'Не вдалося дублювати подію'));
-    } finally {
-      setDuplicatingFrom('idle');
-    }
-  }
-
-  async function onSaveReminderConfig() {
-    if (!slug || !hasOrganizerAccess) {
-      return;
-    }
-    const parsedDeadline = new Date(reminderDeadlineInput);
-    if (Number.isNaN(parsedDeadline.getTime())) {
-      setError(pick('Reminder deadline is required.', 'Потрібно вказати дедлайн нагадування.'));
-      return;
-    }
-    setSavingReminderConfig(true);
-    setError(null);
-    try {
-      const status = await updateReminderConfig(slug, {
-        organizer_token: organizerToken || undefined,
-        deadline_utc: parsedDeadline.toISOString(),
-        cadence: 'daily',
-        enabled: true
-      });
-      setReminderStatus(status);
-    } catch (err) {
-      trackApiError('/api/events/:slug/reminders', err);
-      setError(err instanceof Error ? err.message : pick('Failed to save reminders.', 'Не вдалося зберегти нагадування.'));
-    } finally {
-      setSavingReminderConfig(false);
-    }
-  }
-
-  async function onSendReminder() {
-    if (!slug || !hasOrganizerAccess) {
-      return;
-    }
-    setSendingReminderNudge(true);
-    setError(null);
-    try {
-      const sendResult = await sendReminderNudge(slug, organizerToken || undefined);
-      trackEvent('reminder_sent', {
-        poll_id: slug,
-        non_respondents_notified: sendResult.non_respondents_notified
-      });
-      const status = await getReminderStatus(slug, organizerToken || undefined);
-      setReminderStatus(status);
-    } catch (err) {
-      trackApiError('/api/events/:slug/reminders/send', err);
-      setError(err instanceof Error ? err.message : pick('Failed to send reminder.', 'Не вдалося надіслати нагадування.'));
-    } finally {
-      setSendingReminderNudge(false);
-    }
-  }
-
-  const closeShareSheet = useCallback(() => {
-    setShowShareSheet(false);
-  }, []);
-
-  const closeQR = useCallback(() => {
-    setShowQR(false);
-  }, []);
-
-  useDialogA11y(showShareSheet, shareDialogRef, closeShareSheet, {
-    initialFocusRef: shareDialogCloseRef
-  });
-
-  useDialogA11y(showQR, qrDialogRef, closeQR, {
-    initialFocusRef: qrDialogCloseRef
-  });
-
-  useEffect(() => {
-    if (!isParticipantView || credentials) {
-      return;
-    }
-    if (shouldHideJoinNameField) {
-      if (eventPasscodeRequired && joinPasscodeRef.current && document.activeElement === document.body) {
-        joinPasscodeRef.current.focus();
-      }
-      return;
-    }
-    if (joinNameRef.current && document.activeElement === document.body) {
-      joinNameRef.current.focus();
-    }
-  }, [credentials, eventPasscodeRequired, isParticipantView, shouldHideJoinNameField]);
 
   useEffect(() => {
     if (!isOrganizerView || !view || view.event.is_locked) {
@@ -1917,8 +534,7 @@ export function EventPage() {
                     return;
                   }
                   purgeStoredEvent(slug);
-                  setOrganizerEvents(loadOrganizerEvents());
-                  setParticipantEvents(loadParticipantEvents());
+                  refreshStoredEvents();
                 }}
                 className="inline-flex h-10 items-center rounded-lg bg-accent px-4 text-sm font-semibold text-white"
               >
@@ -1942,8 +558,7 @@ export function EventPage() {
                   return;
                 }
                 purgeStoredEvent(slug);
-                setOrganizerEvents(loadOrganizerEvents());
-                setParticipantEvents(loadParticipantEvents());
+                refreshStoredEvents();
               }}
               className="text-accent underline"
             >
@@ -1959,9 +574,9 @@ export function EventPage() {
     return null;
   }
 
-  const participantCount = view.participant_count ?? view.participants.length;
+  const participantCount = earlyParticipantCount;
   const participationTier = participantCount >= 1 ? pick('High participation', 'Висока участь') : pick('Low participation', 'Низька участь');
-  const votingOpen = !view.event.is_locked;
+  const votingOpen = earlyVotingOpen;
   const countMap = new Map(heatmap.map((slot) => [slot.slot_start_utc, slot]));
   const slotVotes = view.slot_votes || {};
   const lockedSlotStartUTCList =
@@ -1974,22 +589,9 @@ export function EventPage() {
   const finalSlotLabels = lockedSlotStartUTCList.map((slotStartUTC) =>
     `${formatSlotRange(slotStartUTC, view.event.slot_duration_minutes, participantTimezone, locale)} (${participantTimezone})`
   );
-  const eventShareUrl = new URL(`/s/${slug}`, window.location.origin).toString();
-  const inviteText = buildInviteText(view.event.title, eventShareUrl, {
-    inviteTitle: pick('whenwemeet.io invite', 'запрошення whenwemeet.io'),
-    eventLabel: pick('Event', 'Подія'),
-    linkLabel: pick('Link', 'Посилання'),
-    noAccount: pick('No account needed.', 'Без облікового запису.'),
-    summaryLabel: view.event.is_locked ? pick('Final answer', 'Остаточна відповідь') : undefined,
-    summaryItems: view.event.is_locked && finalSlotLabels.length > 0 ? finalSlotLabels : undefined,
-    summaryEmpty:
-      view.event.is_locked && finalSlotLabels.length === 0
-        ? pick('Event finalized without a single locked time.', 'Подію завершено без зафіксованого фінального часу.')
-        : undefined
-  });
-  const emailSubject = `${pick('Availability event', 'Подія доступності')}: ${view.event.title}`;
-  const emailBody = inviteText;
-  const organizerEmailHref = `mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+  const eventShareUrl = earlyEventShareUrl;
+  const inviteText = earlyInviteText;
+  const organizerEmailHref = earlyOrganizerEmailHref;
   const googleAddCalendarURL = primaryLockedSlotStartUTC
     ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone)
     : null;
@@ -2226,61 +828,6 @@ export function EventPage() {
       {joinPasscodeError && <p className="mt-2 text-xs text-rose-700">{joinPasscodeError}</p>}
     </div>
   ) : null;
-
-  async function onSaveName() {
-    if (!slug || !credentials) {
-      return;
-    }
-    const trimmed = nameDraft.trim();
-    if (!trimmed) {
-      setNameSaveError(pick('Name cannot be empty.', "Ім'я не може бути порожнім."));
-      return;
-    }
-    if (trimmed === (currentParticipant?.name?.trim() || '')) {
-      setEditingName(false);
-      setNameSaveError(null);
-      return;
-    }
-    try {
-      setSavingName(true);
-      setNameSaveError(null);
-      const updated = await updateParticipant(slug, credentials.participantId, {
-        name: trimmed,
-        ...(credentials.editToken ? { edit_token: credentials.editToken } : {})
-      });
-      setView((prev) => {
-        if (!prev) {
-          return prev;
-        }
-        const participants = prev.participants ?? [];
-        return {
-          ...prev,
-          participants: participants.map((participant) =>
-            participant.id === updated.participant.id
-              ? { ...participant, name: updated.participant.name, anonymous: false }
-              : participant
-          ),
-          slot_votes: Object.fromEntries(
-            Object.entries(prev.slot_votes || {}).map(([slotStartUTC, voters]) => [
-              slotStartUTC,
-              voters.map((voter) =>
-                voter.participant_id === updated.participant.id
-                  ? { ...voter, name: updated.participant.name, anonymous: false }
-                  : voter
-              )
-            ])
-          )
-        };
-      });
-      setEditingName(false);
-      trackEvent('participant_name_updated', { event_slug: slug });
-    } catch (err) {
-      trackApiError('/api/events/:slug/participants/:participant_id', err);
-      setNameSaveError(err instanceof Error ? err.message : pick('Failed to update name.', "Не вдалося оновити ім'я."));
-    } finally {
-      setSavingName(false);
-    }
-  }
 
   const organizerEventsPanel =
     isOrganizerView && !view.event.is_locked && organizerEvents.length > 0 ? (
