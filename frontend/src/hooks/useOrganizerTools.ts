@@ -50,7 +50,7 @@ export interface OrganizerToolsDeps {
     title: string; message: string; confirmLabel?: string; destructive?: boolean;
     onConfirm: () => void;
   } | null>>;
-  refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }) => Promise<void>;
+  refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }) => Promise<unknown>;
   syncOrganizerEventSummary: (event: EventView['event']) => void;
   refreshStoredEvents: () => void;
   navigate: (path: string, opts?: { replace?: boolean }) => void;

@@ -27,7 +27,7 @@ export interface VotingDeps {
   setError: (error: string | null) => void;
   setCredentials: React.Dispatch<React.SetStateAction<Credentials | null>>;
   setRestoredParticipantAccess: React.Dispatch<React.SetStateAction<boolean>>;
-  refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }) => Promise<void>;
+  refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }) => Promise<unknown>;
   ensureParticipant: () => Promise<Credentials | null>;
   lastSynced: React.MutableRefObject<{ slotsKey: string; timezone: string }>;
 }

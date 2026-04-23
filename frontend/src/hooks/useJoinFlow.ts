@@ -24,7 +24,7 @@ export interface JoinFlowDeps {
   setError: (error: string | null) => void;
   setCredentials: React.Dispatch<React.SetStateAction<Credentials | null>>;
   setRestoredParticipantAccess: React.Dispatch<React.SetStateAction<boolean>>;
-  refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean }) => Promise<void>;
+  refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean }) => Promise<unknown>;
   refreshStoredEvents: () => void;
   runJoinChallenge: () => Promise<string | undefined>;
 }
@@ -35,9 +35,6 @@ export function useJoinFlow(deps: JoinFlowDeps) {
 
   const [joinName, setJoinName] = useState('');
   const [joinNameError, setJoinNameError] = useState(false);
-  const [joinNotificationEmail, setJoinNotificationEmail] = useState('');
-  const [joinNotifyOnFinalize, setJoinNotifyOnFinalize] = useState(false);
-  const [joinNotificationError, setJoinNotificationError] = useState<string | null>(null);
   const [joinPasscode, setJoinPasscode] = useState('');
   const [joinPasscodeError, setJoinPasscodeError] = useState<string | null>(null);
   const [joinContactError, setJoinContactError] = useState<string | null>(null);
@@ -45,7 +42,6 @@ export function useJoinFlow(deps: JoinFlowDeps) {
 
   const joinSectionRef = useRef<HTMLElement | null>(null);
   const joinNameRef = useRef<HTMLInputElement | null>(null);
-  const joinEmailRef = useRef<HTMLInputElement | null>(null);
   const joinPasscodeRef = useRef<HTMLInputElement | null>(null);
 
   // Clear name error when anonymous mode toggled
@@ -99,7 +95,6 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     if (!shouldJoinAnonymous && !resolvedName) {
       setError(null);
       setJoinNameError(true);
-      setJoinNotificationError(null);
       setJoinPasscodeError(null);
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => joinNameRef.current?.focus(), 50);
@@ -109,25 +104,9 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     if (eventPasscodeRequired && normalizedPasscode === '') {
       setError(null);
       setJoinNameError(false);
-      setJoinNotificationError(null);
       setJoinPasscodeError(pick('Enter the voting passcode before voting.', 'Введіть код доступу для голосування перед голосуванням.'));
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.setTimeout(() => joinPasscodeRef.current?.focus(), 50);
-      return null;
-    }
-    const normalizedNotificationEmail = joinNotificationEmail.trim().toLowerCase();
-    if (joinNotifyOnFinalize && normalizedNotificationEmail === '') {
-      setError(null);
-      setJoinNameError(false);
-      setJoinPasscodeError(null);
-      setJoinNotificationError(
-        pick(
-          'Enter an email to receive the final schedule notification.',
-          'Вкажіть email, щоб отримати сповіщення про фінальний розклад.'
-        )
-      );
-      joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      window.setTimeout(() => joinEmailRef.current?.focus(), 50);
       return null;
     }
     if (!shouldJoinAnonymous && !trimmedName && isOrganizerView) {
@@ -147,7 +126,6 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     }
     setJoinNameError(false);
     setJoinPasscodeError(null);
-    setJoinNotificationError(null);
     setJoinContactError(null);
     setJoinNoteError(null);
     setError(null);
@@ -168,8 +146,6 @@ export function useJoinFlow(deps: JoinFlowDeps) {
         contact_value: normalizedContact || undefined,
         organizer_note: normalizedNote || undefined,
         turnstile_token: turnstileToken,
-        notification_email: joinNotifyOnFinalize ? normalizedNotificationEmail || undefined : undefined,
-        notify_on_finalize: joinNotifyOnFinalize && normalizedNotificationEmail !== ''
       });
       const newCreds = {
         participantId: joined.participant.id,
@@ -207,21 +183,17 @@ export function useJoinFlow(deps: JoinFlowDeps) {
       setError(message);
       return null;
     }
-  }, [joinName, joinPasscode, joinNotificationEmail, joinNotifyOnFinalize]);
+  }, [joinName, joinPasscode]);
 
   return {
     joinName, setJoinName,
     joinNameError, setJoinNameError,
-    joinNotificationEmail, setJoinNotificationEmail,
-    joinNotifyOnFinalize, setJoinNotifyOnFinalize,
-    joinNotificationError, setJoinNotificationError,
     joinPasscode, setJoinPasscode,
     joinPasscodeError, setJoinPasscodeError,
     joinContactError, setJoinContactError,
     joinNoteError, setJoinNoteError,
     joinSectionRef,
     joinNameRef,
-    joinEmailRef,
     joinPasscodeRef,
     ensureParticipant,
   };

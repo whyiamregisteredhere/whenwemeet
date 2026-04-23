@@ -58,7 +58,18 @@ function AppRoutes() {
         Skip to main content
       </a>
       <AnalyticsTracker />
-      <Suspense fallback={<main id="main-content" className="min-h-screen bg-canvas" />}>
+      <Suspense fallback={
+        <main id="main-content" className="min-h-screen bg-canvas">
+          <div className="mx-auto max-w-2xl px-4 pt-16">
+            <div className="animate-pulse space-y-4">
+              <div className="h-8 w-48 rounded-lg bg-slate-200" />
+              <div className="h-4 w-full rounded bg-slate-200" />
+              <div className="h-4 w-3/4 rounded bg-slate-200" />
+              <div className="mt-6 h-64 rounded-2xl bg-slate-200" />
+            </div>
+          </div>
+        </main>
+      }>
         <Routes>
           <Route path="/" element={<CreateEventPage />} />
           <Route path="/why-whenwemeet" element={<WhyWhenWeMeetPage />} />

@@ -208,8 +208,6 @@ export type CreateParticipantPayload = {
   turnstile_token?: string;
   contact_value?: string;
   organizer_note?: string;
-  notification_email?: string;
-  notify_on_finalize?: boolean;
 };
 
 export type CreateParticipantResponse = {
