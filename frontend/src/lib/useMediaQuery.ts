@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 
+/** Shared breakpoint — keep in sync with tailwind.config.ts `screens.compact` */
+export const COMPACT_BREAKPOINT = 900;
+export const COMPACT_QUERY = `(max-width: ${COMPACT_BREAKPOINT}px)`;
+
 function getInitialMatch(query: string): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;

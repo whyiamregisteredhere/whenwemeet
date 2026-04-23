@@ -319,7 +319,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       {showOnboarding && !isReadOnly && !isEventLocked && (
         <div className="mb-3 flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
           <span className="mt-0.5 text-base">💡</span>
-          <div className="flex-1 text-[12px] text-sky-900">
+          <div className="flex-1 text-xs text-sky-900">
             {compactChrome
               ? pick(
                   'Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can\'t make → clear. Swipe left/right to switch days.',
@@ -333,7 +333,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           <button
             type="button"
             onClick={() => { setShowOnboarding(false); markOnboardingSeen(); }}
-            className="shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+            className="shrink-0 rounded-md px-2 py-1 text-2xs font-semibold text-sky-700 hover:bg-sky-100"
           >
             {pick('Got it', 'Зрозуміло')}
           </button>
@@ -341,7 +341,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       )}
       {showContextMeta &&
         (compactChrome ? (
-          <div className="mb-3 flex flex-wrap gap-2 text-[11px] text-slate-700">
+          <div className="mb-3 flex flex-wrap gap-2 text-2xs text-slate-700">
             <span className="inline-flex items-center rounded-full border border-emerald-100 bg-canvas/60 px-2 py-1">
               {pick('Times shown in', 'Час показано в')}: {participantTimezone}
             </span>
@@ -364,7 +364,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           </div>
         ))}
       {!compactChrome && (
-        <div className="mb-3 flex flex-wrap gap-2 text-[11px]">
+        <div className="mb-3 flex flex-wrap gap-2 text-2xs">
           {!isReadOnly && (
             <>
               <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
@@ -394,7 +394,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
             {pick('Darker means more people available', 'Темніше = більше людей можуть')}
           </span>
           <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
-            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[9px] text-slate-500">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-micro text-slate-500">
               P
             </span>
             {pick('P = number of people who can make it', 'P = кількість людей, які можуть')}
@@ -417,7 +417,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
             stickyVoteBrush ? 'sticky top-2 z-20 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-canvas/80' : ''
           }`}
         >
-          <p className="text-[11px] font-semibold text-slate-700">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
+          <p className="text-2xs font-semibold text-slate-700">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
           <div className="mt-2 inline-flex w-full max-w-xs rounded-lg border border-emerald-200 bg-white p-1">
             <button
               type="button"
@@ -453,18 +453,18 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       )}
       {!compactChrome && (
         <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/70 px-2 py-2">
-          <p className="mb-1 text-[11px] font-semibold text-slate-600">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
+          <p className="mb-1 text-2xs font-semibold text-slate-600">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
           {focusMode === 'best' && maxScore > 0 && (
-            <p className="mb-2 text-[11px] text-slate-500">
+            <p className="mb-2 text-2xs text-slate-500">
               {pick('Best-only mode highlights slots with stronger consensus.', 'Режим "лише найкращі" підсвічує слоти з кращим консенсусом.')}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             {legendCounts.map((count) => (
-              <span key={count} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600">
+              <span key={count} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-2xs text-slate-600">
                 <span className="h-3 w-3 rounded-sm border border-emerald-200" style={{ backgroundColor: legendColorForCount(count) }} />
                 <span className="inline-flex items-center gap-1">
-                  <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-slate-300 text-[8px] text-slate-500">P</span>
+                  <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-slate-300 text-micro text-slate-500">P</span>
                   {count}/{participantCount || 0}
                 </span>
               </span>
@@ -478,7 +478,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
         <div>
           {!isReadOnly && !isEventLocked && (
             <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
-              <p className="text-[11px] text-slate-600">
+              <p className="text-2xs text-slate-600">
                 {allowIfNeeded
                   ? pick(
                       'Tap a slot to cycle: ✓ Can make → ~ If needed → × Can\'t make → clear',
@@ -569,7 +569,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
             <button
               type="button"
               onClick={() => setUseAltPalette((v) => { const next = !v; saveAltPalette(next); return next; })}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-[11px] text-slate-700"
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-2xs text-slate-700"
               aria-label={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
             >
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: useAltPalette ? 'hsl(172 78% 55%)' : 'linear-gradient(135deg, #2d64b4, #e88c30)' }} />
@@ -656,12 +656,12 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 >
                   <span className="flex flex-col">
                     <span className="text-sm font-medium text-ink">{localLabel}</span>
-                    {(() => { const dtz = formatDualTz(slotStartUTC); return dtz ? <span className="text-[10px] text-slate-500">{pick('Event tz', 'Час події')}: {dtz}</span> : null; })()}
+                    {(() => { const dtz = formatDualTz(slotStartUTC); return dtz ? <span className="text-3xs text-slate-500">{pick('Event tz', 'Час події')}: {dtz}</span> : null; })()}
                   </span>
                   <span className="flex items-center gap-2">
                     {stateIcon}
                     <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${countClass}`} title={pick('People who can make it', 'Людей, які можуть')}>
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-[8px] font-semibold leading-none">
+                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-micro font-semibold leading-none">
                         P
                       </span>
                       {counts.available}
@@ -684,7 +684,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
         >
           <div role="presentation" />
           {grid.days.map((day) => (
-            <div key={day.key} role="columnheader" className="rounded-md bg-soft px-1 py-1 text-center text-[10px] font-semibold text-ink sm:text-xs">
+            <div key={day.key} role="columnheader" className="rounded-md bg-soft px-1 py-1 text-center text-3xs font-semibold text-ink sm:text-xs">
               {day.label}
             </div>
           ))}
@@ -697,7 +697,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
 
             return (
               <Fragment key={`row-${row.key}`}>
-                <div role="rowheader" className="flex items-center justify-end pr-1 text-[10px] font-medium text-slate-500 sm:text-xs">{localLabel}</div>
+                <div role="rowheader" className="flex items-center justify-end pr-1 text-3xs font-medium text-slate-500 sm:text-xs">{localLabel}</div>
                 {grid.days.map((day, colIndex) => {
                   const slotStartUTC = matrix[`${day.key}|${row.key}`];
                   if (!slotStartUTC) {
@@ -789,19 +789,19 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   >
                     <span style={{ minHeight: 16, display: 'block', height: 16, lineHeight: '16px', width: '100%' }}>
                       {selectedState === 'available' && !locked ? (
-                        <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-teal-900">✓</span>
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-3xs font-bold text-teal-900">✓</span>
                       ) : selectedState === 'if_needed' && !locked ? (
-                        <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-amber-700">~</span>
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-3xs font-bold text-amber-700">~</span>
                       ) : selectedState === 'cannot_make' && !locked ? (
-                        <span className="pointer-events-none absolute left-1 top-0.5 text-[10px] font-bold text-rose-700">×</span>
+                        <span className="pointer-events-none absolute left-1 top-0.5 text-3xs font-bold text-rose-700">×</span>
                       ) : null}
                     </span>
-                    <span className={`pointer-events-none block text-[10px] font-semibold ${countClass}`} style={{ minHeight: 16, lineHeight: '16px' }}>
+                    <span className={`pointer-events-none block text-3xs font-semibold ${countClass}`} style={{ minHeight: 16, lineHeight: '16px' }}>
                       {isDimmed ? (
                         '·'
                       ) : (
                         <span className="inline-flex items-center gap-1">
-                          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-current text-[7px] font-semibold leading-none">
+                          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-current text-micro font-semibold leading-none">
                             P
                           </span>
                           {counts.available}
@@ -809,7 +809,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       )}
                     </span>
                     {dualTzLabel && !isDimmed && (
-                      <span className="pointer-events-none block text-[7px] leading-tight text-slate-500">{dualTzLabel}</span>
+                      <span className="pointer-events-none block text-micro leading-tight text-slate-500">{dualTzLabel}</span>
                     )}
                   </button>
                 );

@@ -29,7 +29,7 @@ import { usePageMetadata } from '../lib/metadata';
 import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone-detect';
 import { useTurnstile } from '../lib/useTurnstile';
-import { useMediaQuery } from '../lib/useMediaQuery';
+import { useMediaQuery, COMPACT_QUERY } from '../lib/useMediaQuery';
 import type {
   EventView,
   ReminderStatus
@@ -65,7 +65,7 @@ export function EventPage() {
   const initialTimezoneDetection = useMemo(() => detectTimezone(), []);
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
-  const isCompactLayout = useMediaQuery('(max-width: 900px)');
+  const isCompactLayout = useMediaQuery(COMPACT_QUERY);
 
   const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
@@ -795,7 +795,7 @@ export function EventPage() {
           joinNotifyOnFinalize ? 'border-emerald-200' : 'border-slate-200 bg-slate-100 text-slate-500'
         }`}
       />
-      <p className="mt-1 text-[11px] text-slate-600">
+      <p className="mt-1 text-2xs text-slate-600">
         {pick(
           'You will receive finalized time details with Google/Outlook/ICS links.',
           'Ви отримаєте деталі фінального часу з посиланнями Google/Outlook/ICS.'
@@ -825,7 +825,7 @@ export function EventPage() {
           }`}
         />
       </label>
-      <p className="mt-1 text-[11px] text-slate-600">
+      <p className="mt-1 text-2xs text-slate-600">
         {pick('Required before the first vote.', 'Потрібно перед першим голосом.')}
       </p>
       {joinPasscodeError && <p className="mt-2 text-xs text-rose-700">{joinPasscodeError}</p>}
@@ -1075,7 +1075,7 @@ export function EventPage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                 {pick('Grid key', 'Пояснення сітки')}
               </p>
-              <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+              <div className="mt-2 flex flex-wrap gap-2 text-2xs">
                 <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-slate-700">
                   <span className="h-2.5 w-2.5 rounded-sm bg-teal-500" />
                   {pick('You selected', 'Ви обрали')}
@@ -1114,7 +1114,7 @@ export function EventPage() {
           <p className="max-w-[22ch] text-[28px] font-semibold leading-[1.05] tracking-[-0.03em] text-ink">{finalSlotLabels[0]}</p>
           {finalSlotLabels.length > 1 && (
             <div className="space-y-1 rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+              <p className="text-2xs font-semibold uppercase tracking-wide text-slate-600">
                 {pick('Also locked', 'Також зафіксовано')}
               </p>
               {finalSlotLabels.slice(1).map((label) => (
@@ -1692,7 +1692,7 @@ export function EventPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Reminders', 'Нагадування')}</p>
                 <span
-                  className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex rounded-full border px-2 py-0.5 text-2xs font-semibold ${
                     reminderStatus?.status === 'overdue'
                       ? 'border-rose-300 bg-rose-50 text-rose-700'
                       : reminderStatus?.status === 'due_soon'
@@ -1758,7 +1758,7 @@ export function EventPage() {
                 <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Participant details', 'Дані учасників')}</p>
-                    <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-2xs font-semibold text-emerald-700">
                       {participantCount}
                     </span>
                   </div>
@@ -1802,7 +1802,7 @@ export function EventPage() {
       <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
         {pick('Slot voters', 'Голоси по слотах')}
       </summary>
-      <p className="mt-2 text-[11px] text-slate-500">
+      <p className="mt-2 text-2xs text-slate-500">
         {pick('Names update live as people vote.', 'Імена оновлюються наживо, коли люди голосують.')}
       </p>
       <DeferredMount
@@ -1821,10 +1821,10 @@ export function EventPage() {
             const voters = slotVotes[slot.slot_start_utc] || [];
             return (
               <div key={slot.slot_start_utc} className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
-                <p className="text-[11px] font-semibold text-slate-700">
+                <p className="text-2xs font-semibold text-slate-700">
                   {formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
                 </p>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-2xs text-slate-500">
                   {pick('Voters', 'Голосів')}: {voters.length}
                 </p>
                 {voters.length > 0 ? (
@@ -1832,14 +1832,14 @@ export function EventPage() {
                     {voters.map((voter) => (
                       <span
                         key={`${slot.slot_start_utc}-${voter.participant_id}`}
-                        className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-800"
+                        className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-2xs text-emerald-800"
                       >
                         {voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name}
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-2 text-[11px] text-slate-400">{pick('No votes yet', 'Ще немає голосів')}</p>
+                  <p className="mt-2 text-2xs text-slate-400">{pick('No votes yet', 'Ще немає голосів')}</p>
                 )}
               </div>
             );
@@ -1855,7 +1855,7 @@ export function EventPage() {
         <header
           className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-2xs font-semibold uppercase tracking-[0.1em] text-slate-500">
             <Link to="/" className="no-underline text-slate-500">
               whenwemeet.io
             </Link>
@@ -1907,7 +1907,7 @@ export function EventPage() {
                 >
                   {view.event.title}
                 </h1>
-                <div className="mt-1 flex flex-wrap gap-2 text-[11px] font-medium text-slate-700">
+                <div className="mt-1 flex flex-wrap gap-2 text-2xs font-medium text-slate-700">
                   {isOrganizerView && !isOrganizerDesktopLayout && (
                     <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2.5 py-1">
                       {pick('Event timezone', 'Часовий пояс події')}: {view.event.event_timezone}
@@ -2069,7 +2069,7 @@ export function EventPage() {
                                 placeholder={pick('Email, WhatsApp, phone', 'Email, WhatsApp, телефон')}
                               />
                               {contactDraft.trim() && /email/i.test(view.event.contact_label || '') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactDraft.trim()) && (
-                                <p className="text-[11px] text-amber-600">{pick('This doesn\'t look like a valid email address', 'Це не схоже на правильну email-адресу')}</p>
+                                <p className="text-2xs text-amber-600">{pick('This doesn\'t look like a valid email address', 'Це не схоже на правильну email-адресу')}</p>
                               )}
                             </label>
                           )}
@@ -2190,7 +2190,7 @@ export function EventPage() {
                         {pick('Best time spots', 'Найкращі часові слоти')}
                       </p>
                       {organizerConsensusSlots.length > 0 && (
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-2xs font-semibold text-emerald-800">
                           {pick('Top 3 time spots', 'Топ-3 часові слоти')}
                         </span>
                       )}
@@ -2227,15 +2227,15 @@ export function EventPage() {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                                <p className="text-3xs font-semibold uppercase tracking-wide text-emerald-700">
                                   {index === 0
                                     ? pick('Best overall', 'Найкращий загалом')
                                     : index === 1
                                       ? pick('Best for most people', 'Найкраще для більшості')
                                       : pick('Least risky', 'Найменший ризик')}
                                 </p>
-                                <p className="text-[12px] font-semibold text-slate-800">{slot.slotLabel}</p>
-                                <p className="mt-1 text-[11px] text-slate-500">
+                                <p className="text-xs font-semibold text-slate-800">{slot.slotLabel}</p>
+                                <p className="mt-1 text-2xs text-slate-500">
                                   {slot.tier === 3
                                     ? pick('All can', 'Усі можуть')
                                     : slot.tier === 2
@@ -2244,10 +2244,10 @@ export function EventPage() {
                                 </p>
                               </div>
                               <div className="flex flex-col items-end gap-1">
-                                <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700" title={pick('Fit = (can make + half of if-needed) ÷ total participants', 'Підходить = (можуть + половина якщо потрібно) ÷ всього учасників')}>
+                                <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-3xs font-semibold text-emerald-700" title={pick('Fit = (can make + half of if-needed) ÷ total participants', 'Підходить = (можуть + половина якщо потрібно) ÷ всього учасників')}>
                                   {pick('Fit', 'Підходить')}: {slot.fitPercent}%
                                 </span>
-                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-3xs font-semibold text-slate-700">
                                   {slot.confidenceLabel}
                                 </span>
                               </div>
@@ -2258,11 +2258,11 @@ export function EventPage() {
                                 style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
                               />
                             </div>
-                            <p className="mt-2 text-[11px] text-slate-600">
+                            <p className="mt-2 text-2xs text-slate-600">
                               {pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}:{' '}
                               {slot.cannotMake}
                             </p>
-                            <p className="mt-1 text-[11px] text-slate-500" title={pick('Risk = percentage of participants who cannot make this time', 'Ризик = відсоток учасників, які не можуть у цей час')}>
+                            <p className="mt-1 text-2xs text-slate-500" title={pick('Risk = percentage of participants who cannot make this time', 'Ризик = відсоток учасників, які не можуть у цей час')}>
                               {pick('Risk', 'Ризик')}: {slot.riskPercent}%
                             </p>
                             {votingOpen && (
@@ -2270,7 +2270,7 @@ export function EventPage() {
                                 type="button"
                                 onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
                                 disabled={locking}
-                                className="mt-2 inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-[11px] font-semibold text-emerald-800 disabled:opacity-50"
+                                className="mt-2 inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
                               >
                                 {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
                               </button>
@@ -2388,7 +2388,7 @@ export function EventPage() {
 	                            placeholder={pick('Email, WhatsApp, phone', 'Email, WhatsApp, телефон')}
 	                          />
 	                          {contactDraft.trim() && /email/i.test(view.event.contact_label || '') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactDraft.trim()) && (
-	                            <p className="text-[11px] text-amber-600">{pick('This doesn\'t look like a valid email address', 'Це не схоже на правильну email-адресу')}</p>
+	                            <p className="text-2xs text-amber-600">{pick('This doesn\'t look like a valid email address', 'Це не схоже на правильну email-адресу')}</p>
 	                          )}
 	                        </label>
 	                      )}
@@ -2506,7 +2506,7 @@ export function EventPage() {
               )}
 
               {isOrganizerView && !view.event.is_locked && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-[11px] text-slate-700 shadow-panel">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-2xs text-slate-700 shadow-panel">
                   <span className="max-w-full truncate rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
                     {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
                   </span>
@@ -2536,7 +2536,7 @@ export function EventPage() {
                 {pick('Best time spots', 'Найкращі часові слоти')}
               </p>
               {organizerConsensusSlots.length > 0 && (
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-2xs font-semibold text-emerald-800">
                   {pick('Top 3 time spots', 'Топ-3 часові слоти')}
                 </span>
               )}
@@ -2573,15 +2573,15 @@ export function EventPage() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                        <p className="text-3xs font-semibold uppercase tracking-wide text-emerald-700">
                           {index === 0
                             ? pick('Best overall', 'Найкращий загалом')
                             : index === 1
                               ? pick('Best for most people', 'Найкраще для більшості')
                               : pick('Least risky', 'Найменший ризик')}
                         </p>
-                        <p className="text-[12px] font-semibold text-slate-800">{slot.slotLabel}</p>
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="text-xs font-semibold text-slate-800">{slot.slotLabel}</p>
+                        <p className="mt-1 text-2xs text-slate-500">
                           {slot.tier === 3
                             ? pick('All can', 'Усі можуть')
                             : slot.tier === 2
@@ -2589,7 +2589,7 @@ export function EventPage() {
                               : pick('Partial overlap', 'Частковий перетин')}
                         </p>
                       </div>
-                      <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-3xs font-semibold text-emerald-700">
                         {pick('Fit', 'Підходить')}: {slot.fitPercent}%
                       </span>
                     </div>
@@ -2599,10 +2599,10 @@ export function EventPage() {
                         style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
                       />
                     </div>
-                    <p className="mt-2 text-[11px] text-slate-600">
+                    <p className="mt-2 text-2xs text-slate-600">
                       {pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}: {slot.cannotMake}
                     </p>
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1 text-2xs text-slate-500">
                       {pick('Risk', 'Ризик')}: {slot.riskPercent}%
                     </p>
                     {votingOpen && (
@@ -2610,7 +2610,7 @@ export function EventPage() {
                         type="button"
                         onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
                         disabled={locking}
-                        className="mt-2 inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-[11px] font-semibold text-emerald-800 disabled:opacity-50"
+                        className="mt-2 inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
                       >
                         {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
                       </button>
@@ -2754,7 +2754,7 @@ export function EventPage() {
               ) : (
                 <p className="py-16 text-center text-sm text-slate-600">{pick('Generating QR code...', 'Генеруємо QR-код...')}</p>
               )}
-              <p className="mt-2 break-all text-[11px] text-slate-500">{eventShareUrl}</p>
+              <p className="mt-2 break-all text-2xs text-slate-500">{eventShareUrl}</p>
             </div>
           </>
         )}

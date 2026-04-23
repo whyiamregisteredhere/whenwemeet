@@ -1471,7 +1471,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   >
                     <p className="text-sm font-semibold text-ink">{template.name}</p>
                     <p className="mt-1 text-xs text-slate-600">{template.description}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1 text-2xs text-slate-500">
                       {template.event_type === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} · {template.slot_duration_minutes}{' '}
                       {pick('min', 'хв')}
                     </p>
@@ -1752,14 +1752,14 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
   );
 
   return (
-    <main className={`min-h-screen bg-canvas px-4 py-3 font-body text-ink sm:px-6 sm:py-5 ${!created && isMobileWizard ? 'pb-24' : ''}`}>
+    <main id="main-content" className={`min-h-screen bg-canvas px-4 py-3 font-body text-ink sm:px-6 sm:py-5 ${!created && isMobileWizard ? 'pb-24' : ''}`}>
       <div className="mx-auto max-w-[1380px]">
         <header className="mb-1 px-1 sm:mb-2 sm:px-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link to="/" className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 no-underline">
+            <Link to="/" className="text-2xs font-semibold uppercase tracking-[0.1em] text-slate-500 no-underline">
               whenwemeet.io
             </Link>
-            <Link to="/why-whenwemeet" className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink underline">
+            <Link to="/why-whenwemeet" className="text-2xs font-semibold uppercase tracking-[0.1em] text-ink underline">
               Why WhenWeMeet
             </Link>
           </div>
@@ -2015,7 +2015,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       />
                     </label>
                     <div className="grid gap-2">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                      <div className="flex items-center justify-between text-2xs font-semibold uppercase tracking-[0.12em] text-slate-500">
                         <span>{pick('Event type', 'Тип події')}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -2076,7 +2076,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   </p>
                   {eventType === 'one_time' && (
                     <div data-testid="create-scheduling-basics-row" className="grid gap-2 lg:items-start">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                      <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-slate-500">
                         {pick('Dates', 'Дати')}
                       </p>
                       <label className="grid gap-1 text-sm">
@@ -2101,7 +2101,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                               ›
                             </button>
                           </div>
-                          <div className="grid grid-cols-7 gap-2 text-[11px] text-slate-500">
+                          <div className="grid grid-cols-7 gap-2 text-2xs text-slate-500">
                             {WEEKDAYS.map((weekday) => (
                               <span key={weekday} className="text-center">
                                 {weekdayLabel(weekday)}
@@ -2135,7 +2135,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           </div>
                         </div>
                       </label>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-2xs text-slate-500">
                         <p>
                           {pick('Click multiple dates to include them.', 'Натискайте кілька дат, щоб додати їх.')}
                         </p>
@@ -2155,7 +2155,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       className="grid gap-2 rounded-2xl border border-slate-200 bg-canvas/40 p-3"
                     >
                       <div className="grid gap-1">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-slate-500">
                           {pick('Days', 'Дні')}
                         </p>
                         <p className="text-sm font-medium text-ink">
@@ -2210,7 +2210,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </p>
                   )}
                   {isPortraitMobile && (
-                    <p className="mb-2 text-[11px] text-slate-500">
+                    <p className="mb-2 text-2xs text-slate-500">
                       {pick(
                         'Tip: rotate your phone to landscape for a wider scheduling grid.',
                         'Порада: поверніть телефон горизонтально, щоб сітка була ширшою.'
@@ -2331,7 +2331,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 className="safe-sticky-actions sticky bottom-3 z-20 mt-1 w-auto min-w-0 rounded-2xl border border-slate-200 bg-white/96 p-2 shadow-[0_10px_24px_rgba(20,32,25,0.08)] backdrop-blur"
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-slate-600">
                     <span>
                       {pick('Times selected', 'Вибрані часи')}: <span className="font-semibold text-ink">{selectedSlots.size}</span>
                     </span>
@@ -2390,7 +2390,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       >
                         <p className="text-sm font-semibold text-ink">{template.name}</p>
                         <p className="mt-1 text-xs text-slate-600">{template.description}</p>
-                        <p className="mt-1 text-[11px] text-slate-500">
+                        <p className="mt-1 text-2xs text-slate-500">
                           {template.event_type === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} · {template.slot_duration_minutes}{' '}
                           {pick('min', 'хв')}
                         </p>
@@ -2557,7 +2557,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               ) : (
                 <p className="py-16 text-center text-sm text-slate-600">{pick('Generating QR code...', 'Генеруємо QR-код...')}</p>
               )}
-              <p className="mt-2 break-all text-[11px] text-slate-500">{created.share_url}</p>
+              <p className="mt-2 break-all text-2xs text-slate-500">{created.share_url}</p>
             </div>
           </>
         )}
