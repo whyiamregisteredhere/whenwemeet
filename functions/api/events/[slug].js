@@ -1,0 +1,201 @@
+// GET/PATCH/DELETE /api/events/:slug
+import {
+  handleOptions, jsonResponse, errorResponse, uuid,
+  getOrganizerToken, verifyOrganizerToken, getParticipantAuth,
+  verifyParticipantToken, parseJSON, now, corsHeaders,
+} from '../_helpers.js';
+
+export async function onRequest(context) {
+  const { request, env, params } = context;
+  if (request.method === 'OPTIONS') return handleOptions(request);
+
+  const slug = params.slug;
+  if (!slug) return errorResponse('Missing slug', 400, request);
+
+  if (request.method === 'GET') return getEvent(env, request, slug);
+  if (request.method === 'PATCH') return updateEvent(env, request, slug);
+  if (request.method === 'DELETE') return deleteEvent(env, request, slug);
+  return errorResponse('Method not allowed', 405, request);
+}
+
+// ============================================================
+// GET /api/events/:slug — Full event with participants, heatmap
+// ============================================================
+async function getEvent(env, request, slug) {
+  const event = await env.DB.prepare('SELECT * FROM events WHERE slug = ?').bind(slug).first();
+  if (!event) return errorResponse('Event not found', 404, request);
+
+  // Touch last_accessed_at
+  await env.DB.prepare('UPDATE events SET last_accessed_at = ? WHERE id = ?').bind(now(), event.id).run();
+
+  // Check organizer auth
+  const orgToken = getOrganizerToken(request, slug);
+  const isOrganizer = orgToken ? await verifyOrganizerToken(env, slug, orgToken) : false;
+
+  // Check participant auth
+  const partAuth = getParticipantAuth(request, slug);
+  let currentParticipantId = null;
+  if (partAuth) {
+    const valid = await verifyParticipantToken(env, partAuth.participantId, partAuth.editToken);
+    if (valid) currentParticipantId = partAuth.participantId;
+  }
+
+  // Load slots
+  const { results: slots } = await env.DB.prepare(
+    'SELECT * FROM event_slots WHERE event_id = ? ORDER BY day_sort, time_sort'
+  ).bind(event.id).all();
+
+  // Load participants
+  const { results: participants } = await env.DB.prepare(
+    'SELECT id, event_id, name, timezone, contact_value, organizer_note, created_at FROM participants WHERE event_id = ? ORDER BY created_at'
+  ).bind(event.id).all();
+
+  // Load all availability
+  const participantIds = participants.map(p => p.id);
+  let allAvailability = [];
+  if (participantIds.length > 0) {
+    // D1 doesn't support IN with bind params well for dynamic lists, so batch
+    for (const pid of participantIds) {
+      const { results } = await env.DB.prepare(
+        'SELECT * FROM availability WHERE participant_id = ?'
+      ).bind(pid).all();
+      allAvailability.push(...results);
+    }
+  }
+
+  // Build per-participant availability map
+  const participantsWithVotes = participants.map(p => ({
+    ...p,
+    // Only show contact_value and organizer_note to organizer
+    contact_value: isOrganizer ? p.contact_value : undefined,
+    organizer_note: isOrganizer ? p.organizer_note : undefined,
+    availability: allAvailability
+      .filter(a => a.participant_id === p.id)
+      .map(a => ({
+        slot_start_utc: a.slot_start_utc,
+        slot_end_utc: a.slot_end_utc,
+        vote_type: a.vote_type,
+      })),
+  }));
+
+  // Build heatmap
+  const heatmap = buildHeatmap(slots, allAvailability, event.allow_if_needed);
+
+  // Load locked slots
+  const { results: lockedSlots } = await env.DB.prepare(
+    'SELECT * FROM event_locked_slots WHERE event_id = ?'
+  ).bind(event.id).all();
+
+  // Build response (strip sensitive fields)
+  const response = {
+    id: event.id,
+    slug: event.slug,
+    title: event.title,
+    background_image_data_url: event.background_image_data_url || undefined,
+    event_type: event.event_type,
+    event_timezone: event.event_timezone,
+    slot_duration_minutes: event.slot_duration_minutes,
+    allow_if_needed: !!event.allow_if_needed,
+    anonymous_mode: !!event.anonymous_mode,
+    require_contact: !!event.require_contact,
+    contact_label: event.contact_label,
+    require_comment: !!event.require_comment,
+    comment_label: event.comment_label,
+    any_time: !!event.any_time,
+    one_time_dates: safeParseJSON(event.one_time_dates, []),
+    recurring_weekdays: safeParseJSON(event.recurring_weekdays, []),
+    access_passcode_required: !!event.access_passcode_hash,
+    start_date: event.start_date,
+    end_date: event.end_date,
+    daily_start_time: event.daily_start_time,
+    daily_end_time: event.daily_end_time,
+    is_locked: !!event.is_locked,
+    locked_slot_start_utc: event.locked_slot_start_utc,
+    locked_slot_end_utc: event.locked_slot_end_utc,
+    locked_slot_start_utc_list: lockedSlots.map(s => s.slot_start_utc),
+    created_at: event.created_at,
+    expires_at: event.expires_at,
+
+    is_organizer: isOrganizer,
+    current_participant_id: currentParticipantId,
+    slots,
+    participants: participantsWithVotes,
+    heatmap,
+    locked_slots: lockedSlots,
+  };
+
+  return jsonResponse(response, 200, request);
+}
+
+// ============================================================
+// PATCH /api/events/:slug — Update event (organizer only)
+// ============================================================
+async function updateEvent(env, request, slug) {
+  const orgToken = getOrganizerToken(request, slug);
+  if (!(await verifyOrganizerToken(env, slug, orgToken)))
+    return errorResponse('Unauthorized', 401, request);
+
+  let body;
+  try { body = await parseJSON(request); }
+  catch { return errorResponse('Invalid request body', 400, request); }
+
+  const updates = [];
+  const values = [];
+
+  if (body.title !== undefined) {
+    if (!body.title || body.title.length > 200) return errorResponse('Invalid title', 400, request);
+    updates.push('title = ?');
+    values.push(body.title.trim());
+  }
+  if (body.background_image_data_url !== undefined) {
+    if (body.background_image_data_url.length > 450 * 1024) return errorResponse('Image too large', 400, request);
+    updates.push('background_image_data_url = ?');
+    values.push(body.background_image_data_url);
+  }
+
+  if (updates.length === 0) return errorResponse('No updates provided', 400, request);
+
+  values.push(slug);
+  await env.DB.prepare(`UPDATE events SET ${updates.join(', ')} WHERE slug = ?`).bind(...values).run();
+
+  return jsonResponse({ ok: true }, 200, request);
+}
+
+// ============================================================
+// DELETE /api/events/:slug — Delete event (organizer only)
+// ============================================================
+async function deleteEvent(env, request, slug) {
+  const orgToken = getOrganizerToken(request, slug);
+  if (!(await verifyOrganizerToken(env, slug, orgToken)))
+    return errorResponse('Unauthorized', 401, request);
+
+  // CASCADE deletes participants, availability, slots, locked_slots
+  await env.DB.prepare('DELETE FROM events WHERE slug = ?').bind(slug).run();
+  return jsonResponse({ ok: true }, 200, request);
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+function buildHeatmap(slots, allAvailability, allowIfNeeded) {
+  return slots.map(slot => {
+    const votes = allAvailability.filter(a => a.slot_start_utc === slot.slot_start_utc);
+    const available = votes.filter(v => v.vote_type === 'available').length;
+    const ifNeeded = votes.filter(v => v.vote_type === 'if_needed').length;
+    const cannotMake = votes.filter(v => v.vote_type === 'cannot_make').length;
+    return {
+      slot_start_utc: slot.slot_start_utc,
+      slot_end_utc: slot.slot_end_utc,
+      count: available + (allowIfNeeded ? ifNeeded : 0),
+      available_count: available,
+      if_needed_count: ifNeeded,
+      cannot_make_count: cannotMake,
+    };
+  });
+}
+
+function safeParseJSON(str, fallback) {
+  try { return JSON.parse(str); }
+  catch { return fallback; }
+}
