@@ -64,7 +64,7 @@ func (h *Handler) getEventView(c *gin.Context) {
 			h.handleErr(c, err)
 			return
 		}
-		c.JSON(http.StatusOK, out)
+		jsonWithETag(c, http.StatusOK, out)
 		return
 	case "organizer":
 		if organizerToken == "" {
@@ -80,7 +80,7 @@ func (h *Handler) getEventView(c *gin.Context) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}
-		c.JSON(http.StatusOK, out)
+		jsonWithETag(c, http.StatusOK, out)
 		return
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid v query parameter (use compact or organizer)"})

@@ -1,6 +1,6 @@
 # UI/UX Research 4 Task Checklist
 
-Source: `/Users/yube/Downloads/deep-research-report-4.md`
+Source: `downloads/deep-research-report-4.md`
 Branch: `codex/uiux-research-4`
 
 ## Priority Backlog Tasks

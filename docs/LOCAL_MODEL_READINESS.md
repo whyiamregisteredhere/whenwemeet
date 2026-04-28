@@ -15,9 +15,9 @@ Current state: `usable, but still too implicit`
 
 What is already good:
 
-- strong repo-level product guidance in [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md)
-- historical decisions captured in [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md)
-- practical onboarding in [README.md](/Users/yube/git/when2plan/README.md), [AGENTS.md](/Users/yube/git/when2plan/AGENTS.md), and [.github/copilot-instructions.md](/Users/yube/git/when2plan/.github/copilot-instructions.md)
+- strong repo-level product guidance in [docs/REPO_RULES.md](/docs/REPO_RULES.md)
+- historical decisions captured in [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
+- practical onboarding in [README.md](/README.md), [AGENTS.md](/AGENTS.md), and [.github/copilot-instructions.md](/.github/copilot-instructions.md)
 - reproducible wrapper scripts in `tools/`
 - broad frontend test coverage and E2E coverage
 
@@ -387,8 +387,8 @@ The repo is "local-model ready" when a smaller model can:
 
 When using a smaller local model against this repo:
 
-- start with [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md)
-- then read [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md)
+- start with [docs/REPO_RULES.md](/docs/REPO_RULES.md)
+- then read [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
 - then read this file
 - then load only the page, API types, and tests relevant to the current surface
 - avoid opening `EventPage.tsx` or `CreateEventPage.tsx` in full unless necessary

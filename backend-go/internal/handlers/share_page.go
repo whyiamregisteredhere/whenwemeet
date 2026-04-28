@@ -7,25 +7,27 @@ import (
 	"net/http"
 	"strings"
 
+	"commontime-go/internal/middleware"
 	"commontime-go/internal/repository"
 
 	"github.com/gin-gonic/gin"
 )
 
 type sharePageTemplateData struct {
-	Title        string
-	Description  string
-	StatusLine   string
-	CTALabel     string
-	HelperLine   string
-	FactTitle    string
-	Facts        []string
-	CanonicalURL string
-	OGURL        string
-	OGImageURL   string
-	RedirectURL  string
+	Title             string
+	Description       string
+	StatusLine        string
+	CTALabel          string
+	HelperLine        string
+	FactTitle         string
+	Facts             []string
+	CanonicalURL      string
+	OGURL             string
+	OGImageURL        string
+	RedirectURL       string
 	ImmediateRedirect bool
-	Robots       string
+	Robots            string
+	Nonce             string
 }
 
 var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctype html>
@@ -50,7 +52,7 @@ var sharePageTemplate = template.Must(template.New("share_page").Parse(`<!doctyp
     <meta name="twitter:url" content="{{ .OGURL }}" />
     {{ if .ImmediateRedirect }}
       <meta http-equiv="refresh" content="0;url={{ .RedirectURL }}" />
-      <script>window.location.replace('{{ .RedirectURL | js }}');</script>
+      <script nonce="{{ .Nonce }}">window.location.replace('{{ .RedirectURL | js }}');</script>
     {{ end }}
   </head>
   <body style="background:#f3f8f6; color:#0f172a;">
@@ -86,17 +88,18 @@ func (h *Handler) sharePage(c *gin.Context) {
 
 	status := http.StatusOK
 	data := sharePageTemplateData{
-		Title:        "whenwemeet.io event",
-		Description:  "Find a time that works across timezones in minutes. Open the event and vote in your local time.",
-		StatusLine:   "Voting open",
-		CTALabel:     "Continue to event",
-		HelperLine:   "Redirecting to the event now. If nothing happens, continue manually.",
-		CanonicalURL: canonicalURL,
-		OGURL:        canonicalURL,
-		OGImageURL:   ogImageURL,
-		RedirectURL:  redirectURL,
+		Title:             "whenwemeet.io event",
+		Description:       "Find a time that works across timezones in minutes. Open the event and vote in your local time.",
+		StatusLine:        "Voting open",
+		CTALabel:          "Continue to event",
+		HelperLine:        "Redirecting to the event now. If nothing happens, continue manually.",
+		CanonicalURL:      canonicalURL,
+		OGURL:             canonicalURL,
+		OGImageURL:        ogImageURL,
+		RedirectURL:       redirectURL,
 		ImmediateRedirect: true,
-		Robots:       "noindex,nofollow,noarchive",
+		Robots:            "noindex,nofollow,noarchive",
+		Nonce:             middleware.CSPNonce(c),
 	}
 
 	view, err := h.svc.GetEvent(c.Request.Context(), slug, "", "", "", "expanded")

@@ -21,14 +21,14 @@ This repo contains the web app, API, infra, and production deploy scripts for [w
 
 Start with these files on a new machine:
 
-- [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md)
-- [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md)
-- [docs/LOCAL_MODEL_READINESS.md](/Users/yube/git/when2plan/docs/LOCAL_MODEL_READINESS.md)
+- [docs/REPO_RULES.md](/docs/REPO_RULES.md)
+- [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
+- [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md)
 
-- [AGENTS.md](/Users/yube/git/when2plan/AGENTS.md)
-- [.github/copilot-instructions.md](/Users/yube/git/when2plan/.github/copilot-instructions.md)
-- [docs/DEVELOPMENT.md](/Users/yube/git/when2plan/docs/DEVELOPMENT.md)
-- [docs/TOOLS.md](/Users/yube/git/when2plan/docs/TOOLS.md)
+- [AGENTS.md](/AGENTS.md)
+- [.github/copilot-instructions.md](/.github/copilot-instructions.md)
+- [docs/DEVELOPMENT.md](/docs/DEVELOPMENT.md)
+- [docs/TOOLS.md](/docs/TOOLS.md)
 
 ## Local development
 
@@ -52,13 +52,13 @@ Real local values are intentionally ignored by git.
 
 Primary local secret files:
 
-- `/Users/yube/git/when2plan/.env`
-- `/Users/yube/git/when2plan/deploy/.env.prod`
-- `/Users/yube/git/when2plan/deploy/cloudflare-origin.crt`
-- `/Users/yube/git/when2plan/deploy/cloudflare-origin.key`
+- `/.env`
+- `/deploy/.env.prod`
+- `/deploy/cloudflare-origin.crt`
+- `/deploy/cloudflare-origin.key`
 - `~/.ssh/when2plan_ed25519`
 
-Machine-specific notes live in `/Users/yube/git/when2plan/.local/SECRET_LOCATIONS.md` and are ignored.
+Machine-specific notes live in `/.local/SECRET_LOCATIONS.md` and are ignored.
 
 ### Build and run
 
@@ -147,9 +147,9 @@ Lower-level production commands still exist:
 
 ## Security and ops references
 
-- [docs/SECURITY_NOTES.md](/Users/yube/git/when2plan/docs/SECURITY_NOTES.md)
-- [docs/CLOUDFLARE_HARDENING_CHECKLIST.md](/Users/yube/git/when2plan/docs/CLOUDFLARE_HARDENING_CHECKLIST.md)
-- [docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md](/Users/yube/git/when2plan/docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md)
+- [docs/SECURITY_NOTES.md](/docs/SECURITY_NOTES.md)
+- [docs/CLOUDFLARE_HARDENING_CHECKLIST.md](/docs/CLOUDFLARE_HARDENING_CHECKLIST.md)
+- [docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md](/docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md)
 
 ## Screenshots and catalogs
 

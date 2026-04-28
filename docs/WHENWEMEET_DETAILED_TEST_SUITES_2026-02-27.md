@@ -3,8 +3,8 @@
 Date: 2026-02-27  
 Scope: `whenwemeet` (`frontend`, `backend-go`)  
 Sources:
-- `/Users/yube/Downloads/deep-research-report.md`
-- `/Users/yube/Downloads/deep-research-report-4.md`
+- `downloads/deep-research-report.md`
+- `downloads/deep-research-report-4.md`
 - Competitor references discussed in research: When2Meet, Doodle, Calendly, Outlook Scheduling Poll.
 
 ## 1. Coverage contract (non-negotiable)

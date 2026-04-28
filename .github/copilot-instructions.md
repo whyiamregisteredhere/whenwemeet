@@ -15,9 +15,9 @@ The product is not a booking system. Bias toward speed, clarity, and low frictio
 
 ## Codebase priorities
 
-Repository rules: [docs/REPO_RULES.md](/Users/yube/git/when2plan/docs/REPO_RULES.md)
-Historical decisions: [docs/HISTORICAL_DECISIONS.md](/Users/yube/git/when2plan/docs/HISTORICAL_DECISIONS.md)
-Local-model readiness audit and prep plan: [docs/LOCAL_MODEL_READINESS.md](/Users/yube/git/when2plan/docs/LOCAL_MODEL_READINESS.md)
+Repository rules: [docs/REPO_RULES.md](/docs/REPO_RULES.md)
+Historical decisions: [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
+Local-model readiness audit and prep plan: [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md)
 
 
 1. Keep the hot path simple.

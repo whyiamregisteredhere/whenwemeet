@@ -442,30 +442,8 @@ func (r *PostgresRepo) ReplaceAvailability(ctx context.Context, participantID st
 	}
 	defer tx.Rollback(ctx)
 
-	if _, err := tx.Exec(ctx, `DELETE FROM availability WHERE participant_id = $1`, participantID); err != nil {
+	if err := diffReplaceAvailability(ctx, tx, participantID, votes); err != nil {
 		return err
-	}
-
-	if len(votes) > 0 {
-		batch := &pgx.Batch{}
-		for _, vote := range votes {
-			batch.Queue(`
-				INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type)
-				VALUES ($1,$2,$3,$4,$5)
-				ON CONFLICT (participant_id, slot_start_utc) DO UPDATE
-				SET slot_end_utc = EXCLUDED.slot_end_utc, vote_type = EXCLUDED.vote_type
-			`, uuid.NewString(), participantID, vote.SlotStartUTC.UTC(), vote.SlotEndUTC.UTC(), vote.VoteType)
-		}
-		results := tx.SendBatch(ctx, batch)
-		for i := 0; i < len(votes); i++ {
-			if _, err := results.Exec(); err != nil {
-				results.Close()
-				return err
-			}
-		}
-		if err := results.Close(); err != nil {
-			return err
-		}
 	}
 
 	return tx.Commit(ctx)
@@ -481,22 +459,62 @@ func (r *PostgresRepo) UpdateParticipantTimezoneAndReplaceAvailability(ctx conte
 	if _, err := tx.Exec(ctx, `UPDATE participants SET timezone = $2 WHERE id = $1`, participantID, timezone); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM availability WHERE participant_id = $1`, participantID); err != nil {
+	if err := diffReplaceAvailability(ctx, tx, participantID, votes); err != nil {
 		return err
 	}
 
-	if len(votes) > 0 {
+	return tx.Commit(ctx)
+}
+
+// diffReplaceAvailability fetches the participant's current votes, computes
+// the diff, then only deletes removed slots and upserts changed/added ones.
+func diffReplaceAvailability(ctx context.Context, tx pgx.Tx, participantID string, votes []AvailabilityVote) error {
+	// Build desired state keyed by slot_start_utc.
+	type desired struct {
+		SlotEndUTC time.Time
+		VoteType   string
+	}
+	want := make(map[time.Time]desired, len(votes))
+	for _, v := range votes {
+		want[v.SlotStartUTC.UTC()] = desired{SlotEndUTC: v.SlotEndUTC.UTC(), VoteType: v.VoteType}
+	}
+
+	// Fetch current state.
+	rows, err := tx.Query(ctx,
+		`SELECT slot_start_utc, slot_end_utc, vote_type FROM availability WHERE participant_id = $1`,
+		participantID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	toDelete := make([]time.Time, 0)
+	for rows.Next() {
+		var startUTC, endUTC time.Time
+		var voteType string
+		if err := rows.Scan(&startUTC, &endUTC, &voteType); err != nil {
+			return err
+		}
+		if d, ok := want[startUTC]; ok && d.SlotEndUTC.Equal(endUTC) && d.VoteType == voteType {
+			delete(want, startUTC) // unchanged — skip
+		} else if !ok {
+			toDelete = append(toDelete, startUTC)
+		}
+		// If ok but changed, leave in `want` — it will be upserted below.
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	// Delete removed slots.
+	if len(toDelete) > 0 {
 		batch := &pgx.Batch{}
-		for _, vote := range votes {
-			batch.Queue(`
-				INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type)
-				VALUES ($1,$2,$3,$4,$5)
-				ON CONFLICT (participant_id, slot_start_utc) DO UPDATE
-				SET slot_end_utc = EXCLUDED.slot_end_utc, vote_type = EXCLUDED.vote_type
-			`, uuid.NewString(), participantID, vote.SlotStartUTC.UTC(), vote.SlotEndUTC.UTC(), vote.VoteType)
+		for _, startUTC := range toDelete {
+			batch.Queue(`DELETE FROM availability WHERE participant_id = $1 AND slot_start_utc = $2`,
+				participantID, startUTC)
 		}
 		results := tx.SendBatch(ctx, batch)
-		for i := 0; i < len(votes); i++ {
+		for i := 0; i < len(toDelete); i++ {
 			if _, err := results.Exec(); err != nil {
 				results.Close()
 				return err
@@ -507,7 +525,30 @@ func (r *PostgresRepo) UpdateParticipantTimezoneAndReplaceAvailability(ctx conte
 		}
 	}
 
-	return tx.Commit(ctx)
+	// Upsert added or changed slots.
+	if len(want) > 0 {
+		batch := &pgx.Batch{}
+		for startUTC, d := range want {
+			batch.Queue(`
+				INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type)
+				VALUES ($1,$2,$3,$4,$5)
+				ON CONFLICT (participant_id, slot_start_utc) DO UPDATE
+				SET slot_end_utc = EXCLUDED.slot_end_utc, vote_type = EXCLUDED.vote_type
+			`, uuid.NewString(), participantID, startUTC, d.SlotEndUTC, d.VoteType)
+		}
+		results := tx.SendBatch(ctx, batch)
+		for i := 0; i < len(want); i++ {
+			if _, err := results.Exec(); err != nil {
+				results.Close()
+				return err
+			}
+		}
+		if err := results.Close(); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (r *PostgresRepo) GetHeatmap(ctx context.Context, eventID string) ([]models.HeatmapSlot, error) {

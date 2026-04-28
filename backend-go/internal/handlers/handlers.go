@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"net/http"
 	"strings"
 	"time"
@@ -18,6 +19,28 @@ import (
 )
 
 const defaultStreamPublishMinInterval = 3 * time.Second
+
+// jsonWithETag serialises data to JSON, sets a weak ETag from an FNV-1a hash,
+// and returns 304 Not Modified when the client already has the same version.
+func jsonWithETag(c *gin.Context, status int, data any) {
+	body, err := json.Marshal(data)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		return
+	}
+	h := fnv.New64a()
+	h.Write(body)
+	etag := fmt.Sprintf(`W/"%x"`, h.Sum64())
+
+	c.Header("ETag", etag)
+	c.Header("Cache-Control", "no-cache")
+
+	if match := c.GetHeader("If-None-Match"); match == etag {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	c.Data(status, "application/json; charset=utf-8", body)
+}
 
 type HandlerOptions struct {
 	TurnstileEnabled           bool
@@ -248,7 +271,7 @@ func (h *Handler) getEvent(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, out)
+	jsonWithETag(c, http.StatusOK, out)
 }
 
 func (h *Handler) deleteEvent(c *gin.Context) {
