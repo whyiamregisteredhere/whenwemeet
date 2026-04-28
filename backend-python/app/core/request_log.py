@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import json
-import logging
 import time
 
+import structlog
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 
 
-logger = logging.getLogger("when2plan.http")
+logger = structlog.get_logger("when2plan.http")
 
 
 def _client_ip(request: Request) -> str:
@@ -39,45 +38,33 @@ class RequestLogMiddleware(BaseHTTPMiddleware):
         except Exception:
             latency_ms = round((time.perf_counter() - started) * 1000, 2)
             logger.exception(
-                "http_request_failed %s",
-                json.dumps(
-                    {
-                        "method": method,
-                        "path": path,
-                        "query": query,
-                        "status": 500,
-                        "latency_ms": latency_ms,
-                        "client_ip": client_ip,
-                        "user_agent": user_agent,
-                        "referer": referer,
-                        "request_id": request_id,
-                        "bytes_in": bytes_in,
-                    },
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                ),
+                "http_request_failed",
+                method=method,
+                path=path,
+                query=query,
+                status=500,
+                latency_ms=latency_ms,
+                client_ip=client_ip,
+                user_agent=user_agent,
+                referer=referer,
+                request_id=request_id,
+                bytes_in=bytes_in,
             )
             raise
 
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
         logger.info(
-            "http_request %s",
-            json.dumps(
-                {
-                    "method": method,
-                    "path": path,
-                    "query": query,
-                    "status": status,
-                    "latency_ms": latency_ms,
-                    "client_ip": client_ip,
-                    "user_agent": user_agent,
-                    "referer": referer,
-                    "request_id": request_id,
-                    "bytes_in": bytes_in,
-                    "bytes_out": bytes_out,
-                },
-                ensure_ascii=False,
-                separators=(",", ":"),
-            ),
+            "http_request",
+            method=method,
+            path=path,
+            query=query,
+            status=status,
+            latency_ms=latency_ms,
+            client_ip=client_ip,
+            user_agent=user_agent,
+            referer=referer,
+            request_id=request_id,
+            bytes_in=bytes_in,
+            bytes_out=bytes_out,
         )
         return response

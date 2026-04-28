@@ -317,7 +317,7 @@ func (s *Service) CheckSlugAvailability(ctx context.Context, rawSlug string) (st
 func (s *Service) CreateEvent(ctx context.Context, in CreateEventInput) (CreateEventOutput, error) {
 	mode := normalizeEventType(in.EventType)
 	if mode == "" {
-		return CreateEventOutput{}, fmt.Errorf("event_type must be one_time or recurring")
+		return CreateEventOutput{}, repository.Validation("event_type must be one_time or recurring")
 	}
 
 	tz := strings.TrimSpace(in.EventTimezone)
@@ -831,14 +831,14 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 		return CreateParticipantOutput{}, err
 	}
 	if participantCount >= maxParticipantsPerEvent {
-		return CreateParticipantOutput{}, fmt.Errorf("participant limit reached for this event")
+		return CreateParticipantOutput{}, repository.LimitReached("participant limit reached for this event")
 	}
 	effectiveAnonymous := in.Anonymous || ev.AnonymousMode
 	if !effectiveAnonymous && trimmedName == "" {
-		return CreateParticipantOutput{}, fmt.Errorf("name is required")
+		return CreateParticipantOutput{}, repository.Validation("name is required")
 	}
 	if len([]rune(trimmedName)) > maxNameLen {
-		return CreateParticipantOutput{}, fmt.Errorf("name must be at most %d characters", maxNameLen)
+		return CreateParticipantOutput{}, repository.Validation(fmt.Sprintf("name must be at most %d characters", maxNameLen))
 	}
 	contactValue := strings.TrimSpace(in.ContactValue)
 	if ev.RequireContact && contactValue == "" {
@@ -911,7 +911,7 @@ func (s *Service) UpdateEvent(ctx context.Context, slug string, in UpdateEventIn
 
 func (s *Service) ReplaceAvailability(ctx context.Context, slug string, participantID string, in ReplaceAvailabilityInput) (ReplaceAvailabilityOutput, error) {
 	if in.EditToken == "" {
-		return ReplaceAvailabilityOutput{}, fmt.Errorf("edit_token is required")
+		return ReplaceAvailabilityOutput{}, repository.Validation("edit_token is required")
 	}
 	if _, err := utils.ParseTimezone(in.Timezone); err != nil {
 		return ReplaceAvailabilityOutput{}, err

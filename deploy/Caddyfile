@@ -7,6 +7,13 @@
 }
 
 {$APP_DOMAIN}, www.{$APP_DOMAIN} {
+  tls {
+    client_auth {
+      mode          require_and_verify
+      trusted_ca_cert_file /etc/caddy/cloudflare-origin-pull-ca.pem
+    }
+  }
+
   encode gzip zstd
 
   @about path /about /about/
@@ -19,9 +26,15 @@
     reverse_proxy backend-go:8080
   }
 
-  @admin path /admin*
+  @admin {
+    path /admin*
+    remote_ip {$ADMIN_ALLOWED_IPS:127.0.0.1/32}
+  }
   handle @admin {
     reverse_proxy backend-python:8081
+  }
+  handle /admin* {
+    respond "Forbidden" 403
   }
 
   handle {

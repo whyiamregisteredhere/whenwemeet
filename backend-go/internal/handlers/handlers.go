@@ -618,8 +618,13 @@ func (h *Handler) handleErr(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": "event already locked"})
 	case errors.Is(err, repository.ErrConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": "conflict"})
+	case errors.Is(err, repository.ErrValidation):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, repository.ErrLimitReached):
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
 	default:
 		msg := err.Error()
+		// Legacy string-match fallback for errors not yet migrated to sentinels.
 		if strings.Contains(msg, "required") || strings.Contains(msg, "invalid") || strings.Contains(msg, "out of event range") || strings.Contains(msg, "must be") || strings.Contains(msg, "must not") || strings.Contains(msg, "must use") || strings.Contains(msg, "must contain") || strings.Contains(msg, "reserved") || strings.Contains(msg, "too large") || strings.Contains(msg, "at most") || strings.Contains(msg, "past day end") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
 			return

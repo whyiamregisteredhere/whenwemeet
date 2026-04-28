@@ -182,3 +182,13 @@ jobs:
           scan-ref: .
           severity: HIGH,CRITICAL
           exit-code: 1
+
+      - name: Build backend-go image
+        run: docker build -t whenwemeet/backend-go:ci backend-go/
+
+      - name: Trivy image scan (backend-go)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: whenwemeet/backend-go:ci
+          severity: HIGH,CRITICAL
+          exit-code: 1

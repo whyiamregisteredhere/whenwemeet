@@ -13,6 +13,7 @@ dependencies = [
   "psycopg[binary]==3.2.13",
   "tzdata==2025.2",
   "pydantic==2.10.3",
+  "structlog>=24.4.0",
 ]
 
 [project.optional-dependencies]

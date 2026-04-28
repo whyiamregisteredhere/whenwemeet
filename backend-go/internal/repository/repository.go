@@ -20,7 +20,20 @@ var (
 	ErrUnauthorized  = errors.New("unauthorized")
 	ErrAlreadyLocked = errors.New("already locked")
 	ErrConflict      = errors.New("conflict")
+	ErrValidation    = errors.New("validation error")
+	ErrLimitReached  = errors.New("limit reached")
 )
+
+// Validation wraps a message as a validation error so handlers can use
+// errors.Is(err, ErrValidation) instead of string matching.
+func Validation(msg string) error {
+	return fmt.Errorf("%w: %s", ErrValidation, msg)
+}
+
+// LimitReached wraps a message as a limit-reached error.
+func LimitReached(msg string) error {
+	return fmt.Errorf("%w: %s", ErrLimitReached, msg)
+}
 
 type CreateEventSlotInput struct {
 	SlotStartUTC time.Time
