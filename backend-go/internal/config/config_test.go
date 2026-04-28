@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLoad_DefaultCORSOriginsCoverLocalDevHosts(t *testing.T) {
 	t.Setenv("STORAGE_BACKEND", "file")
@@ -173,5 +176,58 @@ func TestLoad_RuntimeStreamShedConfigValidation(t *testing.T) {
 	}
 	if err.Error() != "RUNTIME_STREAM_SHED_INFLIGHT must be >= 0" {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestLoad_CORSRejectsWildcard(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("CORS_ORIGINS", "*")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("expected error for wildcard CORS origin")
+	}
+	if !strings.Contains(err.Error(), "wildcard") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestLoad_CORSRejectsNull(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("CORS_ORIGINS", "null")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("expected error for null CORS origin")
+	}
+	if !strings.Contains(err.Error(), "null") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestLoad_CORSRejectsHTTPNonLocalhost(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("CORS_ORIGINS", "http://example.com")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("expected error for non-localhost http CORS origin")
+	}
+	if !strings.Contains(err.Error(), "insecure") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestLoad_CORSAcceptsHTTPS(t *testing.T) {
+	t.Setenv("STORAGE_BACKEND", "file")
+	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
+	t.Setenv("CORS_ORIGINS", "https://whenwemeet.app")
+
+	_, err := Load()
+	if err != nil {
+		t.Fatalf("expected no error for https CORS origin, got %v", err)
 	}
 }

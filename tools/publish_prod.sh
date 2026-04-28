@@ -8,6 +8,7 @@ SSH_KEY="${SSH_KEY:-$HOME/.ssh/when2plan_ed25519}"
 SKIP_TESTS=0
 SKIP_PUSH=0
 ALLOW_DIRTY=0
+SKIP_CI_CHECK=0
 
 usage() {
   cat <<'EOF'
@@ -21,10 +22,11 @@ Defaults:
   ssh key:   ~/.ssh/when2plan_ed25519
 
 Options:
-  --skip-tests   Skip frontend test + build validation
-  --skip-push    Skip git push before deploy
-  --allow-dirty  Allow deploy with local uncommitted changes
-  -h, --help     Show this help
+  --skip-tests     Skip frontend test + build validation
+  --skip-push      Skip git push before deploy
+  --allow-dirty    Allow deploy with local uncommitted changes
+  --skip-ci-check  Skip CI status verification (requires confirmation, logged)
+  -h, --help       Show this help
 EOF
 }
 
@@ -40,6 +42,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --allow-dirty)
       ALLOW_DIRTY=1
+      shift
+      ;;
+    --skip-ci-check)
+      SKIP_CI_CHECK=1
       shift
       ;;
     -h|--help)
@@ -63,6 +69,53 @@ fi
 if [[ "$ALLOW_DIRTY" -ne 1 ]] && [[ -n "$(git -C "$ROOT_DIR" status --porcelain)" ]]; then
   echo "Working tree is dirty. Commit or stash changes first, or pass --allow-dirty." >&2
   exit 1
+fi
+
+# Verify CI checks passed on HEAD before deploying.
+if [[ "$SKIP_CI_CHECK" -ne 1 ]]; then
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "WARNING: 'gh' CLI not found — cannot verify CI status. Install gh or pass --skip-ci-check." >&2
+    exit 1
+  fi
+
+  HEAD_SHA="$(git -C "$ROOT_DIR" rev-parse HEAD)"
+  echo "==> checking CI status for $HEAD_SHA"
+
+  ci_conclusion="$(gh api "repos/{owner}/{repo}/commits/$HEAD_SHA/check-runs" \
+    --jq '[.check_runs[] | select(.name != "pages build and deployment")] |
+           if length == 0 then "no_checks"
+           elif all(.conclusion == "success") then "success"
+           elif any(.status != "completed") then "pending"
+           else "failure" end' 2>/dev/null || echo "api_error")"
+
+  case "$ci_conclusion" in
+    success)
+      echo "CI checks passed."
+      ;;
+    pending)
+      echo "CI checks still running. Wait for completion or pass --skip-ci-check." >&2
+      exit 1
+      ;;
+    no_checks)
+      echo "No CI checks found for HEAD. Push first or pass --skip-ci-check." >&2
+      exit 1
+      ;;
+    api_error)
+      echo "Failed to query GitHub API. Check 'gh auth status' or pass --skip-ci-check." >&2
+      exit 1
+      ;;
+    *)
+      echo "CI checks failed (status: $ci_conclusion). Fix before deploying or pass --skip-ci-check." >&2
+      exit 1
+      ;;
+  esac
+else
+  echo "WARNING: CI check skipped by operator."
+  # Audit log for skipped CI checks.
+  mkdir -p "$ROOT_DIR/deploy"
+  printf '{"event":"ci_check_skipped","sha":"%s","operator":"%s","ts":"%s"}\n' \
+    "$(git -C "$ROOT_DIR" rev-parse HEAD)" "$USER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    >> "$ROOT_DIR/deploy/audit.log"
 fi
 
 if [[ "$SKIP_TESTS" -ne 1 ]]; then

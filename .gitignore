@@ -38,3 +38,6 @@ logs/
 
 # Local machine-only notes and secret bundles
 .local/
+
+# Deploy audit log
+deploy/audit.log

@@ -29,6 +29,15 @@ Events are long-lived by default. The service records `last_accessed_at` for eac
 - Only token hashes are stored server-side.
 - Availability is stored in UTC for consistent processing.
 
+## Server Logs
+The web server records standard access logs that may include:
+- Truncated IP address (last octet masked)
+- HTTP method, path, and response status code
+- User-Agent header
+- Timestamp and response latency
+
+Logs are retained for **30 days** and used only for debugging, abuse detection, and uptime monitoring. Logs are not shared with third parties.
+
 ## Third parties
 No third-party analytics are enabled by default.
 

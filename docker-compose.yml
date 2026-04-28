@@ -55,8 +55,12 @@ services:
       - backend_go_data:/data
     ports:
       - "8080:8080"
-
-  backend-python:
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/readyz"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
     build:
       context: ./backend-python
     restart: unless-stopped

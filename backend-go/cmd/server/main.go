@@ -43,6 +43,7 @@ func main() {
 
 	var repo repository.EventRepository
 	var fileRepo *repository.FileRepo
+	var readinessChecker func(ctx context.Context) error
 	feedbackRepo, err := repository.NewFileFeedbackRepo(cfg.FeedbackStorePath)
 	if err != nil {
 		logger.Error("failed to initialize feedback repository", "error", err, "path", cfg.FeedbackStorePath)
@@ -59,34 +60,48 @@ func main() {
 		}
 		defer pool.Close()
 
-		migrationPaths, err := resolveMigrationPaths()
+		migrationDir := resolveMigrationDir()
+		migrations, err := db.DiscoverMigrations(migrationDir)
 		if err != nil {
-			logger.Error("failed to find migration files", "error", err)
+			logger.Error("failed to discover migration files", "error", err, "dir", migrationDir)
 			os.Exit(1)
 		}
 
 		if command == "migrate" {
-			if len(os.Args) < 3 || strings.ToLower(os.Args[2]) != "up" {
-				logger.Error("usage", "command", "server migrate up")
-				os.Exit(1)
+			subCmd := ""
+			if len(os.Args) >= 3 {
+				subCmd = strings.ToLower(os.Args[2])
 			}
-			for _, migrationPath := range migrationPaths {
-				if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
-					logger.Error("migration failed", "error", err, "path", migrationPath)
+			switch subCmd {
+			case "up":
+				if err := db.MigrateUp(context.Background(), pool, migrations, logger); err != nil {
+					logger.Error("migration failed", "error", err)
 					os.Exit(1)
 				}
+				logger.Info("migrations complete")
+			case "status":
+				lines, err := db.MigrationStatus(context.Background(), pool, migrations)
+				if err != nil {
+					logger.Error("migration status failed", "error", err)
+					os.Exit(1)
+				}
+				fmt.Println("Migration status:")
+				for _, l := range lines {
+					fmt.Println(l)
+				}
+			default:
+				logger.Error("usage: server migrate up|status")
+				os.Exit(1)
 			}
-			logger.Info("migrations complete")
 			return
 		}
 
-		for _, migrationPath := range migrationPaths {
-			if err := db.RunMigrations(context.Background(), pool, migrationPath); err != nil {
-				logger.Error("startup migration failed", "error", err, "path", migrationPath)
-				os.Exit(1)
-			}
+		if err := db.MigrateUp(context.Background(), pool, migrations, logger); err != nil {
+			logger.Error("startup migration failed", "error", err)
+			os.Exit(1)
 		}
 		repo = repository.NewPostgresRepo(pool)
+		readinessChecker = pool.Ping
 	} else {
 		fileRepo, err = repository.NewFileRepo(cfg.FileRepoPath, cfg.FileRepoMaxEvents, repository.FileRepoOptions{
 			WALPath:     cfg.FileRepoWALPath,
@@ -112,8 +127,11 @@ func main() {
 		return
 	}
 
+	appCtx, appCancel := context.WithCancel(context.Background())
+	defer appCancel()
+
 	if fileRepo != nil {
-		backup.StartFileRepoSync(context.Background(), logger, backup.FileRepoSyncConfig{
+		backup.StartFileRepoSync(appCtx, logger, backup.FileRepoSyncConfig{
 			Enabled:       cfg.FileRepoSyncEnabled,
 			Target:        cfg.FileRepoSyncTarget,
 			SnapshotEvery: cfg.FileRepoSnapshotSyncEvery,
@@ -150,6 +168,7 @@ func main() {
 		RuntimeStreamShedRetry:     cfg.RuntimeStreamShedRetry,
 		LockIdempotencyTTL:         cfg.LockIdempotencyTTL,
 		FeedbackRepo:               feedbackRepo,
+		ReadinessChecker:           readinessChecker,
 	})
 
 	binding.EnableDecoderDisallowUnknownFields = true
@@ -180,6 +199,7 @@ func main() {
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
+	r.Use(middleware.CSRFOriginCheck(cfg.CORSOrigins))
 
 	h.Register(r)
 
@@ -212,34 +232,16 @@ func main() {
 	logger.Info("server stopped gracefully")
 }
 
-func resolveMigrationPaths() ([]string, error) {
-	files := []string{
-		"0001_init.sql",
-		"0002_participant_event_hides.sql",
-		"0003_calendar_connections.sql",
-		"0004_participant_finalize_notifications.sql",
-	}
-	paths := make([]string, 0, len(files))
-	for _, file := range files {
-		path, err := resolveMigrationPath(file)
-		if err != nil {
-			return nil, err
-		}
-		paths = append(paths, path)
-	}
-	return paths, nil
-}
-
-func resolveMigrationPath(file string) (string, error) {
+func resolveMigrationDir() string {
 	candidates := []string{
-		filepath.Join("migrations", file),
-		filepath.Join("backend-go", "migrations", file),
-		filepath.Join("/app/migrations", file),
+		"migrations",
+		filepath.Join("backend-go", "migrations"),
+		"/app/migrations",
 	}
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
-			return p, nil
+	for _, d := range candidates {
+		if info, err := os.Stat(d); err == nil && info.IsDir() {
+			return d
 		}
 	}
-	return "", fmt.Errorf("migration file not found: %s", file)
+	return "migrations"
 }

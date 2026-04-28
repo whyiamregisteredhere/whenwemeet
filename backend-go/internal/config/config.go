@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -193,6 +194,10 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("stream thresholds must be >= 0")
 	}
 
+	if err := validateCORSOrigins(cfg.CORSOrigins); err != nil {
+		return Config{}, err
+	}
+
 	return cfg, nil
 }
 
@@ -260,4 +265,24 @@ func splitCSV(v string) []string {
 		}
 	}
 	return out
+}
+
+func validateCORSOrigins(origins []string) error {
+	for _, o := range origins {
+		if o == "*" {
+			return fmt.Errorf("CORS_ORIGINS must not contain wildcard '*'")
+		}
+		if strings.EqualFold(o, "null") {
+			return fmt.Errorf("CORS_ORIGINS must not contain 'null'")
+		}
+		u, err := url.Parse(o)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return fmt.Errorf("CORS_ORIGINS: invalid origin %q", o)
+		}
+		host := strings.Split(u.Host, ":")[0]
+		if u.Scheme == "http" && host != "localhost" && host != "127.0.0.1" && host != "::1" {
+			return fmt.Errorf("CORS_ORIGINS: non-localhost http origin %q is insecure; use https", o)
+		}
+	}
+	return nil
 }

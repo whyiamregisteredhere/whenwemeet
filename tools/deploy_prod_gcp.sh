@@ -99,6 +99,24 @@ if [[ ! -f "$SSH_KEY" ]]; then
   exit 1
 fi
 
+# Reject placeholder / default secrets in the env file.
+blocked_found=0
+while IFS='=' read -r key value; do
+  [[ -z "$key" || "$key" == \#* ]] && continue
+  value="${value#\"}" ; value="${value%\"}"
+  value="${value#\'}" ; value="${value%\'}"
+  for pattern in "change-me" "replace-with" "your-" "example.com"; do
+    if [[ "$value" == *"$pattern"* ]]; then
+      echo "BLOCKED: $key contains placeholder '$pattern'. Rotate before deploying." >&2
+      blocked_found=$((blocked_found + 1))
+    fi
+  done
+done < "$ENV_FILE"
+if [[ $blocked_found -gt 0 ]]; then
+  echo "Fix $blocked_found placeholder secret(s) in $ENV_FILE. Hint: openssl rand -hex 32" >&2
+  exit 1
+fi
+
 cloud_sql_enabled="$(terraform -chdir="$TF_DIR" output -raw cloud_sql_enabled 2>/dev/null || echo false)"
 cloud_sql_instance_name=""
 if [[ "$cloud_sql_enabled" == "true" ]]; then

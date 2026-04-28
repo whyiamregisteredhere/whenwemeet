@@ -28,6 +28,60 @@ require_contains() {
   fi
 }
 
+# Reject placeholder / default secret values in env file.
+reject_placeholder_secrets() {
+  local env_file="$1"
+  local blocked_patterns=("change-me" "replace-with" "your-" "example.com")
+  local errors=0
+
+  while IFS='=' read -r key value; do
+    [[ -z "$key" || "$key" == \#* ]] && continue
+    value="${value#\"}" ; value="${value%\"}"
+    value="${value#\'}" ; value="${value%\'}"
+    for pattern in "${blocked_patterns[@]}"; do
+      if [[ "$value" == *"$pattern"* ]]; then
+        echo "BLOCKED: $key contains placeholder '$pattern'. Rotate before deploying." >&2
+        errors=$((errors + 1))
+      fi
+    done
+  done < "$env_file"
+
+  # Length / quality checks on known secret keys.
+  local health_token
+  health_token="$(read_env_value HEALTH_RUNTIME_TOKEN "$env_file")"
+  if [[ -n "$health_token" && ${#health_token} -lt 32 ]]; then
+    echo "BLOCKED: HEALTH_RUNTIME_TOKEN must be at least 32 characters (got ${#health_token})." >&2
+    errors=$((errors + 1))
+  fi
+
+  local admin_pw
+  admin_pw="$(read_env_value PY_ADMIN_PASSWORD "$env_file")"
+  local admin_user
+  admin_user="$(read_env_value PY_ADMIN_USERNAME "$env_file")"
+  if [[ -n "$admin_user" && -n "$admin_pw" && ${#admin_pw} -lt 16 ]]; then
+    echo "BLOCKED: PY_ADMIN_PASSWORD must be at least 16 characters when admin is enabled (got ${#admin_pw})." >&2
+    errors=$((errors + 1))
+  fi
+
+  local ts_enabled
+  ts_enabled="$(read_env_value TURNSTILE_ENABLED "$env_file")"
+  if [[ "$ts_enabled" == "true" || "$ts_enabled" == "TRUE" || "$ts_enabled" == "True" ]]; then
+    local ts_secret
+    ts_secret="$(read_env_value TURNSTILE_SECRET_KEY "$env_file")"
+    if [[ -z "$ts_secret" ]]; then
+      echo "BLOCKED: TURNSTILE_SECRET_KEY must be set when TURNSTILE_ENABLED=true." >&2
+      errors=$((errors + 1))
+    fi
+  fi
+
+  if [[ $errors -gt 0 ]]; then
+    echo "" >&2
+    echo "Fix the $errors issue(s) above in $env_file before deploying." >&2
+    echo "Hint: openssl rand -hex 32" >&2
+    exit 1
+  fi
+}
+
 usage() {
   cat <<'EOF'
 Usage:
@@ -65,6 +119,8 @@ if [[ ! -f "$ENV_FILE" ]]; then
   echo "Env file not found: $ENV_FILE" >&2
   exit 1
 fi
+
+reject_placeholder_secrets "$ENV_FILE"
 
 GO_STORAGE_BACKEND_VALUE="$(read_env_value GO_STORAGE_BACKEND "$ENV_FILE")"
 if [[ -z "$GO_STORAGE_BACKEND_VALUE" ]]; then
