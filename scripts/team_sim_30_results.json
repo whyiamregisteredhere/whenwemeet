@@ -1,0 +1,603 @@
+{
+  "findings": [
+    {
+      "user": "Alpha-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "After creating event, I receive an organizer_token in JSON but the UI shows a \"share\" dialog. Not clear I should save the organizer token separately. If I lose it, how do I manage my event?"
+    },
+    {
+      "user": "Alpha-Organizer",
+      "viewport": "desktop",
+      "category": "bug",
+      "detail": "Just-created slug reports as available"
+    },
+    {
+      "user": "Alpha-Organizer",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "Share message button is hard to find on mobile. Had to scroll past the entire grid to find it. Expected a floating share button or prominent CTA at the top."
+    },
+    {
+      "user": "Alice",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "The passcode prompt appeared but there was no hint about what the passcode is or who to ask. The field just says \"Access passcode\". For a first-time user this is confusing."
+    },
+    {
+      "user": "Bob",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "Contact field is labeled \"Email\" but accepts any text. No email validation feedback. I could enter \"banana\" and it would be accepted."
+    },
+    {
+      "user": "Charlie",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "On mobile, after entering my name, timezone auto-detect worked great, but the \"Dietary restrictions\" field was below the fold. I almost submitted without filling it in."
+    },
+    {
+      "user": "Diana",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "The timezone selector dropdown is very long on mobile. Hard to scroll through 400+ timezones. Would be nice to have a search/filter."
+    },
+    {
+      "user": "Alice",
+      "viewport": "desktop",
+      "category": "ux-observation",
+      "detail": "Drag-to-paint is efficient once I understood the brush selector. First time I tried dragging without selecting a brush and got confused when nothing happened."
+    },
+    {
+      "user": "Bob",
+      "viewport": "mobile",
+      "category": "ux-observation",
+      "detail": "Tapping cells to cycle through states works well! But with 30 slots per day, it takes a while to go through each one. Wish I could \"select all\" for a day then deselect specific ones."
+    },
+    {
+      "user": "Charlie",
+      "viewport": "desktop",
+      "category": "ux-observation",
+      "detail": "Drag-to-paint is efficient once I understood the brush selector. First time I tried dragging without selecting a brush and got confused when nothing happened."
+    },
+    {
+      "user": "Diana",
+      "viewport": "mobile",
+      "category": "ux-observation",
+      "detail": "Tapping cells to cycle through states works well! But with 30 slots per day, it takes a while to go through each one. Wish I could \"select all\" for a day then deselect specific ones."
+    },
+    {
+      "user": "Eve",
+      "viewport": "desktop",
+      "category": "ux-observation",
+      "detail": "Drag-to-paint is efficient once I understood the brush selector. First time I tried dragging without selecting a brush and got confused when nothing happened."
+    },
+    {
+      "user": "Frank",
+      "viewport": "mobile",
+      "category": "ux-observation",
+      "detail": "Tapping cells to cycle through states works well! But with 30 slots per day, it takes a while to go through each one. Wish I could \"select all\" for a day then deselect specific ones."
+    },
+    {
+      "user": "Grace",
+      "viewport": "desktop",
+      "category": "ux-observation",
+      "detail": "Drag-to-paint is efficient once I understood the brush selector. First time I tried dragging without selecting a brush and got confused when nothing happened."
+    },
+    {
+      "user": "Hank",
+      "viewport": "mobile",
+      "category": "ux-observation",
+      "detail": "Tapping cells to cycle through states works well! But with 30 slots per day, it takes a while to go through each one. Wish I could \"select all\" for a day then deselect specific ones."
+    },
+    {
+      "user": "Ivy",
+      "viewport": "desktop",
+      "category": "ux-observation",
+      "detail": "Drag-to-paint is efficient once I understood the brush selector. First time I tried dragging without selecting a brush and got confused when nothing happened."
+    },
+    {
+      "user": "Jack",
+      "viewport": "mobile",
+      "category": "ux-observation",
+      "detail": "Tapping cells to cycle through states works well! But with 30 slots per day, it takes a while to go through each one. Wish I could \"select all\" for a day then deselect specific ones."
+    },
+    {
+      "user": "Alpha-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Top slots panel shows score and fit_percent but no explanation of what these numbers mean. What is \"score: 187\"? What is \"fit 73%\"? Need tooltips or a legend."
+    },
+    {
+      "user": "Charlie",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "I wanted to update my name but could not find a way to do it in the UI. Is there an edit button? I only see my name displayed but no edit icon."
+    },
+    {
+      "user": "Eve",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "I wanted to remove myself from the event but the \"hide\" option was buried deep. On mobile I had to scroll to find it under \"More options\". Expected it near my name or in a context menu."
+    },
+    {
+      "user": "Alpha-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "After locking the event, the confirmation was subtle — just the grid cells changed color. Expected a more celebratory confirmation or \"Event finalized!\" banner."
+    },
+    {
+      "user": "Alpha-Organizer",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "After locking, the \"Download ICS\" and \"Share final answer\" buttons are not prominent on mobile. Had to scroll past the locked grid to find them."
+    },
+    {
+      "user": "Beta-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "After creating a group, I see the group page but there is no clear \"Create first event\" CTA. The page feels empty. Had to look for the + button."
+    },
+    {
+      "user": "Beta-Organizer",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "Group page on mobile: the group name and description are shown but the \"create event\" action is not prominent. Expected a big button."
+    },
+    {
+      "user": "Beta-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Reminder setup is hidden under organizer tools panel. I expected it to be part of the event creation flow or prominently offered after creating the event."
+    },
+    {
+      "user": "Kara",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "For a recurring event, the day labels show \"Monday\", \"Tuesday\" etc. but no actual dates. This is fine for recurring but feels abstract. Would be nice to see \"e.g. next Monday, Apr 28\"."
+    },
+    {
+      "user": "Mia",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "On the mobile day-by-day view for recurring events, swiping between Mon/Tue/Wed works great. But the dot indicators are tiny and hard to see which day I am on."
+    },
+    {
+      "user": "Olivia",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "allow_if_needed is OFF for this event, but the legend still shows space for it. The brush selector only has \"Can make\" and \"Can't make\" which is correct, but feels unbalanced visually."
+    },
+    {
+      "user": "Quinn",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "Tap-to-cycle with only 2 states (available/cant-make) when if_needed is disabled is snappy and intuitive. Great UX for simple yes/no events."
+    },
+    {
+      "user": "Beta-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Duplicate event copied the template but not the participants. This is correct behavior but not explicitly communicated. The confirmation just says \"Event duplicated\" without explaining what was/was not copied."
+    },
+    {
+      "user": "Beta-Organizer",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "Share message variants (invite/reminder/final) are available but switching between them requires multiple taps. On mobile, the share sheet should default to the most relevant variant based on event state."
+    },
+    {
+      "user": "Beta-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Group history shows events but no summary statistics. Would be helpful to see \"average response rate: 80%\" or \"most popular time across events\"."
+    },
+    {
+      "user": "Beta-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Multi-slot locking (selecting 2 time slots as final) works but the UI doesn't clearly show that both times are selected as \"final\". Only one appears highlighted initially."
+    },
+    {
+      "user": "Gamma-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Creating an any_time event: I selected dates and a time range, but the UI didn't clearly preview how many slots would be generated. After creation, I see 72 slots (4 days × 18 half-hours). This was surprising — expected to see a summary before confirming."
+    },
+    {
+      "user": "Gamma-Organizer",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "Custom slug input accepts the slug but gives no real-time feedback about availability until I submit. Would be nice to see a green checkmark as I type."
+    },
+    {
+      "user": "Gamma-Organizer",
+      "viewport": "desktop",
+      "category": "ux-observation",
+      "detail": "Templates (study-group, standup, dnd-night, interview-loop) are nice starting points. But they are not prominent in the creation flow — I had to know to look for them."
+    },
+    {
+      "user": "Uma",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Anonymous mode: I joined and my name shows as \"Anonymous\" to others. But the form still asked me for my name. Confusing — why ask if it won't be shown?"
+    },
+    {
+      "user": "Uma",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots on desktop: the grid is very wide (4 columns) but very tall (18 rows). Hard to see the whole picture. Maybe a condensed \"heatmap overview\" above the detailed grid."
+    },
+    {
+      "user": "Vince",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots: the mobile day-by-day view is essential here. But scrolling through 18 time rows per day is still tedious. Consider collapsing morning/afternoon sections."
+    },
+    {
+      "user": "Wendy",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots on desktop: the grid is very wide (4 columns) but very tall (18 rows). Hard to see the whole picture. Maybe a condensed \"heatmap overview\" above the detailed grid."
+    },
+    {
+      "user": "Xander",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "Anonymous mode on mobile: after joining, I see \"You are voting anonymously\" but this message disappears quickly. Should be persistent or a badge."
+    },
+    {
+      "user": "Xander",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots: the mobile day-by-day view is essential here. But scrolling through 18 time rows per day is still tedious. Consider collapsing morning/afternoon sections."
+    },
+    {
+      "user": "Yara",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots on desktop: the grid is very wide (4 columns) but very tall (18 rows). Hard to see the whole picture. Maybe a condensed \"heatmap overview\" above the detailed grid."
+    },
+    {
+      "user": "Zane",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots: the mobile day-by-day view is essential here. But scrolling through 18 time rows per day is still tedious. Consider collapsing morning/afternoon sections."
+    },
+    {
+      "user": "Aria",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots on desktop: the grid is very wide (4 columns) but very tall (18 rows). Hard to see the whole picture. Maybe a condensed \"heatmap overview\" above the detailed grid."
+    },
+    {
+      "user": "Blake",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots: the mobile day-by-day view is essential here. But scrolling through 18 time rows per day is still tedious. Consider collapsing morning/afternoon sections."
+    },
+    {
+      "user": "Cleo",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots on desktop: the grid is very wide (4 columns) but very tall (18 rows). Hard to see the whole picture. Maybe a condensed \"heatmap overview\" above the detailed grid."
+    },
+    {
+      "user": "Drew",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "any_time event with 140 slots: the mobile day-by-day view is essential here. But scrolling through 18 time rows per day is still tedious. Consider collapsing morning/afternoon sections."
+    },
+    {
+      "user": "Gamma-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "As organizer of anonymous event, I can see real participant names in the organizer view. This is correct for organizer but participants might not realize the organizer can see their identity. Should be disclosed."
+    },
+    {
+      "user": "Gamma-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Updating the locked slot after finalization works but the UI flow is not obvious. Had to find \"Change locked time\" buried in organizer tools. Should be a prominent \"Change decision\" button on the locked result."
+    },
+    {
+      "user": "Gamma-Organizer",
+      "viewport": "mobile",
+      "category": "ux-concern",
+      "detail": "The \"Restore organizer access\" page exists at /restore/:slug but there is no discovery path. If I lose my organizer cookie, how do I find this URL? Should be linked from the event page with a \"Lost organizer access?\" link."
+    },
+    {
+      "user": "Gamma-Organizer",
+      "viewport": "desktop",
+      "category": "ux-concern",
+      "detail": "Event deletion succeeded but there was no \"Are you sure?\" confirmation. On the API level this is fine, but the UI should definitely have a confirmation dialog with the event title."
+    }
+  ],
+  "feedback": [
+    {
+      "user": "Alice",
+      "viewport": "desktop",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "The three-state voting (available/if-needed/cant-make) is powerful but the initial instructions are minimal. I had to figure out by trial and error.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Bob",
+      "viewport": "mobile",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Would love to see who voted for each time slot without having to hover/tap each cell individually.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Charlie",
+      "viewport": "desktop",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "Heatmap colors are not colorblind-friendly. Hard to distinguish between different shades of teal.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Diana",
+      "viewport": "mobile",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Want to copy my availability from a previous event or sync with Google Calendar.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Eve",
+      "viewport": "desktop",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "The \"P\" icon in cells is not intuitive. What does P stand for? People? Participants? Should be explained.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Frank",
+      "viewport": "mobile",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Allow organizer to add notes/description to the event so participants know context.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Grace",
+      "viewport": "desktop",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "When the event is locked, I cannot tell which time was chosen at first glance. The amber highlight blends in.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Hank",
+      "viewport": "mobile",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Ability to \"prefer\" certain times rather than just available/if-needed/cant-make.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Ivy",
+      "viewport": "desktop",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "The timezone chip shows my timezone but not what time I am seeing. When I am in Tokyo viewing NYC event times, not sure if times are in my TZ or event TZ.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Jack",
+      "viewport": "mobile",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Notifications: I signed up for finalize notifications but got no confirmation that it was set up. No indication in UI.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Kara",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Recurring event flow is smooth. Day labels (Mon/Tue/Wed) are clear. But no way to specify \"every other week\" or biweekly.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Leo",
+      "viewport": "mobile",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Group feature is useful for teams that schedule regularly. But no way to invite team members to the group itself — only to individual events.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Mia",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "Reminders are great but I cannot see who has responded and who has not from the organizer view. Need a \"non-respondents\" list.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Nate",
+      "viewport": "mobile",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "The duplicate feature saved me time for Week 18. But I wish I could \"clone and adjust\" — changing just the dates while keeping the time slots.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Olivia",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "No way to set a voting deadline visible to participants. They can see the event but not when they should respond by.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Paul",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "The share URL is clean (whenwemeet.io/s/slug) but when I paste it in Slack, the preview card is minimal. Better OG meta would help.",
+      "surface": "event_page",
+      "moment": "manual_footer"
+    },
+    {
+      "user": "Quinn",
+      "viewport": "desktop",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "Desktop grid with drag-to-paint is powerful. But I accidentally painted over cells I already voted on because I dragged too far. Need an undo button.",
+      "surface": "event_page",
+      "moment": "manual_footer"
+    },
+    {
+      "user": "Rose",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "The event page loads fast even with 10 participants. Performance is not a concern at this scale.",
+      "surface": "event_page",
+      "moment": "manual_footer"
+    },
+    {
+      "user": "Sam",
+      "viewport": "desktop",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "Would love keyboard shortcuts for power users — like arrow keys to navigate cells and Enter to toggle.",
+      "surface": "event_page",
+      "moment": "manual_footer"
+    },
+    {
+      "user": "Tina",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "The long-poll / SSE feature for real-time updates is nice but I never see it in action because participants vote at different times.",
+      "surface": "event_page",
+      "moment": "manual_footer"
+    },
+    {
+      "user": "Uma",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "any_time mode is powerful but overwhelming. 72 slots for 4 days is a lot to vote on. Need a \"bulk select\" option.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Vince",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "Anonymous mode works but I cannot tell if my vote was counted. No visual confirmation after voting.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Wendy",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "The heatmap is hard to read when all cells have similar scores. Needs better differentiation — maybe numbers instead of just colors.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Xander",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "Custom slug \"gamma-planning\" is memorable but I could not change it after creation. Would be nice to update the slug.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Yara",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "The day-by-day mobile view is a huge improvement over the old grid. But I miss seeing the full week overview at a glance.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Zane",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "Event timezone set to Asia/Tokyo but I am in NYC. The time conversion works but I had to double-check every time. A dual-timezone display would help.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Aria",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "The \"top slots\" recommendation is useful but the algorithm is opaque. Show me why this slot is ranked #1.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Blake",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "I voted on Day 1 then came back to Day 2 and my Day 1 votes were preserved. Good session handling!",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Cleo",
+      "viewport": "desktop",
+      "category": "feature_request",
+      "sentiment": "easy",
+      "message": "The ICS download for a locked event works but only downloads a single .ics file. For multi-day events, I expected an option for each day.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    },
+    {
+      "user": "Drew",
+      "viewport": "mobile",
+      "category": "confusing",
+      "sentiment": "confusing",
+      "message": "Overall the app is fast and responsive. The biggest pain point is the initial learning curve for the voting UX.",
+      "surface": "event_page",
+      "moment": "vote_success"
+    }
+  ],
+  "results": {
+    "alpha": {
+      "slug": "aXo8Hslf42ZLPq6jlTbq6g",
+      "participantCount": 10
+    },
+    "beta": {
+      "slug": "86fEYTS7capkE6GoHJVKFQ",
+      "participantCount": 10,
+      "groupSlug": "beta-engineering-standup"
+    },
+    "gamma": {
+      "slug": "gamma-planning",
+      "participantCount": 10
+    }
+  }
+}

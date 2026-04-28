@@ -1,0 +1,554 @@
+﻿
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.9 [39m[90mC:/Users/ybiliaiev/Music/whenwemeet/frontend[39m
+
+ [32mΓ£ô[39m src/test/client-api.test.ts [2m([22m[2m25 tests[22m[2m)[22m[90m 109[2mms[22m[39m
+ [32mΓ£ô[39m src/test/i18n-coverage.test.ts [2m([22m[2m21 tests[22m[2m)[22m[90m 22[2mms[22m[39m
+node.exe : [90mstderr[2m | src/test/group-page-ui.test.tsx[2m > 
+[22m[2mGroupPage behavior[2m > [22m[2mrenders group history and applies 
+recurring filter
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([90mstderr[2m...ecurring filter 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[22m[39mΓÜá∩╕Å React Router Future Flag Warning: React Router will begin 
+wrapping state updates in `React.startTransition` in v7. You can use the 
+`v7_startTransition` future flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+ΓÜá∩╕Å React Router Future Flag Warning: Relative route resolution within 
+Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future 
+flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+[90mstderr[2m | src/test/seo-content-page.test.tsx[2m > 
+[22m[2mSeoContentPage routing and metadata[2m > [22m[2mrenders 
+alternatives and guides routes
+[22m[39mΓÜá∩╕Å React Router Future Flag Warning: React Router will begin 
+wrapping state updates in `React.startTransition` in v7. You can use the 
+`v7_startTransition` future flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+ΓÜá∩╕Å React Router Future Flag Warning: Relative route resolution within 
+Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future 
+flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ [32mΓ£ô[39m src/test/seo-content-page.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[33m 2369[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m SeoContentPage routing and metadata[2m > [22mrenders alternatives and guides routes [33m1001[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m SeoContentPage routing and metadata[2m > [22mrenders the new week-one use-case pages [33m1166[2mms[22m[39m
+[90mstderr[2m | src/test/create-event-ui.test.tsx[2m > 
+[22m[2mCreateEventPage UI behavior[2m > [22m[2mshows recurring weekday 
+controls in the main flow before the grid
+[22m[39mΓÜá∩╕Å React Router Future Flag Warning: React Router will begin 
+wrapping state updates in `React.startTransition` in v7. You can use the 
+`v7_startTransition` future flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+ΓÜá∩╕Å React Router Future Flag Warning: Relative route resolution within 
+Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future 
+flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ [32mΓ£ô[39m src/test/group-page-ui.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 2559[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m GroupPage behavior[2m > [22mrenders group history and applies recurring filter [33m1365[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m GroupPage behavior[2m > [22mcreates a poll from group defaults and shows success panel [33m1190[2mms[22m[39m
+ [32mΓ£ô[39m src/test/timezone.test.ts [2m([22m[2m10 tests[22m[2m)[22m[90m 55[2mms[22m[39m
+ [32mΓ£ô[39m src/test/deferred-mount.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[90m 118[2mms[22m[39m
+[90mstderr[2m | src/test/event-page-ui.test.tsx[2m > [22m[2mEventPage 
+multi-user + multitasking behavior[2m > [22m[2mupdates the heatmap in 
+polling mode when other participants vote
+[22m[39mΓÜá∩╕Å React Router Future Flag Warning: React Router will begin 
+wrapping state updates in `React.startTransition` in v7. You can use the 
+`v7_startTransition` future flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+ΓÜá∩╕Å React Router Future Flag Warning: Relative route resolution within 
+Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future 
+flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ [32mΓ£ô[39m src/test/session-store-recovery.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 58[2mms[22m[39m
+ [32mΓ£ô[39m src/test/analytics.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 109[2mms[22m[39m
+[90mstderr[2m | src/test/why-whenwemeet-page-ui.test.tsx[2m > 
+[22m[2mWhyWhenWeMeetPage positioning surface[2m > [22m[2mrenders the 
+required hero copy and CTA
+[22m[39mΓÜá∩╕Å React Router Future Flag Warning: React Router will begin 
+wrapping state updates in `React.startTransition` in v7. You can use the 
+`v7_startTransition` future flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+ΓÜá∩╕Å React Router Future Flag Warning: Relative route resolution within 
+Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future 
+flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ [32mΓ£ô[39m src/test/why-whenwemeet-page-ui.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 854[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m WhyWhenWeMeetPage positioning surface[2m > [22mrenders the required hero copy and CTA [33m657[2mms[22m[39m
+ [32mΓ£ô[39m src/test/i18n-detection.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 361[2mms[22m[39m
+ [32mΓ£ô[39m src/test/invite.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 10[2mms[22m[39m
+ [32mΓ£ô[39m src/test/i18n.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 16[2mms[22m[39m
+ [32mΓ£ô[39m src/test/proposed-slots-picker-ui.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[33m 875[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m ProposedSlotsPicker selection basics[2m > [22msupports mouse click selection [33m614[2mms[22m[39m
+[90mstderr[2m | src/test/about-route-redirect.test.tsx[2m > [22m[2m/about 
+redirect[2m > [22m[2mredirects /about to /why-whenwemeet and lands on the 
+positioning page
+[22m[39mΓÜá∩╕Å React Router Future Flag Warning: React Router will begin 
+wrapping state updates in `React.startTransition` in v7. You can use the 
+`v7_startTransition` future flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+ΓÜá∩╕Å React Router Future Flag Warning: Relative route resolution within 
+Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future 
+flag to opt-in early. For more information, see 
+https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+
+ [32mΓ£ô[39m src/test/about-route-redirect.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 612[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m /about redirect[2m > [22mredirects /about to /why-whenwemeet and lands on the positioning page [33m608[2mms[22m[39m
+ [32mΓ£ô[39m src/test/header-controls-layout.test.tsx [2m([22m[2m1 test[22m[2m)[22m[33m 416[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m header control layout guards[2m > [22mkeeps segmented controls from using touch-target overflow sizing [33m413[2mms[22m[39m
+ [31mΓ¥»[39m src/test/event-page-ui.test.tsx [2m([22m[2m68 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 20477[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mupdates the heatmap in polling mode when other participants vote [33m936[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mbacks off long-poll retries after transport errors [33m837[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22msyncs renamed organizer event title into saved organizer events after live refresh [33m302[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mkeeps participant mobile focused until more options are opened [33m556[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mprioritizes the grid above identity controls on mobile simple mode when voting can start immediately [33m630[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mshows slot voter names for organizers [33m471[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mkeeps the event flow free of footer meta links [33m344[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mprioritizes organizer overlap as all-can, then all-willing, then partial [33m476[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mprioritizes hard can-make overlap before if-needed overlap [33m305[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mlocks a selected best-time slot from the consensus shortcut button [33m343[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mshows organizer readiness nudges before and after recommendation threshold [33m339[2mms[22m[39m
+[31m   [31m├ù[31m EventPage multi-user + multitasking behavior[2m > [22mskips live refresh while edits are dirty and avoids an extra post-save full refresh[33m 1725[2mms[22m[31m[39m
+[31m     ΓåÆ expected "spy" to be called 2 times, but got 1 times
+
+Ignored nodes: comments, script, style
+[36m<html[31m
+  [33mdata-theme[31m=[32m"light"[31m
+  [33mdata-theme-preference[31m=[32m"light"[31m
+  [33mlang[31m=[32m"en"[31m
+[36m>[31m
+  [36m<head>[31m
+    [36m<title>[31m
+      [0mSprint Planning | whenwemeet.io[0m
+    [36m</title>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"Find a time that works across timezones in minutes. No sign-up required for voters."[31m
+      [33mname[31m=[32m"description"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"noindex,nofollow,noarchive"[31m
+      [33mname[31m=[32m"robots"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"summary_large_image"[31m
+      [33mname[31m=[32m"twitter:card"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"Sprint Planning | whenwemeet.io"[31m
+      [33mname[31m=[32m"twitter:title"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"Find a time that works across timezones in minutes. No sign-up required for voters."[31m
+      [33mname[31m=[32m"twitter:description"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"Sprint Planning | whenwemeet.io"[31m
+      [33mproperty[31m=[32m"og:title"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"Find a time that works across timezones in minutes. No sign-up required for voters."[31m
+      [33mproperty[31m=[32m"og:description"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"website"[31m
+      [33mproperty[31m=[32m"og:type"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"https://whenwemeet.io/e/abc"[31m
+      [33mproperty[31m=[32m"og:url"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"https://whenwemeet.io/og/events/abc.png"[31m
+      [33mproperty[31m=[32m"og:image"[31m
+    [36m/>[31m
+    [36m<meta[31m
+      [33mcontent[31m=[32m"https://whenwemeet.io/og/events/abc.png"[31m
+      [33mname[31m=[32m"twitter:image"[31m
+    [36m/>[31m
+    [36m<link[31m
+      [33mhref[31m=[32m"https://whenwemeet.io/e/abc"[31m
+      [33mrel[31m=[32m"canonical"[31m
+    [36m/>[31m
+  [36m</head>[31m
+  [36m<body>[31m
+    [36m<div>[31m
+      [36m<main[31m
+        [33mclass[31m=[32m"min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6"[31m
+        [33mid[31m=[32m"main-content"[31m
+        [33mstyle[31m=[32m"overflow-anchor: none;"[31m
+      [36m>[31m
+        [36m<div[31m
+          [33mclass[31m=[32m"mx-auto max-w-[1920px] space-y-4"[31m
+        [36m>[31m
+          [36m<header[31m
+            [33mclass[31m=[32m"rounded-2xl border border-emerald-100 bg-white shadow-panel p-3"[31m
+          [36m>[31m
+            [36m<div[31m
+              [33mclass[31m=[32m"flex flex-wrap items-center justify-between gap-2 text-2xs font-semibold uppercase tracking-[0.1em] text-slate-500"[31m
+            [36m>[31m
+              [36m<a[31m
+                [33mclass[31m=[32m"no-underline text-slate-500"[31m
+                [33mhref[31m=[32m"/"[31m
+              [36m>[31m
+                [0mwhenwemeet.io[0m
+              [36m</a>[31m
+              [36m<a[31m
+                [33mclass[31m=[32m"text-ink underline"[31m
+                [33mhref[31m=[32m"/why-whenwemeet"[31m
+              [36m>[31m
+                [0mWhy WhenWeMeet[0m
+              [36m</a>[31m
+            [36m</div>[31m
+            [36m<div[31m
+              [33mclass[31m=[32m"flex flex-wrap items-start justify-between gap-2 sm:items-center"[31m
+            [36m>[31m
+              [36m<div[31m
+                [33mclass[31m=[32m"flex min-w-0 items-center gap-2"[31m
+              [36m>[31m
+                [36m<span[31m
+                  [33mclass[31m=[32m"inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold border-emerald-200 bg-emerald-50 text-emerald-800"[31m
+                [36m>[31m
+                  [0mVoting open[0m
+                [36m</span>[31m
+                [36m<p[31m
+                  [33mclass[31m=[32m"truncate text-xs font-medium text-slate-600"[31m
+                [36m>[31m
+                  [0mLive updates instantly.[0m
+                [36m</p>[31m
+              [36m</div>[31m
+            [36m</div>[31m
+            [36m<div[31m
+              [33mclass[31m=[32m"mt-1"[31m
+            [36m>[31m
+              [36m<div[31m
+                [33mclass[31m=[32m"flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"[31m
+              [36m>[31m
+                [36m<div[31m
+                  [33mclass[31m=[32m"min-w-0 flex-1"[31m
+                [36m>[31m
+                  [36m<h1[31m
+                    [33mclass[31m=[32m"font-display leading-[1.08] tracking-[-0.02em] break-words text-ink text-[27px] sm:text-[32px]"[31m
+                  [36m>[31m
+                    [0mSprint Planning[0m
+                  [36m</h1>[31m
+                  [36m<div[31m
+                    [33mclass[31m=[32m"mt-1 flex flex-wrap gap-2 text-2xs font-medium text-slate-700"[31m
+                  [36m/>[31m
+                [36m</div>[31m
+              [36m</div>[31m
+            [36m</div>[31m
+          [36m</header>[31m
+          [36m<section[31m
+            [33mclass[31m=[32m"grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start"[31m
+          [36m>[31m
+            [36m<aside>[31m
+              [36m<div[31m
+                [33mclass[31m=[32m"rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"[31m
+              [36m>[31m
+                [36m<div[31m
+                  [33mclass[31m=[32m"space-y-3"[31m
+                [36m>[31m
+                  [36m<div[31m
+                    [33mclass[31m=[32m"rounded-xl border border-emerald-100 bg-canvas/40 p-3"[31m
+                  [36m>[31m
+                    [36m<div[31m
+                      [33mclass[31m=[32m"flex flex-wrap items-center gap-2 text-sm"[31m
+                    [36m>[31m
+                      [36m<span[31m
+                        [33mclass[31m=[32m"text-xs font-medium text-slate-600"[31m
+                      [36m>[31m
+                        [0mYour name[0m
+                        [0m:[0m
+                      [36m</span>[31m
+                      [36m<span[31m
+                        [33mclass[31m=[32m"text-sm text-slate-800"[31m
+                      [36m>[31m
+                        [0mAlice[0m
+                      [36m</span>[31m
+                      [36m<button[31m
+                        [33mclass[31m=[32m"inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-accent hover:bg-emerald-100"[31m
+                        [33mtitle[31m=[32m"Edit your name"[31m
+                        [33mtype[31m=[32m"button"[31m
+        ...[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mapplies can't-make vote brush and sends cannot_make payload [33m729[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mapplies 'if needed' vote brush and sends if_needed payload [33m733[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mkeeps finalize controls in a dedicated close-voting mode for organizers [33m500[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mupdates participant timezone and closes picker before joining [33m917[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mrequires voting passcode before first vote when poll is protected [33m519[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22msends voting passcode on participant join for protected poll [33m1069[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mdoes not blank the organizer view when the API returns null participants on first vote [33m721[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22morganizer can open and close QR modal from more share options [33m674[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22morganizer can rename event from organizer panel [33m870[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m EventPage multi-user + multitasking behavior[2m > [22mconfigures reminders and sends nudge from organizer panel [33m486[2mms[22m[39m
+ [32mΓ£ô[39m src/test/experiments.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 9[2mms[22m[39m
+ [32mΓ£ô[39m src/test/create-event-ui.test.tsx [2m([22m[2m59 tests[22m[2m)[22m[33m 41669[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows recurring weekday controls in the main flow before the grid [33m1140[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mmarks the heavy create-grid panel with deferred rendering hints on mobile [33m394[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mrenders the availability grid immediately on desktop [33m592[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps advanced mode functional without showing template library UI [33m2453[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mswitches to one-time mode and shows date picker controls [33m443[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps event type guidance separate from the top control rows [33m422[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22msends anonymous_mode=true when anonymous voting is enabled [33m1961[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mtracks create-end share experiment exposure once event is created [33m529[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mtracks primary create-end share CTA click for active experiment variant [33m620[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mallows creating an event without entering a title [33m469[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps anonymous_mode=false by default when advanced options are untouched [33m1398[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the primary create flow english-first without a language selector [33m355[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows organizer restore link only after event creation without manual restore fields [33m515[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mcopies a permanent organizer restore link after event creation [33m721[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps saved organizer events available locally without query-string restore flow [33m440[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mlimits event length hour options to current visible range in advanced mode [33m751[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps event length controls inside advanced settings [33m1082[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mdoes not render quick-start presets anymore [33m420[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22msupports entire-day length while keeping start/end controls visible [33m858[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps list actions visible with very long event titles [33m351[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mupdates event timezone and closes picker after selection [33m1476[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mpins the browser timezone at the top of the timezone picker [33m958[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps auto-detected timezone after opening advanced settings [33m438[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps advanced controls collapsed until advanced settings are opened [33m438[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the timezone selector on the standard control height [33m500[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22msupports advanced custom URL checks and hides removed custom background controls [33m1070[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22momits custom event URL from payload when the advanced input is cleared before submit [33m2901[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mlets advanced settings change grid granularity [33m457[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows taken status for unavailable custom URL [33m1178[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows optional voting passcode controls in advanced mode [33m898[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows event expiration in advanced settings with default 2 weeks and permanent-delete note [33m383[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the advanced custom url group flat instead of nesting another rounded card [33m305[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22msubmits configured advanced expiration window [33m1419[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mdoes not submit create payload when short advanced voting passcode is entered [33m850[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mdoes not render mobile template library controls in advanced mode [33m374[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mdoes not open template sheet with keyboard in mobile advanced mode [33m368[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps create form visible in mobile advanced mode without template dialog overlays [33m827[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows calendar guidance for one-time dates [33m419[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows recurring validation error when no weekdays are selected [33m3474[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22muses 24-hour range selectors without AM/PM labels [33m543[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps earliest start at least one granularity step earlier than latest end [33m947[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the mobile create flow on one screen with the grid visible [33m980[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the one-time date picker stacked cleanly on mobile [33m314[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mstacks recurring weekday buttons into a mobile grid in the main flow [33m419[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mshows advanced settings below the always-visible mobile grid [33m311[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the mobile create button active without extra navigation [33m925[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the advanced grid visible on mobile after opening advanced settings [33m314[2mms[22m[39m
+   [33m[2mΓ£ô[22m[39m CreateEventPage UI behavior[2m > [22mkeeps the mobile grid visible for recurring events too [33m363[2mms[22m[39m
+
+[31mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[1m[7m Failed Tests 1 
+[27m[22mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[39m
+
+[31m[1m[7m FAIL [27m[22m[39m src/test/event-page-ui.test.tsx[2m > 
+[22mEventPage multi-user + multitasking behavior[2m > [22mskips live 
+refresh while edits are dirty and avoids an extra post-save full refresh
+[31m[1mAssertionError[22m[39m: expected "spy" to be called 2 times, but 
+got 1 times
+
+Ignored nodes: comments, script, style
+[36m<html[39m
+  [33mdata-theme[39m=[32m"light"[39m
+  [33mdata-theme-preference[39m=[32m"light"[39m
+  [33mlang[39m=[32m"en"[39m
+[36m>[39m
+  [36m<head>[39m
+    [36m<title>[39m
+      [0mSprint Planning | whenwemeet.io[0m
+    [36m</title>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"Find a time that works across timezones in 
+minutes. No sign-up required for voters."[39m
+      [33mname[39m=[32m"description"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"noindex,nofollow,noarchive"[39m
+      [33mname[39m=[32m"robots"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"summary_large_image"[39m
+      [33mname[39m=[32m"twitter:card"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"Sprint Planning | whenwemeet.io"[39m
+      [33mname[39m=[32m"twitter:title"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"Find a time that works across timezones in 
+minutes. No sign-up required for voters."[39m
+      [33mname[39m=[32m"twitter:description"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"Sprint Planning | whenwemeet.io"[39m
+      [33mproperty[39m=[32m"og:title"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"Find a time that works across timezones in 
+minutes. No sign-up required for voters."[39m
+      [33mproperty[39m=[32m"og:description"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"website"[39m
+      [33mproperty[39m=[32m"og:type"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"https://whenwemeet.io/e/abc"[39m
+      [33mproperty[39m=[32m"og:url"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"https://whenwemeet.io/og/events/abc.png"[39m
+      [33mproperty[39m=[32m"og:image"[39m
+    [36m/>[39m
+    [36m<meta[39m
+      [33mcontent[39m=[32m"https://whenwemeet.io/og/events/abc.png"[39m
+      [33mname[39m=[32m"twitter:image"[39m
+    [36m/>[39m
+    [36m<link[39m
+      [33mhref[39m=[32m"https://whenwemeet.io/e/abc"[39m
+      [33mrel[39m=[32m"canonical"[39m
+    [36m/>[39m
+  [36m</head>[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<main[39m
+        [33mclass[39m=[32m"min-h-screen bg-canvas px-4 pb-24 pt-5 font-body 
+text-ink sm:pb-8 sm:pt-6"[39m
+        [33mid[39m=[32m"main-content"[39m
+        [33mstyle[39m=[32m"overflow-anchor: none;"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"mx-auto max-w-[1920px] space-y-4"[39m
+        [36m>[39m
+          [36m<header[39m
+            [33mclass[39m=[32m"rounded-2xl border border-emerald-100 
+bg-white shadow-panel p-3"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"flex flex-wrap items-center 
+justify-between gap-2 text-2xs font-semibold uppercase tracking-[0.1em] 
+text-slate-500"[39m
+            [36m>[39m
+              [36m<a[39m
+                [33mclass[39m=[32m"no-underline text-slate-500"[39m
+                [33mhref[39m=[32m"/"[39m
+              [36m>[39m
+                [0mwhenwemeet.io[0m
+              [36m</a>[39m
+              [36m<a[39m
+                [33mclass[39m=[32m"text-ink underline"[39m
+                [33mhref[39m=[32m"/why-whenwemeet"[39m
+              [36m>[39m
+                [0mWhy WhenWeMeet[0m
+              [36m</a>[39m
+            [36m</div>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"flex flex-wrap items-start justify-between 
+gap-2 sm:items-center"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"flex min-w-0 items-center gap-2"[39m
+              [36m>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"inline-flex items-center rounded-full 
+border px-2 py-0.5 text-xs font-semibold border-emerald-200 bg-emerald-50 
+text-emerald-800"[39m
+                [36m>[39m
+                  [0mVoting open[0m
+                [36m</span>[39m
+                [36m<p[39m
+                  [33mclass[39m=[32m"truncate text-xs font-medium 
+text-slate-600"[39m
+                [36m>[39m
+                  [0mLive updates instantly.[0m
+                [36m</p>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"mt-1"[39m
+            [36m>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"flex flex-col gap-2 sm:flex-row 
+sm:items-start sm:justify-between"[39m
+              [36m>[39m
+                [36m<div[39m
+                  [33mclass[39m=[32m"min-w-0 flex-1"[39m
+                [36m>[39m
+                  [36m<h1[39m
+                    [33mclass[39m=[32m"font-display leading-[1.08] 
+tracking-[-0.02em] break-words text-ink text-[27px] sm:text-[32px]"[39m
+                  [36m>[39m
+                    [0mSprint Planning[0m
+                  [36m</h1>[39m
+                  [36m<div[39m
+                    [33mclass[39m=[32m"mt-1 flex flex-wrap gap-2 text-2xs 
+font-medium text-slate-700"[39m
+                  [36m/>[39m
+                [36m</div>[39m
+              [36m</div>[39m
+            [36m</div>[39m
+          [36m</header>[39m
+          [36m<section[39m
+            [33mclass[39m=[32m"grid gap-4 
+lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start"[39m
+          [36m>[39m
+            [36m<aside>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"rounded-2xl border border-emerald-100 
+bg-white p-3 shadow-panel"[39m
+              [36m>[39m
+                [36m<div[39m
+                  [33mclass[39m=[32m"space-y-3"[39m
+                [36m>[39m
+                  [36m<div[39m
+                    [33mclass[39m=[32m"rounded-xl border border-emerald-100 
+bg-canvas/40 p-3"[39m
+                  [36m>[39m
+                    [36m<div[39m
+                      [33mclass[39m=[32m"flex flex-wrap items-center gap-2 
+text-sm"[39m
+                    [36m>[39m
+                      [36m<span[39m
+                        [33mclass[39m=[32m"text-xs font-medium 
+text-slate-600"[39m
+                      [36m>[39m
+                        [0mYour name[0m
+                        [0m:[0m
+                      [36m</span>[39m
+                      [36m<span[39m
+                        [33mclass[39m=[32m"text-sm text-slate-800"[39m
+                      [36m>[39m
+                        [0mAlice[0m
+                      [36m</span>[39m
+                      [36m<button[39m
+                        [33mclass[39m=[32m"inline-flex items-center gap-1 
+rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs 
+font-semibold text-accent hover:bg-emerald-100"[39m
+                        [33mtitle[39m=[32m"Edit your name"[39m
+                        [33mtype[39m=[32m"button"[39m
+        ...
+[36m [2mΓ¥»[22m src/test/event-page-ui.test.tsx:[2m1222:48[22m[39m
+    [90m1220| [39m
+    [90m1221| [39m    [33mMockEventSource[39m[33m.[39minstances[[34m0[3
+9m][33m?.[39m[34memit[39m([32m'event_updated'[39m)[33m;[39m
+    [90m1222| [39m    [35mawait[39m [34mwaitFor[39m(() [33m=>[39m [34m
+expect[39m(mockedGetEvent)[33m.[39m[34mtoHaveBeenCalledTimes[39m([34m2[3
+9mΓÇª
+    [90m   | [39m                                               [31m^[39m
+    [90m1223| [39m  })[33m;[39m
+    [90m1224| [39m
+[90m [2mΓ¥»[22m runWithExpensiveErrorDiagnosticsDisabled 
+node_modules/@testing-library/dom/dist/config.js:[2m47:12[22m[39m
+[90m [2mΓ¥»[22m checkCallback 
+node_modules/@testing-library/dom/dist/wait-for.js:[2m124:77[22m[39m
+[90m [2mΓ¥»[22m Timeout.checkRealTimersCallback 
+node_modules/@testing-library/dom/dist/wait-for.js:[2m118:16[22m[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»Γ
+Ä»[1/1]ΓÄ»[22m[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m17 passed[39m[22m[90m (18)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m215 passed[39m[22m[90m (216)[39m
+[2m   Start at [22m 09:03:08
+[2m   Duration [22m 56.59s[2m (transform 10.96s, setup 38.05s, collect 35.72s, tests 70.70s, environment 98.58s, prepare 25.59s)[22m
+
