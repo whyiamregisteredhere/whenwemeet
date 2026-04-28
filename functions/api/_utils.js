@@ -14,6 +14,71 @@ export function newSlug() {
 }
 
 /**
+ * Convert frontend proposed_slots to DB slot format.
+ * proposed_slots: Array<{ date?: string, weekday?: number, time: string }>
+ * time is "HH:MM"
+ */
+export function proposedSlotsToDbSlots(proposedSlots, timezone, durationMin = 30, eventType = 'one_time') {
+  const slots = [];
+  // Group by day for day_sort ordering
+  const dayMap = new Map(); // dayKey -> day_sort
+  let nextDaySort = 0;
+
+  // For recurring events, build weekday-to-date map for the next occurrence
+  const weekdayDates = new Map();
+  if (eventType === 'recurring') {
+    const today = new Date();
+    for (let d = 0; d < 28; d++) {
+      const date = new Date(today);
+      date.setDate(date.getDate() + d);
+      const dow = date.getDay();
+      if (!weekdayDates.has(dow)) {
+        weekdayDates.set(dow, date.toISOString().slice(0, 10));
+      }
+    }
+  }
+
+  for (const ps of proposedSlots) {
+    let dateStr, dayKey;
+    if (ps.date) {
+      dateStr = ps.date;
+      dayKey = ps.date;
+    } else if (ps.weekday !== undefined) {
+      dateStr = weekdayDates.get(ps.weekday) || new Date().toISOString().slice(0, 10);
+      dayKey = String(ps.weekday);
+    } else {
+      continue;
+    }
+
+    if (!dayMap.has(dayKey)) {
+      dayMap.set(dayKey, nextDaySort++);
+    }
+    const daySortVal = dayMap.get(dayKey);
+
+    const [h, m] = ps.time.split(':').map(Number);
+    const timeMin = h * 60 + m;
+    const slotStart = buildDateTimeUTC(dateStr, timeMin, timezone);
+    const slotEnd = buildDateTimeUTC(dateStr, timeMin + durationMin, timezone);
+    const timeLabel = formatTimeLabel(timeMin) + ' – ' + formatTimeLabel(timeMin + durationMin);
+    const timeKey = ps.time;
+    const dayLabel = formatDayLabel(new Date(dateStr + 'T00:00:00'));
+
+    slots.push({
+      slot_start_utc: slotStart,
+      slot_end_utc: slotEnd,
+      day_key: dayKey,
+      day_label: dayLabel,
+      day_sort: daySortVal,
+      time_key: timeKey,
+      time_label: timeLabel,
+      time_sort: timeMin,
+    });
+  }
+
+  return slots;
+}
+
+/**
  * Generate time slots for an event
  * @param {string} startDate - YYYY-MM-DD
  * @param {string} endDate - YYYY-MM-DD

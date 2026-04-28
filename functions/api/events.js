@@ -4,7 +4,7 @@ import {
   generateToken, setOrganizerCookie, checkRateLimit, verifyTurnstile,
   parseJSON, now, expiresAt, corsHeaders,
 } from './_helpers.js';
-import { newSlug, generateSlots, generateAnyTimeSlots, isValidCustomSlug } from './_utils.js';
+import { newSlug, generateSlots, generateAnyTimeSlots, proposedSlotsToDbSlots, isValidCustomSlug } from './_utils.js';
 
 const MAX_PARTICIPANTS = 100;
 const MAX_BG_IMAGE_BYTES = 450 * 1024;
@@ -28,9 +28,57 @@ export async function onRequest(context) {
   catch { return errorResponse('Invalid or oversized request body', 400, request); }
 
   // Validate required fields
-  const { title, event_timezone, start_date, end_date, daily_start_time, daily_end_time } = body;
-  if (!title || !event_timezone || !start_date || !end_date || !daily_start_time || !daily_end_time)
+  const { title, event_timezone } = body;
+  if (!title || !event_timezone)
     return errorResponse('Missing required fields', 400, request);
+
+  // Determine mode: proposed_slots (user picked specific cells) or any_time (full grid)
+  const hasProposedSlots = Array.isArray(body.proposed_slots) && body.proposed_slots.length > 0;
+  const anyTime = !!body.any_time;
+
+  // Derive start_date, end_date, daily_start_time, daily_end_time
+  let start_date, end_date, daily_start_time, daily_end_time;
+
+  if (hasProposedSlots && !anyTime) {
+    // Derive from proposed slots
+    const dates = body.proposed_slots.filter(s => s.date).map(s => s.date).sort();
+    const times = body.proposed_slots.map(s => s.time).sort();
+    start_date = dates[0] || '2000-01-01';
+    end_date = dates[dates.length - 1] || start_date;
+    daily_start_time = times[0] || '00:00';
+    // End time = last slot start + duration
+    const lastTime = times[times.length - 1] || '23:30';
+    const [lh, lm] = lastTime.split(':').map(Number);
+    const endMin = lh * 60 + lm + (body.slot_duration_minutes || 30);
+    daily_end_time = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+  } else if (anyTime) {
+    // any_time mode: frontend sends daily_start_time/daily_end_time
+    daily_start_time = body.daily_start_time;
+    daily_end_time = body.daily_end_time;
+    if (!daily_start_time || !daily_end_time)
+      return errorResponse('Missing daily time range for any-time mode', 400, request);
+    // Derive dates from one_time_dates or recurring range
+    const otd = body.one_time_dates || [];
+    if (otd.length > 0) {
+      const sorted = [...otd].sort();
+      start_date = sorted[0];
+      end_date = sorted[sorted.length - 1];
+    } else {
+      const today = new Date().toISOString().slice(0, 10);
+      start_date = today;
+      const fourWeeks = new Date();
+      fourWeeks.setDate(fourWeeks.getDate() + 27);
+      end_date = fourWeeks.toISOString().slice(0, 10);
+    }
+  } else {
+    // Legacy: explicit start_date/end_date (backward compat)
+    start_date = body.start_date;
+    end_date = body.end_date;
+    daily_start_time = body.daily_start_time;
+    daily_end_time = body.daily_end_time;
+    if (!start_date || !end_date || !daily_start_time || !daily_end_time)
+      return errorResponse('Missing required fields', 400, request);
+  }
 
   if (title.length > 200) return errorResponse('Title too long', 400, request);
 
@@ -107,7 +155,10 @@ export async function onRequest(context) {
 
   // Generate and insert slots
   let slots;
-  if (body.any_time) {
+  if (hasProposedSlots && !anyTime) {
+    // Convert frontend proposed_slots to DB slot format
+    slots = proposedSlotsToDbSlots(body.proposed_slots, event_timezone, slotDuration, body.event_type || 'one_time');
+  } else if (anyTime) {
     slots = generateAnyTimeSlots(
       body.one_time_dates || [], body.recurring_weekdays || [],
       daily_start_time, daily_end_time, event_timezone, slotDuration,
@@ -138,5 +189,13 @@ export async function onRequest(context) {
     slug,
     organizer_token: organizerToken,
     url: `${env.APP_ORIGIN || 'https://whenwemeet.io'}/e/${slug}`,
+    event: {
+      id: eventId,
+      slug,
+      title: title.trim(),
+      event_type: body.event_type || 'one_time',
+      event_timezone,
+      created_at: createdAt,
+    },
   }), { status: 201, headers });
 }

@@ -9,7 +9,7 @@ database_id = "af3fc272-2391-45c8-9a9e-d80498a686a4"
 
 [[kv_namespaces]]
 binding = "RATE_LIMIT_KV"
-id = "d60fa79816a442e5ad412d0d01eb72e0"
+id = "77c2df15b89f45288934b6198ff85829"
 
 [vars]
 APP_ORIGIN = "https://whenwemeet.io"
