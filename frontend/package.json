@@ -10,6 +10,7 @@
     "seo:sitemap": "node scripts/generate-sitemap.mjs",
     "test": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:real": "PW_REAL_BACKEND=1 playwright test",
     "test:e2e:visual": "playwright test e2e/visual-baseline.spec.ts",
     "test:e2e:matrix": "PW_DEVICE_MATRIX=1 playwright test",
     "test:e2e:matrix:uiux": "PW_DEVICE_MATRIX=1 playwright test e2e/device-locale-state-matrix.spec.ts",

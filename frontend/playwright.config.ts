@@ -1,8 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = Number.parseInt(process.env.PW_PORT || '42173', 10);
+const apiPort = Number.parseInt(process.env.PW_API_PORT || '8080', 10);
 const baseURL = `http://127.0.0.1:${port}`;
 const useDeviceMatrix = process.env.PW_DEVICE_MATRIX === '1';
+const useRealBackend = process.env.PW_REAL_BACKEND === '1';
 
 const projects = useDeviceMatrix
   ? [
@@ -73,10 +75,27 @@ export default defineConfig({
     video: 'retain-on-failure'
   },
   projects,
-  webServer: {
-    command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${port}`,
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000
-  }
+  webServer: [
+    ...(useRealBackend
+      ? [
+          {
+            command: `cd ../backend-go && go run ./cmd/server`,
+            url: `http://127.0.0.1:${apiPort}/livez`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 60_000,
+            env: {
+              PORT: String(apiPort),
+              CORS_ORIGINS: baseURL,
+              REPO_TYPE: 'file',
+            },
+          },
+        ]
+      : []),
+    {
+      command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${port}`,
+      url: baseURL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+    },
+  ],
 });
