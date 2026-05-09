@@ -1042,6 +1042,34 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });
 
+  it('sends legacy date range fields for one-time any-time creates', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.any_time).toBe(true);
+    expect(lastCreateEventPayload?.start_date).toBeDefined();
+    expect(lastCreateEventPayload?.end_date).toBeDefined();
+    expect(lastCreateEventPayload?.daily_start_time).toBe('08:00');
+    expect(lastCreateEventPayload?.daily_end_time).toBe('20:00');
+  });
+
+  it('sends legacy date range fields for recurring any-time creates', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Recurring' }));
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.any_time).toBe(true);
+    expect(lastCreateEventPayload?.start_date).toBe('2026-01-05');
+    expect(lastCreateEventPayload?.end_date).toBe('2026-01-09');
+    expect(lastCreateEventPayload?.recurring_weekdays).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it('keeps the advanced grid visible on mobile after opening advanced settings', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();

@@ -116,6 +116,8 @@ type CreateEventInput struct {
 	CommentLabel        string              `json:"comment_label,omitempty"`
 	ProposedSlots       []ProposedSlotInput `json:"proposed_slots"`
 	AnyTime             bool                `json:"any_time"`
+	LegacyStartDate     string              `json:"start_date,omitempty"`
+	LegacyEndDate       string              `json:"end_date,omitempty"`
 	OneTimeDates        []string            `json:"one_time_dates,omitempty"`
 	RecurringWeekdays   []int               `json:"recurring_weekdays,omitempty"`
 	DailyStartTime      string              `json:"daily_start_time,omitempty"`

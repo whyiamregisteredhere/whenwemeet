@@ -921,6 +921,27 @@ func TestCreateEvent_InvalidTimezone_Returns400(t *testing.T) {
 	}
 }
 
+func TestCreateEvent_AcceptsLegacyDateRangeFieldsForAnyTimePayload(t *testing.T) {
+	r := newHandlersTestRouter()
+	payload := `{
+		"title":"Legacy compatible create",
+		"event_type":"one_time",
+		"event_timezone":"UTC",
+		"slot_duration_minutes":30,
+		"any_time":true,
+		"start_date":"2026-01-10",
+		"end_date":"2026-01-10",
+		"one_time_dates":["2026-01-10"],
+		"daily_start_time":"08:00",
+		"daily_end_time":"20:00",
+		"proposed_slots":[]
+	}`
+	resp := performRequest(r, http.MethodPost, "/api/events", payload)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d, body=%s", resp.Code, resp.Body.String())
+	}
+}
+
 func TestCreateEvent_CustomSlugConflict_Returns409(t *testing.T) {
 	r := newHandlersTestRouter()
 	first := `{

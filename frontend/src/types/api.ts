@@ -177,6 +177,8 @@ export type CreateEventPayload = {
   require_comment?: boolean;
   comment_label?: string;
   any_time?: boolean;
+  start_date?: string;
+  end_date?: string;
   one_time_dates?: string[];
   recurring_weekdays?: number[];
   daily_start_time?: string;

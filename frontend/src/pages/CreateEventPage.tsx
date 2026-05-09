@@ -122,6 +122,23 @@ function toISODate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+function computeRecurringReferenceDateRange(weekdays: number[]): { startDate: string; endDate: string } | null {
+  if (weekdays.length === 0) {
+    return null;
+  }
+  const referenceMonday = new Date('2026-01-05T00:00:00');
+  const dayDates = weekdays
+    .map((weekday) => {
+      const offsetFromMonday = (weekday + 6) % 7;
+      return new Date(referenceMonday.getFullYear(), referenceMonday.getMonth(), referenceMonday.getDate() + offsetFromMonday);
+    })
+    .sort((a, b) => a.getTime() - b.getTime());
+  return {
+    startDate: toISODate(dayDates[0]),
+    endDate: toISODate(dayDates[dayDates.length - 1])
+  };
+}
+
 function areSlotSetsEqual(a: Set<string>, b: Set<string>): boolean {
   if (a.size !== b.size) {
     return false;
@@ -1018,6 +1035,17 @@ export function CreateEventPage() {
       return;
     }
 
+    const legacyDateRange = anyTime
+      ? eventType === 'one_time'
+        ? oneTimeDays.length > 0
+          ? {
+              startDate: oneTimeDays.slice().sort((a, b) => a.localeCompare(b))[0],
+              endDate: oneTimeDays.slice().sort((a, b) => b.localeCompare(a))[0]
+            }
+          : null
+        : computeRecurringReferenceDateRange(recurringWeekdays)
+      : null;
+
     const customSlug = customSlugInput.trim() || undefined;
     const accessPasscode = accessPasscodeInput.trim() || undefined;
     setLoading(true);
@@ -1057,6 +1085,8 @@ export function CreateEventPage() {
         require_comment: requireComment,
         comment_label: requireComment ? commentLabel.trim() || pick('Note to organizer', 'Нотатка організатору') : undefined,
         any_time: anyTime,
+        start_date: anyTime ? legacyDateRange?.startDate : undefined,
+        end_date: anyTime ? legacyDateRange?.endDate : undefined,
         one_time_dates: anyTime && eventType === 'one_time' ? oneTimeDays : undefined,
         recurring_weekdays: anyTime && eventType === 'recurring' ? recurringWeekdays : undefined,
         daily_start_time: anyTime ? slotRangeStart : undefined,
