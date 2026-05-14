@@ -367,7 +367,7 @@ if [[ "$KEEP_RELEASES" =~ ^[0-9]+$ ]] && [[ "$KEEP_RELEASES" -gt 0 ]]; then
     [[ "$release_path" == "$current_path" ]] && continue
     count=$((count + 1))
     if [[ "$count" -gt "$KEEP_RELEASES" ]]; then
-      rm -rf "$release_path"
+      sudo rm -rf "$release_path"
     fi
   done < <(ls -1dt "$APP_ROOT"/releases/* 2>/dev/null)
 fi
