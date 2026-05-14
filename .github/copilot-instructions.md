@@ -18,6 +18,9 @@ The product is not a booking system. Bias toward speed, clarity, and low frictio
 Repository rules: [docs/REPO_RULES.md](/docs/REPO_RULES.md)
 Historical decisions: [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
 Local-model readiness audit and prep plan: [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md)
+UI state ownership: [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
+Task-to-test routing: [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
+Current baseline status and warnings: [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
 
 
 1. Keep the hot path simple.

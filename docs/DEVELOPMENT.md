@@ -2,7 +2,13 @@
 
 ## Stack
 
-Before making product-shape changes, read [docs/REPO_RULES.md](/docs/REPO_RULES.md) and [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md).
+Before making product-shape changes, read:
+
+- [docs/REPO_RULES.md](/docs/REPO_RULES.md)
+- [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
+- [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
+- [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
+- [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
 
 
 - Frontend: React 18, Vite, Tailwind, Vitest, Playwright

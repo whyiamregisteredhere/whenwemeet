@@ -27,7 +27,7 @@ What is still hard for local models:
 - architecture is discoverable only by reading code, not by reading one concise map
 - state rules are documented at product level, but not yet mapped clearly to code surfaces
 - there is no single "edit this surface -> run these tests" guide
-- current known failures are not tracked in one small machine-readable or human-readable place
+- current baseline status and non-blocking warnings are not tracked in one small human-readable place
 
 ## Audit
 
@@ -83,15 +83,12 @@ Without that, they either run too much or too little.
 
 ### No explicit known-issues ledger
 
-At the time of writing, full frontend verification is not fully green because of unrelated event-page test failures.
+At the time of writing, the frontend unit baseline is green again, but the repository still needs one small file describing:
 
-That kind of information should not live only in chat memory.
-
-Local models need a short file describing:
-
-- currently failing suites
-- whether they are safe to ignore for a narrow change
-- what command is currently trusted
+- current trusted commands
+- currently failing or flaky suites when they appear
+- non-blocking warnings worth knowing about
+- whether a red state is safe to ignore for a narrow change
 
 ## 2. Current strengths to preserve
 

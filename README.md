@@ -24,6 +24,9 @@ Start with these files on a new machine:
 - [docs/REPO_RULES.md](/docs/REPO_RULES.md)
 - [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
 - [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md)
+- [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
+- [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
+- [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
 
 - [AGENTS.md](/AGENTS.md)
 - [.github/copilot-instructions.md](/.github/copilot-instructions.md)

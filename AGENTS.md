@@ -88,6 +88,7 @@ Defaults baked in:
 
 Repository policy lives in [docs/REPO_RULES.md](/docs/REPO_RULES.md). Historical context and major product decisions live in [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md).
 Local-model preparation and repo reasoning bottlenecks live in [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md).
+UI state ownership lives in [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md). Task-to-test mapping lives in [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md). Current baseline status and warnings live in [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md).
 
 
 - Keep the main path simple before clever.

@@ -27,10 +27,13 @@ export async function onRequest(context) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid or oversized request body', 400, request); }
 
-  // Validate required fields
-  const { title, event_timezone } = body;
-  if (!title || !event_timezone)
+  // Title is optional in the product UI. Only timezone is required here.
+  const { event_timezone } = body;
+  if (!event_timezone)
     return errorResponse('Missing required fields', 400, request);
+  const normalizedTitle = typeof body.title === 'string' && body.title.trim()
+    ? body.title.trim()
+    : 'Untitled event';
 
   // Determine mode: proposed_slots (user picked specific cells) or any_time (full grid)
   const hasProposedSlots = Array.isArray(body.proposed_slots) && body.proposed_slots.length > 0;
@@ -80,7 +83,7 @@ export async function onRequest(context) {
       return errorResponse('Missing required fields', 400, request);
   }
 
-  if (title.length > 200) return errorResponse('Title too long', 400, request);
+  if (normalizedTitle.length > 200) return errorResponse('Title too long', 400, request);
 
   // Slot duration
   const slotDuration = body.slot_duration_minutes || 30;
@@ -138,7 +141,7 @@ export async function onRequest(context) {
       is_locked, organizer_token_hash, created_at, expires_at, last_accessed_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
   `).bind(
-    eventId, slug, title.trim(), bgImage,
+    eventId, slug, normalizedTitle, bgImage,
     body.event_type || 'one_time', event_timezone,
     slotDuration,
     body.allow_if_needed ? 1 : 0,
@@ -192,7 +195,7 @@ export async function onRequest(context) {
     event: {
       id: eventId,
       slug,
-      title: title.trim(),
+      title: normalizedTitle,
       event_type: body.event_type || 'one_time',
       event_timezone,
       created_at: createdAt,
