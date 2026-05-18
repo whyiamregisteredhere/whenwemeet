@@ -20,6 +20,9 @@ What is already good:
 - practical onboarding in [README.md](/README.md), [AGENTS.md](/AGENTS.md), and [.github/copilot-instructions.md](/.github/copilot-instructions.md)
 - reproducible wrapper scripts in `tools/`
 - broad frontend test coverage and E2E coverage
+- low-token operator workflow in [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md)
+- focused smoke scripts in `tools/`
+- prompt templates in [docs/PROMPT_TEMPLATES.md](/docs/PROMPT_TEMPLATES.md)
 
 What is still hard for local models:
 

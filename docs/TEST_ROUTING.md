@@ -1,0 +1,253 @@
+# Test Routing
+
+This file tells contributors and coding agents which commands to run for which surface.
+
+The goal is to avoid two bad defaults:
+
+- running too little and missing regressions
+- running the entire world for a narrow UI edit
+
+## Fast rule
+
+Choose the narrowest command that still matches the edited surface.
+
+If the change crosses frontend, backend, and deploy behavior, use the broader command.
+
+## Create flow
+
+Use when editing:
+
+- [frontend/src/pages/CreateEventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/CreateEventPage.tsx)
+- [frontend/src/components/ProposedSlotsPicker.tsx](/Users/yube/git/when2plan/frontend/src/components/ProposedSlotsPicker.tsx)
+- create-flow copy, controls, validation, advanced settings, grid selection
+
+Run first:
+
+```bash
+./tools/smoke_create_event.sh
+```
+
+Equivalent direct command:
+
+```bash
+cd frontend
+npm test -- --run src/test/create-event-ui.test.tsx src/test/proposed-slots-picker-ui.test.tsx src/test/header-controls-layout.test.tsx
+```
+
+Run additionally when interaction behavior changed:
+
+```bash
+cd frontend
+npx playwright test e2e/slot-selection-reliability.spec.ts e2e/create-validation-edge.spec.ts e2e/hot-path-buttons.spec.ts
+```
+
+Run build before shipping:
+
+```bash
+cd frontend
+npm run build
+```
+
+## Event page
+
+Use when editing:
+
+- [frontend/src/pages/EventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/EventPage.tsx)
+- organizer/participant open state
+- locked/finalized state
+- reminders, sharing, ranking, join flow, live refresh
+
+Run first:
+
+```bash
+./tools/smoke_event_page.sh
+```
+
+Equivalent direct command:
+
+```bash
+cd frontend
+npm test -- --run src/test/event-page-ui.test.tsx src/test/client-api.test.ts
+```
+
+Run additionally when state visibility or interaction changed:
+
+```bash
+cd frontend
+npx playwright test e2e/event-state-visibility.spec.ts e2e/organizer-voter-controls-matrix.spec.ts e2e/share-actions.spec.ts
+```
+
+Run additionally when live sync or voting behavior changed:
+
+```bash
+cd frontend
+npx playwright test e2e/multi-user-voting.spec.ts e2e/mobile-reliability.spec.ts
+```
+
+## Marketing / SEO pages
+
+Use when editing:
+
+- [frontend/src/pages/WhyWhenWeMeetPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/WhyWhenWeMeetPage.tsx)
+- [frontend/src/pages/SeoContentPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/SeoContentPage.tsx)
+- redirects involving `/about`, `/why-whenwemeet`, `/alternatives/*`, `/guides/*`
+
+Run:
+
+```bash
+cd frontend
+npm test -- --run src/test/why-whenwemeet-page-ui.test.tsx src/test/seo-content-page.test.tsx src/test/about-route-redirect.test.tsx
+```
+
+Optional browser verification:
+
+```bash
+cd frontend
+npx playwright test e2e/seo-pages.spec.ts
+```
+
+## Share / export / result surfaces
+
+Use when editing:
+
+- share buttons
+- clipboard/native share
+- QR modal
+- results export
+- final-answer card
+- OG image / results image routes
+
+Run:
+
+```bash
+cd frontend
+npm test -- --run src/test/event-page-ui.test.tsx src/test/client-api.test.ts
+```
+
+Plus browser coverage:
+
+```bash
+cd frontend
+npx playwright test e2e/share-actions.spec.ts e2e/share-link-routing.spec.ts e2e/results-export.spec.ts e2e/og-image.spec.ts
+```
+
+## Group page
+
+Use when editing:
+
+- [frontend/src/pages/GroupPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/GroupPage.tsx)
+- group history
+- group lifecycle
+- group empty state
+
+Run:
+
+```bash
+cd frontend
+npm test -- --run src/test/group-page-ui.test.tsx
+```
+
+Optional browser coverage:
+
+```bash
+cd frontend
+npx playwright test e2e/groups-empty-state.spec.ts e2e/groups-lifecycle.spec.ts
+```
+
+## API client contracts
+
+Use when editing:
+
+- [frontend/src/api/client.ts](/Users/yube/git/when2plan/frontend/src/api/client.ts)
+- request/response shapes
+- idempotency headers
+- transport error handling
+
+Run:
+
+```bash
+cd frontend
+npm test -- --run src/test/client-api.test.ts
+```
+
+## Backend event lifecycle
+
+Use when editing:
+
+- [backend-go/internal/service/service.go](/Users/yube/git/when2plan/backend-go/internal/service/service.go)
+- [backend-go/internal/handlers/handlers.go](/Users/yube/git/when2plan/backend-go/internal/handlers/handlers.go)
+- repository logic, migrations, event creation, participant creation, availability replacement, lock/finalize rules
+
+Run:
+
+```bash
+cd backend-go
+go test ./...
+```
+
+When frontend contract changed too, also run:
+
+```bash
+cd frontend
+npm test -- --run src/test/client-api.test.ts src/test/create-event-ui.test.tsx src/test/event-page-ui.test.tsx
+```
+
+## Python admin / secondary backend surface
+
+Use when editing:
+
+- `backend-python/`
+
+Run:
+
+```bash
+cd backend-python
+python3 -m pytest -q
+```
+
+## Docs, scripts, and deploy workflow
+
+Use when editing:
+
+- `tools/`
+- deploy docs
+- onboarding docs
+- repository workflow docs
+
+Run at minimum:
+
+```bash
+cd frontend
+npm run build
+```
+
+Run broader verification if script behavior or deploy path changed:
+
+```bash
+./tools/tests.sh --skip-e2e
+```
+
+## Full frontend baseline
+
+Use when:
+
+- multiple frontend surfaces changed
+- a narrow test result looks suspicious
+- preparing to update [docs/KNOWN_ISSUES.md](/Users/yube/git/when2plan/docs/KNOWN_ISSUES.md)
+
+Run:
+
+```bash
+cd frontend
+npm test -- --run
+```
+
+## Release gate
+
+Preferred publish path:
+
+```bash
+./tools/publish_prod.sh
+```
+
+That script is the operator-facing release gate. If you cannot use it exactly, document why in [docs/KNOWN_ISSUES.md](/Users/yube/git/when2plan/docs/KNOWN_ISSUES.md).

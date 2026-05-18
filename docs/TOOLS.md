@@ -8,6 +8,14 @@
   - start local app stack
 - `./tools/tests.sh`
   - run backend + frontend tests
+- `./tools/context_pack.sh`
+  - print the minimum repo context for a low-token session
+- `./tools/smoke_create_event.sh`
+  - run focused create-flow checks
+- `./tools/smoke_event_page.sh`
+  - run focused event-page checks
+- `./tools/capture_core_views.sh`
+  - print the standard screenshot list for audits
 
 ## Deploy
 

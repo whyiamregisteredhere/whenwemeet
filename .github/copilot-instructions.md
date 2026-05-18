@@ -21,6 +21,9 @@ Local-model readiness audit and prep plan: [docs/LOCAL_MODEL_READINESS.md](/docs
 UI state ownership: [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
 Task-to-test routing: [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
 Current baseline status and warnings: [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
+Low-token workflow and prompt discipline: [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md)
+Prompt templates: [docs/PROMPT_TEMPLATES.md](/docs/PROMPT_TEMPLATES.md)
+Repo-local low-token skill: [docs/skills/whenwemeet-low-token.md](/docs/skills/whenwemeet-low-token.md)
 
 
 1. Keep the hot path simple.
@@ -28,6 +31,7 @@ Current baseline status and warnings: [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.
 3. Avoid adding abstractions unless they clearly remove duplication.
 4. Prefer editing existing scripts and components over creating parallel systems.
 5. Keep deploy and onboarding docs current when workflows change.
+6. Prefer the narrowest useful prompt, code surface, and validation surface.
 
 ## Repo layout
 
@@ -60,6 +64,14 @@ Production:
 
 ```bash
 ./tools/publish_prod.sh
+```
+
+Focused helpers:
+
+```bash
+./tools/context_pack.sh
+./tools/smoke_create_event.sh
+./tools/smoke_event_page.sh
 ```
 
 ## Secrets

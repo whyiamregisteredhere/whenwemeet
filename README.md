@@ -24,9 +24,12 @@ Start with these files on a new machine:
 - [docs/REPO_RULES.md](/docs/REPO_RULES.md)
 - [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
 - [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md)
+- [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md)
 - [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
 - [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
+- [docs/PROMPT_TEMPLATES.md](/docs/PROMPT_TEMPLATES.md)
+- [docs/skills/whenwemeet-low-token.md](/docs/skills/whenwemeet-low-token.md)
 
 - [AGENTS.md](/AGENTS.md)
 - [.github/copilot-instructions.md](/.github/copilot-instructions.md)
@@ -77,6 +80,15 @@ Open:
 - runtime health: `http://localhost:8080/healthz/runtime` with `X-Health-Token: $HEALTH_RUNTIME_TOKEN`
 
 ## Common commands
+
+### Low-token focused helpers
+
+```bash
+./tools/context_pack.sh
+./tools/smoke_create_event.sh
+./tools/smoke_event_page.sh
+./tools/capture_core_views.sh
+```
 
 ### All-up verification
 

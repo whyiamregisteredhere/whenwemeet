@@ -9,6 +9,7 @@ Before making product-shape changes, read:
 - [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
 - [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
+- [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md)
 
 
 - Frontend: React 18, Vite, Tailwind, Vitest, Playwright
@@ -39,6 +40,14 @@ cp deploy/.env.prod.example deploy/.env.prod
 - go health: `http://localhost:8080/healthz`
 
 ## Fast iteration workflow
+
+For low-token, narrow-scope work:
+
+```bash
+./tools/context_pack.sh
+./tools/smoke_create_event.sh
+./tools/smoke_event_page.sh
+```
 
 For UI work:
 
