@@ -370,7 +370,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Create event' }));
 
     await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
-    expect(lastCreateEventPayload?.title).toBe('');
+    expect(lastCreateEventPayload?.title).toBe('Untitled event');
   });
 
   it('keeps anonymous_mode=false by default when advanced options are untouched', async () => {
@@ -1038,6 +1038,7 @@ describe('CreateEventPage UI behavior', () => {
     await user.click(createButton);
 
     await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.title).toBe('Hot path mobile');
     expect(screen.queryByText('Paint at least one proposed time slot.')).not.toBeInTheDocument();
     expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });

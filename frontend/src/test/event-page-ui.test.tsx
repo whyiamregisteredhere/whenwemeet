@@ -1434,6 +1434,77 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByRole('link', { name: 'Add to Outlook' })).toBeInTheDocument();
   });
 
+  it('normalizes the flat edge event payload shape without crashing', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    (mockedGetEventView as unknown as { mockResolvedValue: (value: unknown) => void }).mockResolvedValue({
+      id: 'e1',
+      slug: 'abc',
+      title: 'Sprint Planning',
+      event_type: 'one_time',
+      event_timezone: 'UTC',
+      slot_duration_minutes: 30,
+      allow_if_needed: false,
+      anonymous_mode: false,
+      start_date: '2026-01-12',
+      end_date: '2026-01-12',
+      daily_start_time: '09:00',
+      daily_end_time: '10:00',
+      is_locked: true,
+      locked_slot_start_utc: SLOT_START,
+      locked_slot_end_utc: SLOT_END,
+      created_at: '2026-01-01T00:00:00Z',
+      expires_at: '9999-12-31T23:59:59Z',
+      participant_count: 1,
+      is_organizer: false,
+      slots: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          day_key: '2026-01-12',
+          day_label: 'Mon 2026-01-12',
+          day_sort: 0,
+          time_key: '09:00',
+          time_label: '09:00',
+          time_sort: 540
+        }
+      ],
+      participants: [
+        {
+          id: 'p1',
+          event_id: 'e1',
+          name: 'Alice',
+          timezone: 'UTC',
+          created_at: '2026-01-01T00:00:00Z',
+          availability: []
+        }
+      ],
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 1,
+          available_count: 1,
+          if_needed_count: 0,
+          cannot_make_count: 0
+        }
+      ],
+      my_availability: [],
+      my_if_needed_availability: [],
+      my_cannot_make_availability: [],
+      locked_slots: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.getByTestId('final-answer-card')).toBeInTheDocument();
+  });
+
   it('shows the final answer card for participant view once voting is locked', async () => {
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(

@@ -1070,7 +1070,7 @@ export function CreateEventPage() {
         setCustomSlugAvailabilityMessage(pick('This URL is available.', 'Ця URL-назва доступна.'));
       }
       const response = await createEvent({
-        title,
+        title: title.trim() || pick('Untitled event', 'Подія без назви'),
         custom_slug: customSlug,
         access_passcode: accessPasscode,
         turnstile_token: turnstileToken,

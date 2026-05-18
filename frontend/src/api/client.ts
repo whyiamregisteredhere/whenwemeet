@@ -192,8 +192,7 @@ export function getEventView(
   if (view === 'organizer' && options?.organizerToken) {
     headers['X-Organizer-Token'] = options.organizerToken;
   }
-  const params = new URLSearchParams({ v: view });
-  return request(`/api/events/${slug}/view?${params.toString()}`, {
+  return request(`/api/events/${slug}`, {
     headers
   });
 }

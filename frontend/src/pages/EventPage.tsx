@@ -311,8 +311,8 @@ export function EventPage() {
   const earlyInviteText = useMemo(() => {
     if (!view) return '';
     const lockedList =
-      view.event.locked_slot_start_utc_list && view.event.locked_slot_start_utc_list.length > 0
-        ? view.event.locked_slot_start_utc_list
+      (view.event.locked_slot_start_utc_list ?? []).length > 0
+        ? (view.event.locked_slot_start_utc_list ?? [])
         : view.event.locked_slot_start_utc
           ? [view.event.locked_slot_start_utc]
           : [];
@@ -626,8 +626,8 @@ export function EventPage() {
   const countMap = new Map(heatmap.map((slot) => [slot.slot_start_utc, slot]));
   const slotVotes = view.slot_votes || {};
   const lockedSlotStartUTCList =
-    view.event.locked_slot_start_utc_list && view.event.locked_slot_start_utc_list.length > 0
-      ? view.event.locked_slot_start_utc_list
+    (view.event.locked_slot_start_utc_list ?? []).length > 0
+      ? (view.event.locked_slot_start_utc_list ?? [])
       : view.event.locked_slot_start_utc
         ? [view.event.locked_slot_start_utc]
         : [];

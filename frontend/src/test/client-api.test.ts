@@ -95,7 +95,7 @@ describe('api client getEventView contract', () => {
     vi.restoreAllMocks();
   });
 
-  it('requests compact event view endpoint with compact query mode', async () => {
+  it('requests the full event endpoint for compact view', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -114,10 +114,10 @@ describe('api client getEventView contract', () => {
     await getEventView('abc', 'compact');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/view?v=compact');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc');
   });
 
-  it('requests organizer event view endpoint with organizer token in header', async () => {
+  it('requests the full event endpoint for organizer view and keeps organizer token in header', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -139,7 +139,7 @@ describe('api client getEventView contract', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toBe('/api/events/abc/view?v=organizer');
+    expect(String(url)).toBe('/api/events/abc');
     expect((init?.headers as Record<string, string>)['X-Organizer-Token']).toBe('org-token-1');
   });
 });
@@ -644,6 +644,5 @@ describe('api client reminders contract', () => {
     expect(response.sent_count).toBe(1);
   });
 });
-
 
 

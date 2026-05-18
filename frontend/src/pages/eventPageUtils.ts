@@ -2,7 +2,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 
 import { ApiError } from '../api/client';
 import { getDateFnsLocale, type Locale } from '../lib/i18n';
-import type { EventSlot, EventView, HeatmapSlot } from '../types/api';
+import type { EventRecord, EventSlot, EventView, HeatmapSlot, Participant } from '../types/api';
 
 export type Credentials = {
   participantId: string;
@@ -84,16 +84,75 @@ export function buildFinalizeIdempotencyKey(slug: string, slotStartsUTC: string[
   return `lock:${slug}:${normalized || 'none'}`;
 }
 
-export function normalizeEventView(data: EventView): EventView {
+type FlatEdgeEventView = Partial<EventRecord> & {
+  event_slots?: EventSlot[];
+  slots?: EventSlot[];
+  participants?: Participant[];
+  heatmap?: HeatmapSlot[];
+  my_availability?: string[];
+  my_if_needed_availability?: string[];
+  my_cannot_make_availability?: string[];
+  slot_votes?: EventView['slot_votes'];
+  participant_count?: number;
+  is_organizer?: boolean;
+  is_organizer_view?: boolean;
+};
+
+export function normalizeEventView(data: EventView | FlatEdgeEventView): EventView {
+  if ('event' in data && data.event) {
+    return {
+      ...data,
+      event: {
+        ...data.event,
+        locked_slot_start_utc_list: data.event.locked_slot_start_utc_list ?? []
+      },
+      event_slots: data.event_slots ?? [],
+      participants: data.participants ?? [],
+      heatmap: data.heatmap ?? [],
+      my_availability: data.my_availability ?? [],
+      my_if_needed_availability: data.my_if_needed_availability ?? [],
+      my_cannot_make_availability: data.my_cannot_make_availability ?? [],
+      slot_votes: data.slot_votes ?? {}
+    };
+  }
+
+  const flat = data as FlatEdgeEventView;
   return {
-    ...data,
-    event_slots: data.event_slots ?? [],
-    participants: data.participants ?? [],
-    heatmap: data.heatmap ?? [],
-    my_availability: data.my_availability ?? [],
-    my_if_needed_availability: data.my_if_needed_availability ?? [],
-    my_cannot_make_availability: data.my_cannot_make_availability ?? [],
-    slot_votes: data.slot_votes ?? {}
+    event: {
+      id: flat.id ?? '',
+      slug: flat.slug ?? '',
+      title: typeof flat.title === 'string' && flat.title.trim() ? flat.title : 'Untitled event',
+      background_image_data_url: flat.background_image_data_url,
+      event_type: flat.event_type ?? 'one_time',
+      event_timezone: flat.event_timezone ?? 'UTC',
+      slot_duration_minutes: flat.slot_duration_minutes ?? 30,
+      allow_if_needed: flat.allow_if_needed ?? false,
+      anonymous_mode: flat.anonymous_mode ?? false,
+      require_contact: flat.require_contact ?? false,
+      contact_label: flat.contact_label,
+      require_comment: flat.require_comment ?? false,
+      comment_label: flat.comment_label,
+      access_passcode_required: flat.access_passcode_required ?? false,
+      start_date: flat.start_date ?? '',
+      end_date: flat.end_date ?? '',
+      daily_start_time: flat.daily_start_time ?? '08:00',
+      daily_end_time: flat.daily_end_time ?? '20:00',
+      is_locked: flat.is_locked ?? false,
+      locked_slot_start_utc: flat.locked_slot_start_utc ?? null,
+      locked_slot_end_utc: flat.locked_slot_end_utc ?? null,
+      locked_slot_start_utc_list: flat.locked_slot_start_utc_list ?? [],
+      created_at: flat.created_at ?? '',
+      expires_at: flat.expires_at ?? ''
+    },
+    event_slots: flat.event_slots ?? flat.slots ?? [],
+    participants: flat.participants ?? [],
+    participant_count: flat.participant_count,
+    heatmap: flat.heatmap ?? [],
+    my_availability: flat.my_availability ?? [],
+    my_if_needed_availability: flat.my_if_needed_availability ?? [],
+    my_cannot_make_availability: flat.my_cannot_make_availability ?? [],
+    slot_votes: flat.slot_votes ?? {},
+    is_organizer_view: flat.is_organizer_view ?? flat.is_organizer ?? false
   };
 }
 
