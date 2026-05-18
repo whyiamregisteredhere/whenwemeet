@@ -25,8 +25,8 @@ Production must have:
 Create Cloudflare rate-limit / WAF rules in `Managed Challenge` mode for:
 
 - `POST /api/events`
-  - threshold: `> 3 / 10m / IP`
-  - mitigation: `1h`
+  - threshold: `> 6 / 10m / IP`
+  - mitigation: `30m`
 - `POST /api/events/*/participants`
   - threshold: `> 12 / 10m / IP`
   - mitigation: `30m`
@@ -57,7 +57,7 @@ Paste-ready matching expressions:
 
 These are implemented in edge functions and should be live before launch:
 
-- create: `2 / 30s`, `6 / 10m`, `20 / day` per IP
+- create: `2 / 30s`, `6 / 10m`, `12 / 1h`, `20 / day` per IP
 - join: `5 / 30s`, `20 / 10m`, `100 / day` per IP
 - availability write: `10 / 30s`, `30 / 10m` per IP
 - availability write per participant: `8 / 60s`, `25 / 10m`

@@ -55,8 +55,8 @@ Use Cloudflare rate limits in front of origin limits:
 
 - `POST /api/events`
   - managed challenge
-  - start at `> 3 requests / 10 minutes / IP`
-  - mitigation window: `1 hour`
+  - start at `> 6 requests / 10 minutes / IP`
+  - mitigation window: `30 minutes`
 - `POST /api/events/*/participants`
   - managed challenge
   - start at `> 12 requests / 10 minutes / IP`
@@ -81,6 +81,7 @@ App-layer edge-function limits should complement these, not replace them:
 - create:
   - `2 / 30s / IP`
   - `6 / 10m / IP`
+  - `12 / 1h / IP`
   - `20 / day / IP`
 - join:
   - `5 / 30s / IP`
