@@ -53,16 +53,48 @@ CLOUDFLARE_API_TOKEN=... ./tools/deploy_edge.sh --zone-id <cloudflare-zone-id>
 
 Use Cloudflare rate limits in front of origin limits:
 
-- `/api/events/*/long-poll`:
-  - low request-rate threshold per IP
-  - short mitigation window
-- `/api/events/*/stream`:
-  - low connection/open rate per IP
-- write APIs:
-  - moderate threshold per IP
-  - temporary block/challenge on burst abuse
+- `POST /api/events`
+  - managed challenge
+  - start at `> 3 requests / 10 minutes / IP`
+  - mitigation window: `1 hour`
+- `POST /api/events/*/participants`
+  - managed challenge
+  - start at `> 12 requests / 10 minutes / IP`
+  - mitigation window: `30 minutes`
+- `PUT /api/events/*/participants/*/availability`
+  - managed challenge
+  - start at `> 40 requests / 10 minutes / IP`
+  - mitigation window: `15 minutes`
+- `/api/events/*/long-poll`
+  - managed challenge
+  - start at `> 60 requests / 10 minutes / IP`
+  - mitigation window: `10 minutes`
+- `/api/events/*/stream`
+  - managed challenge
+  - start at `> 30 opens / 10 minutes / IP`
+  - mitigation window: `10 minutes`
 
 Tune from logs; do not start too aggressive.
+
+App-layer edge-function limits should complement these, not replace them:
+
+- create:
+  - `2 / 30s / IP`
+  - `6 / 10m / IP`
+  - `20 / day / IP`
+- join:
+  - `5 / 30s / IP`
+  - `20 / 10m / IP`
+  - `100 / day / IP`
+- availability write:
+  - `10 / 30s / IP`
+  - `30 / 10m / IP`
+  - plus participant-scoped:
+    - `8 / 60s / participant`
+    - `25 / 10m / participant`
+- duplicate availability payloads:
+  - accept once
+  - treat exact repeats within `5s` as success without rewriting storage
 
 ## 5) Origin Lockdown
 
@@ -79,14 +111,18 @@ Tune from logs; do not start too aggressive.
 
 - If you are still testing and need temporary public origin access, keep `--web-cidrs 0.0.0.0/0` only until Cloudflare proxying is validated.
 
-## 6) Live-Update Fail-Safe (implemented)
+## 6) Live-Update Fail-Safe
 
-The backend can temporarily disable live updates under stream pressure and force manual refresh:
+The backend can temporarily disable live updates under stream pressure and force manual refresh.
+
+Recommended launch-day values:
 
 - `GO_STREAM_LIVE_UPDATES_ENABLED=true`
-- `GO_STREAM_AUTO_DISABLE_429_COUNT=120`
+- `GO_STREAM_AUTO_DISABLE_429_COUNT=60`
 - `GO_STREAM_AUTO_DISABLE_429_WINDOW=1m`
 - `GO_STREAM_AUTO_DISABLE_DURATION=5m`
+- `GO_RUNTIME_STREAM_SHED_INFLIGHT=150`
+- `GO_RUNTIME_STREAM_SHED_RETRY=5s`
 
 When triggered:
 

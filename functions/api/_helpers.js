@@ -153,12 +153,44 @@ export async function checkRateLimit(env, key, maxRequests, windowMs) {
   return true;
 }
 
+export async function checkRateLimits(env, key, windows) {
+  for (const window of windows) {
+    if (!(await checkRateLimit(env, key, window.maxRequests, window.windowMs))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export async function markShortLivedDedup(env, key, ttlSeconds = 5) {
+  if (!env.RATE_LIMIT_KV) return false;
+  const namespacedKey = `dedupe:${key}`;
+  const existing = await env.RATE_LIMIT_KV.get(namespacedKey);
+  if (existing) {
+    return true;
+  }
+  await env.RATE_LIMIT_KV.put(namespacedKey, '1', { expirationTtl: Math.max(1, ttlSeconds) });
+  return false;
+}
+
 // ============================================================
 // Turnstile verification
 // ============================================================
-export async function verifyTurnstile(env, request) {
-  const secret = env.TURNSTILE_SECRET;
-  if (!secret) return true; // skip in dev
+function envFlagEnabled(value, defaultValue = false) {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  return String(value).toLowerCase() === 'true';
+}
+
+export async function verifyTurnstile(env, request, requirementFlag = null) {
+  const turnstileEnabled = envFlagEnabled(env.TURNSTILE_ENABLED, false);
+  if (!turnstileEnabled) return true;
+
+  if (requirementFlag && !envFlagEnabled(env[requirementFlag], false)) {
+    return true;
+  }
+
+  const secret = env.TURNSTILE_SECRET || env.TURNSTILE_SECRET_KEY;
+  if (!secret) return false;
   const turnstileToken = request.headers.get('X-Turnstile-Token');
   if (!turnstileToken) return false;
   const ip = request.headers.get('CF-Connecting-IP') || '';

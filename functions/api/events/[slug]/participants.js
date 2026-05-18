@@ -1,9 +1,15 @@
 // POST /api/events/:slug/participants — Join an event
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
-  generateToken, setParticipantCookie, checkRateLimit, verifyTurnstile,
+  generateToken, setParticipantCookie, checkRateLimits, verifyTurnstile,
   verifyAccessPasscode, parseJSON, now, corsHeaders,
 } from '../../_helpers.js';
+
+const JOIN_RATE_LIMIT_WINDOWS = [
+  { maxRequests: 5, windowMs: 30_000 },
+  { maxRequests: 20, windowMs: 10 * 60_000 },
+  { maxRequests: 100, windowMs: 24 * 60 * 60_000 },
+];
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -12,13 +18,13 @@ export async function onRequest(context) {
 
   const slug = params.slug;
 
-  // Rate limit: 90 joins/min per IP
+  // Layered join limits: allow normal retries, slow scripted bursts.
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (!(await checkRateLimit(env, `join:${ip}`, 90, 60000)))
+  if (!(await checkRateLimits(env, `join:${ip}`, JOIN_RATE_LIMIT_WINDOWS)))
     return errorResponse('Rate limit exceeded', 429, request);
 
   // Turnstile
-  if (!(await verifyTurnstile(env, request)))
+  if (!(await verifyTurnstile(env, request, 'TURNSTILE_REQUIRE_ON_JOIN')))
     return errorResponse('Bot verification failed', 403, request);
 
   // Load event

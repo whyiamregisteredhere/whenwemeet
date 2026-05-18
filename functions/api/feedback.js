@@ -13,7 +13,7 @@ export async function onRequest(context) {
   if (!(await checkRateLimit(env, `feedback:${ip}`, 6, 60000)))
     return errorResponse('Rate limit exceeded', 429, request);
 
-  if (!(await verifyTurnstile(env, request)))
+  if (!(await verifyTurnstile(env, request, 'TURNSTILE_REQUIRE_ON_FEEDBACK')))
     return errorResponse('Bot verification failed', 403, request);
 
   let body;

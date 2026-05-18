@@ -2,10 +2,18 @@
 import {
   handleOptions, jsonResponse, errorResponse, uuid,
   getParticipantAuth, verifyParticipantToken,
-  parseJSON,
+  parseJSON, checkRateLimits, markShortLivedDedup, sha256,
 } from '../../../../_helpers.js';
 
 const VALID_VOTE_TYPES = ['available', 'if_needed', 'cannot_make'];
+const AVAILABILITY_RATE_LIMIT_WINDOWS = [
+  { maxRequests: 10, windowMs: 30_000 },
+  { maxRequests: 30, windowMs: 10 * 60_000 },
+];
+const AVAILABILITY_PARTICIPANT_RATE_LIMIT_WINDOWS = [
+  { maxRequests: 8, windowMs: 60_000 },
+  { maxRequests: 25, windowMs: 10 * 60_000 },
+];
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -13,6 +21,14 @@ export async function onRequest(context) {
   if (request.method !== 'PUT') return errorResponse('Method not allowed', 405, request);
 
   const { slug, participant_id } = params;
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+
+  if (!(await checkRateLimits(env, `availability-ip:${slug}:${ip}`, AVAILABILITY_RATE_LIMIT_WINDOWS))) {
+    return errorResponse('Rate limit exceeded', 429, request);
+  }
+  if (!(await checkRateLimits(env, `availability-participant:${slug}:${participant_id}`, AVAILABILITY_PARTICIPANT_RATE_LIMIT_WINDOWS))) {
+    return errorResponse('Rate limit exceeded', 429, request);
+  }
 
   // Auth: participant must own this
   const partAuth = getParticipantAuth(request, slug);
@@ -38,6 +54,22 @@ export async function onRequest(context) {
     if (!v.slot_start_utc || !v.slot_end_utc) return errorResponse('Each vote needs slot_start_utc and slot_end_utc', 400, request);
     if (!VALID_VOTE_TYPES.includes(v.vote_type || 'available'))
       return errorResponse(`Invalid vote_type: ${v.vote_type}`, 400, request);
+  }
+
+  const normalizedVotes = votes
+    .map((vote) => ({
+      slot_start_utc: vote.slot_start_utc,
+      slot_end_utc: vote.slot_end_utc,
+      vote_type: vote.vote_type || 'available',
+    }))
+    .sort((a, b) => {
+      if (a.slot_start_utc !== b.slot_start_utc) return a.slot_start_utc.localeCompare(b.slot_start_utc);
+      if (a.slot_end_utc !== b.slot_end_utc) return a.slot_end_utc.localeCompare(b.slot_end_utc);
+      return a.vote_type.localeCompare(b.vote_type);
+    });
+  const dedupeFingerprint = await sha256(JSON.stringify(normalizedVotes));
+  if (await markShortLivedDedup(env, `availability:${slug}:${participant_id}:${dedupeFingerprint}`, 5)) {
+    return jsonResponse({ ok: true, count: votes.length, deduped: true }, 200, request);
   }
 
   // Replace: delete all existing, insert new (transactional via batch)

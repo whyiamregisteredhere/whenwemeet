@@ -1,26 +1,31 @@
 // POST /api/events — Create a new event
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
-  generateToken, setOrganizerCookie, checkRateLimit, verifyTurnstile,
+  generateToken, setOrganizerCookie, checkRateLimits, verifyTurnstile,
   parseJSON, now, expiresAt, corsHeaders,
 } from './_helpers.js';
 import { newSlug, generateSlots, generateAnyTimeSlots, proposedSlotsToDbSlots, isValidCustomSlug } from './_utils.js';
 
 const MAX_PARTICIPANTS = 100;
 const MAX_BG_IMAGE_BYTES = 450 * 1024;
+const CREATE_RATE_LIMIT_WINDOWS = [
+  { maxRequests: 2, windowMs: 30_000 },
+  { maxRequests: 6, windowMs: 10 * 60_000 },
+  { maxRequests: 20, windowMs: 24 * 60 * 60_000 },
+];
 
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method === 'OPTIONS') return handleOptions(request);
   if (request.method !== 'POST') return errorResponse('Method not allowed', 405, request);
 
-  // Rate limit: 6 creates/min per IP
+  // Layered create limits: short burst, sustained burst, day cap.
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (!(await checkRateLimit(env, `create:${ip}`, 6, 60000)))
+  if (!(await checkRateLimits(env, `create:${ip}`, CREATE_RATE_LIMIT_WINDOWS)))
     return errorResponse('Rate limit exceeded', 429, request);
 
   // Turnstile
-  if (!(await verifyTurnstile(env, request)))
+  if (!(await verifyTurnstile(env, request, 'TURNSTILE_REQUIRE_ON_CREATE')))
     return errorResponse('Bot verification failed', 403, request);
 
   let body;
