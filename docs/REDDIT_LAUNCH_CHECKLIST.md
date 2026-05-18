@@ -40,6 +40,19 @@ Create Cloudflare rate-limit / WAF rules in `Managed Challenge` mode for:
   - threshold: `> 30 / 10m / IP`
   - mitigation: `10m`
 
+Paste-ready matching expressions:
+
+- create
+  - `http.request.method eq "POST" and http.host eq "whenwemeet.io" and http.request.uri.path eq "/api/events"`
+- join
+  - `http.request.method eq "POST" and http.host eq "whenwemeet.io" and starts_with(http.request.uri.path, "/api/events/") and ends_with(http.request.uri.path, "/participants")`
+- availability write
+  - `http.request.method eq "PUT" and http.host eq "whenwemeet.io" and starts_with(http.request.uri.path, "/api/events/") and contains(http.request.uri.path, "/participants/") and ends_with(http.request.uri.path, "/availability")`
+- long-poll
+  - `http.request.method eq "GET" and http.host eq "whenwemeet.io" and starts_with(http.request.uri.path, "/api/events/") and ends_with(http.request.uri.path, "/long-poll")`
+- stream
+  - `http.request.method eq "GET" and http.host eq "whenwemeet.io" and starts_with(http.request.uri.path, "/api/events/") and ends_with(http.request.uri.path, "/stream")`
+
 ### 3. App-layer limits
 
 These are implemented in edge functions and should be live before launch:
