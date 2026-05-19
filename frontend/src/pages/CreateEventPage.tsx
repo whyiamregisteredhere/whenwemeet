@@ -10,6 +10,7 @@ import {
 } from '../api/client';
 import { DeferredMount } from '../components/DeferredMount';
 import { FooterMetaLinks } from '../components/FooterMetaLinks';
+import { preloadTimezoneSelect } from '../components/LazyTimezoneSelect';
 import { MobileActionBar } from '../components/MobileActionBar';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
@@ -65,16 +66,34 @@ type TimezoneSelectComponent = ComponentType<{
   onAutoOpenConsumed?: () => void;
 }>;
 
-let timezoneSelectLoader: Promise<TimezoneSelectComponent> | null = null;
+let proposedSlotsPickerLoader: Promise<typeof import('../components/ProposedSlotsPicker')> | null = null;
+
+function scheduleIdlePrefetch(task: () => void): () => void {
+  const browserWindow = typeof window === 'undefined' ? null : window;
+  if (!browserWindow) {
+    return () => undefined;
+  }
+  if ('requestIdleCallback' in browserWindow) {
+    const id = browserWindow.requestIdleCallback(task, { timeout: 1500 });
+    return () => browserWindow.cancelIdleCallback(id);
+  }
+  const id = globalThis.setTimeout(task, 900);
+  return () => globalThis.clearTimeout(id);
+}
 
 function loadTimezoneSelect(): Promise<TimezoneSelectComponent> {
-  if (!timezoneSelectLoader) {
-    timezoneSelectLoader = import('../components/TimezoneSelect').then((module) => module.TimezoneSelect);
-  }
-  return timezoneSelectLoader;
+  return preloadTimezoneSelect();
 }
+
+function loadProposedSlotsPicker(): Promise<typeof import('../components/ProposedSlotsPicker')> {
+  if (!proposedSlotsPickerLoader) {
+    proposedSlotsPickerLoader = import('../components/ProposedSlotsPicker');
+  }
+  return proposedSlotsPickerLoader;
+}
+
 const LazyProposedSlotsPicker = lazy(() =>
-  import('../components/ProposedSlotsPicker').then((module) => ({ default: module.ProposedSlotsPicker }))
+  loadProposedSlotsPicker().then((module) => ({ default: module.ProposedSlotsPicker }))
 );
 
 function isMissingEventError(error: string | null): boolean {
@@ -396,6 +415,16 @@ export function CreateEventPage() {
         return pick('Sat', 'Сб');
     }
   };
+
+  useEffect(() => {
+    if (created) {
+      return;
+    }
+    return scheduleIdlePrefetch(() => {
+      void loadTimezoneSelect();
+      void loadProposedSlotsPicker();
+    });
+  }, [created]);
 
   const calendarWeeks = useMemo(() => {
     const monthStart = startOfMonth(calendarMonth);
@@ -2410,94 +2439,104 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </details>
         )}
 
-        {(showSecondaryCreateAids || created) && !showCreatedDesktopBoard && organizerEvents.length > 0 && (
-          <details
-            className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel"
-            open={Boolean(created)}
-          >
-            <summary className="cursor-pointer text-sm font-semibold text-ink">
-              {pick('Your events', 'Ваші події')} ({organizerEvents.length})
-            </summary>
-            <p className="mt-2 text-xs text-slate-500">
-              {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
-              {pick(
-                'If you delete an event, the link stops working for everyone.',
-                'Якщо ви видалите подію, посилання перестане працювати для всіх.'
-              )}
-            </p>
-            <div className="mt-3 grid gap-2">
-              {organizerEvents.map((eventItem) => (
-                <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
-                    <p className="text-xs text-slate-500">
-                      {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
-                      {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
-                    </p>
+        <DeferredMount
+          testId="create-secondary-aids"
+          className="defer-render"
+          rootMargin="260px 0px"
+          minHeight={showSecondaryCreateAids || organizerEvents.length > 0 || participantEvents.length > 0 ? 140 : 40}
+          placeholder={<div className="min-h-[40px]" />}
+        >
+          {(showSecondaryCreateAids || created) && !showCreatedDesktopBoard && organizerEvents.length > 0 && (
+            <details
+              className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel"
+              open={Boolean(created)}
+            >
+              <summary className="cursor-pointer text-sm font-semibold text-ink">
+                {pick('Your events', 'Ваші події')} ({organizerEvents.length})
+              </summary>
+              <p className="mt-2 text-xs text-slate-500">
+                {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
+                {pick(
+                  'If you delete an event, the link stops working for everyone.',
+                  'Якщо ви видалите подію, посилання перестане працювати для всіх.'
+                )}
+              </p>
+              <div className="mt-3 grid gap-2">
+                {organizerEvents.map((eventItem) => (
+                  <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
+                      <p className="text-xs text-slate-500">
+                        {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
+                        {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                      </p>
+                    </div>
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
+                      <Link
+                        to={`/e/${eventItem.slug}`}
+                        className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('Open', 'Відкрити')}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveOrganizerEvent(eventItem.slug, eventItem.title)}
+                        className="inline-flex h-9 items-center rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700"
+                      >
+                        {pick('Delete', 'Видалити')}
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
-                    <Link
-                      to={`/e/${eventItem.slug}`}
-                      className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('Open', 'Відкрити')}
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveOrganizerEvent(eventItem.slug, eventItem.title)}
-                      className="inline-flex h-9 items-center rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700"
-                    >
-                      {pick('Delete', 'Видалити')}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
+                ))}
+              </div>
+            </details>
+          )}
 
-        {(showSecondaryCreateAids || created) && participantEvents.length > 0 && (
-          <details className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
-            <summary className="cursor-pointer text-sm font-semibold text-ink">
-              {pick('Events you joined', 'Події, до яких ви приєдналися')} ({participantEvents.length})
-            </summary>
-            <p className="mt-2 text-xs text-slate-500">
-              {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
-              {pick(
-                'Removing here only clears the list; your votes stay recorded.',
-                'Видалення тут лише прибирає зі списку; ваші голоси зберігаються.'
-              )}
-            </p>
-            <div className="mt-3 grid gap-2">
-              {participantEvents.map((eventItem) => (
-                <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
-                    <p className="text-xs text-slate-500">
-                      {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
-                      {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
-                    </p>
+          {(showSecondaryCreateAids || created) && participantEvents.length > 0 && (
+            <details className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
+              <summary className="cursor-pointer text-sm font-semibold text-ink">
+                {pick('Events you joined', 'Події, до яких ви приєдналися')} ({participantEvents.length})
+              </summary>
+              <p className="mt-2 text-xs text-slate-500">
+                {pick('Saved on this browser', 'Збережено у цьому браузері')}.{' '}
+                {pick(
+                  'Removing here only clears the list; your votes stay recorded.',
+                  'Видалення тут лише прибирає зі списку; ваші голоси зберігаються.'
+                )}
+              </p>
+              <div className="mt-3 grid gap-2">
+                {participantEvents.map((eventItem) => (
+                  <div key={eventItem.slug} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
+                      <p className="text-xs text-slate-500">
+                        {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
+                        {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                      </p>
+                    </div>
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
+                      <Link
+                        to={`/e/${eventItem.slug}`}
+                        className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-ink"
+                      >
+                        {pick('Open', 'Відкрити')}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveParticipantEvent(eventItem.slug, eventItem.title)}
+                        className="inline-flex h-9 items-center rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700"
+                      >
+                        {pick('Delete', 'Видалити')}
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
-                    <Link
-                      to={`/e/${eventItem.slug}`}
-                      className="inline-flex h-9 items-center rounded-lg border border-accent px-3 text-xs font-semibold text-ink"
-                    >
-                      {pick('Open', 'Відкрити')}
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveParticipantEvent(eventItem.slug, eventItem.title)}
-                      className="inline-flex h-9 items-center rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700"
-                    >
-                      {pick('Delete', 'Видалити')}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
+                ))}
+              </div>
+            </details>
+          )}
+
+          <FooterMetaLinks className="pb-4" />
+        </DeferredMount>
 
         {showCreatedQR && created && (
           <>
@@ -2561,7 +2600,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           />
         )}
 
-        <FooterMetaLinks className="pb-4" />
       </div>
     </main>
   );

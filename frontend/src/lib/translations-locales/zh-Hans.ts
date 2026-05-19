@@ -405,6 +405,7 @@ export const translations = {
   "Live updates as changes happen.": "有变更时实时更新。",
   "Live updates in retry mode.": "实时更新处于重试模式。",
   "Loading availability grid...": "正在加载可用时间网格...",
+  "Loading timezone options...": "正在加载时区选项...",
   "Loading slot voter details...": "正在加载时间段投票详情...",
   "Long grid? Scroll inside this panel to review times faster.": "网格很长？在此面板内滚动可更快查看时间。",
   "Low participation": "低参与度",

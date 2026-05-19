@@ -18,6 +18,7 @@ import {
 } from '../api/client';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { DeferredMount } from '../components/DeferredMount';
+import { LazyTimezoneSelect, preloadTimezoneSelect } from '../components/LazyTimezoneSelect';
 import { MobileActionBar } from '../components/MobileActionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Toast } from '../components/Toast';
@@ -26,7 +27,6 @@ import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
 import { usePageMetadata } from '../lib/metadata';
-import { TimezoneSelect } from '../components/TimezoneSelect';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone-detect';
 import { useTurnstile } from '../lib/useTurnstile';
 import { useMediaQuery, COMPACT_QUERY } from '../lib/useMediaQuery';
@@ -56,7 +56,6 @@ import { useVoting } from '../hooks/useVoting';
 import { useJoinFlow } from '../hooks/useJoinFlow';
 import { useParticipantEdit } from '../hooks/useParticipantEdit';
 import { EventPageHeader, FinalAnswerSummaryCard, OrganizerStatusPanel } from './EventPagePanels';
-
 const PARTICIPANT_FILTER_THRESHOLD = 10;
 
 function ParticipantDetailsList({ participants, event, pick }: {
@@ -986,6 +985,12 @@ export function EventPage() {
           id="participant-timezone-toggle"
           type="button"
           onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+          onFocus={() => {
+            void preloadTimezoneSelect();
+          }}
+          onMouseEnter={() => {
+            void preloadTimezoneSelect();
+          }}
           className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
         >
           {showParticipantTimezoneOptions ? pick('Hide options', 'Сховати параметри') : pick('Change timezone', 'Змінити часовий пояс')}
@@ -994,10 +999,11 @@ export function EventPage() {
       {showParticipantTimezoneOptions && (
         <label htmlFor="participant-timezone-join" className="mt-3 grid gap-1 text-xs">
           <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-          <TimezoneSelect
+          <LazyTimezoneSelect
             id="participant-timezone-join"
             value={participantTimezone}
             onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+            placeholder={pick('Loading timezone options...', 'Завантаження часових поясів...')}
           />
         </label>
       )}
@@ -1170,6 +1176,12 @@ export function EventPage() {
           id="participant-timezone-toggle"
           type="button"
           onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+          onFocus={() => {
+            void preloadTimezoneSelect();
+          }}
+          onMouseEnter={() => {
+            void preloadTimezoneSelect();
+          }}
           className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
         >
           {showParticipantTimezoneOptions ? pick('Hide options', 'Сховати параметри') : pick('Change timezone', 'Змінити часовий пояс')}
@@ -1178,10 +1190,11 @@ export function EventPage() {
       {showParticipantTimezoneOptions && (
         <label htmlFor="participant-timezone-locked-mobile" className="mt-3 grid gap-1 text-xs">
           <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-          <TimezoneSelect
+          <LazyTimezoneSelect
             id="participant-timezone-locked-mobile"
             value={participantTimezone}
             onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+            placeholder={pick('Loading timezone options...', 'Завантаження часових поясів...')}
           />
         </label>
       )}
@@ -1201,6 +1214,12 @@ export function EventPage() {
           id="participant-timezone-toggle"
           type="button"
           onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+          onFocus={() => {
+            void preloadTimezoneSelect();
+          }}
+          onMouseEnter={() => {
+            void preloadTimezoneSelect();
+          }}
           className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
         >
           {showParticipantTimezoneOptions ? pick('Hide options', 'Сховати параметри') : pick('Change timezone', 'Змінити часовий пояс')}
@@ -1209,10 +1228,11 @@ export function EventPage() {
       {showParticipantTimezoneOptions && (
         <label htmlFor="participant-timezone-locked-desktop" className="mt-3 grid gap-1 text-xs">
           <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-          <TimezoneSelect
+          <LazyTimezoneSelect
             id="participant-timezone-locked-desktop"
             value={participantTimezone}
             onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+            placeholder={pick('Loading timezone options...', 'Завантаження часових поясів...')}
           />
         </label>
       )}
@@ -1628,6 +1648,12 @@ export function EventPage() {
                           id="participant-timezone-toggle"
                           type="button"
                           onClick={() => setShowParticipantTimezoneOptions((current) => !current)}
+                          onFocus={() => {
+                            void preloadTimezoneSelect();
+                          }}
+                          onMouseEnter={() => {
+                            void preloadTimezoneSelect();
+                          }}
                           className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
                         >
                           {showParticipantTimezoneOptions ? pick('Hide options', 'Сховати параметри') : pick('Change timezone', 'Змінити часовий пояс')}
@@ -1636,10 +1662,11 @@ export function EventPage() {
                       {showParticipantTimezoneOptions && (
                         <label htmlFor="participant-timezone-join" className="mt-3 grid gap-1 text-xs">
                           <span className="px-1 font-semibold uppercase tracking-wide text-slate-600">{pick('Your timezone', 'Ваш часовий пояс')}</span>
-                          <TimezoneSelect
+                          <LazyTimezoneSelect
                             id="participant-timezone-join"
                             value={participantTimezone}
                             onChange={(nextTimezone) => onParticipantTimezoneChange(nextTimezone, 'manual_join_section')}
+                            placeholder={pick('Loading timezone options...', 'Завантаження часових поясів...')}
                           />
                         </label>
                       )}

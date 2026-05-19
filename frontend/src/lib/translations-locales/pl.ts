@@ -343,6 +343,7 @@ export const translations = {
   "Live updates as changes happen.": "Aktualizacje na żywo, gdy pojawiają się zmiany.",
   "Live updates in retry mode.": "Aktualizacje na żywo w trybie ponawiania.",
   "Loading availability grid...": "Ładowanie siatki dostępności...",
+  "Loading timezone options...": "Ładowanie opcji strefy czasowej...",
   "Loading slot voter details...": "Ładowanie szczegółów głosujących dla slotu...",
   "Long grid? Scroll inside this panel to review times faster.": "Długa siatka? Przewijaj wewnątrz tego panelu, aby szybciej przejrzeć godziny.",
   "Low participation": "Niska frekwencja",

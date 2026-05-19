@@ -1825,6 +1825,9 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(screen.getByRole('button', { name: 'Change timezone' }));
 
+    await waitFor(() => {
+      expect(document.getElementById('participant-timezone-join')).toBeTruthy();
+    });
     const timezoneTrigger = document.getElementById('participant-timezone-join') as HTMLButtonElement | null;
     if (!timezoneTrigger) {
       throw new Error('Expected participant timezone trigger');

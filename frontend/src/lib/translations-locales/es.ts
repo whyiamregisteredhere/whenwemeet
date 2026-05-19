@@ -411,6 +411,7 @@ export const translations = {
   "Live updates as changes happen.": "Actualizaciones en vivo cuando haya cambios.",
   "Live updates in retry mode.": "Actualizaciones en vivo en modo de reintento.",
   "Loading availability grid...": "Cargando cuadrícula de disponibilidad...",
+  "Loading timezone options...": "Cargando opciones de zona horaria...",
   "Loading slot voter details...": "Cargando detalles de votantes por horario...",
   "Long grid? Scroll inside this panel to review times faster.": "¿Cuadrícula larga? Desplázate dentro de este panel para revisar los horarios más rápido.",
   "Low participation": "Baja participación",

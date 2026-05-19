@@ -1,15 +1,14 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CreateEventPage } from './pages/CreateEventPage';
+import { EventPage } from './pages/EventPage';
+import { WhyWhenWeMeetPage } from './pages/WhyWhenWeMeetPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
 import { initAnalytics, trackPageView } from './lib/analytics';
 
-const EventPage = lazy(() => import('./pages/EventPage').then((module) => ({ default: module.EventPage })));
 const OrganizerRestorePage = lazy(() => import('./pages/OrganizerRestorePage').then((module) => ({ default: module.OrganizerRestorePage })));
 const ShareRedirectPage = lazy(() => import('./pages/ShareRedirectPage').then((module) => ({ default: module.ShareRedirectPage })));
-
-const WhyWhenWeMeetPage = lazy(() => import('./pages/WhyWhenWeMeetPage').then((module) => ({ default: module.WhyWhenWeMeetPage })));
 const SeoContentPage = lazy(() => import('./pages/SeoContentPage').then((module) => ({ default: module.SeoContentPage })));
 const GroupPage = lazy(() => import('./pages/GroupPage').then((module) => ({ default: module.GroupPage })));
 

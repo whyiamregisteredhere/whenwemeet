@@ -343,6 +343,7 @@ export const translations = {
   "Live updates as changes happen.": "बदलाव होते ही लाइव अपडेट।",
   "Live updates in retry mode.": "लाइव अपडेट पुनः प्रयास मोड में हैं।",
   "Loading availability grid...": "उपलब्धता ग्रिड लोड हो रहा है...",
+  "Loading timezone options...": "समय क्षेत्र विकल्प लोड हो रहे हैं...",
   "Loading slot voter details...": "स्लॉट वोटर विवरण लोड हो रहे हैं...",
   "Long grid? Scroll inside this panel to review times faster.": "लंबा ग्रिड? समय जल्दी देखने के लिए इस पैनल के अंदर स्क्रॉल करें।",
   "Low participation": "कम भागीदारी",
