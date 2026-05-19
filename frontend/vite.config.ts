@@ -5,8 +5,7 @@ import { compression } from 'vite-plugin-compression2';
 export default defineConfig({
   plugins: [
     react(),
-    compression({ algorithm: 'gzip', exclude: [/\.(br)$/] }),
-    compression({ algorithm: 'brotliCompress', exclude: [/\.(gz)$/] }),
+    compression({ algorithms: ['gzip', 'brotliCompress'] }),
     {
       name: 'defer-css-links',
       apply: 'build',

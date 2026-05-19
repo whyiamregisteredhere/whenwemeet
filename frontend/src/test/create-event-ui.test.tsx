@@ -24,7 +24,7 @@ const mockedTrackEvent = vi.mocked(trackEvent);
 
 function renderCreatePage(initialPath = '/') {
   return render(
-    <MemoryRouter initialEntries={[initialPath]}>
+    <MemoryRouter initialEntries={[initialPath]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ThemeProvider>
         <I18nProvider>
           <CreateEventPage />
@@ -609,13 +609,14 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getAllByRole('button', { name: 'Delete' }).length).toBeGreaterThan(0);
   });
 
-  it('keeps the create flow free of footer meta links', () => {
+  it('shows email-first support links without exposing the in-app feedback form', () => {
     renderCreatePage();
 
-    expect(screen.queryByText(/whenwemeet\.io is free forever/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Questions, feedback, or partnership inquiries? Contact:')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Contact' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'About' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Feedback' })).toHaveAttribute('href', expect.stringContaining('mailto:whenwemeet.suppport@gmail.com'));
+    expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:whenwemeet.suppport@gmail.com');
+    expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/why-whenwemeet');
   });
 
   it('labels the one-time date selector', () => {

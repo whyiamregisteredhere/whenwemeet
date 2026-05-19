@@ -45,11 +45,6 @@ async function createSession(
   return { context, page };
 }
 
-function extractFirstInteger(value: string | null): number {
-  const match = value?.match(/(\d+)/);
-  return match ? Number.parseInt(match[1], 10) : 0;
-}
-
 async function createEventAndOpenOrganizer(page: Page, title: string): Promise<string> {
   await page.goto('/');
   const payload = await page.evaluate(async ({ eventTitle }) => {
@@ -94,49 +89,51 @@ async function createEventAndOpenOrganizer(page: Page, title: string): Promise<s
   return page.url();
 }
 
+async function slotButtonByIndex(page: Page, index = 0) {
+  const buttons = page.locator('[data-testid="availability-grid-surface"] button[aria-label]');
+  const count = await buttons.count();
+  let matched = -1;
+  for (let i = 0; i < count; i += 1) {
+    const label = (await buttons.nth(i).getAttribute('aria-label')) || '';
+    if (!/\d{1,2}:\d{2}/.test(label)) {
+      continue;
+    }
+    matched += 1;
+    if (matched === index) {
+      return buttons.nth(i);
+    }
+  }
+  throw new Error(`No slot button found for index ${index}`);
+}
+
 test.describe('Hot-path button reliability @hot-path', () => {
-  test('mobile simple wizard buttons are active and complete event creation', async ({ browser }) => {
+  test('mobile create controls are active and complete event creation', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, 'UTC', { mobile: true });
 
     try {
       await session.page.goto('/');
 
-      await session.page.getByLabel('Title').fill('Hot path mobile wizard');
-      const toAvailability = session.page.getByRole('button', { name: 'Continue to availability' });
-      await expect(toAvailability).toBeVisible();
-      await expect(toAvailability).toBeEnabled();
-      await toAvailability.click();
-
-      await expect(session.page.getByText('Quick availability blocks')).toBeVisible();
-      const selectedStarts = session.page.getByText(/Selected starts:\s*\d+/).first();
-      const before = extractFirstInteger(await selectedStarts.textContent());
-
-      const addBlock = session.page.getByRole('button', { name: 'Add block' });
-      await expect(addBlock).toBeVisible();
-      await expect(addBlock).toBeEnabled();
-      await addBlock.click();
-
-      const after = extractFirstInteger(await selectedStarts.textContent());
-      expect(after).toBeGreaterThan(before);
-
-      const toShare = session.page.getByRole('button', { name: 'Continue to share' });
-      await expect(toShare).toBeEnabled();
-      await toShare.click();
-      await expect(session.page.getByText('Share prep before create')).toBeVisible();
+      await session.page.getByLabel('Title').fill('Hot path mobile create');
+      const firstSlot = session.page.locator('button[title^="Start slot"]').first();
+      await expect(firstSlot).toBeVisible();
+      await expect(firstSlot).toHaveAttribute('data-selected', 'false');
+      await firstSlot.click();
+      await expect(firstSlot).toHaveAttribute('data-selected', 'true');
 
       const createEvent = session.page.getByRole('button', { name: 'Create event' });
       await expect(createEvent).toBeEnabled();
       await createEvent.click();
 
       await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
-      await expect(session.page.getByRole('link', { name: 'Open event' })).toBeVisible();
+      await expect(session.page.getByText('Share this link:')).toBeVisible();
+      await expect(session.page.getByRole('link', { name: 'Open' })).toBeVisible();
     } finally {
       await session.context.close().catch(() => undefined);
     }
   });
 
-  test('organizer hot-path buttons respect disabled/enabled states and execute actions', async ({ browser }) => {
+  test('organizer hot-path buttons stay reachable and execute current actions', async ({ browser }) => {
     const api = new MockApiServer();
     const organizer = await createSession(browser, api, 'UTC');
 
@@ -160,23 +157,12 @@ test.describe('Hot-path button reliability @hot-path', () => {
       }, slug);
       await organizer.page.reload();
 
-      const shareEvent = organizer.page.getByRole('button', { name: 'Share event' });
-      await expect(shareEvent).toBeEnabled();
-      await shareEvent.click();
-      await expect(organizer.page.getByRole('dialog', { name: 'Share event' })).toBeVisible();
-      await organizer.page.getByRole('button', { name: 'Close' }).last().click();
-
-      const sendNudge = organizer.page.getByRole('button', { name: 'Send nudge' });
-      if (await sendNudge.isVisible().catch(() => false)) {
-        await expect(sendNudge).toBeDisabled();
-
-        await organizer.page.getByRole('button', { name: 'Save deadline' }).click();
-        await expect(sendNudge).toBeEnabled();
-        await sendNudge.click();
-        await expect(organizer.page.getByText(/Reminder sent/i)).toBeVisible();
-      } else {
-        await expect(organizer.page.getByText('Event overview')).toBeVisible();
-      }
+      const sharePanel = organizer.page.getByTestId('organizer-share-panel');
+      await expect(sharePanel).toBeVisible();
+      const primaryShareAction = sharePanel.getByRole('button', { name: /Copy link|Share event|Share/i }).first();
+      await expect(primaryShareAction).toBeEnabled();
+      await expect(organizer.page.getByRole('button', { name: 'Close voting' })).toBeVisible();
+      await expect(organizer.page.getByText('Event overview')).toBeVisible();
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -192,7 +178,7 @@ test.describe('Hot-path button reliability @hot-path', () => {
       await participant.page.goto(eventUrl);
 
       await participant.page.getByTestId('availability-grid-surface').scrollIntoViewIfNeeded();
-      const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
+      const firstSlot = await slotButtonByIndex(participant.page, 0);
       await expect(firstSlot).toBeVisible();
       await firstSlot.click();
       await expect(participant.page.getByText('Name is required before selecting a time.')).toBeVisible();

@@ -1,7 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { FeedbackDialog } from '../components/FeedbackDialog';
 import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { usePageMetadata } from '../lib/metadata';
 
@@ -239,8 +237,6 @@ function MobileHeroProofStrip() {
 }
 
 export function AboutPage() {
-  const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
-
   usePageMetadata({
     title: 'Create one poll, let everyone vote in local time | whenwemeet.io',
     description:
@@ -356,9 +352,7 @@ export function AboutPage() {
           </div>
         </section>
 
-        <FooterMetaLinks className="pb-4" onOpenFeedback={() => setShowFeedbackDialog(true)} />
-
-        <FeedbackDialog open={showFeedbackDialog} onClose={() => setShowFeedbackDialog(false)} sourceSurface="promo_page" />
+        <FooterMetaLinks className="pb-4" />
       </div>
     </main>
   );

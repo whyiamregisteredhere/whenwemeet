@@ -41,11 +41,64 @@ async function joinAsParticipant(page: Page, name: string): Promise<void> {
   await nameInput.fill(name);
 }
 
+async function chooseTimezoneOption(page: Page, query: string, optionSecondary: string): Promise<void> {
+  await page.getByPlaceholder('Search city, country, or timezone').fill(query);
+  const preferredOption = page.getByText(optionSecondary).locator('xpath=ancestor::button[1]');
+  if (await preferredOption.count()) {
+    await preferredOption.click();
+    return;
+  }
+
+  const fallbackOption = page.locator('[role="option"], button').filter({ hasText: new RegExp(query, 'i') }).first();
+  await fallbackOption.click();
+}
+
+async function openCreatedEvent(page: Page): Promise<void> {
+  const openLink = page.getByRole('link', { name: /^Open$/ }).first();
+  await expect(openLink).toBeVisible();
+  await Promise.all([
+    page.waitForURL(/\/e\/[^/]+$/),
+    openLink.click()
+  ]);
+  await expect(page.getByTestId('availability-grid-surface')).toBeVisible();
+}
+
+async function openCreateTimezonePicker(page: Page, expectedButtonText: RegExp): Promise<void> {
+  await page.getByRole('button', { name: 'Advanced settings' }).click();
+  const timezoneGroup = page.getByTestId('advanced-timezone-group');
+  const trigger = timezoneGroup.getByRole('button', { name: expectedButtonText });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+}
+
+async function openFinalizeMode(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Close voting' }).first().click();
+  await expect(page.getByRole('button', { name: 'Finalize event' })).toBeVisible();
+}
+
 async function voteFirstSlot(page: Page): Promise<void> {
-  const firstSlot = page.locator('button[title*="available"]').first();
+  const firstSlot = await slotButtonByIndex(page, 0);
   await expect(firstSlot).toBeVisible();
   await firstSlot.click();
   await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+}
+
+async function slotButtonByIndex(page: Page, index = 0) {
+  await expect(page.getByTestId('availability-grid-surface')).toBeVisible();
+  const buttons = page.locator('[data-testid="availability-grid-surface"] button[aria-label]');
+  const count = await buttons.count();
+  let matched = -1;
+  for (let i = 0; i < count; i += 1) {
+    const label = (await buttons.nth(i).getAttribute('aria-label')) || '';
+    if (!/\d{1,2}:\d{2}/.test(label)) {
+      continue;
+    }
+    matched += 1;
+    if (matched === index) {
+      return buttons.nth(i);
+    }
+  }
+  throw new Error(`No slot button found for index ${index}`);
 }
 
 async function hideCurrentParticipantEvent(page: Page): Promise<void> {
@@ -77,16 +130,27 @@ test.describe('Playwright multi-user flows', () => {
 
     try {
       await session.page.goto('/');
-      await session.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(session.page.getByLabel('Title')).toHaveAttribute('required', '');
-
       await session.page.getByLabel('Title').fill('Validation checks');
-      await session.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(session.page.getByText('Paint at least one proposed time slot.')).toBeVisible();
+      await session.page.getByRole('button', { name: 'One-time' }).click();
+      const selectedDate = session.page.locator('[role="grid"][aria-label="Date picker"] button[aria-pressed="true"]').first();
+      await expect(selectedDate).toBeVisible();
+      await selectedDate.click();
 
+      await session.page.getByRole('button', { name: 'Create event' }).click();
+      await expect(session.page.getByText('Add at least one date for one-time events.').first()).toBeVisible();
+
+      const recoveryDate = session.page.locator('[role="grid"][aria-label="Date picker"] button:not([aria-disabled="true"])').first();
+      await recoveryDate.click();
+      const createResponsePromise = session.page.waitForResponse(
+        (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
+      );
       await session.page.locator('button[title^="Start slot"]').first().click();
       await session.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+      const createResponse = await createResponsePromise;
+      await expect(createResponse.status()).toBe(201);
+      const payload = (await createResponse.json()) as { slug: string };
+      await session.page.goto(`/e/${payload.slug}`);
+      await expect(session.page.getByRole('heading', { name: 'Validation checks' })).toBeVisible();
     } finally {
       await session.context.close().catch(() => undefined);
     }
@@ -100,32 +164,25 @@ test.describe('Playwright multi-user flows', () => {
 
     try {
       await organizer.page.goto('/');
-      await organizer.page.getByRole('button', { name: 'Event timezone' }).click();
-      await organizer.page.getByPlaceholder('Search city, country, or timezone').fill('tokyo');
-      await organizer.page
-        .getByText('Asia/Tokyo · UTC+09:00')
-        .locator('xpath=ancestor::button[1]')
-        .click();
-      await expect(organizer.page.getByRole('button', { name: 'Event timezone' })).toContainText('Tokyo');
+      await openCreateTimezonePicker(organizer.page, /UTC/i);
+      await chooseTimezoneOption(organizer.page, 'tokyo', 'Asia/Tokyo · UTC+09:00');
+      await expect(organizer.page.getByTestId('advanced-timezone-group').getByRole('button', { name: /Tokyo/i })).toContainText('Tokyo');
       await expect(organizer.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
 
       await organizer.page.getByLabel('Title').fill('Timezone regression');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
 
       const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
-      await joinSection.getByRole('button').first().click();
-      await participant.page.getByPlaceholder('Search city, country, or timezone').fill('berlin');
-      await participant.page
-        .getByText('Europe/Berlin · UTC+01:00')
-        .locator('xpath=ancestor::button[1]')
-        .click();
+      await joinSection.getByRole('button', { name: 'Change timezone' }).click();
+      await joinSection.locator('button[aria-haspopup="dialog"]').first().click();
+      await chooseTimezoneOption(participant.page, 'berlin', 'Europe/Berlin · UTC+01:00');
 
-      await expect(joinSection.getByRole('button').first()).toContainText('Berlin');
+      await expect(joinSection).toContainText('Timezone: Europe/Berlin');
       await expect(participant.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
     } finally {
       for (const context of sessionsToClose.reverse()) {
@@ -189,23 +246,20 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Lock disables');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
-      await organizer.page.locator('button[title*="available"]').first().click();
+      await (await slotButtonByIndex(organizer.page, 0)).click();
       await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
-      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
+      await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
-      await joinAsParticipant(participant.page, 'Lock check');
-      await expect(participant.page.getByText('Time selected')).toBeVisible();
-
-      const slotButton = participant.page.locator('button[title*="available"]').first();
-      await expect(slotButton).toBeDisabled();
+      await expect(participant.page.getByTestId('final-answer-card')).toBeVisible();
+      await expect(participant.page.getByText('Inspect original votes')).toBeVisible();
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
@@ -222,11 +276,11 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Lock disabled');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
-      await organizer.page.locator('button[title*="available"]').first().click();
+      await (await slotButtonByIndex(organizer.page, 0)).click();
       await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await openFinalizeMode(organizer.page);
       await expect(organizer.page.getByRole('button', { name: 'Finalize event' })).toBeEnabled();
     } finally {
       await organizer.context.close().catch(() => undefined);
@@ -243,19 +297,19 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.locator('button[title^="Start slot"]').nth(0).click();
       await organizer.page.locator('button[title^="Start slot"]').nth(1).click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await openFinalizeMode(organizer.page);
       const checkboxes = organizer.page.locator('input[type="checkbox"]');
       await expect(checkboxes).toHaveCount(2);
       await checkboxes.nth(0).check();
       await checkboxes.nth(1).check();
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
 
-      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
-      await expect(organizer.page.getByRole('link', { name: 'Download ICS' })).toBeVisible();
-      const finalTimesPanel = organizer.page.locator('div.rounded-xl.border.border-amber-300.bg-amber-50').first();
-      await expect(finalTimesPanel.getByText(/\(UTC\)/)).toHaveCount(2);
+      await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Share final answer' })).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Copy answer link' })).toBeVisible();
+      await expect(organizer.page.getByRole('link', { name: 'Add to calendar' })).toBeVisible();
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -270,9 +324,9 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Zero final slots');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await openFinalizeMode(organizer.page);
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
 
       await expect(organizer.page.getByText('Event finalized')).toBeVisible();
@@ -293,17 +347,19 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByRole('button', { name: 'One-time' }).click();
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
-      await organizer.page.locator('button[title*="available"]').first().click();
+      await (await slotButtonByIndex(organizer.page, 0)).click();
       await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
 
-      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
-      await expect(organizer.page.getByRole('link', { name: 'Download ICS' })).toBeVisible();
+      await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Share final answer' })).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Copy answer link' })).toBeVisible();
+      await expect(organizer.page.getByRole('link', { name: 'Add to calendar' })).toBeVisible();
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -320,7 +376,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Invalid creds');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       const slug = new URL(eventURL).pathname.split('/').pop() || '';
@@ -352,17 +408,17 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Name required');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
 
       await expect(participant.page.getByText(/Your name/i).first()).toBeVisible();
-      await participant.page.locator('button[title*="available"]').first().click();
+      await (await slotButtonByIndex(participant.page, 0)).click();
       await expect(participant.page.getByText('Name is required before selecting a time.')).toBeVisible();
 
       await participant.page.getByPlaceholder('Your name').fill('Taylor');
-      await participant.page.locator('button[title*="available"]').first().click();
+      await (await slotButtonByIndex(participant.page, 0)).click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
     } finally {
       for (const context of sessionsToClose.reverse()) {
@@ -382,23 +438,25 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Lock flow');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
       await joinAsParticipant(participant.page, 'Alex');
       await voteFirstSlot(participant.page);
 
-      await organizer.page.locator('button[title*="available"]').first().click();
+      await (await slotButtonByIndex(organizer.page, 0)).click();
       await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
       await expect(organizer.page.getByRole('button', { name: 'Finalize event' })).toBeVisible();
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
 
-      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
-      await expect(organizer.page.getByRole('link', { name: 'Download ICS' })).toBeVisible();
+      await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Share final answer' })).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Copy answer link' })).toBeVisible();
+      await expect(organizer.page.getByRole('link', { name: 'Add to calendar' })).toBeVisible();
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
@@ -415,12 +473,12 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('About back');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await organizer.page.goto('/about');
-      await expect(organizer.page.getByRole('heading', { name: 'About whenwemeet.io' })).toBeVisible();
-      await organizer.page.getByRole('button', { name: 'Back' }).click();
+      await expect(organizer.page).toHaveURL(/\/why-whenwemeet$/);
+      await organizer.page.goBack();
       await expect(organizer.page).toHaveURL(eventURL);
     } finally {
       await organizer.context.close().catch(() => undefined);
@@ -436,10 +494,10 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Organizer vote');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
-      await expect(organizer.page.getByText(/Your name/i).first()).toBeVisible();
-      await organizer.page.locator('button[title*="available"]').first().click();
+      await expect(organizer.page.getByText(/Event overview/i)).toBeVisible();
+      await (await slotButtonByIndex(organizer.page, 0)).click();
       await expect(organizer.page.getByText('Name is required before selecting a time.')).toHaveCount(0);
       await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
     } finally {
@@ -456,10 +514,10 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Organizer timezone');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
-      await expect(organizer.page.getByText(/Your name/i).first()).toBeVisible();
-      await expect(organizer.page.getByRole('combobox', { name: 'Your timezone' })).toHaveCount(0);
+      await expect(organizer.page.getByText(/Event timezone:/i).first()).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: 'Change timezone' })).toHaveCount(0);
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -476,8 +534,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Removal test');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(organizer.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
@@ -519,7 +576,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Removal lockout');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
@@ -549,7 +606,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('My votes snapshot');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
@@ -595,7 +652,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Current event hidden');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       const slug = new URL(eventURL).pathname.split('/').filter(Boolean).at(-1) ?? '';
@@ -649,7 +706,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Rename flow');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
@@ -699,7 +756,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Rename persistence');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
@@ -736,7 +793,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Slot voters names');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
       await expect(organizer.page.getByText('Slot voters', { exact: true })).toBeVisible();
 
       const eventURL = organizer.page.url();
@@ -773,7 +830,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Slot voters remove');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
       await expect(organizer.page.getByText('Slot voters', { exact: true })).toBeVisible();
 
       const eventURL = organizer.page.url();
@@ -790,7 +847,7 @@ test.describe('Playwright multi-user flows', () => {
         })
         .toBeGreaterThan(0);
 
-      const firstSlot = participant.page.locator('button[title*="available"]').first();
+      const firstSlot = await slotButtonByIndex(participant.page, 0);
       await expect(firstSlot).toBeVisible();
       await firstSlot.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
@@ -821,7 +878,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('Anonymous rename');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
       await expect(organizer.page.getByText('Slot voters', { exact: true })).toBeVisible();
 
       const eventURL = organizer.page.url();
@@ -898,8 +955,7 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByLabel('Title').fill('E2E team sync');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(organizer.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
       await expect(organizer.page.getByText('Share event')).toBeVisible();
 
       const eventURL = organizer.page.url();

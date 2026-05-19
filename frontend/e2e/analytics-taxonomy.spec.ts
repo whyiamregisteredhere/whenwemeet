@@ -38,13 +38,19 @@ test.describe('Analytics taxonomy bridge @feature-2', () => {
       await session.page.goto('/');
       await session.page.getByLabel('Title').fill('Feature-2 telemetry smoke');
       await session.page.locator('button[title^="Start slot"]').first().click();
+      const createResponsePromise = session.page.waitForResponse(
+        (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
+      );
       await session.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
+      const createResponse = await createResponsePromise;
+      await expect(createResponse.status()).toBe(201);
+      const payload = (await createResponse.json()) as { slug: string };
 
-      await session.page.getByRole('link', { name: 'Open event' }).click();
-      await expect(session.page.getByText('Share event')).toBeVisible();
-      await session.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
-      await expect(session.page.getByRole('button', { name: 'Finalize event' })).toBeEnabled();
+      await session.page.goto(`/e/${payload.slug}`);
+      const sharePanel = session.page.getByTestId('organizer-share-panel');
+      await expect(sharePanel).toBeVisible();
+      await expect(sharePanel.getByRole('button', { name: /Copy link|Share|Share event/i }).first()).toBeVisible();
+      await expect(session.page.getByRole('button', { name: 'Close voting' })).toBeEnabled();
     } finally {
       await session.context.close().catch(() => undefined);
     }

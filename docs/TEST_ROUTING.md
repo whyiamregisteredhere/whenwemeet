@@ -13,6 +13,23 @@ Choose the narrowest command that still matches the edited surface.
 
 If the change crosses frontend, backend, and deploy behavior, use the broader command.
 
+## Release confidence
+
+Use this when you need confidence in the real product lifecycle instead of full browser inventory:
+
+```bash
+./tools/tests_release.sh
+```
+
+It covers:
+
+- backend-go tests
+- backend-python tests
+- frontend unit tests
+- frontend production build
+- browser-backed core lifecycle smoke
+- browser-backed mobile recovery smoke
+
 ## Create flow
 
 Use when editing:
@@ -63,6 +80,12 @@ Run first:
 ./tools/smoke_event_page.sh
 ```
 
+Run additionally when you need confidence in the real user lifecycle, not just isolated organizer/participant UI:
+
+```bash
+./tools/smoke_core_lifecycle.sh
+```
+
 Equivalent direct command:
 
 ```bash
@@ -82,6 +105,49 @@ Run additionally when live sync or voting behavior changed:
 ```bash
 cd frontend
 npx playwright test e2e/multi-user-voting.spec.ts e2e/mobile-reliability.spec.ts
+```
+
+Prefer this narrower lifecycle smoke before the broader browser inventory when you need to answer:
+
+- can someone create an event now
+- can two people join and vote from separate sessions
+- does reload keep the event usable
+- does locked state remain valid after finalize
+
+Command:
+
+```bash
+cd frontend
+npx playwright test e2e/core-lifecycle-smoke.spec.ts
+```
+
+Equivalent npm shortcut:
+
+```bash
+cd frontend
+npm run test:e2e:smoke
+```
+
+## Mobile recovery and failure visibility
+
+Use when editing:
+
+- mobile create flow
+- mobile error handling
+- mobile reload/recovery behavior
+- mobile participant vote persistence
+
+Run:
+
+```bash
+./tools/smoke_mobile_recovery.sh
+```
+
+Equivalent direct command:
+
+```bash
+cd frontend
+npx playwright test e2e/mobile-recovery-smoke.spec.ts
 ```
 
 ## Marketing / SEO pages

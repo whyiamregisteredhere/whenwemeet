@@ -63,6 +63,7 @@ const englishFallbacks = {
   'Time options': 'Time options',
   'Times shown in': 'Times shown in',
   'Title is optional.': 'Title is optional.',
+  'Untitled event': 'Untitled event',
   'Update final time': 'Update final time',
   'Updating...': 'Updating...',
   'Use specific weekdays': 'Use specific weekdays'

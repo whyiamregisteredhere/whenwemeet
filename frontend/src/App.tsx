@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { CreateEventPage } from './pages/CreateEventPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
+import { initAnalytics, trackPageView } from './lib/analytics';
 
 const EventPage = lazy(() => import('./pages/EventPage').then((module) => ({ default: module.EventPage })));
 const OrganizerRestorePage = lazy(() => import('./pages/OrganizerRestorePage').then((module) => ({ default: module.OrganizerRestorePage })));
@@ -30,9 +31,7 @@ function AnalyticsTracker() {
 
   useEffect(() => {
     return scheduleIdleWork(() => {
-      void import('./lib/analytics').then(({ trackPageView }) => {
-        trackPageView(`${location.pathname}${location.search}`);
-      });
+      trackPageView(`${location.pathname}${location.search}`);
     });
   }, [location.pathname, location.search]);
 
@@ -42,9 +41,7 @@ function AnalyticsTracker() {
 function AppRoutes() {
   useEffect(() => {
     return scheduleIdleWork(() => {
-      void import('./lib/analytics').then(({ initAnalytics }) => {
-        initAnalytics();
-      });
+      initAnalytics();
     });
   }, []);
 
@@ -88,7 +85,7 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ErrorBoundary>
         <AppRoutes />
       </ErrorBoundary>

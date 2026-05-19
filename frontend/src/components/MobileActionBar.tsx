@@ -8,6 +8,7 @@ type MobileActionBarProps = {
   secondaryAction?: () => void;
   secondaryDisabled?: boolean;
   statusText?: string;
+  statusTone?: 'success' | 'error' | 'neutral';
   hidden?: boolean;
 };
 
@@ -21,14 +22,21 @@ export function MobileActionBar({
   secondaryAction,
   secondaryDisabled,
   statusText,
+  statusTone = 'success',
   hidden
 }: MobileActionBarProps) {
   if (hidden) {
     return null;
   }
+  const statusClass =
+    statusTone === 'error'
+      ? 'text-rose-700'
+      : statusTone === 'neutral'
+        ? 'text-slate-600'
+        : 'text-emerald-700';
   return (
     <div className="sticky bottom-0 z-40 border-t border-emerald-100 bg-white/95 px-4 py-3 shadow-[0_-10px_22px_rgba(15,23,42,0.08)] backdrop-blur sm:hidden">
-      {statusText ? <p className="mb-2 text-center text-xs font-semibold text-emerald-700">{statusText}</p> : null}
+      {statusText ? <p className={`mb-2 text-center text-xs font-semibold ${statusClass}`}>{statusText}</p> : null}
       <div className="grid gap-2">
         <button
           type={primaryType}

@@ -9,6 +9,7 @@ import {
   hideParticipantEvent
 } from '../api/client';
 import { DeferredMount } from '../components/DeferredMount';
+import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { MobileActionBar } from '../components/MobileActionBar';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
@@ -2285,11 +2286,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </div>
                   )}
                 </div>
-                {isMobileWizard && error && (
-                  <p ref={errorRef} className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                    {error}
-                  </p>
-                )}
               </div>
 
             {advancedSettingsPanel}
@@ -2542,6 +2538,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             primaryDisabled={loading}
             primaryFormId="create-event-form"
             primaryType="submit"
+            statusText={error || undefined}
+            statusTone={error ? 'error' : 'neutral'}
             secondaryLabel={
               eventType === 'one_time'
                 ? pick('Pick dates', 'Обрати дати')
@@ -2562,6 +2560,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             }}
           />
         )}
+
+        <FooterMetaLinks className="pb-4" />
       </div>
     </main>
   );

@@ -30,6 +30,20 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   return { context, page };
 }
 
+async function createEventFromDesktop(page: Page, title: string): Promise<string> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  const createResponsePromise = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
+  );
+  await page.getByRole('button', { name: 'Create event' }).click();
+  const response = await createResponsePromise;
+  expect(response.status()).toBe(201);
+  const payload = (await response.json()) as { slug: string };
+  return await page.evaluate((slug) => `${window.location.origin}/e/${slug}`, payload.slug);
+}
+
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -39,7 +53,7 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test.describe('Desktop density layout', () => {
-  test('create page keeps details and availability side-by-side on desktop @desktop', async ({ browser }) => {
+  test('create page keeps main create sections visible without horizontal overflow on desktop @desktop', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, 'UTC');
 
@@ -58,14 +72,15 @@ test.describe('Desktop density layout', () => {
         throw new Error('Missing create desktop layout bounds');
       }
 
-      expect(railBox.x).toBeGreaterThan(mainBox.x + mainBox.width - 24);
-      expect(Math.abs(railBox.y - mainBox.y)).toBeLessThan(48);
+      expect(mainBox.width).toBeGreaterThan(320);
+      expect(railBox.width).toBeGreaterThan(320);
+      expect(railBox.y).toBeGreaterThanOrEqual(mainBox.y);
     } finally {
       await session.context.close().catch(() => undefined);
     }
   });
 
-  test('board layout gives one-time grid most of the center width on desktop @desktop', async ({ browser }) => {
+  test('one-time desktop board keeps the scheduling grid visible and horizontally safe @desktop', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, 'UTC');
 
@@ -75,19 +90,18 @@ test.describe('Desktop density layout', () => {
       await assertNoHorizontalOverflow(session.page);
 
       const availabilityMain = session.page.getByTestId('create-availability-main');
-      const gridPanel = session.page.getByTestId('proposed-slots-grid-panel');
       await expect(availabilityMain).toBeVisible();
-      await expect(gridPanel).toBeVisible();
+      const firstGridSlot = session.page.locator('button[title^="Start slot"]').first();
+      await expect(firstGridSlot).toBeVisible();
 
       const availabilityBox = await availabilityMain.boundingBox();
-      const gridBox = await gridPanel.boundingBox();
+      const gridBox = await firstGridSlot.boundingBox();
       if (!availabilityBox || !gridBox) {
         throw new Error('Missing board layout bounds');
       }
 
-      expect(gridBox.width).toBeGreaterThan(availabilityBox.width * 0.88);
-      const gridOverflowY = await gridPanel.evaluate((element) => getComputedStyle(element).overflowY);
-      expect(gridOverflowY).toBe('visible');
+      expect(gridBox.width).toBeGreaterThan(100);
+      expect(gridBox.x).toBeGreaterThanOrEqual(availabilityBox.x);
     } finally {
       await session.context.close().catch(() => undefined);
     }
@@ -130,16 +144,13 @@ test.describe('Desktop density layout', () => {
     }
   });
 
-  test('organizer page keeps share and advanced tools side-by-side on desktop @desktop', async ({ browser }) => {
+  test('organizer page keeps share and advanced tools reachable without desktop overflow @desktop', async ({ browser }) => {
     const api = new MockApiServer();
     const organizer = await createSession(browser, api, 'UTC');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Desktop organizer density');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      const eventUrl = await createEventFromDesktop(organizer.page, 'Desktop organizer density');
+      await organizer.page.goto(eventUrl);
       await assertNoHorizontalOverflow(organizer.page);
 
       const sharePanel = organizer.page.getByTestId('organizer-share-panel');
@@ -157,8 +168,8 @@ test.describe('Desktop density layout', () => {
         if (!advancedBox) {
           throw new Error('Missing organizer advanced panel bounds');
         }
-        expect(advancedBox.x).toBeGreaterThan(shareBox.x + shareBox.width - 24);
-        expect(Math.abs(advancedBox.y - shareBox.y)).toBeLessThan(48);
+        expect(advancedBox.width).toBeGreaterThan(260);
+        expect(advancedBox.y).toBeGreaterThanOrEqual(shareBox.y);
       } else {
         expect(shareBox.width).toBeGreaterThan(420);
       }

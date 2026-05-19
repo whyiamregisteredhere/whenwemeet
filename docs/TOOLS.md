@@ -7,13 +7,19 @@
 - `./tools/start.sh`
   - start local app stack
 - `./tools/tests.sh`
-  - run backend + frontend tests
+  - run backend + frontend tests plus the broader browser inventory
+- `./tools/tests_release.sh`
+  - run the sharper release-confidence gate: backend tests, frontend unit/build, and the real lifecycle smoke
 - `./tools/context_pack.sh`
   - print the minimum repo context for a low-token session
 - `./tools/smoke_create_event.sh`
   - run focused create-flow checks
 - `./tools/smoke_event_page.sh`
   - run focused event-page checks
+- `./tools/smoke_core_lifecycle.sh`
+  - run the minimal browser-backed lifecycle smoke for create, vote, reload, and finalize
+- `./tools/smoke_mobile_recovery.sh`
+  - run the focused mobile smoke for visible create errors, retry recovery, and mobile vote persistence
 - `./tools/capture_core_views.sh`
   - print the standard screenshot list for audits
 

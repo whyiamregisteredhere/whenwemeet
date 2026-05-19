@@ -8,7 +8,7 @@ import { SeoContentPage } from '../pages/SeoContentPage';
 
 function renderSeoPage(path: string) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ThemeProvider>
         <I18nProvider>
           <Routes>

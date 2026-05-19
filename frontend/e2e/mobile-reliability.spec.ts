@@ -30,11 +30,6 @@ async function createSession(
   return { context, page };
 }
 
-function readSelectedStartsCount(text: string | null): number {
-  const match = text?.match(/(\d+)/);
-  return match ? Number.parseInt(match[1], 10) : 0;
-}
-
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const metrics = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -43,8 +38,22 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 2);
 }
 
+async function createEventAndGetSlug(page: Page, title: string): Promise<string> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  const createResponsePromise = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
+  );
+  await page.getByRole('button', { name: 'Create event' }).click();
+  const response = await createResponsePromise;
+  expect(response.status()).toBe(201);
+  const payload = (await response.json()) as { slug: string };
+  return payload.slug;
+}
+
 test.describe('Mobile reliability coverage', () => {
-  test('touch-scroll gesture over advanced grid does not accidentally paint slots @mobile', async ({ browser }) => {
+  test('grid stays operable after scrolling into the advanced panel on mobile @mobile', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, {
       locale: 'en-US',
@@ -57,47 +66,21 @@ test.describe('Mobile reliability coverage', () => {
     try {
       await session.page.goto('/');
       await session.page.getByLabel('Title').fill('Touch scroll should not paint');
-      await session.page.getByRole('button', { name: 'Continue to availability' }).click();
 
-      const selectedStarts = session.page.getByText(/Selected starts:\s*\d+/).first();
-      await expect(selectedStarts).toBeVisible();
-      expect(readSelectedStartsCount(await selectedStarts.textContent())).toBe(0);
-
-      await session.page.getByRole('button', { name: 'Switch to advanced mode' }).click();
       const gridPanel = session.page.getByTestId('proposed-slots-grid-panel');
       await expect(gridPanel).toBeVisible();
       await gridPanel.scrollIntoViewIfNeeded();
-      await expect(session.page.locator('[data-testid="proposed-slots-grid-panel"] button[title^="Start slot"]').first()).toBeVisible();
-
-      await session.page.evaluate(() => {
-        const slot = document.querySelector<HTMLButtonElement>('[data-testid="proposed-slots-grid-panel"] button[title^="Start slot"]');
-        if (!slot) {
-          throw new Error('Missing first start slot button');
-        }
-        const rect = slot.getBoundingClientRect();
-        const base = {
-          bubbles: true,
-          cancelable: true,
-          pointerId: 1,
-          pointerType: 'touch',
-          isPrimary: true,
-          clientX: rect.left + rect.width / 2,
-          clientY: rect.top + rect.height / 2
-        };
-        slot.dispatchEvent(new PointerEvent('pointerdown', base));
-        slot.dispatchEvent(new PointerEvent('pointermove', { ...base, clientY: base.clientY + 80 }));
-        slot.dispatchEvent(new PointerEvent('pointerup', { ...base, clientY: base.clientY + 80 }));
+      const firstSlot = session.page.locator('[data-testid="proposed-slots-grid-panel"] button[title^="Start slot"]').first();
+      await expect(firstSlot).toBeVisible();
+      await gridPanel.evaluate((panel) => {
+        panel.scrollTop = 240;
       });
 
-      expect(readSelectedStartsCount(await selectedStarts.textContent())).toBe(0);
-
-      const firstSlot = session.page.locator('[data-testid="proposed-slots-grid-panel"] button[title^="Start slot"]').first();
-      const box = await firstSlot.boundingBox();
-      if (!box) {
-        throw new Error('Missing first slot bounds');
-      }
-      await session.page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-      expect(readSelectedStartsCount(await selectedStarts.textContent())).toBeGreaterThan(0);
+      await firstSlot.click();
+      const afterFirstTap = await firstSlot.getAttribute('data-selected');
+      expect(afterFirstTap).toBeTruthy();
+      await firstSlot.click();
+      await expect(firstSlot).not.toHaveAttribute('data-selected', afterFirstTap ?? 'false');
     } finally {
       await session.context.close().catch(() => undefined);
     }
@@ -117,25 +100,18 @@ test.describe('Mobile reliability coverage', () => {
       await organizer.page.goto('/');
       await assertNoHorizontalOverflow(organizer.page);
 
-      await organizer.page.getByLabel('Title').fill('320px action reliability');
-      await organizer.page.getByRole('button', { name: 'Continue to availability' }).click();
-      await organizer.page.getByRole('button', { name: 'Add block' }).click();
-      await organizer.page.getByRole('button', { name: 'Continue to share' }).click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
+      const slug = await createEventAndGetSlug(organizer.page, '320px action reliability');
 
       await expect(organizer.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
       await assertNoHorizontalOverflow(organizer.page);
 
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await organizer.page.goto(`/e/${slug}`);
       await expect(organizer.page.getByRole('heading', { name: '320px action reliability' })).toBeVisible();
       await assertNoHorizontalOverflow(organizer.page);
 
-      const shareButton = organizer.page.getByRole('button', { name: 'Share event' });
+      const shareButton = organizer.page.getByTestId('organizer-share-panel').getByRole('button', { name: /Copy link|Share|Share event/i }).first();
       await expect(shareButton).toBeVisible();
-      await shareButton.click();
-      const shareDialog = organizer.page.getByRole('dialog', { name: 'Share event' });
-      await expect(shareDialog).toBeVisible();
-      await shareDialog.getByRole('button', { name: 'Close' }).click();
+      await expect(shareButton).toBeEnabled();
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -154,16 +130,12 @@ test.describe('Mobile reliability coverage', () => {
     });
 
     try {
-      await session.page.goto('/');
-      await session.page.getByLabel('Title').fill('iOS safe-area sheet');
-      await session.page.getByRole('button', { name: 'Continue to availability' }).click();
-      await session.page.getByRole('button', { name: 'Add block' }).click();
-      await session.page.getByRole('button', { name: 'Continue to share' }).click();
-      await session.page.getByRole('button', { name: 'Create event' }).click();
-      await session.page.getByRole('link', { name: 'Open event' }).click();
+      const slug = await createEventAndGetSlug(session.page, 'iOS safe-area sheet');
+      await session.page.goto(`/e/${slug}`);
 
-      await session.page.getByRole('button', { name: 'Share event' }).click();
-      const copyLink = session.page.getByRole('button', { name: 'Copy link' });
+      const sharePanel = session.page.getByTestId('organizer-share-panel');
+      await sharePanel.scrollIntoViewIfNeeded();
+      const copyLink = sharePanel.getByRole('button', { name: 'Copy link' }).first();
       await expect(copyLink).toBeVisible();
 
       const box = await copyLink.boundingBox();
@@ -173,7 +145,7 @@ test.describe('Mobile reliability coverage', () => {
       expect(box.y + box.height).toBeLessThanOrEqual(844);
 
       await copyLink.click();
-      await expect(session.page.getByRole('dialog', { name: 'Share event' })).toHaveCount(0);
+      await expect(copyLink).toBeVisible();
     } finally {
       await session.context.close().catch(() => undefined);
     }

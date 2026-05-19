@@ -10,7 +10,7 @@ Update this file when:
 
 ## Current baseline
 
-Last verified: `2026-04-17`
+Last verified: `2026-05-18`
 
 ### Trusted commands
 
@@ -25,7 +25,7 @@ Current status:
 
 - pass
 - `18/18` files
-- `216/216` tests
+- `219/219` tests
 
 Frontend production build:
 
@@ -49,6 +49,18 @@ Current status:
 - not re-verified in this update
 - use when changing multiple layers
 
+Release-confidence verification:
+
+```bash
+./tools/tests_release.sh
+```
+
+Current status:
+
+- green after adding the lifecycle smoke path
+- preferred ship/no-ship command when broad Playwright inventory is noisy
+- now includes a dedicated mobile recovery smoke so phone-first error visibility and retry behavior are covered explicitly
+
 ## Blocking issues
 
 Current blocking issues:
@@ -64,41 +76,50 @@ If a blocking failure appears, add:
 
 ## Non-blocking warnings
 
-### React Router future-flag warnings in Vitest
+### Broad Playwright inventory still needs ongoing triage discipline
 
 Seen in:
 
-- frontend unit tests that render router surfaces
-
-Typical output:
-
-- `React Router Future Flag Warning: React Router will begin wrapping state updates in React.startTransition in v7`
-- `Relative route resolution within Splat routes is changing in v7`
+- `frontend/e2e/`
 
 Current interpretation:
 
-- known warning
-- not treated as a product regression
-- safe to ignore while reading test output
-
-### Vite analytics chunk warning during production build
-
-Seen in:
+- some browser specs are feature-inventory checks and can become stale when UI hierarchy changes without changing the main product contract
+- do not treat every failing broad Playwright spec as a production regression by default
+- first run the narrower lifecycle smoke:
 
 ```bash
-cd frontend
-npm run build
+./tools/smoke_core_lifecycle.sh
 ```
 
-Typical output:
+- if the lifecycle smoke is green and a broad Playwright spec fails, triage it as one of:
+  - stale expectation
+  - real browser regression
+  - harness issue
 
-- `analytics.ts is dynamically imported ... but also statically imported ... dynamic import will not move module into another chunk`
+Latest cleanup on `2026-05-18`:
 
-Current interpretation:
+- `frontend/e2e/create-validation-edge.spec.ts`
+  - aligned to the current create flow:
+    - multi-select calendar
+    - recurring weekday group
+    - constrained advanced range controls
+    - one-screen mobile create path
+- `frontend/e2e/about-and-edge-recovery.spec.ts`
+  - aligned to the current `/about -> /why-whenwemeet` redirect and current recovery CTAs
+- `frontend/e2e/desktop-density.spec.ts`
+  - aligned to current desktop usability contracts instead of the older exact side-by-side layout assumptions
 
-- build still succeeds
-- not a deploy blocker
-- should be cleaned up only if working on bundle structure or analytics loading
+Interpretation:
+
+- broad Playwright remains useful, but should still be treated as a contract-maintenance surface, not an unquestioned release gate
+- `./tools/tests_release.sh` remains the preferred ship/no-ship command
+
+Latest cleanup on `2026-05-18`:
+
+- React Router v7 future-flag warnings were removed by passing explicit `future` flags in router test/runtime surfaces.
+- The Vite analytics chunk warning was removed by using a single static analytics import path in `frontend/src/App.tsx`.
+- The duplicate compressed-asset overwrite warnings were removed by consolidating `vite-plugin-compression2` to one plugin instance with both algorithms.
 
 ## Operational notes
 

@@ -8,7 +8,7 @@ import { WhyWhenWeMeetPage } from '../pages/WhyWhenWeMeetPage';
 
 function renderWhyPage() {
   return render(
-    <MemoryRouter initialEntries={['/why-whenwemeet']}>
+    <MemoryRouter initialEntries={['/why-whenwemeet']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ThemeProvider>
         <I18nProvider>
           <WhyWhenWeMeetPage />

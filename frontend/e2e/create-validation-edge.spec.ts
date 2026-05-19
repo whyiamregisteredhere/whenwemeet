@@ -38,14 +38,12 @@ test.describe('Create validation and layout edge cases', () => {
       await session.page.goto('/');
       await session.page.getByLabel('Title').fill('One-time with no days');
       await session.page.getByRole('button', { name: 'One-time' }).click();
-
-      const oneTimeSection = session.page.locator('section').filter({ has: session.page.getByRole('button', { name: 'Add day' }) }).first();
-      const removableDay = oneTimeSection.getByRole('button').filter({ hasText: '×' }).first();
-      await expect(removableDay).toBeVisible();
-      await removableDay.click();
+      const selectedDate = session.page.locator('[role="grid"][aria-label="Date picker"] button[aria-pressed="true"]').first();
+      await expect(selectedDate).toBeVisible();
+      await selectedDate.click();
 
       await session.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(session.page.getByText('Add at least one date for one-time events.')).toBeVisible();
+      await expect(session.page.getByText('Add at least one date for one-time events.').first()).toBeVisible();
     } finally {
       await session.context.close().catch(() => undefined);
     }
@@ -61,7 +59,8 @@ test.describe('Create validation and layout edge cases', () => {
     try {
       await session.page.goto('/');
       await session.page.getByLabel('Title').fill('Recurring with no weekdays');
-      const weekdaysSection = session.page.locator('section').filter({ hasText: 'Select recurring weekdays' }).first();
+      await session.page.getByRole('button', { name: 'Recurring' }).click();
+      const weekdaysSection = session.page.getByTestId('recurring-weekday-main-group');
       await expect(weekdaysSection).toBeVisible();
 
       for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) {
@@ -69,13 +68,13 @@ test.describe('Create validation and layout edge cases', () => {
       }
 
       await session.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(session.page.getByText('Select at least one weekday for recurring events.')).toBeVisible();
+      await expect(session.page.getByText('Select at least one weekday for recurring events.').first()).toBeVisible();
     } finally {
       await session.context.close().catch(() => undefined);
     }
   });
 
-  test('visible range must be at least 15 minutes @feature-a', async ({ browser }) => {
+  test('advanced visible range controls stay constrained and usable @feature-a', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, {
       locale: 'en-US',
@@ -84,20 +83,22 @@ test.describe('Create validation and layout edge cases', () => {
 
     try {
       await session.page.goto('/');
-      await session.page.getByRole('button', { name: 'Advanced' }).click();
+      await session.page.getByRole('button', { name: 'Advanced settings' }).click();
       await session.page.getByLabel('Title').fill('Invalid visible range');
-
-      await session.page.getByLabel('Earliest start time').fill('09:00');
-      await session.page.getByLabel('Latest end time').fill('09:00');
-      await session.page.getByRole('button', { name: 'Create event' }).click();
-
-      await expect(session.page.getByText('Choose a visible time range of at least 15 minutes.')).toBeVisible();
+      const earliest = session.page.getByLabel('Earliest start time');
+      const latest = session.page.getByLabel('Latest end time');
+      await earliest.selectOption('09:00');
+      await expect(latest.locator('option')).toContainText(['09:30']);
+      await latest.selectOption('09:30');
+      const firstGridSlot = session.page.locator('button[title^="Start slot"]').first();
+      await expect(firstGridSlot).toBeVisible();
+      await expect(firstGridSlot).toHaveAttribute('title', /Start slot 09:00 to 09:30/);
     } finally {
       await session.context.close().catch(() => undefined);
     }
   });
 
-  test('very long title keeps mobile wizard actions visible and clickable @feature-a', async ({ browser }) => {
+  test('very long title keeps the mobile create CTA visible and usable @feature-a', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, {
       locale: 'en-US',
@@ -112,22 +113,13 @@ test.describe('Create validation and layout edge cases', () => {
       await session.page
         .getByLabel('Title')
         .fill(
-          'Very long title for mobile hot path button visibility and action reliability validation across the full create wizard flow'
+          'Very long title for mobile create action visibility and reliability validation across the current one-screen flow'
         );
-
-      const continueToAvailability = session.page.getByRole('button', { name: 'Continue to availability' });
-      await expect(continueToAvailability).toBeVisible();
-      await expect(continueToAvailability).toBeEnabled();
-      await continueToAvailability.click();
-
-      await session.page.getByRole('button', { name: 'Add block' }).click();
-      const continueToShare = session.page.getByRole('button', { name: 'Continue to share' });
-      await expect(continueToShare).toBeVisible();
-      await continueToShare.click();
 
       const createEvent = session.page.getByRole('button', { name: 'Create event' });
       await expect(createEvent).toBeVisible();
       await expect(createEvent).toBeEnabled();
+      await session.page.locator('button[title^="Start slot"]').first().click();
       await createEvent.click();
 
       await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();

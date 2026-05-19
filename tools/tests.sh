@@ -14,7 +14,10 @@ Runs all available test suites:
   1) backend-go (go test ./...)
   2) backend-python (pytest -q)
   3) frontend unit tests (vitest)
-  4) frontend E2E tests (Playwright)
+  4) frontend E2E inventory (Playwright)
+
+For a sharper ship/no-ship gate that follows the real user lifecycle, use:
+  ./tools/tests_release.sh
 
 Options:
   --skip-e2e            Skip Playwright E2E tests

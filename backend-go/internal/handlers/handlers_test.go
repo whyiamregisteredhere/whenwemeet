@@ -929,9 +929,9 @@ func TestCreateEvent_AcceptsLegacyDateRangeFieldsForAnyTimePayload(t *testing.T)
 		"event_timezone":"UTC",
 		"slot_duration_minutes":30,
 		"any_time":true,
-		"start_date":"2026-01-10",
-		"end_date":"2026-01-10",
-		"one_time_dates":["2026-01-10"],
+		"start_date":"2027-01-10",
+		"end_date":"2027-01-10",
+		"one_time_dates":["2027-01-10"],
 		"daily_start_time":"08:00",
 		"daily_end_time":"20:00",
 		"proposed_slots":[]
