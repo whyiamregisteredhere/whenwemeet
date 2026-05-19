@@ -181,7 +181,14 @@ test.describe('Mobile recovery smoke', () => {
       const slotText = await slotButton.innerText();
       const slotRange = slotText.match(/\d{2}:\d{2}-\d{2}:\d{2}/)?.[0];
       expect(slotRange).toBeTruthy();
+      const saveResponsePromise = participant.page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          /\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(new URL(response.url()).pathname) &&
+          response.status() === 200
+      );
       await slotButton.click();
+      await saveResponsePromise;
       await expect(participant.page.getByText('Your vote saved')).toBeVisible();
       await expect(slotButton).toHaveClass(/border-teal-700/);
 

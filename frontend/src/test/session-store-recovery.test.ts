@@ -45,28 +45,35 @@ describe('session-store auth hardening', () => {
     expect(document.cookie).not.toContain('organizer-token-a');
   });
 
-  it('stores participant credentials without persisting edit tokens', () => {
+  it('stores participant credentials including edit tokens when present', () => {
     saveParticipantCredentials('event-a', {
-      participantId: 'p-event-a'
+      participantId: 'p-event-a',
+      editToken: 'edit-token-a'
     });
 
     expect(loadParticipantCredentials('event-a')).toEqual({
-      participantId: 'p-event-a'
+      participantId: 'p-event-a',
+      editToken: 'edit-token-a'
     });
-    expect(String(window.localStorage.getItem('commontime:participant:event-a') || '')).not.toContain('editToken');
-    expect(document.cookie).not.toContain('editToken');
+    expect(window.localStorage.getItem('commontime:participant:event-a')).toBe(
+      JSON.stringify({ participantId: 'p-event-a', editToken: 'edit-token-a' })
+    );
+    expect(document.cookie).not.toContain('edit-token-a');
   });
 
-  it('migrates legacy participant storage down to participant id only', () => {
+  it('loads legacy participant storage that already contains edit tokens', () => {
     window.localStorage.setItem(
       'commontime:participant:event-a',
       JSON.stringify({ participantId: 'p-event-a', editToken: 'secret-token' })
     );
 
     expect(loadParticipantCredentials('event-a')).toEqual({
-      participantId: 'p-event-a'
+      participantId: 'p-event-a',
+      editToken: 'secret-token'
     });
-    expect(window.localStorage.getItem('commontime:participant:event-a')).toBe(JSON.stringify({ participantId: 'p-event-a' }));
+    expect(window.localStorage.getItem('commontime:participant:event-a')).toBe(
+      JSON.stringify({ participantId: 'p-event-a', editToken: 'secret-token' })
+    );
   });
 
   it('clears organizer and participant browser hints', () => {

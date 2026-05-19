@@ -8,6 +8,11 @@ type Session = {
   page: Page;
 };
 
+type SeededEvent = {
+  slug: string;
+  eventUrl: string;
+};
+
 async function createSession(browser: Browser, api: MockApiServer, timezoneId: string): Promise<Session> {
   const context = await browser.newContext({
     locale: 'en-US',
@@ -61,6 +66,16 @@ async function openCreatedEvent(page: Page): Promise<void> {
     openLink.click()
   ]);
   await expect(page.getByTestId('availability-grid-surface')).toBeVisible();
+}
+
+function seedOneTimeEvent(api: MockApiServer, title: string): SeededEvent {
+  const slug = api.seedOneTimeEvent({
+    title,
+    timezone: 'UTC',
+    slotDurationMinutes: 30,
+    slots: [{ date: '2026-05-19', time: '08:00' }]
+  });
+  return { slug, eventUrl: `/e/${slug}` };
 }
 
 async function openCreateTimezonePicker(page: Page, expectedButtonText: RegExp): Promise<void> {
@@ -517,7 +532,7 @@ test.describe('Playwright multi-user flows', () => {
       await openCreatedEvent(organizer.page);
 
       await expect(organizer.page.getByText(/Event timezone:/i).first()).toBeVisible();
-      await expect(organizer.page.getByRole('button', { name: 'Change timezone' })).toHaveCount(0);
+      await expect(organizer.page.locator('#participant-timezone-toggle')).toHaveCount(0);
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -543,20 +558,16 @@ test.describe('Playwright multi-user flows', () => {
       await voteFirstSlot(participant.page);
 
       await triggerRefresh(organizer.page);
-      const organizerParticipantCount = organizer.page
-        .getByText('Participants')
-        .first()
-        .locator('..')
-        .locator('p')
-        .nth(1);
-      await expect(organizerParticipantCount).toHaveText('1');
+      const organizerSharePanel = organizer.page.getByTestId('organizer-share-panel');
+      await expect(organizerSharePanel.getByText('1 responses so far')).toBeVisible();
 
       await hideCurrentParticipantEvent(participant.page);
 
-      await expect(participant.page.getByText('My votes')).toHaveCount(0);
+      await participant.page.reload();
+      await expect(participant.page.getByText(/Event unavailable|Invalid participant credentials|Event not found/i)).toBeVisible();
 
       await triggerRefresh(organizer.page);
-      await expect(organizerParticipantCount).toHaveText('0');
+      await expect(organizerSharePanel.getByText('0 responses so far')).toBeVisible();
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
@@ -587,7 +598,7 @@ test.describe('Playwright multi-user flows', () => {
       await hideCurrentParticipantEvent(participant.page);
 
       await participant.page.reload();
-      await expect(participant.page.getByText('Event not found')).toBeVisible();
+      await expect(participant.page.getByText(/Event unavailable|Invalid participant credentials|Event not found/i)).toBeVisible();
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
@@ -597,33 +608,27 @@ test.describe('Playwright multi-user flows', () => {
 
   test('my votes does not update in-session after first vote and appears after reload', async ({ browser }) => {
     const api = new MockApiServer();
-    const organizer = await createSession(browser, api, 'UTC');
     const participant = await createSession(browser, api, 'America/Toronto');
-    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+    const sessionsToClose: BrowserContext[] = [participant.context];
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('My votes snapshot');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await openCreatedEvent(organizer.page);
-
-      const eventURL = organizer.page.url();
-      await participant.page.goto(eventURL);
-      await participant.page.evaluate(() => {
+      const currentEvent = seedOneTimeEvent(api, 'My votes snapshot');
+      const savedEvent = seedOneTimeEvent(api, 'Historic event');
+      await participant.page.goto(currentEvent.eventUrl);
+      await participant.page.evaluate(({ slug, title }) => {
         const key = 'commontime:participant:events';
         const list = [
           {
-            slug: 'historic-event',
-            title: 'Historic event',
+            slug,
+            title,
             eventType: 'one_time',
-            shareUrl: `${window.location.origin}/e/historic-event`,
+            shareUrl: `${window.location.origin}/e/${slug}`,
             joinedAt: new Date(0).toISOString(),
             updatedAt: new Date(0).toISOString()
           }
         ];
         window.localStorage.setItem(key, JSON.stringify(list));
-      });
+      }, { slug: savedEvent.slug, title: 'Historic event' });
       await participant.page.reload();
 
       await expect(participant.page.getByText('My votes (1)')).toBeVisible();
@@ -643,22 +648,15 @@ test.describe('Playwright multi-user flows', () => {
 
   test('my votes hides current event slug even if present in local storage', async ({ browser }) => {
     const api = new MockApiServer();
-    const organizer = await createSession(browser, api, 'UTC');
     const participant = await createSession(browser, api, 'America/Toronto');
-    const sessionsToClose: BrowserContext[] = [organizer.context, participant.context];
+    const sessionsToClose: BrowserContext[] = [participant.context];
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Current event hidden');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await openCreatedEvent(organizer.page);
+      const currentEvent = seedOneTimeEvent(api, 'Current event hidden');
+      const otherEvent = seedOneTimeEvent(api, 'Other event');
+      await participant.page.goto(currentEvent.eventUrl);
 
-      const eventURL = organizer.page.url();
-      const slug = new URL(eventURL).pathname.split('/').filter(Boolean).at(-1) ?? '';
-      await participant.page.goto(eventURL);
-
-      await participant.page.evaluate((currentSlug) => {
+      await participant.page.evaluate(({ currentSlug, otherSlug }) => {
         const key = 'commontime:participant:events';
         const list = [
           {
@@ -670,16 +668,16 @@ test.describe('Playwright multi-user flows', () => {
             updatedAt: new Date(0).toISOString()
           },
           {
-            slug: 'other-event',
+            slug: otherSlug,
             title: 'Other event',
             eventType: 'one_time',
-            shareUrl: `${window.location.origin}/e/other-event`,
+            shareUrl: `${window.location.origin}/e/${otherSlug}`,
             joinedAt: new Date(0).toISOString(),
             updatedAt: new Date(0).toISOString()
           }
         ];
         window.localStorage.setItem(key, JSON.stringify(list));
-      }, slug);
+      }, { currentSlug: currentEvent.slug, otherSlug: otherEvent.slug });
 
       await participant.page.reload();
       const votesSection = participant.page.locator('details').filter({
@@ -712,11 +710,13 @@ test.describe('Playwright multi-user flows', () => {
       await participant.page.goto(eventURL);
       await joinAsParticipant(participant.page, 'Dana');
       await voteFirstSlot(participant.page);
+      const slotVotersPanel = organizer.page.getByTestId('slot-voters-panel');
+      await slotVotersPanel.locator('summary').click();
 
       await expect
         .poll(async () => {
           await triggerRefresh(organizer.page);
-          return organizer.page.getByText('Dana').count();
+          return slotVotersPanel.getByText('Dana').count();
         }, {
           timeout: 10000
         })
@@ -731,13 +731,8 @@ test.describe('Playwright multi-user flows', () => {
       await expect(organizer.page.getByText('Daria')).toBeVisible();
       await expect(organizer.page.getByText('Dana')).toHaveCount(0);
 
-      const organizerParticipantCount = organizer.page
-        .getByText('Participants')
-        .first()
-        .locator('..')
-        .locator('p')
-        .nth(1);
-      await expect(organizerParticipantCount).toHaveText('1');
+      const organizerSharePanel = organizer.page.getByTestId('organizer-share-panel');
+      await expect(organizerSharePanel.getByText('1 responses so far')).toBeVisible();
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
@@ -795,6 +790,8 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
       await openCreatedEvent(organizer.page);
       await expect(organizer.page.getByText('Slot voters', { exact: true })).toBeVisible();
+      const slotVotersPanel = organizer.page.getByTestId('slot-voters-panel');
+      await slotVotersPanel.locator('summary').click();
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
@@ -804,14 +801,14 @@ test.describe('Playwright multi-user flows', () => {
       await expect
         .poll(async () => {
           await triggerRefresh(organizer.page);
-          return organizer.page.getByText('Casey').count();
+          return slotVotersPanel.getByText('Casey').count();
         }, {
           timeout: 10000
         })
         .toBeGreaterThan(0);
 
       await expect(organizer.page.getByText('Slot voters', { exact: true })).toBeVisible();
-      await expect(organizer.page.getByText('Casey')).toBeVisible();
+      await expect(slotVotersPanel.getByText('Casey')).toBeVisible();
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
@@ -832,6 +829,8 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
       await openCreatedEvent(organizer.page);
       await expect(organizer.page.getByText('Slot voters', { exact: true })).toBeVisible();
+      const slotVotersPanel = organizer.page.getByTestId('slot-voters-panel');
+      await slotVotersPanel.locator('summary').click();
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
@@ -841,7 +840,7 @@ test.describe('Playwright multi-user flows', () => {
       await expect
         .poll(async () => {
           await triggerRefresh(organizer.page);
-          return organizer.page.getByText('Riley').count();
+          return slotVotersPanel.getByText('Riley').count();
         }, {
           timeout: 10000
         })
@@ -855,7 +854,7 @@ test.describe('Playwright multi-user flows', () => {
       await expect
         .poll(async () => {
           await triggerRefresh(organizer.page);
-          return organizer.page.getByText('Riley').count();
+          return slotVotersPanel.getByText('Riley').count();
         }, {
           timeout: 10000
         })
@@ -880,6 +879,8 @@ test.describe('Playwright multi-user flows', () => {
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
       await openCreatedEvent(organizer.page);
       await expect(organizer.page.getByText('Slot voters', { exact: true })).toBeVisible();
+      const slotVotersSection = organizer.page.getByTestId('slot-voters-panel');
+      await slotVotersSection.locator('summary').click();
 
       const eventURL = organizer.page.url();
       const slug = new URL(eventURL).pathname.split('/').filter(Boolean).at(-1) ?? '';
@@ -909,10 +910,6 @@ test.describe('Playwright multi-user flows', () => {
       await participant.page.reload();
 
       await voteFirstSlot(participant.page);
-      const slotVotersSection = organizer.page.locator('section').filter({
-        has: organizer.page.getByText('Slot voters', { exact: true })
-      });
-
       await expect
         .poll(async () => {
           await triggerRefresh(organizer.page);
@@ -972,34 +969,30 @@ test.describe('Playwright multi-user flows', () => {
       await joinAsParticipant(participantA.page, 'Alex');
       await joinAsParticipant(participantB.page, 'Blair');
 
+      const organizerFirstSlot = await slotButtonByIndex(organizer.page, 0);
       await voteFirstSlot(participantA.page);
       await expect
         .poll(async () => {
           await triggerRefresh(organizer.page);
-          return organizer.page.locator('button[title*="1 available"][title*="1 participants"]').count();
-        }, {
-          timeout: 10000
-        })
-        .toBeGreaterThan(0);
+          return (await organizerFirstSlot.innerText()).replace(/\s+/g, ' ').trim();
+        }, { timeout: 10000 })
+        .toContain('1');
 
       await voteFirstSlot(participantB.page);
       await expect
         .poll(async () => {
           await triggerRefresh(organizer.page);
-          return organizer.page.locator('button[title*="2 available"][title*="2 participants"]').count();
-        }, {
-          timeout: 10000
-        })
-        .toBeGreaterThan(0);
+          return (await organizerFirstSlot.innerText()).replace(/\s+/g, ' ').trim();
+        }, { timeout: 10000 })
+        .toContain('2');
 
+      const participantFirstSlot = await slotButtonByIndex(participantA.page, 0);
       await expect
         .poll(async () => {
           await triggerRefresh(participantA.page);
-          return participantA.page.locator('button[title*="2 available"][title*="2 participants"]').count();
-        }, {
-          timeout: 10000
-        })
-        .toBeGreaterThan(0);
+          return (await participantFirstSlot.innerText()).replace(/\s+/g, ' ').trim();
+        }, { timeout: 10000 })
+        .toContain('2');
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);

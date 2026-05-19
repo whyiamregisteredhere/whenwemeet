@@ -161,7 +161,11 @@ export function clearOrganizerToken(slug: string): void {
 
 export function saveParticipantCredentials(slug: string, credentials: ParticipantCredentials): void {
   const key = participantStorageKey(slug);
-  const payload = JSON.stringify({ participantId: credentials.participantId });
+  const payload = JSON.stringify(
+    credentials.editToken
+      ? { participantId: credentials.participantId, editToken: credentials.editToken }
+      : { participantId: credentials.participantId }
+  );
   writeLocalStorage(key, payload);
   removeCookie(key);
 }
@@ -174,10 +178,9 @@ export function loadParticipantCredentials(slug: string): ParticipantCredentials
     try {
       const parsed = JSON.parse(local) as Partial<ParticipantCredentials>;
       if (parsed.participantId) {
-        if ('editToken' in parsed) {
-          saveParticipantCredentials(slug, { participantId: parsed.participantId });
-        }
-        return { participantId: parsed.participantId };
+        return parsed.editToken
+          ? { participantId: parsed.participantId, editToken: parsed.editToken }
+          : { participantId: parsed.participantId };
       }
     } catch {
       // Continue to cookie fallback.
@@ -192,8 +195,11 @@ export function loadParticipantCredentials(slug: string): ParticipantCredentials
   try {
     const parsed = JSON.parse(cookie) as Partial<ParticipantCredentials>;
     if (parsed.participantId) {
-      saveParticipantCredentials(slug, { participantId: parsed.participantId });
-      return { participantId: parsed.participantId };
+      const nextCredentials = parsed.editToken
+        ? { participantId: parsed.participantId, editToken: parsed.editToken }
+        : { participantId: parsed.participantId };
+      saveParticipantCredentials(slug, nextCredentials);
+      return nextCredentials;
     }
   } catch {
     return null;
