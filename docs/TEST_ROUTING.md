@@ -30,6 +30,19 @@ It covers:
 - browser-backed core lifecycle smoke
 - browser-backed mobile recovery smoke
 
+For broader browser drift discovery that is intentionally noisier than the release gate:
+
+```bash
+./tools/tests_inventory.sh
+```
+
+or:
+
+```bash
+cd frontend
+npm run test:e2e:inventory
+```
+
 ## Create flow
 
 Use when editing:

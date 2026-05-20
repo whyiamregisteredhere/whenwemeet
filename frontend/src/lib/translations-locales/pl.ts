@@ -494,6 +494,8 @@ export const translations = {
   "Open this only if you need timezone options.": "Otwórz to tylko wtedy, gdy potrzebujesz opcji strefy czasowej.",
   "Date picker": "Wybór daty",
   "Opening event...": "Otwieranie wydarzenia...",
+  "Opening event": "Otwieranie wydarzenia",
+  "Loading votes, final answer, and event details.": "Ładowanie głosów, ostatecznej odpowiedzi i szczegółów wydarzenia.",
   "Optional. Open only if you need the original voting grid.": "Opcjonalne. Otwórz tylko wtedy, gdy potrzebujesz oryginalnej siatki głosowania.",
   "Organizer restore link": "Link przywracania organizatora",
   "Paint times": "Zaznacz godziny",

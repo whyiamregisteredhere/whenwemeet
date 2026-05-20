@@ -8,6 +8,8 @@
   - start local app stack
 - `./tools/tests.sh`
   - run backend + frontend tests plus the broader browser inventory
+- `./tools/tests_inventory.sh`
+  - run only the broad Playwright inventory when you want drift discovery instead of release confidence
 - `./tools/tests_release.sh`
   - run the sharper release-confidence gate: backend tests, frontend unit/build, and the real lifecycle smoke
 - `./tools/context_pack.sh`

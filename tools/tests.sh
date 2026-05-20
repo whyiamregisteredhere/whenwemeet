@@ -10,7 +10,7 @@ usage() {
   cat <<'USAGE'
 Usage: ./tools/tests.sh [options]
 
-Runs all available test suites:
+Runs the broad inventory suites:
   1) backend-go (go test ./...)
   2) backend-python (pytest -q)
   3) frontend unit tests (vitest)
@@ -89,7 +89,7 @@ if [[ "$RUN_E2E" -eq 1 ]]; then
   if [[ "$INSTALL_BROWSERS" -eq 1 ]]; then
     run_step "frontend E2E browser install" "cd \"$ROOT_DIR/frontend\" && npx playwright install chromium"
   fi
-  run_step "frontend E2E tests" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e"
+  run_step "frontend E2E inventory" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e:inventory"
 fi
 
 echo

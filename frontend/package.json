@@ -10,6 +10,7 @@
     "seo:sitemap": "node scripts/generate-sitemap.mjs",
     "test": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:inventory": "playwright test",
     "test:e2e:smoke": "playwright test e2e/core-lifecycle-smoke.spec.ts",
     "test:e2e:mobile-recovery": "playwright test e2e/mobile-recovery-smoke.spec.ts",
     "test:e2e:real": "PW_REAL_BACKEND=1 playwright test",

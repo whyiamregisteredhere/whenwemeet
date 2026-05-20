@@ -556,6 +556,8 @@ export const translations = {
   "Open this only if you need timezone options.": "Ouvrez ceci seulement si vous avez besoin des options de fuseau horaire.",
   "Date picker": "Sélecteur de date",
   "Opening event...": "Ouverture de l’événement...",
+  "Opening event": "Ouverture de l’événement",
+  "Loading votes, final answer, and event details.": "Chargement des votes, de la réponse finale et des détails de l’événement.",
   "Optional. Open only if you need the original voting grid.": "Optionnel. Ouvrez seulement si vous avez besoin de la grille de vote d’origine.",
   "Organizer restore link": "Lien de restauration organisateur",
   "Paint times": "Marquer les horaires",

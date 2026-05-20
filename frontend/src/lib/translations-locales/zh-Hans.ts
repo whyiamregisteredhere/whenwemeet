@@ -556,6 +556,8 @@ export const translations = {
   "Open this only if you need timezone options.": "仅在需要时区选项时打开。",
   "Date picker": "日期选择器",
   "Opening event...": "正在打开活动...",
+  "Opening event": "正在打开活动",
+  "Loading votes, final answer, and event details.": "正在加载投票、最终结果和活动详情。",
   "Optional. Open only if you need the original voting grid.": "可选。仅在需要原始投票网格时打开。",
   "Organizer restore link": "组织者恢复链接",
   "Paint times": "标记时间",

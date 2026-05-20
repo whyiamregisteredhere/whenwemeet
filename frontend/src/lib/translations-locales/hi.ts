@@ -494,6 +494,8 @@ export const translations = {
   "Open this only if you need timezone options.": "इसे तभी खोलें जब आपको टाइमज़ोन विकल्प चाहिए हों।",
   "Date picker": "तारीख़ चयनकर्ता",
   "Opening event...": "इवेंट खुल रहा है...",
+  "Opening event": "इवेंट खुल रहा है",
+  "Loading votes, final answer, and event details.": "वोट, अंतिम उत्तर और इवेंट विवरण लोड हो रहे हैं।",
   "Optional. Open only if you need the original voting grid.": "वैकल्पिक। इसे तभी खोलें जब आपको मूल वोटिंग ग्रिड चाहिए।",
   "Organizer restore link": "आयोजक पुनर्स्थापना लिंक",
   "Paint times": "समय चुनें",

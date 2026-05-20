@@ -10,7 +10,7 @@ Update this file when:
 
 ## Current baseline
 
-Last verified: `2026-05-18`
+Last verified: `2026-05-19`
 
 ### Trusted commands
 
@@ -57,7 +57,7 @@ Release-confidence verification:
 
 Current status:
 
-- green after adding the lifecycle smoke path
+- green after entry-route speed improvements and mobile recovery coverage
 - preferred ship/no-ship command when broad Playwright inventory is noisy
 - now includes a dedicated mobile recovery smoke so phone-first error visibility and retry behavior are covered explicitly
 
@@ -86,6 +86,12 @@ Current interpretation:
 
 - some browser specs are feature-inventory checks and can become stale when UI hierarchy changes without changing the main product contract
 - do not treat every failing broad Playwright spec as a production regression by default
+- run the broader inventory intentionally when you want drift discovery:
+
+```bash
+./tools/tests_inventory.sh
+```
+
 - first run the narrower lifecycle smoke:
 
 ```bash
@@ -114,6 +120,7 @@ Interpretation:
 
 - broad Playwright remains useful, but should still be treated as a contract-maintenance surface, not an unquestioned release gate
 - `./tools/tests_release.sh` remains the preferred ship/no-ship command
+- `./tools/tests.sh` and `./tools/tests_inventory.sh` are for broader drift discovery, not for deciding whether the product can safely ship today
 
 Latest cleanup on `2026-05-18`:
 

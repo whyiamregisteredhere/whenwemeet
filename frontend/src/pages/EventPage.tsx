@@ -532,13 +532,40 @@ export function EventPage() {
       <main id="main-content" aria-busy="true" className="min-h-screen bg-canvas px-4 py-8 font-body text-ink">
         <div className="mx-auto max-w-4xl space-y-4">
           <div className="rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
-            <div className="h-6 w-48 animate-pulse rounded bg-slate-200" />
-            <div className="mt-2 h-4 w-56 animate-pulse rounded bg-slate-100" />
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+              {pick('Opening event', 'Відкриваємо подію')}
+            </p>
+            <div className="mt-3 h-8 w-56 animate-pulse rounded bg-slate-200" />
+            <div className="mt-3 h-4 w-full max-w-md animate-pulse rounded bg-slate-100" />
+            <p className="mt-4 text-sm text-slate-600">
+              {pick(
+                'Loading votes, final answer, and event details.',
+                'Завантажуємо голоси, фінальний результат і деталі події.'
+              )}
+            </p>
           </div>
-          <div className="rounded-2xl border border-emerald-100 bg-white p-6 shadow-panel">
-            <div className="grid grid-cols-5 gap-2">
-              {Array.from({ length: 20 }).map((_, i) => (
-                <div key={i} className="h-12 animate-pulse rounded-md bg-slate-100" />
+          <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="h-8 w-32 animate-pulse rounded-full bg-slate-100" />
+              <div className="h-8 w-28 animate-pulse rounded-full bg-slate-100" />
+              <div className="h-8 w-36 animate-pulse rounded-full bg-slate-100" />
+            </div>
+          </div>
+          <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
+            <div className="space-y-2">
+              <div className="grid grid-cols-[64px_repeat(3,minmax(0,1fr))] gap-2">
+                <div className="h-8 animate-pulse rounded bg-transparent" />
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={`header-${i}`} className="h-8 animate-pulse rounded bg-slate-100" />
+                ))}
+              </div>
+              {Array.from({ length: 8 }).map((_, row) => (
+                <div key={row} className="grid grid-cols-[64px_repeat(3,minmax(0,1fr))] gap-2">
+                  <div className="h-10 animate-pulse rounded bg-slate-50" />
+                  {Array.from({ length: 3 }).map((_, col) => (
+                    <div key={`${row}-${col}`} className="h-10 animate-pulse rounded-md bg-slate-100" />
+                  ))}
+                </div>
               ))}
             </div>
           </div>
