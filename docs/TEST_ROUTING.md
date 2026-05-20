@@ -39,6 +39,28 @@ It covers:
 - browser-backed core lifecycle smoke
 - browser-backed mobile recovery smoke
 
+## Default browser contract gate
+
+Use this when you want a reliable browser-backed default without running the full noisy inventory:
+
+```bash
+./tools/tests.sh
+```
+
+Browser coverage in that gate is the curated Playwright contract suite:
+
+- about/edge recovery
+- create validation
+- core lifecycle
+- desktop density
+- groups lifecycle/empty state
+- hot-path buttons
+- mobile recovery
+- mobile reliability
+- monkey random walk
+- multi-user voting
+- slot-selection reliability
+
 For broader browser drift discovery that is intentionally noisier than the release gate:
 
 ```bash

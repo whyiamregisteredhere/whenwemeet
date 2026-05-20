@@ -49,6 +49,18 @@ Current status:
 - not re-verified in this update
 - use when changing multiple layers
 
+Repo-level default browser contract gate:
+
+```bash
+./tools/tests.sh
+```
+
+Current status:
+
+- green on `2026-05-19`
+- uses the curated Playwright contract suite instead of the full inventory
+- preferred default when you want browser confidence without taking on stale inventory debt
+
 Release-confidence verification:
 
 ```bash
@@ -120,7 +132,21 @@ Interpretation:
 
 - broad Playwright remains useful, but should still be treated as a contract-maintenance surface, not an unquestioned release gate
 - `./tools/tests_release.sh` remains the preferred ship/no-ship command
-- `./tools/tests.sh` and `./tools/tests_inventory.sh` are for broader drift discovery, not for deciding whether the product can safely ship today
+- `./tools/tests.sh` is now the curated browser contract gate
+- `./tools/tests_inventory.sh` remains the broader drift-discovery surface
+
+Latest full inventory spot-check on `2026-05-19` still showed red clusters in:
+
+- controls/state matrices
+- dialog a11y contracts
+- locale/device stress matrices
+- perf/regression visibility suites
+- older feature-specific suites such as duplicate/share/SEO/export/passcode/reminder surfaces
+
+Interpretation:
+
+- these should be triaged and either fixed, narrowed, or explicitly reclassified
+- they should not silently redefine the default release gate until they become stable again
 
 Latest cleanup on `2026-05-18`:
 

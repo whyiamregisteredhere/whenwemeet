@@ -4,23 +4,28 @@ set -u
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_E2E=1
 INSTALL_BROWSERS=1
+RUN_INVENTORY=0
 FAILURES=0
 
 usage() {
   cat <<'USAGE'
 Usage: ./tools/tests.sh [options]
 
-Runs the broad inventory suites:
+Runs the reliable default test gate:
   1) backend-go (go test ./...)
   2) backend-python (pytest -q)
   3) frontend unit tests (vitest)
-  4) frontend E2E inventory (Playwright)
+  4) frontend E2E contracts (Playwright)
 
 For a sharper ship/no-ship gate that follows the real user lifecycle, use:
   ./tools/tests_release.sh
 
+For the full browser inventory/drift discovery surface, use:
+  ./tools/tests_inventory.sh
+
 Options:
   --skip-e2e            Skip Playwright E2E tests
+  --inventory           Run full Playwright inventory instead of the curated contract suite
   --no-browser-install  Do not auto-install Playwright Chromium
   -h, --help            Show this help
 USAGE
@@ -30,6 +35,9 @@ for arg in "$@"; do
   case "$arg" in
     --skip-e2e)
       RUN_E2E=0
+      ;;
+    --inventory)
+      RUN_INVENTORY=1
       ;;
     --no-browser-install)
       INSTALL_BROWSERS=0
@@ -89,7 +97,11 @@ if [[ "$RUN_E2E" -eq 1 ]]; then
   if [[ "$INSTALL_BROWSERS" -eq 1 ]]; then
     run_step "frontend E2E browser install" "cd \"$ROOT_DIR/frontend\" && npx playwright install chromium"
   fi
-  run_step "frontend E2E inventory" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e:inventory"
+  if [[ "$RUN_INVENTORY" -eq 1 ]]; then
+    run_step "frontend E2E inventory" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e:inventory"
+  else
+    run_step "frontend E2E contracts" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e:contracts"
+  fi
 fi
 
 echo

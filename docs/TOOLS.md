@@ -7,7 +7,7 @@
 - `./tools/start.sh`
   - start local app stack
 - `./tools/tests.sh`
-  - run backend + frontend tests plus the broader browser inventory
+  - run backend + frontend tests plus the curated Playwright contract suite
 - `./tools/tests_inventory.sh`
   - run only the broad Playwright inventory when you want drift discovery instead of release confidence
 - `./tools/tests_release.sh`
