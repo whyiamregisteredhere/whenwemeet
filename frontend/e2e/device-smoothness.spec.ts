@@ -37,9 +37,32 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 2);
 }
 
-async function chooseTimezoneOption(page: Page, query: string, optionSecondary: string): Promise<void> {
+async function chooseTimezoneOption(page: Page, query: string, optionLabelPattern: RegExp): Promise<void> {
+  await page.locator('button[aria-haspopup="dialog"]').last().click();
   await page.getByPlaceholder('Search city, country, or timezone').fill(query);
-  await page.getByText(optionSecondary).locator('xpath=ancestor::button[1]').click();
+  await page.locator('[role="dialog"]').last().getByRole('option', { name: optionLabelPattern }).first().click();
+}
+
+async function createEventAndOpen(page: Page, title: string): Promise<string> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return page.url();
+  }
+
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
+  return page.url();
+}
+
+function firstGridSlot(page: Page) {
+  return page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
 }
 
 test.describe('Device smoothness', () => {
@@ -49,11 +72,7 @@ test.describe('Device smoothness', () => {
     const participant = await createSession(browser, api, 'America/New_York');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Device smoothness smoke');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await createEventAndOpen(organizer.page, 'Device smoothness smoke');
       await assertNoHorizontalOverflow(organizer.page);
 
       const eventURL = organizer.page.url();
@@ -63,13 +82,13 @@ test.describe('Device smoothness', () => {
 
       const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
       await joinSection.getByRole('button').first().click();
-      await chooseTimezoneOption(participant.page, 'berlin', 'Europe/Berlin · UTC+01:00');
-      await expect(joinSection.getByRole('button').first()).toContainText('Berlin');
+      await chooseTimezoneOption(participant.page, 'berlin', /Berlin/i);
+      await expect(joinSection.locator('button[aria-haspopup="dialog"]').first()).toContainText('Berlin');
       await expect(participant.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
       await assertNoHorizontalOverflow(participant.page);
 
       await participant.page.getByPlaceholder('Your name').fill('Mobile User');
-      await participant.page.locator('button[title*="available"]').first().click();
+      await firstGridSlot(participant.page).click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 7000 });
       await assertNoHorizontalOverflow(participant.page);
     } finally {

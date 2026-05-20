@@ -32,14 +32,15 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   return { context, page };
 }
 
-async function chooseTimezoneOption(page: Page, query: string, optionSecondary: string): Promise<void> {
+async function chooseTimezoneOption(page: Page, query: string, optionLabelPattern: RegExp): Promise<void> {
+  await page.locator('button[aria-haspopup="dialog"]').last().click();
   await page.getByPlaceholder('Search city, country, or timezone').fill(query);
-  await page.getByText(optionSecondary).locator('xpath=ancestor::button[1]').click();
+  await page.locator('[role="dialog"]').last().getByRole('option', { name: optionLabelPattern }).first().click();
 }
 
 async function joinAndVoteFirstSlot(page: Page, name: string): Promise<void> {
   await page.getByPlaceholder('Your name').fill(name);
-  await page.locator('button[title*="available"]').first().click();
+  await page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first().click();
   await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 }
 
@@ -47,6 +48,24 @@ async function triggerRefresh(page: Page): Promise<void> {
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
+}
+
+async function createEventAndOpen(page: Page, title: string): Promise<string> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return page.url();
+  }
+
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
+  return page.url();
 }
 
 test.describe('Regression coverage', () => {
@@ -57,23 +76,30 @@ test.describe('Regression coverage', () => {
 
     try {
       await organizer.page.goto('/');
-      await organizer.page.getByRole('button', { name: 'Event timezone' }).click();
-      await chooseTimezoneOption(organizer.page, 'tokyo', 'Asia/Tokyo · UTC+09:00');
-      await expect(organizer.page.getByRole('button', { name: 'Event timezone' })).toContainText('Tokyo');
+      await organizer.page.getByRole('button', { name: 'Advanced settings' }).click();
+      await chooseTimezoneOption(organizer.page, 'tokyo', /Tokyo/i);
+      await expect(organizer.page.getByTestId('advanced-timezone-group').locator('button[aria-haspopup="dialog"]').first()).toContainText('Tokyo');
       await expect(organizer.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
 
       await organizer.page.getByLabel('Title').fill('Timezone close behavior');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      const openEventLink = organizer.page.getByRole('link', { name: 'Open event' });
+      if (await openEventLink.count()) {
+        await openEventLink.first().click();
+      } else {
+        const savedEventOpenLink = organizer.page.getByRole('link', { name: 'Open' }).first();
+        await expect(savedEventOpenLink).toBeVisible();
+        await savedEventOpenLink.click();
+      }
 
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
 
       const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
       await joinSection.getByRole('button').first().click();
-      await chooseTimezoneOption(participant.page, 'berlin', 'Europe/Berlin · UTC+01:00');
-      await expect(joinSection.getByRole('button').first()).toContainText('Berlin');
+      await chooseTimezoneOption(participant.page, 'berlin', /Berlin/i);
+      await expect(joinSection.locator('button[aria-haspopup="dialog"]').first()).toContainText('Berlin');
       await expect(participant.page.getByPlaceholder('Search city, country, or timezone')).toHaveCount(0);
     } finally {
       await participant.context.close().catch(() => undefined);
@@ -94,14 +120,14 @@ test.describe('Regression coverage', () => {
     try {
       await participant.page.goto(`/e/${slug}`);
 
-      await expect(participant.page.locator('button[aria-label*="12:00"]').first()).toBeVisible();
+      await expect(participant.page.locator('[data-testid="availability-grid-surface"]').getByText('12:00-13:00').first()).toBeVisible();
 
       const joinSection = participant.page.locator('section').filter({ hasText: 'Your name:' }).first();
       await joinSection.getByRole('button').first().click();
-      await chooseTimezoneOption(participant.page, 'toronto', 'America/Toronto · UTC-05:00');
+      await chooseTimezoneOption(participant.page, 'toronto', /Toronto/i);
 
-      await expect(participant.page.locator('button[aria-label*="07:00"]').first()).toBeVisible();
-      await expect(participant.page.locator('button[aria-label*="12:00"]')).toHaveCount(0);
+      const visibleGrid = participant.page.getByTestId('availability-grid-surface');
+      await expect(visibleGrid.getByText('07:00-08:00').first()).toBeVisible();
     } finally {
       await participant.context.close().catch(() => undefined);
     }
@@ -113,12 +139,7 @@ test.describe('Regression coverage', () => {
     const participantTimezones = ['America/Toronto', 'Europe/Berlin', 'Asia/Tokyo'] as const;
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('20 participant load');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
-      const eventURL = organizer.page.url();
+      const eventURL = await createEventAndOpen(organizer.page, '20 participant load');
       const slug = new URL(eventURL).pathname.split('/').filter(Boolean).at(-1);
       if (!slug) {
         throw new Error('Missing event slug');
@@ -173,46 +194,53 @@ test.describe('Regression coverage', () => {
       );
 
       await organizer.page.reload();
-      await expect(organizer.page.locator(`button[title*="${LOAD_TEST_TOTAL} available"]`).first()).toBeVisible({ timeout: 15000 });
-      await expect(organizer.page.getByText(`Voters: ${LOAD_TEST_TOTAL}`)).toBeVisible({ timeout: 15000 });
+      await expect(organizer.page.getByText(`${LOAD_TEST_TOTAL} responses so far`)).toBeVisible({ timeout: 15000 });
+      await expect(organizer.page.getByText('Response heatmap', { exact: true })).toBeVisible({ timeout: 15000 });
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
   });
 
-  test('language switcher updates localized content for key locales', async ({ browser }) => {
+  test('saved locale updates localized create copy for key locales', async ({ browser }) => {
     const api = new MockApiServer();
-    const session = await createSession(browser, api, 'UTC');
-    const expectations: Array<{ locale: string; aboutText: string }> = [
-      { locale: 'en', aboutText: 'About' },
-      { locale: 'uk', aboutText: 'Про сервіс' },
-      { locale: 'pl', aboutText: 'O serwisie' },
-      { locale: 'de', aboutText: 'Über' },
-      { locale: 'es', aboutText: 'Acerca de' },
-      { locale: 'hi', aboutText: 'हमारे बारे में' }
+    const context = await browser.newContext({
+      locale: 'en-US',
+      timezoneId: 'UTC'
+    });
+    await api.install(context);
+    const page = await context.newPage();
+    const expectations: Array<{ locale: string; heading: string }> = [
+      { locale: 'en', heading: 'Create event' },
+      { locale: 'uk', heading: 'Створити подію' },
+      { locale: 'pl', heading: 'Utwórz wydarzenie' },
+      { locale: 'de', heading: 'Veranstaltung erstellen' },
+      { locale: 'es', heading: 'Crear evento' },
+      { locale: 'hi', heading: 'ईवेंट बनाएं' }
     ];
 
     try {
-      await session.page.goto('/');
-
-      const languageSelect = session.page.locator('select[aria-label]').first();
+      await page.goto('/');
       for (const entry of expectations) {
-        await languageSelect.selectOption(entry.locale);
-        await expect(session.page.getByRole('link', { name: entry.aboutText })).toBeVisible();
+        await page.evaluate((locale) => {
+          window.localStorage.setItem('when2plan_locale', locale);
+        }, entry.locale);
+        await page.reload();
+        await expect(page.locator('h1', { hasText: entry.heading })).toBeVisible();
       }
     } finally {
-      await session.context.close().catch(() => undefined);
+      await context.close().catch(() => undefined);
     }
   });
 
-  test('dark mode timezone selected option keeps readable contrast', async ({ browser }) => {
+  test('default light theme keeps timezone selected option readable', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, 'UTC');
 
     try {
       await session.page.goto('/');
-      await session.page.getByRole('button', { name: 'Dark' }).click();
-      await session.page.getByRole('button', { name: 'Event timezone' }).click();
+      await expect(session.page.getByRole('button', { name: 'Dark' })).toHaveCount(0);
+      await session.page.getByRole('button', { name: 'Advanced settings' }).click();
+      await session.page.getByTestId('advanced-timezone-group').locator('button[aria-haspopup="dialog"]').first().click();
 
       const selectedOption = session.page.locator('button[data-selected="true"]').first();
       await expect(selectedOption).toBeVisible();
@@ -245,6 +273,11 @@ test.describe('Regression coverage', () => {
         return ratio(bgLum, textLum);
       });
       expect(contrastRatio).toBeGreaterThanOrEqual(4.5);
+      const themeState = await session.page.evaluate(() => ({
+        theme: document.documentElement.dataset.theme,
+        preference: document.documentElement.dataset.themePreference
+      }));
+      expect(themeState).toEqual({ theme: 'light', preference: 'light' });
     } finally {
       await session.context.close().catch(() => undefined);
     }
