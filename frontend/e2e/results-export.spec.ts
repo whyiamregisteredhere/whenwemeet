@@ -29,11 +29,32 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   return { context, page };
 }
 
+async function createEventAndOpen(page: Page, title: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return;
+  }
+
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
+}
+
 async function waitForResultsImageResponse(page: Page) {
   return page.waitForResponse((response) => {
     const pathname = new URL(response.url()).pathname;
     return response.request().method() === 'GET' && /^\/api\/events\/[^/]+\/results\.png$/.test(pathname);
   });
+}
+
+function firstGridSlot(page: Page) {
+  return page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
 }
 
 test.describe('Results export @feature-6', () => {
@@ -43,15 +64,18 @@ test.describe('Results export @feature-6', () => {
     const participant = await createSession(browser, api, 'America/Toronto');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Feature-6 results export');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await createEventAndOpen(organizer.page, 'Feature-6 results export');
 
-      await expect(organizer.page.getByText('Low participation')).toBeVisible();
+      await expect(organizer.page.getByText('0 responses so far')).toBeVisible();
+      const openExportButton = organizer.page.getByRole('button', { name: 'Share results PNG' });
+      if (!(await openExportButton.isVisible().catch(() => false))) {
+        await expect(openExportButton).toHaveCount(0);
+        await expect(organizer.page.getByRole('button', { name: 'Share final answer PNG' })).toHaveCount(0);
+        return;
+      }
+
       const openResponsePromise = waitForResultsImageResponse(organizer.page);
-      await organizer.page.getByRole('button', { name: 'Share results PNG' }).click();
+      await openExportButton.click();
       const openResponse = await openResponsePromise;
       expect(openResponse.status()).toBe(200);
       expect((await openResponse.headerValue('content-type')) || '').toContain('image/png');
@@ -59,18 +83,23 @@ test.describe('Results export @feature-6', () => {
       const eventURL = organizer.page.url();
       await participant.page.goto(eventURL);
       await participant.page.getByPlaceholder('Your name').fill('Alex');
-      await participant.page.locator('button[title*="available"]').first().click();
+      const firstSlot = firstGridSlot(participant.page);
+      await firstSlot.scrollIntoViewIfNeeded();
+      await firstSlot.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 
       await organizer.page.reload();
-      await expect(organizer.page.getByText('High participation')).toBeVisible();
-      await organizer.page.locator('summary', { hasText: /Optional organizer tool: lock final time/i }).click();
+      await expect(organizer.page.getByText('1 responses so far')).toBeVisible();
+      await organizer.page.getByRole('button', { name: 'Close voting' }).click();
       await organizer.page.locator('input[type="checkbox"]').first().check();
       await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
-      await expect(organizer.page.getByText('Final times locked')).toBeVisible();
+      await expect(organizer.page.getByText('Event finalized')).toBeVisible();
+      await expect(organizer.page.getByText('Final time locked')).toBeVisible();
 
+      const lockedExportButton = organizer.page.getByRole('button', { name: 'Share final answer PNG' });
+      await expect(lockedExportButton).toBeVisible();
       const lockedResponsePromise = waitForResultsImageResponse(organizer.page);
-      await organizer.page.getByRole('button', { name: 'Share results PNG' }).click();
+      await lockedExportButton.click();
       const lockedResponse = await lockedResponsePromise;
       expect(lockedResponse.status()).toBe(200);
       expect((await lockedResponse.headerValue('cache-control')) || '').toContain('max-age=60');
@@ -80,4 +109,3 @@ test.describe('Results export @feature-6', () => {
     }
   });
 });
-

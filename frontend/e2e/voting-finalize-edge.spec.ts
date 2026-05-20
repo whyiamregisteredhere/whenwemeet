@@ -34,12 +34,25 @@ async function createOrganizerEventAndOpen(page: Page, title: string): Promise<s
   await page.getByLabel('Title').fill(title);
   await page.locator('button[title^="Start slot"]').first().click();
   await page.getByRole('button', { name: 'Create event' }).click();
-  await page.getByRole('link', { name: 'Open event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+  } else {
+    const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+    await expect(savedEventOpenLink).toBeVisible();
+    await savedEventOpenLink.click();
+  }
+
   const slug = new URL(page.url()).pathname.split('/').filter(Boolean).at(-1);
   if (!slug) {
     throw new Error('Missing event slug');
   }
   return slug;
+}
+
+function firstGridSlot(page: Page) {
+  return page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
 }
 
 test.describe('Voting and finalize edge coverage', () => {
@@ -68,7 +81,7 @@ test.describe('Voting and finalize edge coverage', () => {
       });
 
       await participant.page.getByRole('button', { name: "Can't make" }).click();
-      const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
+      const firstSlot = firstGridSlot(participant.page);
       await expect(firstSlot).toBeVisible();
       await firstSlot.click();
 
@@ -93,11 +106,10 @@ test.describe('Voting and finalize edge coverage', () => {
     try {
       await createOrganizerEventAndOpen(organizer.page, 'Finalize without slot');
 
-      const finalizeSection = organizer.page.locator('section').filter({ hasText: /Finalize mode/i }).first();
-      await finalizeSection.getByRole('button', { name: 'Enter finalize mode' }).click();
-      await expect(finalizeSection.getByText('No slot selected. Finalizing now will close voting without a locked time.')).toBeVisible();
+      await organizer.page.getByRole('button', { name: 'Close voting' }).click();
+      await expect(organizer.page.getByText('No slot selected. Finalizing now will close voting without a locked time.')).toBeVisible();
 
-      await finalizeSection.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
       await expect(organizer.page.getByText('Event finalized')).toBeVisible();
       await expect(organizer.page.getByText('No final slot was selected.')).toBeVisible();
     } finally {

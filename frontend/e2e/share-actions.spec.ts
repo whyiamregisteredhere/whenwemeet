@@ -34,12 +34,25 @@ async function createOrganizerEventAndOpen(page: Page, title: string): Promise<v
   await page.getByLabel('Title').fill(title);
   await page.locator('button[title^="Start slot"]').first().click();
   await page.getByRole('button', { name: 'Create event' }).click();
-  await page.getByRole('link', { name: 'Open event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return;
+  }
+
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
 }
 
-async function openShareSheet(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Share event' }).click();
-  await expect(page.getByRole('dialog', { name: 'Share event' })).toBeVisible();
+async function expectSharePanel(page: Page): Promise<void> {
+  await expect(page.getByTestId('organizer-share-panel')).toBeVisible();
+}
+
+async function openMoreShareOptions(page: Page): Promise<void> {
+  await page.getByTestId('organizer-share-panel').locator('summary', { hasText: 'More share options' }).click();
+  await expect(page.getByRole('link', { name: 'Email' })).toBeVisible();
 }
 
 test.describe('Share action coverage', () => {
@@ -61,8 +74,8 @@ test.describe('Share action coverage', () => {
         });
       });
 
-      await openShareSheet(session.page);
-      await session.page.getByRole('button', { name: 'Copy link' }).click();
+      await expectSharePanel(session.page);
+      await session.page.getByTestId('organizer-share-panel').getByRole('button', { name: 'Copy link' }).click();
 
       const copied = await session.page.evaluate(() => (window as unknown as { __copiedShareUrls: string[] }).__copiedShareUrls || []);
       expect(copied.length).toBe(1);
@@ -98,7 +111,7 @@ test.describe('Share action coverage', () => {
         });
       });
 
-      await openShareSheet(session.page);
+      await expectSharePanel(session.page);
       await session.page.getByRole('button', { name: 'Share' }).click();
 
       const stats = await session.page.evaluate(() => ({
@@ -119,7 +132,8 @@ test.describe('Share action coverage', () => {
 
     try {
       await createOrganizerEventAndOpen(session.page, 'Email share action');
-      await openShareSheet(session.page);
+      await expectSharePanel(session.page);
+      await openMoreShareOptions(session.page);
 
       const emailLink = session.page.getByRole('link', { name: 'Email' });
       const href = (await emailLink.getAttribute('href')) || '';
@@ -138,7 +152,8 @@ test.describe('Share action coverage', () => {
 
     try {
       await createOrganizerEventAndOpen(session.page, 'QR action');
-      await openShareSheet(session.page);
+      await expectSharePanel(session.page);
+      await openMoreShareOptions(session.page);
       await session.page.getByRole('button', { name: 'QR code' }).click();
 
       const qrDialog = session.page.getByRole('dialog', { name: 'Event QR code' });

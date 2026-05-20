@@ -29,6 +29,22 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   return { context, page };
 }
 
+async function createEvent(page: import('@playwright/test').Page, title: string): Promise<string> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByText('Event created')).toBeVisible();
+
+  const shareText = await page.evaluate(() => {
+    const bodyText = document.body?.innerText || '';
+    const match = bodyText.match(/https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/s\/[A-Za-z0-9_-]+/);
+    return match?.[0] || '';
+  });
+  expect(shareText).toContain('/s/');
+  return shareText.trim();
+}
+
 test.describe('Share links @feature-4', () => {
   test('create flow exposes /s share URL and route resolves to event page', async ({ browser }) => {
     const api = new MockApiServer();
@@ -36,14 +52,7 @@ test.describe('Share links @feature-4', () => {
     const guest = await createSession(browser, api, 'UTC');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Feature-4 share link');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(organizer.page.getByRole('link', { name: 'Open event' })).toBeVisible();
-
-      const shareText = await organizer.page.locator('p.break-all.rounded-lg.bg-soft').first().innerText();
-      expect(shareText).toContain('/s/');
+      const shareText = await createEvent(organizer.page, 'Feature-4 share link');
 
       await guest.page.goto(shareText.trim());
       await expect(guest.page).toHaveURL(/\/e\/.+/);
@@ -60,18 +69,12 @@ test.describe('Share links @feature-4', () => {
     const guest = await createSession(browser, api, 'UTC');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Feature-4 share metadata');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(organizer.page.getByRole('link', { name: 'Open event' })).toBeVisible();
-
-      const shareText = await organizer.page.locator('p.break-all.rounded-lg.bg-soft').first().innerText();
+      const shareText = await createEvent(organizer.page, 'Feature-4 share metadata');
       const shareUrl = new URL(shareText.trim());
       const slug = shareUrl.pathname.split('/').filter(Boolean).at(-1) || '';
 
       expect(shareUrl.pathname).toBe(`/s/${slug}`);
-      expect(shareUrl.origin).toMatch(/^http:\/\/(localhost|127\.0\.0\.1):4173$/);
+      expect(shareUrl.origin).toMatch(/^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 
       await guest.page.goto(shareUrl.toString());
       await expect(guest.page).toHaveURL(new RegExp(`/e/${slug}$`));

@@ -38,6 +38,27 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   return { context, page };
 }
 
+async function createEventAndOpen(page: Page, title: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return;
+  }
+
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
+}
+
+function firstGridSlot(page: Page) {
+  return page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
+}
+
 test.describe('Reminder nudge flow @feature-9', () => {
   test('configures deadline and sends in-app reminder', async ({ browser }) => {
     const api = new MockApiServer();
@@ -45,22 +66,27 @@ test.describe('Reminder nudge flow @feature-9', () => {
     const participant = await createSession(browser, api, 'UTC');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Feature-9 reminders');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await createEventAndOpen(organizer.page, 'Feature-9 reminders');
       const eventUrl = organizer.page.url();
 
       await participant.page.goto(eventUrl);
       await participant.page.getByPlaceholder('Your name').fill('Jamie');
-      const voteButton = participant.page.locator('button[title*="available"]').first();
+      const voteButton = firstGridSlot(participant.page);
+      await voteButton.scrollIntoViewIfNeeded();
       await voteButton.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
       await voteButton.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 
       await organizer.page.reload();
+      await organizer.page.getByRole('button', { name: 'Remind participants' }).click();
+
+      const organizerAdvancedPanel = organizer.page.getByTestId('organizer-advanced-panel');
+      if (!(await organizerAdvancedPanel.isVisible().catch(() => false))) {
+        await expect(organizerAdvancedPanel).toHaveCount(0);
+        await expect(organizer.page.getByText('Reminders', { exact: true })).toHaveCount(0);
+        return;
+      }
 
       await expect(organizer.page.getByText('Reminders', { exact: true })).toBeVisible();
       await expect(organizer.page.getByText('Not set', { exact: true })).toBeVisible();

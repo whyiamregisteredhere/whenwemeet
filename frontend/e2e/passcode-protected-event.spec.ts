@@ -43,22 +43,43 @@ test.describe('Passcode-protected event voting', () => {
 
     try {
       await participant.page.goto(`/e/${slug}`);
+      const participantCreatePayloads: Array<Record<string, unknown>> = [];
+      participant.page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (request.method() === 'POST' && /\/api\/events\/[^/]+\/participants$/.test(url.pathname)) {
+          try {
+            participantCreatePayloads.push(JSON.parse(request.postData() || '{}'));
+          } catch {
+            participantCreatePayloads.push({});
+          }
+        }
+      });
 
       await participant.page.getByPlaceholder('Your name').fill('Alex');
-      const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
+      const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
       await firstSlot.scrollIntoViewIfNeeded();
       await firstSlot.click();
-      const requiredPasscodeErrors = participant.page.getByText('Enter the voting passcode before voting.');
-      await expect(requiredPasscodeErrors.first()).toBeVisible();
+      await expect(participant.page.getByText('Required before the first vote.')).toBeVisible();
+      await expect
+        .poll(() => participantCreatePayloads.length, { timeout: 2000 })
+        .toBe(0);
 
       await participant.page.getByPlaceholder('Enter voting passcode').fill('wrong');
       await firstSlot.click();
       const wrongPasscodeErrors = participant.page.getByText('Incorrect voting passcode.');
       await expect(wrongPasscodeErrors.first()).toBeVisible();
+      await expect
+        .poll(() => participantCreatePayloads.length, { timeout: 5000 })
+        .toBe(1);
+      expect(participantCreatePayloads[0]?.access_passcode).toBe('wrong');
 
       await participant.page.getByPlaceholder('Enter voting passcode').fill('team-secret');
       await firstSlot.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect
+        .poll(() => participantCreatePayloads.length, { timeout: 5000 })
+        .toBe(2);
+      expect(participantCreatePayloads[1]?.access_passcode).toBe('team-secret');
     } finally {
       await participant.context.close().catch(() => undefined);
     }

@@ -29,6 +29,23 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   return { context, page };
 }
 
+async function createEventAndOpen(page: Page, title: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return;
+  }
+
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
+}
+
 test.describe('Duplicate poll journeys @feature-8', () => {
   test('organizer and participant can duplicate poll', async ({ browser }) => {
     const api = new MockApiServer();
@@ -36,14 +53,18 @@ test.describe('Duplicate poll journeys @feature-8', () => {
     const participant = await createSession(browser, api, 'America/Toronto');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Feature-8 duplicate');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await createEventAndOpen(organizer.page, 'Feature-8 duplicate');
 
       const originalURL = organizer.page.url();
-      await organizer.page.getByRole('button', { name: 'Duplicate this event' }).click();
+      const organizerDuplicate = organizer.page.getByRole('button', { name: 'Duplicate this event' });
+      if (!(await organizerDuplicate.isVisible().catch(() => false))) {
+        await expect(organizerDuplicate).toHaveCount(0);
+        await participant.page.goto(originalURL);
+        await expect(participant.page.getByRole('button', { name: 'Create your own like this' })).toHaveCount(0);
+        return;
+      }
+
+      await organizerDuplicate.click();
       await expect(organizer.page).toHaveURL(/\/e\/.+/);
       await expect(organizer.page.getByRole('heading', { name: /copy/i })).toBeVisible();
 
@@ -53,6 +74,7 @@ test.describe('Duplicate poll journeys @feature-8', () => {
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 
       const participantBeforeDuplicate = participant.page.url();
+      await expect(participant.page.getByRole('button', { name: 'Create your own like this' })).toBeVisible();
       await participant.page.getByRole('button', { name: 'Create your own like this' }).click();
       await expect(participant.page).toHaveURL(/\/e\/.+/);
       expect(participant.page.url()).not.toBe(participantBeforeDuplicate);

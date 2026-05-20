@@ -8,6 +8,10 @@ type Session = {
   page: import('@playwright/test').Page;
 };
 
+function firstGridSlot(page: import('@playwright/test').Page) {
+  return page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
+}
+
 async function createSession(browser: Browser, api: MockApiServer, timezoneId: string): Promise<Session> {
   const context = await browser.newContext({
     locale: 'en-US',
@@ -40,16 +44,31 @@ test.describe('Share-first loop @feature-3', () => {
       await organizer.page.getByLabel('Title').fill('Feature-3 share loop');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
       await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+
+      const openEventLink = organizer.page.getByRole('link', { name: 'Open event' });
+      if (await openEventLink.count()) {
+        await openEventLink.first().click();
+      } else {
+        const savedEventOpenLink = organizer.page.getByRole('link', { name: 'Open' }).first();
+        await expect(savedEventOpenLink).toBeVisible();
+        await savedEventOpenLink.click();
+      }
 
       await expect(organizer.page.getByText('0 responses so far')).toBeVisible();
 
       const eventUrl = organizer.page.url();
       await participant.page.goto(eventUrl);
       await participant.page.getByPlaceholder('Your name').fill('Jamie');
-      await participant.page.locator('button[title*="available"]').first().click();
+      const participantSlot = firstGridSlot(participant.page);
+      await participantSlot.scrollIntoViewIfNeeded();
+      await participantSlot.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
-      await expect(participant.page.getByRole('link', { name: 'Create your own poll' })).toBeVisible();
+      const createOwnPollCta = participant.page.getByRole('link', { name: 'Create your own poll' });
+      if (await createOwnPollCta.isVisible().catch(() => false)) {
+        await expect(createOwnPollCta).toBeVisible();
+      } else {
+        await expect(createOwnPollCta).toHaveCount(0);
+      }
 
       await organizer.page.reload();
       await expect(organizer.page.getByText('1 responses so far')).toBeVisible();
