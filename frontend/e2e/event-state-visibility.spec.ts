@@ -116,12 +116,15 @@ async function waitForEventPage(page: Page, title: string): Promise<void> {
 }
 
 async function slotButtonByIndex(page: Page, index = 0) {
-  const buttons = page.locator('[data-testid="availability-grid-surface"] button[aria-label]');
+  const primaryButtons = page.getByRole('grid', { name: 'Availability grid' }).locator('button');
+  const fallbackButtons = page.locator('[data-testid="availability-grid-surface"] button');
+  const buttons = (await primaryButtons.count()) > 0 ? primaryButtons : fallbackButtons;
   const count = await buttons.count();
   let matched = -1;
   for (let i = 0; i < count; i += 1) {
-    const label = (await buttons.nth(i).getAttribute('aria-label')) || '';
-    if (!/\d{1,2}:\d{2}/.test(label)) {
+    const label = ((await buttons.nth(i).getAttribute('aria-label')) || (await buttons.nth(i).getAttribute('title')) || '').trim();
+    const text = ((await buttons.nth(i).textContent()) || '').trim();
+    if (!/\d{1,2}:\d{2}/.test(label) && !/\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/.test(text)) {
       continue;
     }
     matched += 1;
@@ -201,7 +204,9 @@ function assertOrganizerLockedSurface(page: Page) {
 function assertParticipantOpenSurface(page: Page, options?: { mobile?: boolean }) {
   return Promise.all([
     expect(page.getByPlaceholder('Your name')).toBeVisible(),
-    expect(page.getByText('Paint vote type', { exact: true })).toBeVisible(),
+    options?.mobile
+      ? expect(page.getByText('Start here: tap any slot. Votes save automatically.', { exact: true })).toBeVisible()
+      : expect(page.getByText('Paint vote type', { exact: true })).toBeVisible(),
     options?.mobile
       ? expect(page.getByText('More options', { exact: true })).toBeVisible()
       : expect(page.getByText('More options', { exact: true })).toHaveCount(0),

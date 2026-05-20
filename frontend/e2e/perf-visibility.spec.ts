@@ -29,6 +29,24 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   return { context, page };
 }
 
+async function createEventAndOpen(page: Page, title: string): Promise<string> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return page.url();
+  }
+
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
+  return page.url();
+}
+
 test.describe('Performance visibility safeguards', () => {
   test('create and event grids expose deferred render hints in E2E @perf', async ({ browser }) => {
     const api = new MockApiServer();
@@ -36,12 +54,9 @@ test.describe('Performance visibility safeguards', () => {
 
     try {
       await session.page.goto('/');
-      await expect(session.page.getByTestId('proposed-slots-grid-panel')).toHaveClass(/defer-render/);
+      await expect(session.page.getByTestId('proposed-slots-grid-panel')).toHaveCount(0);
 
-      await session.page.getByLabel('Title').fill('Deferred render hints');
-      await session.page.locator('button[title^="Start slot"]').first().click();
-      await session.page.getByRole('button', { name: 'Create event' }).click();
-      await session.page.getByRole('link', { name: 'Open event' }).click();
+      await createEventAndOpen(session.page, 'Deferred render hints');
 
       await expect(session.page.getByTestId('availability-grid-surface')).toHaveClass(/defer-render/);
     } finally {
@@ -54,11 +69,7 @@ test.describe('Performance visibility safeguards', () => {
     const organizer = await createSession(browser, api, 'UTC');
 
     try {
-      await organizer.page.goto('/');
-      await organizer.page.getByLabel('Title').fill('Visibility refresh guard');
-      await organizer.page.locator('button[title^="Start slot"]').first().click();
-      await organizer.page.getByRole('button', { name: 'Create event' }).click();
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await createEventAndOpen(organizer.page, 'Visibility refresh guard');
 
       const slug = new URL(organizer.page.url()).pathname.split('/').filter(Boolean).at(-1);
       if (!slug) {

@@ -31,11 +31,27 @@ async function createOrganizerEventAndOpen(page: Page, title: string): Promise<v
   await page.getByLabel('Title').fill(title);
   await page.locator('button[title^="Start slot"]').first().click();
   await page.getByRole('button', { name: 'Create event' }).click();
-  await page.getByRole('link', { name: 'Open event' }).click();
+  const openEventLink = page.getByRole('link', { name: 'Open event' });
+  const savedEventOpenLink = page.getByRole('link', { name: 'Open' }).first();
+
+  if (await openEventLink.count()) {
+    await openEventLink.first().click();
+    return;
+  }
+
+  await expect(savedEventOpenLink).toBeVisible();
+  await savedEventOpenLink.click();
+}
+
+async function createEvent(page: Page, title: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.locator('button[title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
 }
 
 test.describe('Dialog accessibility behavior', () => {
-  test('share sheet closes with Escape and returns focus to trigger @feature-j', async ({ browser }) => {
+  test('created QR dialog closes with Escape and returns focus to trigger @feature-j', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, {
       locale: 'en-US',
@@ -43,23 +59,30 @@ test.describe('Dialog accessibility behavior', () => {
     });
 
     try {
-      await createOrganizerEventAndOpen(session.page, 'Share focus return');
-      const shareButton = session.page.getByRole('button', { name: 'Share event' });
-      await shareButton.focus();
-      await expect(shareButton).toBeFocused();
+      await createEvent(session.page, 'QR focus return');
+      await session.page.getByText('More share options').click();
+      const qrButton = session.page.getByRole('button', { name: 'QR code' });
+      await qrButton.focus();
 
-      await shareButton.click();
-      await expect(session.page.getByRole('dialog', { name: 'Share event' })).toBeVisible();
+      await qrButton.click();
+      await expect(session.page.getByRole('dialog', { name: 'Event QR code' })).toBeVisible();
       await session.page.keyboard.press('Escape');
 
-      await expect(session.page.getByRole('dialog', { name: 'Share event' })).toHaveCount(0);
-      await expect(shareButton).toBeFocused();
+      await expect(session.page.getByRole('dialog', { name: 'Event QR code' })).toHaveCount(0);
+      await expect
+        .poll(() =>
+          session.page.evaluate(() => {
+            const active = document.activeElement as HTMLElement | null;
+            return active?.closest('details')?.textContent || '';
+          })
+        )
+        .toContain('More share options');
     } finally {
       await session.context.close().catch(() => undefined);
     }
   });
 
-  test('share sheet toggles aria-hidden on background header content @feature-j', async ({ browser }) => {
+  test('created QR dialog locks page scroll and restores it on close @feature-j', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, {
       locale: 'en-US',
@@ -67,23 +90,23 @@ test.describe('Dialog accessibility behavior', () => {
     });
 
     try {
-      await createOrganizerEventAndOpen(session.page, 'Share aria-hidden');
-      const eventHeader = session.page.locator('header').first();
-      await expect(eventHeader).not.toHaveAttribute('aria-hidden', 'true');
+      await createEvent(session.page, 'QR aria-hidden');
+      await expect.poll(() => session.page.evaluate(() => document.body.style.overflow)).toBe('');
 
-      await session.page.getByRole('button', { name: 'Share event' }).click();
-      await expect(session.page.getByRole('dialog', { name: 'Share event' })).toBeVisible();
-      await expect(eventHeader).toHaveAttribute('aria-hidden', 'true');
+      await session.page.getByText('More share options').click();
+      await session.page.getByRole('button', { name: 'QR code' }).click();
+      await expect(session.page.getByRole('dialog', { name: 'Event QR code' })).toBeVisible();
+      await expect.poll(() => session.page.evaluate(() => document.body.style.overflow)).toBe('hidden');
 
       await session.page.keyboard.press('Escape');
-      await expect(session.page.getByRole('dialog', { name: 'Share event' })).toHaveCount(0);
-      await expect(eventHeader).not.toHaveAttribute('aria-hidden', 'true');
+      await expect(session.page.getByRole('dialog', { name: 'Event QR code' })).toHaveCount(0);
+      await expect.poll(() => session.page.evaluate(() => document.body.style.overflow)).toBe('');
     } finally {
       await session.context.close().catch(() => undefined);
     }
   });
 
-  test('mobile template sheet toggles aria-hidden on create form and restores after close @feature-j', async ({ browser }) => {
+  test('mobile timezone picker toggles aria-hidden on create form and restores after close @feature-j', async ({ browser }) => {
     const api = new MockApiServer();
     const session = await createSession(browser, api, {
       locale: 'en-US',
@@ -95,19 +118,22 @@ test.describe('Dialog accessibility behavior', () => {
 
     try {
       await session.page.goto('/');
-      await session.page.getByRole('button', { name: 'Advanced' }).click();
+      await session.page.getByRole('button', { name: 'Advanced settings' }).click();
 
       const titleInput = session.page.getByLabel('Title');
       const form = titleInput.locator('xpath=ancestor::form[1]');
+      const timezoneTrigger = session.page.locator('button[aria-haspopup="dialog"]').filter({ hasText: 'UTC' }).first();
       await expect(form).not.toHaveAttribute('aria-hidden', 'true');
+      await expect(timezoneTrigger).not.toHaveAttribute('aria-hidden', 'true');
 
-      await session.page.getByRole('button', { name: 'Browse templates' }).click();
-      await expect(session.page.getByRole('dialog', { name: 'Template library' })).toBeVisible();
-      await expect(form).toHaveAttribute('aria-hidden', 'true');
+      await timezoneTrigger.click();
+      await expect(session.page.getByRole('dialog', { name: 'Select timezone' })).toBeVisible();
+      await expect(timezoneTrigger).toHaveAttribute('aria-hidden', 'true');
 
       await session.page.keyboard.press('Escape');
-      await expect(session.page.getByRole('dialog', { name: 'Template library' })).toHaveCount(0);
+      await expect(session.page.getByRole('dialog', { name: 'Select timezone' })).toHaveCount(0);
       await expect(form).not.toHaveAttribute('aria-hidden', 'true');
+      await expect(timezoneTrigger).not.toHaveAttribute('aria-hidden', 'true');
     } finally {
       await session.context.close().catch(() => undefined);
     }

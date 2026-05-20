@@ -58,6 +58,13 @@ async function createSession(browser: Browser, testInfo: TestInfo, api: MockApiS
       configurable: true,
       value: undefined
     });
+    try {
+      if (!window.localStorage.getItem('when2plan_locale')) {
+        window.localStorage.setItem('when2plan_locale', 'en');
+      }
+    } catch {
+      // ignore local storage setup failures in tests
+    }
   }, FIXED_NOW);
   await api.install(context);
   const page = await context.newPage();
@@ -107,8 +114,10 @@ async function shot(page: Page, testInfo: TestInfo, locale: LocaleCode, state: s
 
 async function setLocale(page: Page, locale: LocaleCode): Promise<void> {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  const languageSelect = page.locator('select').first();
-  await languageSelect.selectOption(locale);
+  await page.evaluate((nextLocale) => {
+    window.localStorage.setItem('when2plan_locale', nextLocale);
+  }, locale);
+  await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
 }
 

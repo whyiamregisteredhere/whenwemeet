@@ -32,7 +32,9 @@ async function createSession(
 
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      if (!window.localStorage.getItem('when2plan_locale')) {
+        window.localStorage.setItem('when2plan_locale', 'en');
+      }
     } catch {
       // ignore setup failures in test browser
     }
@@ -47,12 +49,11 @@ async function createSession(
   return { context, page };
 }
 
-function languageSelect(page: Page) {
-  return page.locator('select').filter({ has: page.locator('option[value="uk"]') }).first();
-}
-
 async function applyLocale(page: Page, locale: (typeof ALL_LOCALES)[number]) {
-  await languageSelect(page).selectOption(locale);
+  await page.evaluate((nextLocale) => {
+    window.localStorage.setItem('when2plan_locale', nextLocale);
+  }, locale);
+  await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
 }
 
@@ -157,11 +158,18 @@ test.describe('i18n language matrix + stress coverage @i18n @stress', () => {
 
       await participant.page.goto(eventPath);
       await participant.page.getByPlaceholder('Your name').fill('Locale Voter');
+      const voteRequests: string[] = [];
+      participant.page.on('request', (request) => {
+        if (request.method() === 'PUT' && /\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(new URL(request.url()).pathname)) {
+          voteRequests.push(request.url());
+        }
+      });
 
-      const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
+      const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
       await expect(firstSlot).toBeVisible();
       await firstSlot.click();
-      await expect(firstSlot).toContainText(/1/);
+      await expect(firstSlot).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => voteRequests.length, { timeout: 5000 }).toBeGreaterThan(0);
 
       for (const locale of ALL_LOCALES) {
         await applyLocale(participant.page, locale);

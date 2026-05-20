@@ -10,7 +10,7 @@ Update this file when:
 
 ## Current baseline
 
-Last verified: `2026-05-19`
+Last verified: `2026-05-20`
 
 ### Trusted commands
 
@@ -135,18 +135,76 @@ Interpretation:
 - `./tools/tests.sh` is now the curated browser contract gate
 - `./tools/tests_inventory.sh` remains the broader drift-discovery surface
 
-Latest full inventory spot-check on `2026-05-19` still showed red clusters in:
+Latest full inventory spot-check on `2026-05-20` still showed red clusters in:
 
-- controls/state matrices
-- dialog a11y contracts
-- locale/device stress matrices
-- perf/regression visibility suites
 - older feature-specific suites such as duplicate/share/SEO/export/passcode/reminder surfaces
+- remaining matrix/inventory surfaces not yet re-triaged in this pass
 
 Interpretation:
 
 - these should be triaged and either fixed, narrowed, or explicitly reclassified
 - they should not silently redefine the default release gate until they become stable again
+
+Latest cleanup on `2026-05-19`:
+
+- `frontend/e2e/event-state-visibility.spec.ts`
+  - aligned to current mobile participant guidance and current hidden/visible control rules
+- `frontend/e2e/organizer-voter-controls-matrix.spec.ts`
+  - narrowed to current organizer/participant core control contracts
+  - removed stale theme/locale/growth-link assumptions already covered elsewhere
+
+Latest cleanup on `2026-05-20`:
+
+- `frontend/e2e/dialog-a11y.spec.ts`
+  - realigned to current dialog surfaces:
+    - created-event QR dialog
+    - mobile timezone picker
+  - removed stale assumptions about the no-longer-primary organizer share sheet
+- `frontend/e2e/scroll-jump.spec.ts`
+  - now verifies desktop and mobile separately
+  - uses current create/open flow and current slot locators
+- `frontend/e2e/perf-visibility.spec.ts`
+  - now reflects the current deferred-render contract instead of an older eager-DOM assumption
+- `frontend/e2e/i18n-language-stress.spec.ts`
+  - fixed harness-level locale reset
+  - aligned event-vote slot selection to the current grid contract
+- `frontend/e2e/device-locale-state-matrix.spec.ts`
+  - fixed the locale harness so it no longer resets back to `en`
+  - switched locale changes to the current persisted locale contract
+  - revalidated create, organizer-open, organizer-locked, and participant-locked states across:
+    - desktop browsers
+    - mobile phone browsers
+    - tablet Safari
+
+Consolidated verification on `2026-05-20`:
+
+```bash
+cd frontend
+npx playwright test \
+  e2e/event-state-visibility.spec.ts \
+  e2e/organizer-voter-controls-matrix.spec.ts \
+  e2e/dialog-a11y.spec.ts \
+  e2e/scroll-jump.spec.ts \
+  e2e/perf-visibility.spec.ts \
+  e2e/i18n-language-stress.spec.ts
+```
+
+Current status:
+
+- pass
+- `15/15`
+
+Additional matrix verification on `2026-05-20`:
+
+```bash
+cd frontend
+PW_DEVICE_MATRIX=1 npx playwright test e2e/device-locale-state-matrix.spec.ts
+```
+
+Current status:
+
+- pass
+- `6/6`
 
 Latest cleanup on `2026-05-18`:
 
