@@ -12,6 +12,8 @@
   - run only the broad Playwright inventory when you want drift discovery instead of release confidence
 - `./tools/tests_release.sh`
   - run the sharper release-confidence gate: backend tests, frontend unit/build, and the real lifecycle smoke
+- `./tools/triage_device_matrix.sh`
+  - run a targeted Playwright triage pass across desktop, narrow-phone/common-phone, and tablet-class viewports
 - `./tools/context_pack.sh`
   - print the minimum repo context for a low-token session
 - `./tools/smoke_create_event.sh`

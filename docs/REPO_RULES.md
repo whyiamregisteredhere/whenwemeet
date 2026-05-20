@@ -258,6 +258,34 @@ If the answer is weak, do not add it.
 For meaningful UI changes, check these surfaces:
 
 - organizer open event
+- participant open event
+- locked/finalized event
+- desktop browser
+- narrow phone viewport
+- common phone viewport
+- tablet-class viewport when the issue is layout- or interaction-sensitive
+
+### UI triage must compare device classes explicitly
+
+Any bug triage or feature validation that touches UI must compare desktop and mobile explicitly.
+
+Minimum default comparison:
+
+- desktop browser
+- narrow phone viewport
+- common phone viewport
+
+Also include tablet-class validation when the issue involves any of:
+
+- layout or breakpoints
+- sticky CTAs or bottom bars
+- scrolling or scroll restoration
+- modals, sheets, or dialogs
+- drag, tap, or gesture-heavy interactions
+- create, vote, share, or finalize hot paths
+
+Do not assume a desktop fix also fixes phones.
+Do not assume a phone fix also holds on tablet widths.
 - organizer locked event
 - participant open event
 - mobile create flow

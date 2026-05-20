@@ -13,6 +13,15 @@ Choose the narrowest command that still matches the edited surface.
 
 If the change crosses frontend, backend, and deploy behavior, use the broader command.
 
+For UI bugs and feature triage, do not validate only one viewport.
+Default comparison:
+
+- desktop
+- narrow phone
+- common phone
+
+Add tablet/iPad when the surface is layout- or interaction-sensitive.
+
 ## Release confidence
 
 Use this when you need confidence in the real product lifecycle instead of full browser inventory:
@@ -41,6 +50,12 @@ or:
 ```bash
 cd frontend
 npm run test:e2e:inventory
+```
+
+For targeted UI bug triage across desktop + mobile + tablet:
+
+```bash
+./tools/triage_device_matrix.sh <playwright-spec-or--grep>
 ```
 
 ## Create flow

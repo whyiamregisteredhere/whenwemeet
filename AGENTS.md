@@ -95,6 +95,7 @@ Low-token workflow rules live in [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WO
 - Keep the main path simple before clever.
 - Prefer removing UI over explaining confusing UI.
 - Mobile ergonomics matter more than desktop density.
+- UI triage must compare desktop and mobile explicitly; for layout- or interaction-sensitive changes, include tablet-class validation too.
 - Avoid introducing heavy dependencies for simple UI problems.
 - If you change deploy behavior, update `README.md`, `AGENTS.md`, and the relevant script help text in the same commit.
 - Default to the narrowest useful prompt, the narrowest useful code surface, and the narrowest useful tests.
