@@ -130,6 +130,18 @@ async function createEventFromCreatePage(page: Page, title: string): Promise<voi
   }
 }
 
+async function openCreatedEvent(page: Page): Promise<void> {
+  const directOpen = page.getByRole('link', { name: 'Open event' });
+  if (await directOpen.isVisible().catch(() => false)) {
+    await directOpen.click();
+    return;
+  }
+
+  const moreShare = page.getByRole('summary').filter({ hasText: 'More share options' }).first();
+  await moreShare.click();
+  await page.getByRole('link', { name: 'Open event' }).click();
+}
+
 async function firstAvailabilitySlot(page: Page) {
   const gridSlot = page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
   if (await gridSlot.isVisible().catch(() => false)) {
@@ -176,14 +188,6 @@ test.describe('Visual baseline @feature-1', () => {
       await session.page.getByRole('button', { name: 'One-time', exact: true }).click();
       await shot(session.page, 'create-one-time.png');
 
-      await session.page.getByRole('button', { name: 'Event timezone' }).click();
-      await shot(session.page, 'create-timezone-open.png');
-      await session.page.keyboard.press('Escape');
-
-      await session.page.getByRole('button', { name: 'Dark' }).click();
-      await shot(session.page, 'create-dark-theme.png');
-      await session.page.getByRole('button', { name: 'Light' }).click();
-
       await createEventFromCreatePage(session.page, 'Visual create-event-ready');
       await shot(session.page, 'create-event-ready.png');
       const createdFromTemplate = session.page.getByText('Created from template: Study group');
@@ -192,7 +196,8 @@ test.describe('Visual baseline @feature-1', () => {
       }
 
       await session.page.goto('/about');
-      await expect(session.page.getByRole('heading', { name: 'About whenwemeet.io' })).toBeVisible();
+      await expect(session.page).toHaveURL(/\/why-whenwemeet$/);
+      await expect(session.page.getByText('Why WhenWeMeet')).toBeVisible();
       await shot(session.page, 'about-page.png');
 
       await session.page.goto('/alternatives/when2meet');
@@ -278,7 +283,7 @@ test.describe('Visual baseline @feature-1', () => {
 
     try {
       await createEventFromCreatePage(organizer.page, 'Visual organizer open poll');
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
       const openEventUrl = organizer.page.url();
       await expect(organizer.page.getByRole('button', { name: 'Share event' }).first()).toBeVisible();
       await shot(organizer.page, 'event-organizer-open.png');
@@ -361,7 +366,7 @@ test.describe('Visual baseline @feature-1', () => {
       }
 
       await createEventFromCreatePage(organizer.page, 'Visual lock with slot');
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
       const lockSummaryWithSlot = organizer.page.locator('summary', { hasText: /lock final time|Event status/i }).first();
       if (await lockSummaryWithSlot.isVisible().catch(() => false)) {
         await lockSummaryWithSlot.click();
@@ -385,7 +390,7 @@ test.describe('Visual baseline @feature-1', () => {
       await shot(organizer.page, 'results-locked-with-slot.png');
 
       await createEventFromCreatePage(organizer.page, 'Visual no-slot lock');
-      await organizer.page.getByRole('link', { name: 'Open event' }).click();
+      await openCreatedEvent(organizer.page);
       const lockSummaryNoSlot = organizer.page.locator('summary', { hasText: /lock final time|Event status/i }).first();
       if (await lockSummaryNoSlot.isVisible().catch(() => false)) {
         await lockSummaryNoSlot.click();

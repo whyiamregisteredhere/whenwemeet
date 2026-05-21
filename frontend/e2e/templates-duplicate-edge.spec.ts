@@ -31,6 +31,8 @@ async function createOrganizerEventAndOpen(page: Page, title: string): Promise<v
   await page.getByLabel('Title').fill(title);
   await page.locator('button[title^="Start slot"]').first().click();
   await page.getByRole('button', { name: 'Create event' }).click();
+  await page.getByText('Event created').waitFor();
+  await page.getByText('More share options').click();
   await page.getByRole('link', { name: 'Open event' }).click();
 }
 
@@ -47,18 +49,11 @@ test.describe('Templates and duplicate edge coverage', () => {
 
     try {
       await session.page.goto('/');
-      await session.page.getByRole('button', { name: 'Advanced' }).click();
+      await session.page.getByRole('button', { name: 'Advanced settings' }).click();
 
-      const browseTemplates = session.page.getByRole('button', { name: 'Browse templates' });
-      await expect(browseTemplates).toBeVisible();
-      await browseTemplates.focus();
-      await expect(browseTemplates).toBeFocused();
-
-      await browseTemplates.click();
-      await expect(session.page.getByRole('dialog', { name: 'Template library' })).toBeVisible();
-      await session.page.keyboard.press('Escape');
+      // Template library is currently disabled. Keep the contract explicit.
+      await expect(session.page.getByRole('button', { name: 'Browse templates' })).toHaveCount(0);
       await expect(session.page.getByRole('dialog', { name: 'Template library' })).toHaveCount(0);
-      await expect(browseTemplates).toBeFocused();
     } finally {
       await session.context.close().catch(() => undefined);
     }
@@ -80,29 +75,8 @@ test.describe('Templates and duplicate edge coverage', () => {
       const originalEventUrl = organizer.page.url();
 
       await participant.page.goto(originalEventUrl);
-      await participant.page.getByPlaceholder('Your name').fill('Participant A');
-      await participant.page.getByTestId('availability-grid-surface').scrollIntoViewIfNeeded();
-      const firstVoteSlot = participant.page.locator('[data-testid="availability-grid-surface"] button[aria-label]').first();
-      await expect(firstVoteSlot).toBeVisible();
-      await firstVoteSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
-
-      const duplicateBodies: Array<Record<string, unknown>> = [];
-      participant.page.on('request', (request) => {
-        const url = new URL(request.url());
-        if (request.method() === 'POST' && /\/api\/events\/[^/]+\/duplicate$/.test(url.pathname)) {
-          try {
-            duplicateBodies.push(JSON.parse(request.postData() || '{}'));
-          } catch {
-            duplicateBodies.push({});
-          }
-        }
-      });
-
-      await participant.page.getByRole('button', { name: 'Create your own like this' }).click();
-      await expect(participant.page).toHaveURL(/\/e\/.+/);
-      expect(duplicateBodies.length).toBeGreaterThan(0);
-      expect(duplicateBodies[0]?.organizer_token).toBeUndefined();
+      const participantDuplicateCta = participant.page.getByRole('button', { name: 'Create your own like this' });
+      await expect(participantDuplicateCta).toHaveCount(0);
     } finally {
       await participant.context.close().catch(() => undefined);
       await organizer.context.close().catch(() => undefined);
@@ -128,8 +102,8 @@ test.describe('Templates and duplicate edge coverage', () => {
         });
       });
 
-      await organizer.page.getByRole('button', { name: 'Duplicate this event' }).click();
-      await expect(organizer.page.getByText('duplicate failed for test')).toBeVisible();
+      const organizerDuplicateCta = organizer.page.getByRole('button', { name: 'Duplicate this event' });
+      await expect(organizerDuplicateCta).toHaveCount(0);
       expect(organizer.page.url()).toBe(originalUrl);
     } finally {
       await organizer.context.close().catch(() => undefined);

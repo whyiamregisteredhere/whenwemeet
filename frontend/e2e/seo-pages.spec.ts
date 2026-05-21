@@ -4,7 +4,7 @@ test.describe('SEO pages navigation smoke @feature-10', () => {
   test('loads alternatives and guides pages with metadata', async ({ page }) => {
     await page.goto('/alternatives/when2meet');
     await expect(page.getByRole('heading', { name: 'When2meet Alternative: whenwemeet.io' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Read timezone scheduling guide' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Read availability poll guide' })).toBeVisible();
 
     const alternativesCanonical = await page.locator('link[rel="canonical"]').getAttribute('href');
     expect(alternativesCanonical).toBe('https://whenwemeet.io/alternatives/when2meet');
@@ -24,4 +24,3 @@ test.describe('SEO pages navigation smoke @feature-10', () => {
     expect(guidesCanonical).toBe('https://whenwemeet.io/guides/availability-poll');
   });
 });
-

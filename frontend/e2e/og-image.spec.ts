@@ -39,10 +39,13 @@ test.describe('OG image contract @feature-5', () => {
       await session.page.getByLabel('Title').fill('Feature-5 og image');
       await session.page.locator('button[title^="Start slot"]').first().click();
       await session.page.getByRole('button', { name: 'Create event' }).click();
-      await expect(session.page.getByRole('link', { name: 'Open event' })).toBeVisible();
+      await session.page.getByText('Event created').waitFor();
+      await session.page.getByText('More share options').click();
+      const openEventLink = session.page.getByRole('link', { name: 'Open event' });
+      await expect(openEventLink).toBeVisible();
 
-      const shareText = await session.page.locator('p.break-all.rounded-lg.bg-soft').first().innerText();
-      const slug = shareText.trim().split('/').filter(Boolean).at(-1);
+      const openHref = await openEventLink.getAttribute('href');
+      const slug = openHref?.split('/').filter(Boolean).at(-1);
       expect(slug).toBeTruthy();
 
       const response = await session.page.goto(`/og/events/${slug}.png`);

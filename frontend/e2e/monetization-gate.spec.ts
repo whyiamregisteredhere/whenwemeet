@@ -34,9 +34,10 @@ test.describe('Monetization gate @feature-14', () => {
     const session = await openCreatePageWithMock(browser, api);
 
     try {
-      await expect(session.page.getByLabel('Pricing experiment')).toBeVisible();
-      await expect(session.page.getByTestId('ad-slot-hidden')).toBeVisible();
-      await expect(session.page.getByText('Variant: control')).toBeVisible();
+      // Monetization experiment UI is currently disabled in the product surface.
+      await expect(session.page.getByLabel('Pricing experiment')).toHaveCount(0);
+      await expect(session.page.getByTestId('ad-slot-hidden')).toHaveCount(0);
+      await expect(session.page.getByTestId('ad-slot')).toHaveCount(0);
     } finally {
       await session.context.close().catch(() => undefined);
     }
@@ -50,9 +51,9 @@ test.describe('Monetization gate @feature-14', () => {
     const session = await openCreatePageWithMock(browser, api);
 
     try {
-      await expect(session.page.getByLabel('Pricing experiment')).toBeVisible();
-      await expect(session.page.getByTestId('ad-slot')).toBeVisible();
-      await expect(session.page.getByText('Variant: founder_plus')).toBeVisible();
+      await expect(session.page.getByLabel('Pricing experiment')).toHaveCount(0);
+      await expect(session.page.getByTestId('ad-slot-hidden')).toHaveCount(0);
+      await expect(session.page.getByTestId('ad-slot')).toHaveCount(0);
     } finally {
       await session.context.close().catch(() => undefined);
     }

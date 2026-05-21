@@ -3,6 +3,10 @@ import { expect, test } from '@playwright/test';
 test('create page keeps support contact message visible', async ({ page }) => {
   await page.goto('/');
 
+  const deferredFooter = page.getByTestId('create-secondary-aids');
+  await deferredFooter.scrollIntoViewIfNeeded();
+  await expect(deferredFooter).toHaveAttribute('data-deferred-mounted', 'true');
+
   const supportEmail = page.getByRole('link', { name: 'Contact' });
   await supportEmail.scrollIntoViewIfNeeded();
   await expect(supportEmail).toBeVisible();

@@ -12,12 +12,12 @@ test.use({
   ...devices['iPad Pro 11']
 });
 
-function languageSelect(page: Parameters<typeof test>[0]['page']) {
-  return page.locator('select').filter({ has: page.locator('option[value="uk"]') }).first();
-}
-
 async function applyLocale(page: Parameters<typeof test>[0]['page'], locale: (typeof ALL_LOCALES)[number]) {
-  await languageSelect(page).selectOption(locale);
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate((nextLocale) => {
+    window.localStorage.setItem('when2plan_locale', nextLocale);
+  }, locale);
+  await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
 }
 

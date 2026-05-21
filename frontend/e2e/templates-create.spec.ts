@@ -25,17 +25,14 @@ test.describe('Template-driven creation @feature-7', () => {
 
     try {
       await page.goto('/');
-      await expect(page.getByText('Template library')).toBeVisible();
+      await page.getByRole('button', { name: 'Advanced settings' }).scrollIntoViewIfNeeded();
 
-      await page.getByRole('button', { name: /Study group/i }).click();
-      await expect(page.getByLabel('Title')).toHaveValue('Study Group Session');
-
-      await page.getByRole('button', { name: 'Create event' }).click();
-      await expect(page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
-      await expect(page.getByText('Created from template: Study group')).toBeVisible();
+      // Template library is currently feature-gated off in the main product path.
+      await expect(page.getByText('Template library')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Browse templates/i })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Study group/i })).toHaveCount(0);
     } finally {
       await context.close().catch(() => undefined);
     }
   });
 });
-

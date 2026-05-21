@@ -153,14 +153,19 @@ Interpretation:
 - `./tools/tests.sh` is now the curated browser contract gate
 - `./tools/tests_inventory.sh` remains the broader drift-discovery surface
 
-Latest full inventory spot-check on `2026-05-20` still showed red clusters in:
+Latest inventory cleanup on `2026-05-20` narrowed the remaining red set to:
 
-- older feature-specific suites such as duplicate/share/SEO/export/passcode/reminder surfaces
-- remaining matrix/inventory surfaces not yet re-triaged in this pass
+- screenshot and visual-catalog surfaces:
+  - `frontend/e2e/visual-baseline.spec.ts`
+    - mostly snapshot drift and older organizer-state screenshot assumptions
+  - `frontend/e2e/growth-surface-matrix.spec.ts`
+    - currently depends on a real backend at `127.0.0.1:8080`
+    - failing mode is harness/infrastructure (`ECONNREFUSED`), not current create/vote/finalize behavior
 
 Interpretation:
 
-- these should be triaged and either fixed, narrowed, or explicitly reclassified
+- these are now non-core inventory surfaces rather than create/vote/finalize regressions
+- they should be triaged and either fixed, narrowed, or explicitly reclassified
 - they should not silently redefine the default release gate until they become stable again
 
 Latest cleanup on `2026-05-19`:
@@ -193,6 +198,22 @@ Latest cleanup on `2026-05-20`:
     - desktop browsers
     - mobile phone browsers
     - tablet Safari
+- `frontend/e2e/ipad-locale-smoke.spec.ts`
+  - fixed locale switching to use the current persisted locale contract instead of an older visible selector
+  - revalidated the iPad locale smoke across all locales
+- `frontend/e2e/templates-create.spec.ts`
+  - aligned to the current product contract where template-library UI is disabled by default
+- `frontend/e2e/templates-duplicate-edge.spec.ts`
+  - aligned create/open flow to the current `More share options -> Open event` path
+  - removed stale participant duplicate assumptions when the feature is hidden
+- `frontend/e2e/support-contact.spec.ts`
+  - aligned to the current deferred footer/contact mount before asserting mailto links
+- `frontend/e2e/seo-pages.spec.ts`
+  - updated stale guide-link expectations to current SEO page content
+- `frontend/e2e/og-image.spec.ts`
+  - aligned organizer open/share flow and slug extraction to the current create success surface
+- `frontend/e2e/monetization-gate.spec.ts`
+  - aligned to the current product contract where monetization experiment UI is absent
 
 Consolidated verification on `2026-05-20`:
 
