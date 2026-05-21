@@ -149,7 +149,10 @@ export async function checkRateLimit(env, key, maxRequests, windowMs) {
   const windowKey = `rl:${key}:${Math.floor(now / windowMs)}`;
   const current = parseInt(await env.RATE_LIMIT_KV.get(windowKey) || '0', 10);
   if (current >= maxRequests) return false;
-  await env.RATE_LIMIT_KV.put(windowKey, String(current + 1), { expirationTtl: Math.ceil(windowMs / 1000) + 10 });
+  await env.RATE_LIMIT_KV.put(windowKey, String(current + 1), {
+    // Cloudflare KV rejects TTLs below 60 seconds.
+    expirationTtl: Math.max(60, Math.ceil(windowMs / 1000) + 10)
+  });
   return true;
 }
 
@@ -169,7 +172,7 @@ export async function markShortLivedDedup(env, key, ttlSeconds = 5) {
   if (existing) {
     return true;
   }
-  await env.RATE_LIMIT_KV.put(namespacedKey, '1', { expirationTtl: Math.max(1, ttlSeconds) });
+  await env.RATE_LIMIT_KV.put(namespacedKey, '1', { expirationTtl: Math.max(60, ttlSeconds) });
   return false;
 }
 
