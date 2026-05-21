@@ -76,7 +76,9 @@ That script:
 2. verifies the worktree is clean
 3. runs frontend unit tests and a frontend production build
 4. pushes `main`
-5. deploys to GCP using `tools/deploy_prod_gcp.sh`
+5. deploys Cloudflare Pages from `frontend/dist`
+6. runs a live production edge smoke against `https://whenwemeet.io/api/events`
+7. deploys to GCP using `tools/deploy_prod_gcp.sh`
 
 Defaults baked in:
 

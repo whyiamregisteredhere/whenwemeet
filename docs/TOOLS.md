@@ -24,13 +24,15 @@
   - run the minimal browser-backed lifecycle smoke for create, vote, reload, and finalize
 - `./tools/smoke_mobile_recovery.sh`
   - run the focused mobile smoke for visible create errors, retry recovery, and mobile vote persistence
+- `./tools/smoke_live_prod_edge.sh`
+  - run a real production create/get/delete smoke against `https://whenwemeet.io`
 - `./tools/capture_core_views.sh`
   - print the standard screenshot list for audits
 
 ## Deploy
 
 - `./tools/publish_prod.sh`
-  - recommended one-command production publish
+  - recommended one-command production publish, including Pages deploy and live edge smoke
 - `./tools/deploy_prod_gcp.sh`
   - wait for Cloud SQL, then deploy app to GCP VM
 - `./tools/deploy_app.sh`

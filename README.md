@@ -127,7 +127,9 @@ What it does:
 3. runs frontend unit tests
 4. runs frontend production build
 5. pushes `origin main`
-6. deploys to GCP using `tools/deploy_prod_gcp.sh`
+6. deploys Cloudflare Pages from `frontend/dist`
+7. runs a live production edge smoke against `https://whenwemeet.io/api/events`
+8. deploys to GCP using `tools/deploy_prod_gcp.sh`
 
 Defaults baked into the script:
 
@@ -140,6 +142,7 @@ Useful options:
 ```bash
 ./tools/publish_prod.sh --help
 ./tools/publish_prod.sh --skip-tests
+./tools/publish_prod.sh --skip-pages
 ./tools/publish_prod.sh --allow-dirty
 ```
 

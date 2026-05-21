@@ -72,12 +72,30 @@ Current status:
 - green after entry-route speed improvements and mobile recovery coverage
 - preferred ship/no-ship command when broad Playwright inventory is noisy
 - now includes a dedicated mobile recovery smoke so phone-first error visibility and retry behavior are covered explicitly
+- does not by itself prove Cloudflare Pages bindings are healthy in production
+
+Live production edge verification:
+
+```bash
+./tools/smoke_live_prod_edge.sh
+```
+
+Current status:
+
+- required for Pages worker / KV / D1 / Turnstile changes
+- verifies a real create/get/delete round-trip on `https://whenwemeet.io`
 
 ## Blocking issues
 
 Current blocking issues:
 
 - none recorded
+
+Historical note from `2026-05-20`:
+
+- `./tools/tests_release.sh` was green while production create-event was broken
+- cause: Cloudflare KV rejected `expiration_ttl < 60` in the live Pages worker
+- outcome: release process now requires a Pages deploy plus `./tools/smoke_live_prod_edge.sh`
 
 If a blocking failure appears, add:
 

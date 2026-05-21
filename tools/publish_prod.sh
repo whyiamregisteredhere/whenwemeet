@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_ID="${PROJECT_ID:-whenwemeet-492802}"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/deploy/.env.prod}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/when2plan_ed25519}"
+PAGES_DEPLOY=1
 SKIP_TESTS=0
 SKIP_PUSH=0
 ALLOW_DIRTY=0
@@ -14,7 +15,8 @@ usage() {
   cat <<'EOF'
 Usage: ./tools/publish_prod.sh [options]
 
-Push current main to origin, then deploy to production GCP.
+Push current main to origin, deploy Cloudflare Pages, verify the live edge create path,
+then deploy to production GCP.
 
 Defaults:
   project:   whenwemeet-492802
@@ -24,6 +26,7 @@ Defaults:
 Options:
   --skip-tests     Skip frontend test + build validation
   --skip-push      Skip git push before deploy
+  --skip-pages     Skip Cloudflare Pages deploy + live edge smoke verification
   --allow-dirty    Allow deploy with local uncommitted changes
   --skip-ci-check  Skip CI status verification (requires confirmation, logged)
   -h, --help       Show this help
@@ -38,6 +41,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-push)
       SKIP_PUSH=1
+      shift
+      ;;
+    --skip-pages)
+      PAGES_DEPLOY=0
       shift
       ;;
     --allow-dirty)
@@ -131,6 +138,30 @@ if [[ "$SKIP_PUSH" -ne 1 ]]; then
   echo
   echo "==> git push origin main"
   git -C "$ROOT_DIR" push origin main
+fi
+
+if [[ "$PAGES_DEPLOY" -eq 1 ]]; then
+  echo
+  echo "==> deploy Cloudflare Pages"
+  CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-}"
+  if [[ -z "$CLOUDFLARE_API_TOKEN" ]] && [[ -f "$ENV_FILE" ]]; then
+    CLOUDFLARE_API_TOKEN="$(grep '^CLOUDFLARE_API_TOKEN=' "$ENV_FILE" | cut -d= -f2- || true)"
+  fi
+  if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+    echo "Missing CLOUDFLARE_API_TOKEN. Refusing publish because Pages is part of production." >&2
+    exit 1
+  fi
+  (
+    cd "$ROOT_DIR"
+    export CLOUDFLARE_API_TOKEN
+    export HOME="$ROOT_DIR/.wrangler-home"
+    mkdir -p "$HOME"
+    npm run deploy
+  )
+
+  echo
+  echo "==> live edge smoke"
+  (cd "$ROOT_DIR" && ./tools/smoke_live_prod_edge.sh)
 fi
 
 echo

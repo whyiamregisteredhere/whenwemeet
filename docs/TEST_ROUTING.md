@@ -39,6 +39,26 @@ It covers:
 - browser-backed core lifecycle smoke
 - browser-backed mobile recovery smoke
 
+This gate is necessary but not sufficient for Cloudflare Pages changes.
+If you touch the edge worker or release path, also run the live production edge smoke.
+
+## Live production edge verification
+
+Use this when changing:
+
+- `functions/api/*`
+- Cloudflare Pages worker helpers
+- D1/KV/Turnstile integration
+- release scripts that affect Pages or production edge behavior
+
+Run:
+
+```bash
+./tools/smoke_live_prod_edge.sh
+```
+
+This is a real create/get/delete round-trip against `https://whenwemeet.io`, not a local mock or preview smoke.
+
 ## Default browser contract gate
 
 Use this when you want a reliable browser-backed default without running the full noisy inventory:
