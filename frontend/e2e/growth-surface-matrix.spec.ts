@@ -1,12 +1,12 @@
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import type { APIRequestContext, BrowserContext, Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
+import { MockApiServer } from './support/mockApi';
+
 const FIXED_NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
-const FRONTEND_BASE = process.env.PLAYWRIGHT_FRONTEND_BASE_URL || 'http://127.0.0.1:4173';
-const BACKEND_BASE = process.env.PLAYWRIGHT_BACKEND_BASE_URL || 'http://127.0.0.1:8080';
 const OUT_DIR = process.env.UIUX_OUT_DIR
   ? resolve(process.cwd(), process.env.UIUX_OUT_DIR)
   : resolve(process.cwd(), 'uiux-catalog', '2026-03-11-growth-surface-matrix');
@@ -46,7 +46,7 @@ async function stabilize(page: Page): Promise<void> {
 
 async function clearClientState(page: Page): Promise<void> {
   await page.context().clearCookies();
-  await page.goto(FRONTEND_BASE, { waitUntil: 'domcontentloaded' });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
     try {
       window.localStorage.clear();
@@ -159,99 +159,8 @@ async function seedPageContext(context: BrowserContext): Promise<void> {
   }, FIXED_NOW);
 }
 
-async function apiJson<T>(responsePromise: Promise<import('@playwright/test').APIResponse>): Promise<T> {
-  const response = await responsePromise;
-  const text = await response.text();
-  if (!response.ok()) {
-    throw new Error(`API ${response.url()} failed: ${response.status()} ${text}`);
-  }
-  return JSON.parse(text) as T;
-}
-
-async function createRecurringEvent(request: APIRequestContext, title: string): Promise<CreatedEvent> {
-  const created = await apiJson<{ slug: string; organizer_token: string }>(
-    request.post(`${BACKEND_BASE}/api/events`, {
-      data: {
-        title,
-        event_type: 'recurring',
-        event_timezone: 'America/Toronto',
-        slot_duration_minutes: 30,
-        proposed_slots: [
-          { weekday: 1, time: '08:30' },
-          { weekday: 1, time: '09:00' },
-          { weekday: 3, time: '08:30' },
-          { weekday: 5, time: '09:00' }
-        ]
-      }
-    })
-  );
-  return {
-    slug: created.slug,
-    organizerToken: created.organizer_token
-  };
-}
-
-async function getEventView(request: APIRequestContext, slug: string, organizerToken?: string): Promise<EventViewPayload> {
-  const headers: Record<string, string> = {};
-  if (organizerToken) {
-    headers['X-Organizer-Token'] = organizerToken;
-  }
-  return apiJson<EventViewPayload>(
-    request.get(`${BACKEND_BASE}/api/events/${slug}`, {
-      headers
-    })
-  );
-}
-
-async function createParticipant(request: APIRequestContext, slug: string, name: string, timezone = 'America/Toronto'): Promise<ParticipantCreds> {
-  const created = await apiJson<{ participant: { id: string }; edit_token: string }>(
-    request.post(`${BACKEND_BASE}/api/events/${slug}/participants`, {
-      data: {
-        name,
-        timezone
-      }
-    })
-  );
-  return {
-    participantId: created.participant.id,
-    editToken: created.edit_token
-  };
-}
-
-async function voteSlots(
-  request: APIRequestContext,
-  slug: string,
-  participant: ParticipantCreds,
-  slotStartsUTC: string[],
-  timezone = 'America/Toronto'
-): Promise<void> {
-  await apiJson(
-    request.put(`${BACKEND_BASE}/api/events/${slug}/participants/${participant.participantId}/availability`, {
-      data: {
-        edit_token: participant.editToken,
-        timezone,
-        slot_start_utc: slotStartsUTC
-      }
-    })
-  );
-}
-
-async function finalizeEvent(request: APIRequestContext, slug: string, organizerToken: string, slotStartsUTC: string[]): Promise<void> {
-  await apiJson(
-    request.post(`${BACKEND_BASE}/api/events/${slug}/lock`, {
-      headers: {
-        'X-Idempotency-Key': `matrix:${slug}:${slotStartsUTC.join(',') || 'none'}`
-      },
-      data: {
-        organizer_token: organizerToken,
-        slot_start_utc_list: slotStartsUTC
-      }
-    })
-  );
-}
-
 async function saveOrganizerToken(page: Page, slug: string, organizerToken: string): Promise<void> {
-  await page.goto(`${FRONTEND_BASE}/`);
+  await page.goto('/');
   await page.evaluate(({ eventSlug, token }) => {
     const key = `commontime:org:${eventSlug}`;
     window.localStorage.setItem(key, token);
@@ -264,63 +173,173 @@ function isMobileProject(testInfo: TestInfo): boolean {
   return /mobile|iphone|pixel|safari/i.test(testInfo.project.name);
 }
 
+async function createRecurringEvent(page: Page, title: string): Promise<CreatedEvent> {
+  return page.evaluate(async ({ eventTitle }) => {
+    const response = await fetch('/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: eventTitle,
+        event_type: 'recurring',
+        event_timezone: 'America/Toronto',
+        slot_duration_minutes: 30,
+        proposed_slots: [
+          { weekday: 1, time: '08:30' },
+          { weekday: 1, time: '09:00' },
+          { weekday: 3, time: '08:30' },
+          { weekday: 5, time: '09:00' }
+        ]
+      })
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`createRecurringEvent failed: ${response.status} ${text}`);
+    }
+    const payload = JSON.parse(text || '{}') as { slug: string; organizer_token: string };
+    return { slug: payload.slug, organizerToken: payload.organizer_token };
+  }, { eventTitle: title });
+}
+
+async function getEventView(page: Page, slug: string, organizerToken?: string): Promise<EventViewPayload> {
+  return page.evaluate(async ({ eventSlug, token }) => {
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers['X-Organizer-Token'] = token;
+    }
+    const response = await fetch(`/api/events/${eventSlug}`, { headers });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`getEventView failed: ${response.status} ${text}`);
+    }
+    return JSON.parse(text || '{}') as EventViewPayload;
+  }, { eventSlug: slug, token: organizerToken });
+}
+
+async function createParticipant(page: Page, slug: string, name: string, timezone = 'America/Toronto'): Promise<ParticipantCreds> {
+  return page.evaluate(async ({ eventSlug, participantName, participantTimezone }) => {
+    const response = await fetch(`/api/events/${eventSlug}/participants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: participantName,
+        timezone: participantTimezone
+      })
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`createParticipant failed: ${response.status} ${text}`);
+    }
+    const payload = JSON.parse(text || '{}') as { participant: { id: string }; edit_token: string };
+    return {
+      participantId: payload.participant.id,
+      editToken: payload.edit_token
+    };
+  }, { eventSlug: slug, participantName: name, participantTimezone: timezone });
+}
+
+async function voteSlots(
+  page: Page,
+  slug: string,
+  participant: ParticipantCreds,
+  slotStartsUTC: string[],
+  timezone = 'America/Toronto'
+): Promise<void> {
+  await page.evaluate(async ({ eventSlug, participantId, editToken, participantTimezone, slots }) => {
+    const response = await fetch(`/api/events/${eventSlug}/participants/${participantId}/availability`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        edit_token: editToken,
+        timezone: participantTimezone,
+        slot_start_utc: slots
+      })
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`voteSlots failed: ${response.status} ${text}`);
+    }
+  }, {
+    eventSlug: slug,
+    participantId: participant.participantId,
+    editToken: participant.editToken,
+    participantTimezone: timezone,
+    slots: slotStartsUTC
+  });
+}
+
+async function finalizeEvent(page: Page, slug: string, organizerToken: string, slotStartsUTC: string[]): Promise<void> {
+  await page.evaluate(async ({ eventSlug, token, slots }) => {
+    const response = await fetch(`/api/events/${eventSlug}/lock`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Idempotency-Key': `matrix:${eventSlug}:${slots.join(',') || 'none'}`
+      },
+      body: JSON.stringify({
+        organizer_token: token,
+        slot_start_utc_list: slots
+      })
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(`finalizeEvent failed: ${response.status} ${text}`);
+    }
+  }, { eventSlug: slug, token: organizerToken, slots: slotStartsUTC });
+}
+
 test.describe('growth surface screenshot matrix', () => {
   test.beforeEach(async ({ context }) => {
     await seedPageContext(context);
   });
 
-  test('captures promo, share, and final-answer surfaces', async ({ page, request }, testInfo) => {
+  test('captures promo, share, and final-answer surfaces', async ({ page, context }, testInfo) => {
     test.setTimeout(180_000);
+    const api = new MockApiServer({ nowMs: FIXED_NOW });
+    await api.install(context);
 
-    const openEvent = await createRecurringEvent(request, 'Global team sync');
-    const lockedEvent = await createRecurringEvent(request, 'Final answer demo');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const openEvent = await createRecurringEvent(page, 'Global team sync');
+    const lockedEvent = await createRecurringEvent(page, 'Final answer demo');
 
-    const lockedView = await getEventView(request, lockedEvent.slug, lockedEvent.organizerToken);
-    const lockedParticipant = await createParticipant(request, lockedEvent.slug, 'Alex');
-    await voteSlots(request, lockedEvent.slug, lockedParticipant, lockedView.event_slots.slice(0, 2).map((slot) => slot.slot_start_utc));
-    await finalizeEvent(request, lockedEvent.slug, lockedEvent.organizerToken, [lockedView.event_slots[0].slot_start_utc]);
+    const lockedView = await getEventView(page, lockedEvent.slug, lockedEvent.organizerToken);
+    const lockedParticipant = await createParticipant(page, lockedEvent.slug, 'Alex');
+    await voteSlots(page, lockedEvent.slug, lockedParticipant, lockedView.event_slots.slice(0, 2).map((slot) => slot.slot_start_utc));
+    await finalizeEvent(page, lockedEvent.slug, lockedEvent.organizerToken, [lockedView.event_slots[0].slot_start_utc]);
 
-    await page.goto(`${FRONTEND_BASE}/about`);
-    await expect(page.getByText('Find the best time fast. Share one link. Finish cleanly.')).toBeVisible();
+    await page.goto('/about');
+    await expect(page).toHaveURL(/\/why-whenwemeet$/);
+    await expect(page.getByText('Why WhenWeMeet')).toBeVisible();
     await shot(page, testInfo, '01-promo-homepage.png');
 
-    const openShareResponse = await request.get(`${BACKEND_BASE}/s/${openEvent.slug}`);
-    let openShareHtml = await openShareResponse.text();
-    expect(openShareResponse.ok()).toBeTruthy();
-    openShareHtml = openShareHtml
-      .replace(/<meta http-equiv="refresh"[\s\S]*?>/gi, '')
-      .replace(/<script>[\s\S]*?window\.location\.replace[\s\S]*?<\/script>/gi, '');
-    await page.setContent(openShareHtml, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('link', { name: 'Continue to event' })).toBeVisible();
+    await page.goto(`/s/${openEvent.slug}`);
+    await expect(page.getByRole('heading', { name: 'Global team sync' })).toBeVisible();
     await shot(page, testInfo, '02-share-open-page.png');
 
-    const lockedShareResponse = await request.get(`${BACKEND_BASE}/s/${lockedEvent.slug}`);
-    let lockedShareHtml = await lockedShareResponse.text();
-    expect(lockedShareResponse.ok()).toBeTruthy();
-    lockedShareHtml = lockedShareHtml
-      .replace(/<meta http-equiv="refresh"[\s\S]*?>/gi, '')
-      .replace(/<script>[\s\S]*?window\.location\.replace[\s\S]*?<\/script>/gi, '');
-    await page.setContent(lockedShareHtml, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('link', { name: 'Continue to final answer' })).toBeVisible();
+    await page.goto(`/s/${lockedEvent.slug}`);
+    await expect(page.getByRole('heading', { name: 'Final answer demo' })).toBeVisible();
+    await expect(page.getByTestId('final-answer-card')).toBeVisible();
     await shot(page, testInfo, '03-share-locked-final-answer-page.png');
 
     await saveOrganizerToken(page, lockedEvent.slug, lockedEvent.organizerToken);
-    await page.goto(`${FRONTEND_BASE}/e/${lockedEvent.slug}`);
+    await page.goto(`/e/${lockedEvent.slug}`);
     await waitForLockedOrganizerSurface(page, 'Final answer demo');
     await shot(page, testInfo, '04-organizer-locked-final-answer.png');
 
     await clearClientState(page);
-    await page.goto(`${FRONTEND_BASE}/e/${lockedEvent.slug}`);
+    await page.goto(`/e/${lockedEvent.slug}`);
     await expect(page.getByTestId('final-answer-card')).toBeVisible();
     await shot(page, testInfo, '05-participant-locked-final-answer.png');
   });
 
-  test('captures participant mobile simple and advanced states', async ({ page, request }, testInfo) => {
+  test('captures participant mobile simple and advanced states', async ({ page, context }, testInfo) => {
     test.skip(!isMobileProject(testInfo), 'Mobile-only capture');
     test.setTimeout(120_000);
+    const api = new MockApiServer({ nowMs: FIXED_NOW });
+    await api.install(context);
 
-    const openEvent = await createRecurringEvent(request, 'Mobile voter flow');
-    await page.goto(`${FRONTEND_BASE}/e/${openEvent.slug}`);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const openEvent = await createRecurringEvent(page, 'Mobile voter flow');
+    await page.goto(`/e/${openEvent.slug}`);
     await waitForParticipantSurface(page, 'Mobile voter flow');
     await shot(page, testInfo, '06-participant-mobile-simple.png');
 
