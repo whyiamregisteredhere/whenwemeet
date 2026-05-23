@@ -17,7 +17,9 @@ Usage: ./tools/publish_prod.sh [options]
 
 Push current main to origin, deploy Cloudflare Pages, verify the live edge create path,
 then deploy to production GCP. When the release changes edge rate-limit code,
-also run the worker rate-limit smoke before deploy.
+also run the worker rate-limit smoke before deploy. If origin/main already
+matches HEAD, this check falls back to the current HEAD commit instead of an
+empty remote diff.
 
 Defaults:
   project:   whenwemeet-492802
@@ -71,7 +73,11 @@ done
 rate_limit_paths_changed() {
   local compare_ref=""
   if git -C "$ROOT_DIR" rev-parse --verify origin/main >/dev/null 2>&1; then
-    compare_ref="origin/main..HEAD"
+    if [[ -n "$(git -C "$ROOT_DIR" diff --name-only origin/main..HEAD)" ]]; then
+      compare_ref="origin/main..HEAD"
+    else
+      compare_ref="HEAD^..HEAD"
+    fi
   else
     compare_ref="HEAD^..HEAD"
   fi

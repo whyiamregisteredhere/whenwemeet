@@ -76,6 +76,7 @@ That script:
 2. verifies the worktree is clean
 3. runs frontend unit tests and a frontend production build
 4. runs the worker rate-limit smoke when the release changes edge rate-limit code
+   using the pre-push diff, or `HEAD` if `origin/main` is already current
 5. pushes `main`
 6. deploys Cloudflare Pages from `frontend/dist`
 7. runs a live production edge smoke against `https://whenwemeet.io/api/events`

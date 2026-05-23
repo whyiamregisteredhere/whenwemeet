@@ -127,6 +127,7 @@ What it does:
 3. runs frontend unit tests
 4. runs frontend production build
 5. runs the worker rate-limit smoke when the release changes edge rate-limit code
+   it uses the pre-push diff, or `HEAD` if `origin/main` is already current
 6. pushes `origin main`
 7. deploys Cloudflare Pages from `frontend/dist`
 8. runs a live production edge smoke against `https://whenwemeet.io/api/events`
