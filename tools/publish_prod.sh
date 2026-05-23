@@ -16,7 +16,8 @@ usage() {
 Usage: ./tools/publish_prod.sh [options]
 
 Push current main to origin, deploy Cloudflare Pages, verify the live edge create path,
-then deploy to production GCP.
+then deploy to production GCP. When the release changes edge rate-limit code,
+also run the worker rate-limit smoke before deploy.
 
 Defaults:
   project:   whenwemeet-492802
@@ -66,6 +67,19 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+rate_limit_paths_changed() {
+  local compare_ref=""
+  if git -C "$ROOT_DIR" rev-parse --verify origin/main >/dev/null 2>&1; then
+    compare_ref="origin/main..HEAD"
+  else
+    compare_ref="HEAD^..HEAD"
+  fi
+
+  git -C "$ROOT_DIR" diff --name-only "$compare_ref" | grep -E \
+    '^(functions/api/_helpers\.js|functions/api/events\.js|functions/api/events/\[slug\]/participants\.js|functions/api/events/\[slug\]/participants/\[participant_id\]/availability\.js|functions/api/groups\.js|functions/api/feedback\.js|functions/tests/.*rate-limit.*|tools/smoke_rate_limits\.sh)$' \
+    >/dev/null 2>&1
+}
 
 CURRENT_BRANCH="$(git -C "$ROOT_DIR" branch --show-current)"
 if [[ "$CURRENT_BRANCH" != "main" ]]; then
@@ -132,6 +146,12 @@ if [[ "$SKIP_TESTS" -ne 1 ]]; then
   echo
   echo "==> frontend production build"
   (cd "$ROOT_DIR/frontend" && npm run build)
+
+  if rate_limit_paths_changed; then
+    echo
+    echo "==> worker rate-limit smoke"
+    (cd "$ROOT_DIR" && ./tools/smoke_rate_limits.sh)
+  fi
 fi
 
 if [[ "$SKIP_PUSH" -ne 1 ]]; then

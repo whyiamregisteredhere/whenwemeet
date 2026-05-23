@@ -75,10 +75,11 @@ That script:
 1. verifies you are on `main`
 2. verifies the worktree is clean
 3. runs frontend unit tests and a frontend production build
-4. pushes `main`
-5. deploys Cloudflare Pages from `frontend/dist`
-6. runs a live production edge smoke against `https://whenwemeet.io/api/events`
-7. deploys to GCP using `tools/deploy_prod_gcp.sh`
+4. runs the worker rate-limit smoke when the release changes edge rate-limit code
+5. pushes `main`
+6. deploys Cloudflare Pages from `frontend/dist`
+7. runs a live production edge smoke against `https://whenwemeet.io/api/events`
+8. deploys to GCP using `tools/deploy_prod_gcp.sh`
 
 Defaults baked in:
 

@@ -126,10 +126,11 @@ What it does:
 2. requires a clean working tree unless `--allow-dirty`
 3. runs frontend unit tests
 4. runs frontend production build
-5. pushes `origin main`
-6. deploys Cloudflare Pages from `frontend/dist`
-7. runs a live production edge smoke against `https://whenwemeet.io/api/events`
-8. deploys to GCP using `tools/deploy_prod_gcp.sh`
+5. runs the worker rate-limit smoke when the release changes edge rate-limit code
+6. pushes `origin main`
+7. deploys Cloudflare Pages from `frontend/dist`
+8. runs a live production edge smoke against `https://whenwemeet.io/api/events`
+9. deploys to GCP using `tools/deploy_prod_gcp.sh`
 
 Defaults baked into the script:
 
