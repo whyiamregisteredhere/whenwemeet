@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { checkRateLimit, markShortLivedDedup } from '../api/_helpers.js';
+import { onRequest as createEventHandler } from '../api/events.js';
+import { onRequest as createParticipantHandler } from '../api/events/[slug]/participants.js';
+import { onRequest as replaceAvailabilityHandler } from '../api/events/[slug]/participants/[participant_id]/availability.js';
+import {
+  createEnv,
+  createEventThroughHandler,
+  createParticipantThroughHandler,
+  replaceAvailabilityThroughHandler,
+  readJson,
+} from './_workerTestUtils.mjs';
+
+function withFakeNow(nowMs, fn) {
+  const originalNow = Date.now;
+  Date.now = () => nowMs;
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      Date.now = originalNow;
+    });
+}
+
+test('rate helper clamps TTLs to Cloudflare KV minimums', async () => {
+  const env = createEnv();
+
+  await withFakeNow(0, async () => {
+    const allowed = await checkRateLimit(env, 'create:203.0.113.1', 2, 30_000);
+    assert.equal(allowed, true);
+  });
+
+  assert.equal(env.RATE_LIMIT_KV.putCalls.length, 1);
+  assert.equal(env.RATE_LIMIT_KV.putCalls[0].options.expirationTtl, 60);
+
+  const wasDedupedFirst = await markShortLivedDedup(env, 'availability:test', 5);
+  const wasDedupedSecond = await markShortLivedDedup(env, 'availability:test', 5);
+  assert.equal(wasDedupedFirst, false);
+  assert.equal(wasDedupedSecond, true);
+  assert.equal(env.RATE_LIMIT_KV.putCalls.at(-1).options.expirationTtl, 60);
+});
+
+test('create handler returns 429 on the third request in the 30 second window', async () => {
+  const env = createEnv();
+
+  await withFakeNow(0, async () => {
+    const first = await createEventThroughHandler(createEventHandler, env, { ip: '198.51.100.10', title: 'Event A' });
+    const second = await createEventThroughHandler(createEventHandler, env, { ip: '198.51.100.10', title: 'Event B' });
+    const third = await createEventThroughHandler(createEventHandler, env, { ip: '198.51.100.10', title: 'Event C' });
+
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 201);
+    assert.equal(third.status, 429);
+    assert.deepEqual(await readJson(third), { error: 'Rate limit exceeded' });
+  });
+});
+
+test('join handler returns 429 on the sixth request in the 30 second window', async () => {
+  const env = createEnv();
+
+  let slug;
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.20',
+      title: 'Join limit event',
+    });
+    slug = (await readJson(createResponse)).slug;
+  });
+
+  await withFakeNow(0, async () => {
+    for (let index = 0; index < 5; index += 1) {
+      const response = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+        ip: '198.51.100.21',
+        name: `Guest ${index + 1}`,
+      });
+      assert.equal(response.status, 201);
+    }
+
+    const blocked = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+      ip: '198.51.100.21',
+      name: 'Guest 6',
+    });
+    assert.equal(blocked.status, 429);
+    assert.deepEqual(await readJson(blocked), { error: 'Rate limit exceeded' });
+  });
+});
+
+test('availability handler returns 429 on the ninth request for one participant in one minute', async () => {
+  const env = createEnv();
+
+  let slug;
+  let participantId;
+  let editToken;
+
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.30',
+      title: 'Availability limit event',
+    });
+    slug = (await readJson(createResponse)).slug;
+
+    const participantResponse = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+      ip: '198.51.100.31',
+      name: 'Voter 1',
+    });
+    const participantBody = await readJson(participantResponse);
+    participantId = participantBody.id;
+    editToken = participantBody.edit_token;
+  });
+
+  await withFakeNow(0, async () => {
+    for (let index = 0; index < 8; index += 1) {
+      const response = await replaceAvailabilityThroughHandler(
+        replaceAvailabilityHandler,
+        env,
+        slug,
+        participantId,
+        editToken,
+        [{
+          slot_start_utc: `2027-06-15T0${index}:00:00Z`,
+          slot_end_utc: `2027-06-15T0${index}:30:00Z`,
+          vote_type: index % 2 === 0 ? 'available' : 'if_needed',
+        }],
+        { ip: '198.51.100.32' },
+      );
+      assert.equal(response.status, 200);
+    }
+
+    const blocked = await replaceAvailabilityThroughHandler(
+      replaceAvailabilityHandler,
+      env,
+      slug,
+      participantId,
+      editToken,
+      [{
+        slot_start_utc: '2027-06-15T09:00:00Z',
+        slot_end_utc: '2027-06-15T09:30:00Z',
+        vote_type: 'available',
+      }],
+      { ip: '198.51.100.32' },
+    );
+    assert.equal(blocked.status, 429);
+    assert.deepEqual(await readJson(blocked), { error: 'Rate limit exceeded' });
+  });
+});
+
+test('availability dedupe returns deduped=true without duplicating state', async () => {
+  const env = createEnv();
+
+  let slug;
+  let participantId;
+  let editToken;
+
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.40',
+      title: 'Dedupe event',
+    });
+    slug = (await readJson(createResponse)).slug;
+
+    const participantResponse = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+      ip: '198.51.100.41',
+      name: 'Deduper',
+    });
+    const participantBody = await readJson(participantResponse);
+    participantId = participantBody.id;
+    editToken = participantBody.edit_token;
+  });
+
+  const payload = [{
+    slot_start_utc: '2027-06-15T09:00:00Z',
+    slot_end_utc: '2027-06-15T09:30:00Z',
+    vote_type: 'available',
+  }];
+
+  await withFakeNow(0, async () => {
+    const first = await replaceAvailabilityThroughHandler(replaceAvailabilityHandler, env, slug, participantId, editToken, payload, { ip: '198.51.100.42' });
+    const second = await replaceAvailabilityThroughHandler(replaceAvailabilityHandler, env, slug, participantId, editToken, payload, { ip: '198.51.100.42' });
+
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.equal(env.DB.availability.length, 1);
+    assert.deepEqual(await readJson(second), { ok: true, count: 1, deduped: true });
+  });
+});

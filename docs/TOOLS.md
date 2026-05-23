@@ -13,7 +13,7 @@
 - `./tools/tests_release.sh`
   - run the sharper release-confidence gate: backend tests, frontend unit/build, and the real lifecycle smoke
 - `./tools/tests_full_after_gate.sh`
-  - run the trusted release gate first, then the broader real-behavior and large-group realism suite
+  - run the trusted release gate first, then the worker rate-limit smoke, broader real-behavior smoke, and large-group realism suite
 - `./tools/triage_device_matrix.sh`
   - run a targeted Playwright triage pass across desktop, narrow-phone/common-phone, and tablet-class viewports
 - `./tools/context_pack.sh`
@@ -30,6 +30,8 @@
   - run realistic interruption/restart scenarios that are broader than the trusted gate
 - `./tools/smoke_group_realism.sh`
   - run the larger-group realism suite for 3, 10, 20, and 50 participants across organizer, desktop, mobile, and tablet surfaces
+- `./tools/smoke_rate_limits.sh`
+  - run direct worker integration tests for rate-limit thresholds, Cloudflare KV TTL floors, dedupe behavior, and legit-vs-spam abuse patterns
 - `./tools/smoke_third_party_abuse.sh`
   - run the outsider-abuse suite for hostile strings, unauthorized actions, bad passcodes, and malformed create requests
 - `./tools/smoke_live_prod_edge.sh`

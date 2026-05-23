@@ -146,7 +146,7 @@ export function setParticipantCookie(slug, participantId, editToken, maxAge = 60
 export async function checkRateLimit(env, key, maxRequests, windowMs) {
   if (!env.RATE_LIMIT_KV) return true; // skip if KV not bound
   const now = Date.now();
-  const windowKey = `rl:${key}:${Math.floor(now / windowMs)}`;
+  const windowKey = `rl:${key}:${windowMs}:${Math.floor(now / windowMs)}`;
   const current = parseInt(await env.RATE_LIMIT_KV.get(windowKey) || '0', 10);
   if (current >= maxRequests) return false;
   await env.RATE_LIMIT_KV.put(windowKey, String(current + 1), {

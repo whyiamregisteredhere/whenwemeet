@@ -54,6 +54,7 @@ It runs:
 
 - the full trusted release gate
 - realistic interruption/restart smoke
+- worker rate-limit integration and abuse-pattern smoke
 - realistic group-participation smoke for 3, 10, 20, and 50 participants
 
 This is intentionally broader and slower than the trusted gate.
@@ -75,6 +76,30 @@ Run:
 ```
 
 This is a real create/get/delete round-trip against `https://whenwemeet.io`, not a local mock or preview smoke.
+
+## Edge rate-limit validation
+
+Use this when changing:
+
+- `functions/api/_helpers.js`
+- edge rate-limit windows for create/join/availability/group/feedback
+- KV TTL behavior
+- duplicate-write suppression
+
+Run:
+
+```bash
+./tools/smoke_rate_limits.sh
+```
+
+It covers:
+
+- Cloudflare KV TTL floor behavior
+- create threshold crossing
+- join threshold crossing
+- availability threshold crossing
+- dedupe behavior
+- legit-vs-spam abuse patterns that should block the abuser without breaking unrelated traffic
 
 ## Default browser contract gate
 

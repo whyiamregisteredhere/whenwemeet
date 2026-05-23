@@ -11,6 +11,10 @@ echo "==> real behavior smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_real_behavior.sh)
 
 echo
+echo "==> rate-limit worker smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_rate_limits.sh)
+
+echo
 echo "==> group realism smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_group_realism.sh)
 
