@@ -9,7 +9,7 @@ import { MockApiServer } from './support/mockApi';
 const FIXED_NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
 const OUT_DIR = process.env.UIUX_OUT_DIR
   ? resolve(process.cwd(), process.env.UIUX_OUT_DIR)
-  : resolve(process.cwd(), 'uiux-catalog', 'latest');
+  : resolve(process.cwd(), '..', '.cache', 'uiux-catalog', 'latest');
 
 type Session = {
   context: BrowserContext;

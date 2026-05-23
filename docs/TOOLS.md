@@ -12,6 +12,8 @@
   - run only the broad Playwright inventory when you want drift discovery instead of release confidence
 - `./tools/tests_release.sh`
   - run the sharper release-confidence gate: backend tests, frontend unit/build, and the real lifecycle smoke
+- `./tools/tests_full_after_gate.sh`
+  - run the trusted release gate first, then the broader real-behavior and large-group realism suite
 - `./tools/triage_device_matrix.sh`
   - run a targeted Playwright triage pass across desktop, narrow-phone/common-phone, and tablet-class viewports
 - `./tools/context_pack.sh`
@@ -24,10 +26,18 @@
   - run the minimal browser-backed lifecycle smoke for create, vote, reload, and finalize
 - `./tools/smoke_mobile_recovery.sh`
   - run the focused mobile smoke for visible create errors, retry recovery, and mobile vote persistence
+- `./tools/smoke_real_behavior.sh`
+  - run realistic interruption/restart scenarios that are broader than the trusted gate
+- `./tools/smoke_group_realism.sh`
+  - run the larger-group realism suite for 3, 10, 20, and 50 participants across organizer, desktop, mobile, and tablet surfaces
+- `./tools/smoke_third_party_abuse.sh`
+  - run the outsider-abuse suite for hostile strings, unauthorized actions, bad passcodes, and malformed create requests
 - `./tools/smoke_live_prod_edge.sh`
   - run a real production create/get/delete smoke against `https://whenwemeet.io`
 - `./tools/capture_core_views.sh`
   - print the standard screenshot list for audits
+
+By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/` unless `UIUX_OUT_DIR` is set explicitly.
 
 ## Deploy
 

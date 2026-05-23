@@ -10,7 +10,7 @@ import { MockApiServer } from './support/mockApi';
 const FIXED_NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
 const OUT_DIR = process.env.UIUX_OUT_DIR
   ? resolve(process.cwd(), process.env.UIUX_OUT_DIR)
-  : resolve(process.cwd(), 'uiux-catalog', `${new Date().toISOString().slice(0, 10)}-device-locale-state-matrix`);
+  : resolve(process.cwd(), '..', '.cache', 'uiux-catalog', `${new Date().toISOString().slice(0, 10)}-device-locale-state-matrix`);
 const MATRIX_LOCALES = ['en', 'uk', 'es', 'de', 'fr', 'pt-BR', 'zh-Hans', 'hi', 'pl'] as const;
 
 type LocaleCode = (typeof MATRIX_LOCALES)[number];

@@ -107,6 +107,7 @@ export function useVoting(deps: VotingDeps) {
             time_from_share_sec: timeFromShareSec,
           });
         }
+        setError(null);
         setShowSavedToast(true);
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);

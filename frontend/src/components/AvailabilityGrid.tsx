@@ -124,6 +124,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [useAltPalette, setUseAltPalette] = useState(loadAltPalette);
   const focusCellRef = useRef<[number, number]>([0, 0]);
+  const lastCompactTouchActivationRef = useRef(0);
 
   useEffect(() => {
     if (!isReadOnly && !isEventLocked && !hasSeenOnboarding()) {
@@ -326,6 +327,15 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     );
     return `${eventStart}-${eventEnd}`;
   }, [eventTimezoneMatchesParticipant, event.event_timezone, slotLengthMinutes]);
+
+  const activateCompactSlot = useCallback((slotStartUTC: string, selectedState: SlotVoteState) => {
+    if (isEventLocked || isReadOnly) {
+      return;
+    }
+    const nextState = getNextCycleState(selectedState);
+    lastPaintRef.current = [{ slotStart: slotStartUTC, previousState: selectedState }];
+    onSetSlot(slotStartUTC, nextState);
+  }, [getNextCycleState, isEventLocked, isReadOnly, onSetSlot]);
 
   return (
     <div
@@ -679,12 +689,46 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   type="button"
                   className={cellClass}
                   style={cellStyle}
+                  aria-pressed={selectedState !== 'none'}
                   disabled={isEventLocked || isReadOnly}
-                  onClick={() => {
-                    if (isEventLocked || isReadOnly) return;
-                    const nextState = getNextCycleState(selectedState);
-                    lastPaintRef.current = [{ slotStart: slotStartUTC, previousState: selectedState }];
-                    onSetSlot(slotStartUTC, nextState);
+                  onTouchEnd={(event) => {
+                    if (isEventLocked || isReadOnly) {
+                      return;
+                    }
+                    if (Date.now() - lastCompactTouchActivationRef.current < 500) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      return;
+                    }
+                    event.preventDefault();
+                    event.stopPropagation();
+                    lastCompactTouchActivationRef.current = Date.now();
+                    activateCompactSlot(slotStartUTC, selectedState);
+                  }}
+                  onPointerUp={(event) => {
+                    if (isEventLocked || isReadOnly) {
+                      return;
+                    }
+                    if (Date.now() - lastCompactTouchActivationRef.current < 500) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      return;
+                    }
+                    if (event.pointerType === 'mouse') {
+                      return;
+                    }
+                    event.preventDefault();
+                    event.stopPropagation();
+                    lastCompactTouchActivationRef.current = Date.now();
+                    activateCompactSlot(slotStartUTC, selectedState);
+                  }}
+                  onClick={(event) => {
+                    if (Date.now() - lastCompactTouchActivationRef.current < 2000) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      return;
+                    }
+                    activateCompactSlot(slotStartUTC, selectedState);
                   }}
                 >
                   <span className="flex flex-col">

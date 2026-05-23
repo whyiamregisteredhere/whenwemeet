@@ -6,7 +6,9 @@ import { expect, test, devices } from '@playwright/test';
 import { MockApiServer } from './support/mockApi';
 
 const ALL_LOCALES = ['en', 'uk', 'zh-Hans', 'es', 'hi', 'fr', 'de', 'pt-BR', 'pl'] as const;
-const OUT_DIR = resolve(process.cwd(), 'uiux-catalog', '2026-03-06-ipad-locales');
+const OUT_DIR = process.env.UIUX_OUT_DIR
+  ? resolve(process.cwd(), process.env.UIUX_OUT_DIR)
+  : resolve(process.cwd(), '..', '.cache', 'uiux-catalog', 'ipad-locale-smoke');
 
 test.use({
   ...devices['iPad Pro 11']

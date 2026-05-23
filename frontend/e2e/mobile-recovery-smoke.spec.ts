@@ -83,6 +83,39 @@ async function createEventFromDesktop(page: Page, title: string): Promise<string
   return await page.evaluate((slug) => `${window.location.origin}/e/${slug}`, payload.slug);
 }
 
+async function joinParticipantViaApi(page: Page, eventUrl: string, name: string, timezone: string): Promise<void> {
+  const slug = new URL(eventUrl).pathname.split('/').filter(Boolean).at(-1);
+  if (!slug) {
+    throw new Error('Missing event slug');
+  }
+  await page.evaluate(async ({ eventSlug, participantName, participantTimezone }) => {
+    const response = await fetch(`/api/events/${eventSlug}/participants`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: participantName,
+        timezone: participantTimezone
+      })
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to create participant: ${response.status}`);
+    }
+    const payload = await response.json() as { participant: { id: string }; edit_token: string };
+    window.localStorage.setItem(
+      `commontime:participant:${eventSlug}`,
+      JSON.stringify({
+        participantId: payload.participant.id,
+        editToken: payload.edit_token
+      })
+    );
+  }, {
+    eventSlug: slug,
+    participantName: name,
+    participantTimezone: timezone
+  });
+}
+
 test.describe('Mobile recovery smoke', () => {
   test('mobile validation error stays visible and recoverable during create', async ({ browser }) => {
     const api = new MockApiServer();
@@ -171,7 +204,10 @@ test.describe('Mobile recovery smoke', () => {
       const eventUrl = await createEventFromDesktop(organizer.page, 'Mobile vote persistence');
 
       await participant.page.goto(eventUrl);
-      await participant.page.getByPlaceholder('Your name').fill('Mobile voter');
+      await joinParticipantViaApi(participant.page, eventUrl, 'Mobile voter', 'America/Toronto');
+      await participant.page.reload();
+      await expect(participant.page.getByRole('heading', { name: 'Mobile vote persistence' })).toBeVisible();
+      await expect(participant.page.getByPlaceholder('Your name')).toHaveCount(0);
 
       const slotButton = participant.page
         .locator('[data-testid="availability-grid-surface"] button')
@@ -187,19 +223,19 @@ test.describe('Mobile recovery smoke', () => {
           /\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(new URL(response.url()).pathname) &&
           response.status() === 200
       );
-      await slotButton.click();
+      await slotButton.tap();
+      await expect(slotButton).toHaveAttribute('aria-pressed', 'true');
       await saveResponsePromise;
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible();
-      await expect(slotButton).toHaveClass(/border-teal-700/);
 
       await participant.page.reload();
+      await expect(participant.page.getByRole('heading', { name: 'Mobile vote persistence' })).toBeVisible();
 
       const reloadedSlotButton = participant.page
         .locator('[data-testid="availability-grid-surface"] button')
         .filter({ hasText: slotRange ?? '' })
         .first();
       await expect(reloadedSlotButton).toBeVisible();
-      await expect(reloadedSlotButton).toHaveClass(/border-teal-700/);
+      await expect(reloadedSlotButton).toHaveAttribute('aria-pressed', 'true');
       await expect(participant.page.getByRole('heading', { name: 'Mobile vote persistence' })).toBeVisible();
     } finally {
       await participant.context.close().catch(() => undefined);

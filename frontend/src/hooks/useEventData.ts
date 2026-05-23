@@ -67,6 +67,7 @@ export function useEventData(deps: EventDataDeps) {
   const liveModeTrackedRef = useRef<LiveSyncTransport | null>(null);
   const liveTransportRef = useRef<LiveSyncTransport>('long_poll');
   const longPollRevisionRef = useRef(0);
+  const credentialsKeyRef = useRef('');
 
   async function refresh(
     currentCreds: Credentials | null,
@@ -332,6 +333,31 @@ export function useEventData(deps: EventDataDeps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps.hasOrganizerAccess, deps.organizerToken, deps.slug]);
+
+  // When participant credentials appear after the first fetch, refetch quietly
+  // so "my availability" is hydrated from the authenticated event view.
+  useEffect(() => {
+    const { slug, credentials } = d.current;
+    const nextKey = credentials ? `${credentials.participantId}:${credentials.editToken ?? ''}` : '';
+    const previousKey = credentialsKeyRef.current;
+    credentialsKeyRef.current = nextKey;
+
+    if (!slug || !credentials || !nextKey || nextKey === previousKey) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (interactionRef.current.dirty || interactionRef.current.saving || interactionRef.current.locking) {
+        return;
+      }
+      refresh(credentials, {
+        setBusy: false,
+        syncMine: true,
+        suppressErrors: true
+      }).catch(() => undefined);
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [deps.slug, deps.credentials?.participantId, deps.credentials?.editToken, deps.dirty, deps.saving, deps.locking]);
 
   // Long-poll loop
   useEffect(() => {

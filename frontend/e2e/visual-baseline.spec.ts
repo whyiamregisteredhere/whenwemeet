@@ -14,7 +14,7 @@ type Session = {
 const FIXED_NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
 const OUT_DIR = process.env.UIUX_OUT_DIR
   ? resolve(process.cwd(), process.env.UIUX_OUT_DIR)
-  : resolve(process.cwd(), 'uiux-catalog', '2026-05-21-visual-baseline');
+  : resolve(process.cwd(), '..', '.cache', 'uiux-catalog', 'visual-baseline');
 
 function toInputDateTime(date: Date): string {
   // Use UTC fields so snapshots are deterministic regardless of host timezone.

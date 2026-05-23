@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+echo "==> trusted release gate"
+(cd "$ROOT_DIR" && bash ./tools/tests_release.sh)
+
+echo
+echo "==> real behavior smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_real_behavior.sh)
+
+echo
+echo "==> group realism smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_group_realism.sh)
+
+echo
+echo "Full after-gate verification passed."

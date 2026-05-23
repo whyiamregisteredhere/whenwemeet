@@ -10,7 +10,7 @@ Update this file when:
 
 ## Current baseline
 
-Last verified: `2026-05-20`
+Last verified: `2026-05-23`
 
 ### Trusted commands
 
@@ -73,6 +73,19 @@ Current status:
 - preferred ship/no-ship command when broad Playwright inventory is noisy
 - now includes a dedicated mobile recovery smoke so phone-first error visibility and retry behavior are covered explicitly
 - does not by itself prove Cloudflare Pages bindings are healthy in production
+
+Full after-gate realism:
+
+```bash
+./tools/tests_full_after_gate.sh
+```
+
+Current status:
+
+- available
+- intentionally broader and slower than the trusted release gate
+- includes interruption/restart behavior plus 3/10/20/50-participant realism
+- should be used before higher-risk launches and public traffic pushes
 
 Live production edge verification:
 
@@ -261,6 +274,7 @@ Current interpretation:
 
 - keep them out of commits unless the task explicitly requires committing visual artifacts
 - do not treat their presence as a product regression
+- screenshot-heavy inventory specs now default to `.cache/uiux-catalog/` unless `UIUX_OUT_DIR` is set explicitly
 
 ### Production deploy expectations
 

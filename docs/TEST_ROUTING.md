@@ -42,6 +42,23 @@ It covers:
 This gate is necessary but not sufficient for Cloudflare Pages changes.
 If you touch the edge worker or release path, also run the live production edge smoke.
 
+## Full after-gate realism
+
+Use this after the trusted release gate when you want a heavier confidence pass that better emulates real usage:
+
+```bash
+./tools/tests_full_after_gate.sh
+```
+
+It runs:
+
+- the full trusted release gate
+- realistic interruption/restart smoke
+- realistic group-participation smoke for 3, 10, 20, and 50 participants
+
+This is intentionally broader and slower than the trusted gate.
+Use it before high-risk launches, major event-page changes, or public traffic pushes.
+
 ## Live production edge verification
 
 Use this when changing:
@@ -218,6 +235,36 @@ Equivalent direct command:
 ```bash
 cd frontend
 npx playwright test e2e/mobile-recovery-smoke.spec.ts
+```
+
+For a broader realism pass that simulates share-link reopen, interrupted saves, and larger groups:
+
+```bash
+cd frontend
+npx playwright test e2e/real-behavior-smoke.spec.ts e2e/group-participation-realism.spec.ts
+```
+
+## Third-party abuse and misuse
+
+Use this when you want to validate outsider behavior:
+
+- hostile event titles or participant names
+- unauthorized finalize attempts
+- wrong edit-token writes
+- wrong passcodes
+- malformed create payloads
+
+Run:
+
+```bash
+./tools/smoke_third_party_abuse.sh
+```
+
+Equivalent direct command:
+
+```bash
+cd frontend
+npx playwright test e2e/third-party-abuse-resilience.spec.ts
 ```
 
 ## Marketing / SEO pages
