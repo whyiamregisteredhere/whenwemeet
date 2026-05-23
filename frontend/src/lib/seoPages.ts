@@ -189,6 +189,94 @@ export const SEO_PAGES: readonly SeoPage[] = [
       { href: '/guides/availability-poll', label: 'Availability poll basics' },
       { href: '/alternatives/doodle', label: 'Why this feels lighter than Doodle' }
     ]
+  },
+  {
+    section: 'guides',
+    slug: 'schedule-lab-meeting',
+    path: '/guides/schedule-lab-meeting',
+    seoTitle: 'Schedule a Lab Meeting Without Endless Availability Messages',
+    seoDescription:
+      'Use a simple availability poll to schedule lab meetings, TA sessions, and research group check-ins without spreadsheet churn.',
+    eyebrow: 'Guides',
+    headline: 'Schedule a Lab Meeting',
+    intro: 'Labs and research groups usually need a fast way to find overlap, not a heavyweight scheduling system. A clear poll and a clear close moment are enough.',
+    bullets: [
+      'Keep the date window narrow so the poll is fast to answer.',
+      'Use local-time voting if the group spans campuses or time zones.',
+      'Avoid giant option sets that make graduate students and TAs ignore the poll.',
+      'Share the locked answer back into the lab chat or email thread immediately.'
+    ],
+    links: [
+      { href: '/guides/availability-poll', label: 'Availability poll guide' },
+      { href: '/guides/find-time-across-time-zones', label: 'Cross-timezone guide' },
+      { href: '/alternatives/when2meet', label: 'Why people switch from When2meet' }
+    ]
+  },
+  {
+    section: 'guides',
+    slug: 'schedule-volunteer-group',
+    path: '/guides/schedule-volunteer-group',
+    seoTitle: 'How to Schedule a Volunteer Group Without Back-and-Forth',
+    seoDescription:
+      'Coordinate volunteer groups, committees, and community teams with a simple scheduling poll that works well in chat and on mobile.',
+    eyebrow: 'Guides',
+    headline: 'Schedule a Volunteer Group',
+    intro: 'Volunteer groups lose momentum when coordination starts feeling like admin. Keep the setup light, share one link, and close the poll decisively.',
+    bullets: [
+      'Offer only realistic slots so people can answer quickly.',
+      'Make mobile response the default assumption.',
+      'Close the poll once enough signal exists instead of waiting forever.',
+      'Share the final answer in the same channel where the group already communicates.'
+    ],
+    links: [
+      { href: '/guides/club-meeting-poll', label: 'Club meeting poll guide' },
+      { href: '/guides/availability-poll', label: 'Availability poll basics' },
+      { href: '/alternatives/doodle', label: 'Lighter than Doodle for simple groups' }
+    ]
+  },
+  {
+    section: 'guides',
+    slug: 'schedule-game-night',
+    path: '/guides/schedule-game-night',
+    seoTitle: 'Schedule a Game Night Without a Chaotic Group Chat',
+    seoDescription:
+      'Use a lightweight availability poll to schedule board game nights, online sessions, and friend meetups without endless message threads.',
+    eyebrow: 'Guides',
+    headline: 'Schedule a Game Night',
+    intro: 'Game night planning should feel casual. The fastest path is one link, quick mobile replies, and a final answer that everyone can see.',
+    bullets: [
+      'Keep the options short so people actually vote.',
+      'Use the same chat where the group already hangs out.',
+      'Lock the winning time once enough friends have responded.',
+      'Use the final answer page as the shareable decision, not more follow-up messages.'
+    ],
+    links: [
+      { href: '/guides/friend-group-plans', label: 'Friend-group planning guide' },
+      { href: '/guides/availability-poll', label: 'Availability poll basics' },
+      { href: '/alternatives/when2meet', label: 'Simple grid alternative to When2meet' }
+    ]
+  },
+  {
+    section: 'guides',
+    slug: 'recurring-team-sync',
+    path: '/guides/recurring-team-sync',
+    seoTitle: 'Recurring Team Sync Without Heavy Scheduling Software',
+    seoDescription:
+      'Use a lightweight scheduling poll to find a recurring sync time for small teams without turning the process into a full scheduling system.',
+    eyebrow: 'Guides',
+    headline: 'Find a Recurring Team Sync Time',
+    intro: 'Small teams often need a recurring overlap, not a full calendar product. Use a short poll to find the best rhythm, then finalize clearly.',
+    bullets: [
+      'Start with realistic recurring windows instead of every possible slot.',
+      'Keep timezone handling explicit if the team is distributed.',
+      'Use the organizer close moment to avoid endless debate.',
+      'Share the final answer back into the team channel as one source of truth.'
+    ],
+    links: [
+      { href: '/guides/timezone', label: 'Timezone scheduling guide' },
+      { href: '/guides/availability-poll', label: 'Availability poll guide' },
+      { href: '/alternatives/doodle', label: 'Why this can feel lighter than Doodle' }
+    ]
   }
 ];
 
