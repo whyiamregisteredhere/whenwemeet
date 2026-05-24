@@ -79,7 +79,8 @@ Current local budgets:
 - create page shell visible: under `1200ms`
 - create submit to reachable event/open state: under `2500ms`
 - event page shell visible: under `1500ms`
-- participant vote tap to visible confirmation: under `1000ms`
+- participant vote tap to visible `Saving changes...`: under `300ms`
+- participant vote tap to final `Your vote saved`: under `2200ms`
 
 These are perceived-speed budgets, not backend benchmarking targets.
 They exist to catch regressions like blank screens, dead-feeling buttons, or delayed visible feedback.

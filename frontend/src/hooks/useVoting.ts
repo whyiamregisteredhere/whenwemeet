@@ -35,6 +35,8 @@ export interface VotingDeps {
 export function useVoting(deps: VotingDeps) {
   const d = useRef(deps);
   d.current = deps;
+  const pendingSaveTimeoutRef = useRef<number | null>(null);
+  const saveInFlightRef = useRef<Promise<void> | null>(null);
 
   const [showSavedToast, setShowSavedToast] = useState(false);
   const dismissSavedToast = useCallback(() => setShowSavedToast(false), []);
@@ -43,16 +45,20 @@ export function useVoting(deps: VotingDeps) {
   const firstVoteSavedTrackedRef = useRef(false);
   const voteCompletedTrackedRef = useRef(false);
 
-  // Debounced save effect
-  useEffect(() => {
+  const flushPendingSave = useCallback((options?: { keepalive?: boolean }) => {
     const { slug, credentials, view, participantTimezone, pick, lastSynced,
       selectedSlots, ifNeededSlots, cannotMakeSlots, dirty,
       setSelectedSlots, setIfNeededSlots, setCannotMakeSlots, setDirty, setSaving,
       setHeatmap, setError, setCredentials, setRestoredParticipantAccess,
       refresh, joinNameRequiredMessage } = d.current;
 
+    if (pendingSaveTimeoutRef.current !== null) {
+      window.clearTimeout(pendingSaveTimeoutRef.current);
+      pendingSaveTimeoutRef.current = null;
+    }
+
     if (!slug || !credentials || !dirty || !view || view.event.is_locked) {
-      return;
+      return Promise.resolve();
     }
     const slotsKey = toSelectionKey([...selectedSlots], [...ifNeededSlots], [...cannotMakeSlots]);
     const slotsChanged = slotsKey !== lastSynced.current.slotsKey;
@@ -60,10 +66,14 @@ export function useVoting(deps: VotingDeps) {
 
     if (!slotsChanged && !timezoneChanged) {
       setDirty(false);
-      return;
+      return Promise.resolve();
     }
 
-    const handle = window.setTimeout(async () => {
+    if (saveInFlightRef.current) {
+      return saveInFlightRef.current;
+    }
+
+    const savePromise = (async () => {
       try {
         setSaving(true);
         const wasPreviouslyEmpty = lastSynced.current.slotsKey === '';
@@ -74,7 +84,12 @@ export function useVoting(deps: VotingDeps) {
           if_needed_slot_start_utc: [...ifNeededSlots].sort(),
           cannot_make_slot_start_utc: [...cannotMakeSlots].sort()
         };
-        const response = await replaceAvailability(slug, credentials.participantId, payload);
+        const response = await replaceAvailability(
+          slug,
+          credentials.participantId,
+          payload,
+          options?.keepalive ? { keepalive: true } : undefined
+        );
         lastSynced.current = { slotsKey, timezone: participantTimezone };
         setDirty(false);
         setHeatmap(response.heatmap);
@@ -127,11 +142,62 @@ export function useVoting(deps: VotingDeps) {
         setError(message || pick('Failed to save availability', 'Не вдалося зберегти доступність'));
       } finally {
         setSaving(false);
+        saveInFlightRef.current = null;
       }
-    }, 450);
+    })();
 
-    return () => window.clearTimeout(handle);
-  }, [deps.dirty, deps.selectedSlots, deps.ifNeededSlots, deps.cannotMakeSlots]);
+    saveInFlightRef.current = savePromise;
+    return savePromise;
+  }, []);
+
+  // Debounced save effect
+  useEffect(() => {
+    const { slug, credentials, view, participantTimezone, lastSynced,
+      selectedSlots, ifNeededSlots, cannotMakeSlots, dirty, setDirty } = d.current;
+
+    if (!slug || !credentials || !dirty || !view || view.event.is_locked) {
+      return;
+    }
+    const slotsKey = toSelectionKey([...selectedSlots], [...ifNeededSlots], [...cannotMakeSlots]);
+    const slotsChanged = slotsKey !== lastSynced.current.slotsKey;
+    const timezoneChanged = participantTimezone !== lastSynced.current.timezone;
+
+    if (!slotsChanged && !timezoneChanged) {
+      setDirty(false);
+      return;
+    }
+
+    pendingSaveTimeoutRef.current = window.setTimeout(() => {
+      pendingSaveTimeoutRef.current = null;
+      void flushPendingSave();
+    }, 1000);
+
+    return () => {
+      if (pendingSaveTimeoutRef.current !== null) {
+        window.clearTimeout(pendingSaveTimeoutRef.current);
+        pendingSaveTimeoutRef.current = null;
+      }
+    };
+  }, [deps.dirty, deps.selectedSlots, deps.ifNeededSlots, deps.cannotMakeSlots, deps.participantTimezone, flushPendingSave]);
+
+  useEffect(() => {
+    const flushIfHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingSave({ keepalive: true });
+      }
+    };
+    const flushOnPageHide = () => {
+      void flushPendingSave({ keepalive: true });
+    };
+
+    document.addEventListener('visibilitychange', flushIfHidden);
+    window.addEventListener('pagehide', flushOnPageHide);
+
+    return () => {
+      document.removeEventListener('visibilitychange', flushIfHidden);
+      window.removeEventListener('pagehide', flushOnPageHide);
+    };
+  }, [flushPendingSave]);
 
   async function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {
     const { slug, credentials, isOrganizerView, view, ensureParticipant,

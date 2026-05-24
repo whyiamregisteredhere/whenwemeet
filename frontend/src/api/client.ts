@@ -292,9 +292,11 @@ export function updateParticipant(
 export function replaceAvailability(
   slug: string,
   participantId: string,
-  payload: ReplaceAvailabilityPayload
+  payload: ReplaceAvailabilityPayload,
+  init?: RequestInit
 ): Promise<ReplaceAvailabilityResponse> {
   return request(`/api/events/${slug}/participants/${participantId}/availability`, {
+    ...init,
     method: 'PUT',
     body: JSON.stringify(payload)
   });

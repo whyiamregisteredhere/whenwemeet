@@ -6,7 +6,8 @@ import { MockApiServer } from './support/mockApi';
 const CREATE_SHELL_BUDGET_MS = 1200;
 const CREATE_SUCCESS_BUDGET_MS = 2500;
 const EVENT_SHELL_BUDGET_MS = 1500;
-const VOTE_FEEDBACK_BUDGET_MS = 1000;
+const VOTE_SAVING_FEEDBACK_BUDGET_MS = 300;
+const VOTE_SAVED_FEEDBACK_BUDGET_MS = 2200;
 
 async function createEventAndOpen(page: import('@playwright/test').Page, title: string): Promise<string> {
   await page.getByLabel('Title').fill(title);
@@ -72,9 +73,13 @@ test.describe('Performance smoke', () => {
 
       const voteStart = Date.now();
       await voteTarget.click();
+      await expect(participant.page.getByText('Saving changes...')).toBeVisible();
+      const voteSavingFeedbackMs = Date.now() - voteStart;
+      expect(voteSavingFeedbackMs).toBeLessThan(VOTE_SAVING_FEEDBACK_BUDGET_MS);
+
       await expect(participant.page.getByText('Your vote saved')).toBeVisible();
-      const voteFeedbackMs = Date.now() - voteStart;
-      expect(voteFeedbackMs).toBeLessThan(VOTE_FEEDBACK_BUDGET_MS);
+      const voteSavedFeedbackMs = Date.now() - voteStart;
+      expect(voteSavedFeedbackMs).toBeLessThan(VOTE_SAVED_FEEDBACK_BUDGET_MS);
     } finally {
       await organizer.context.close().catch(() => undefined);
       await participant.context.close().catch(() => undefined);

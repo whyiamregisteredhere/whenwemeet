@@ -87,6 +87,10 @@ const mockedTrackEvent = vi.mocked(trackEvent);
 
 const SLOT_START = '2026-01-12T09:00:00Z';
 const SLOT_END = '2026-01-12T09:30:00Z';
+const SLOT_START_2 = '2026-01-12T09:30:00Z';
+const SLOT_END_2 = '2026-01-12T10:00:00Z';
+const SLOT_START_3 = '2026-01-12T10:00:00Z';
+const SLOT_END_3 = '2026-01-12T10:30:00Z';
 
 function clearCookies() {
   const cookies = document.cookie ? document.cookie.split(';') : [];
@@ -97,6 +101,41 @@ function clearCookies() {
     }
     document.cookie = `${name}=; Max-Age=0; Path=/`;
   }
+}
+
+function makeThreeEventSlots(): EventView['event_slots'] {
+  return [
+    {
+      slot_start_utc: SLOT_START,
+      slot_end_utc: SLOT_END,
+      day_key: '2026-01-12',
+      day_label: 'Mon 2026-01-12',
+      day_sort: 0,
+      time_key: '09:00',
+      time_label: '09:00',
+      time_sort: 540
+    },
+    {
+      slot_start_utc: SLOT_START_2,
+      slot_end_utc: SLOT_END_2,
+      day_key: '2026-01-12',
+      day_label: 'Mon 2026-01-12',
+      day_sort: 0,
+      time_key: '09:30',
+      time_label: '09:30',
+      time_sort: 570
+    },
+    {
+      slot_start_utc: SLOT_START_3,
+      slot_end_utc: SLOT_END_3,
+      day_key: '2026-01-12',
+      day_label: 'Mon 2026-01-12',
+      day_sort: 0,
+      time_key: '10:00',
+      time_label: '10:00',
+      time_sort: 600
+    }
+  ];
 }
 
 function makeEventView(params?: {
@@ -1220,7 +1259,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
       expect.objectContaining({
         timezone: 'UTC',
         slot_start_utc: [SLOT_START]
-      })
+      }),
+      undefined
     );
 
     MockEventSource.instances[0]?.emit('event_updated');
@@ -1286,7 +1326,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
       expect.objectContaining({
         slot_start_utc: [],
         cannot_make_slot_start_utc: [SLOT_START]
-      })
+      }),
+      undefined
     );
   });
 
@@ -1343,7 +1384,116 @@ describe('EventPage multi-user + multitasking behavior', () => {
         slot_start_utc: [],
         if_needed_slot_start_utc: [SLOT_START],
         cannot_make_slot_start_utc: []
+      }),
+      undefined
+    );
+  });
+
+  it('batches rapid desktop vote changes into one save after 1 second idle', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        participantCount: 2,
+        participantID: 'p1',
+        eventSlots: makeThreeEventSlots()
       })
+    );
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 3,
+      heatmap: makeThreeEventSlots().map((slot) => ({
+        slot_start_utc: slot.slot_start_utc,
+        slot_end_utc: slot.slot_end_utc,
+        count: 1,
+        available_count: 1,
+        if_needed_count: 0,
+        cannot_make_count: 0
+      }))
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const slotButtons = screen
+      .getAllByRole('button')
+      .filter((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    expect(slotButtons.length).toBeGreaterThanOrEqual(3);
+
+    await user.click(slotButtons[0]!);
+    await user.click(slotButtons[1]!);
+    await user.click(slotButtons[2]!);
+
+    expect(screen.getByText('Saving changes...')).toBeVisible();
+    await new Promise((resolve) => window.setTimeout(resolve, 800));
+    expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
+
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1800 });
+    expect(mockedReplaceAvailability).toHaveBeenCalledWith(
+      'abc',
+      'p1',
+      expect.objectContaining({
+        slot_start_utc: [SLOT_START, SLOT_START_2, SLOT_START_3]
+      }),
+      undefined
+    );
+    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+  });
+
+  it('flushes a pending vote save immediately when the tab becomes hidden', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+
+    mockedGetEvent.mockResolvedValue(makeEventView({ participantCount: 2, participantID: 'p1' }));
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 1,
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 1,
+          available_count: 1,
+          if_needed_count: 0,
+          cannot_make_count: 0
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+
+    await user.click(slotButton);
+    expect(screen.getByText('Saving changes...')).toBeVisible();
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden'
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 500 });
+    expect(mockedReplaceAvailability).toHaveBeenCalledWith(
+      'abc',
+      'p1',
+      expect.objectContaining({
+        slot_start_utc: [SLOT_START]
+      }),
+      expect.objectContaining({ keepalive: true })
     );
   });
 

@@ -71,6 +71,33 @@ async function createTwoSlotEvent(page: Page, title: string): Promise<{ slug: st
   };
 }
 
+async function createThreeSlotEvent(page: Page, title: string): Promise<{ slug: string; eventUrl: string }> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  const pickSpecificTimesButton = page.getByRole('button', { name: 'Pick specific times instead' });
+  if (await pickSpecificTimesButton.count()) {
+    await pickSpecificTimesButton.click();
+  }
+  await expect(page.locator('button[title^="Start slot"]').first()).toBeVisible();
+  const firstSlot = await voteButtonByIndex(page, 0);
+  await firstSlot.click();
+  const secondSlot = await voteButtonByIndex(page, 1);
+  await secondSlot.click();
+  const thirdSlot = await voteButtonByIndex(page, 2);
+  await thirdSlot.click();
+  const createResponsePromise = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
+  );
+  await page.getByRole('button', { name: 'Create event' }).click();
+  const response = await createResponsePromise;
+  expect(response.status()).toBe(201);
+  const payload = (await response.json()) as { slug: string };
+  return {
+    slug: payload.slug,
+    eventUrl: await page.evaluate((eventSlug) => `${window.location.origin}/e/${eventSlug}`, payload.slug)
+  };
+}
+
 async function voteButtonByIndex(page: Page, index = 0) {
   const createButtons = page.locator('button[title^="Start slot"]');
   const createButtonCount = await createButtons.count();
@@ -290,6 +317,99 @@ test.describe('Real behavior smoke', () => {
         await restarted.context.close().catch(() => undefined);
       }
     } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('desktop rapid multi-slot clicking batches into one save after the final pause', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api);
+    const participant = await createSession(browser, api, { timezoneId: 'America/Toronto' });
+    let availabilityWrites = 0;
+
+    participant.page.on('request', (request) => {
+      if (
+        request.method() === 'PUT' &&
+        /\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(new URL(request.url()).pathname)
+      ) {
+        availabilityWrites += 1;
+      }
+    });
+
+    try {
+      const created = await createThreeSlotEvent(organizer.page, 'Desktop rapid vote batching');
+      await participant.page.goto(created.eventUrl);
+      await participant.page.getByPlaceholder('Your name').fill('Desktop batch voter');
+
+      const firstSlot = await voteButtonByIndex(participant.page, 0);
+      await firstSlot.click();
+      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      expect(availabilityWrites).toBe(1);
+
+      const secondSlot = await voteButtonByIndex(participant.page, 1);
+      const thirdSlot = await voteButtonByIndex(participant.page, 2);
+      await secondSlot.click();
+      await thirdSlot.click();
+      await firstSlot.click();
+
+      await expect(participant.page.getByText('Saving changes...')).toBeVisible();
+      await participant.page.waitForTimeout(800);
+      expect(availabilityWrites).toBe(1);
+
+      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 2500 });
+      await expect.poll(() => availabilityWrites).toBe(2);
+    } finally {
+      await participant.context.close().catch(() => undefined);
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('mobile rapid multi-slot clicking batches into one save after the final pause', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api);
+    const participant = await createSession(browser, api, {
+      timezoneId: 'America/Toronto',
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true
+    });
+    let availabilityWrites = 0;
+
+    participant.page.on('request', (request) => {
+      if (
+        request.method() === 'PUT' &&
+        /\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(new URL(request.url()).pathname)
+      ) {
+        availabilityWrites += 1;
+      }
+    });
+
+    try {
+      const created = await createThreeSlotEvent(organizer.page, 'Mobile rapid vote batching');
+      await participant.page.goto(created.eventUrl);
+      await expect(participant.page.getByTestId('availability-grid-surface')).toBeVisible();
+      await participant.page.getByPlaceholder('Your name').fill('Mobile batch voter');
+
+      const firstSlot = participant.page.getByRole('button', { name: /04:00/ }).first();
+      await expect(firstSlot).toBeVisible();
+      await firstSlot.click();
+      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      expect(availabilityWrites).toBe(1);
+
+      const secondSlot = participant.page.getByRole('button', { name: /04:30/ }).first();
+      const thirdSlot = participant.page.getByRole('button', { name: /05:00/ }).first();
+      await secondSlot.click();
+      await thirdSlot.click();
+      await firstSlot.click();
+
+      await expect(participant.page.getByText('Saving changes...')).toBeVisible();
+      await participant.page.waitForTimeout(800);
+      expect(availabilityWrites).toBe(1);
+
+      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 2500 });
+      await expect.poll(() => availabilityWrites).toBe(2);
+    } finally {
+      await participant.context.close().catch(() => undefined);
       await organizer.context.close().catch(() => undefined);
     }
   });
