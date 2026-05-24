@@ -246,7 +246,9 @@ describe('CreateEventPage UI behavior', () => {
 
   it('marks the heavy create-grid panel with deferred rendering hints on mobile', async () => {
     stubMatchMediaByQuery((query) => query.includes('max-width: 768px'));
+    const user = userEvent.setup();
     renderCreatePage();
+    await user.click(screen.getByRole('button', { name: 'Pick specific times instead' }));
     expect(await screen.findByTestId('proposed-slots-grid-panel')).toHaveClass('defer-render');
   });
 
@@ -1019,12 +1021,13 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByText('Tip: rotate your phone to landscape for a wider scheduling grid.')).not.toBeInTheDocument();
   });
 
-  it('shows advanced settings below the always-visible mobile grid', async () => {
+  it('shows advanced settings while keeping mobile any-time create available', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
 
-    expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-any-time-summary-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('proposed-slots-grid-panel')).not.toBeInTheDocument();
     await openMoreOptions(user);
     expect(screen.getByLabelText('Custom event URL')).toBeInTheDocument();
   });
@@ -1074,22 +1077,35 @@ describe('CreateEventPage UI behavior', () => {
     expect(lastCreateEventPayload?.recurring_weekdays).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it('keeps the advanced grid visible on mobile after opening advanced settings', async () => {
+  it('lets mobile organizers expand into specific-time editing when needed', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
     await switchPlanningMode(user, 'Advanced');
+    await user.click(screen.getByRole('button', { name: 'Pick specific times instead' }));
     expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
     expect(screen.getByLabelText('Grid granularity')).toBeInTheDocument();
   });
 
-  it('keeps the mobile grid visible for recurring events too', async () => {
+  it('keeps recurring mobile flow on the any-time summary until specific times are requested', async () => {
     stubMatchMedia(true);
     const user = userEvent.setup();
     renderCreatePage();
     await user.click(screen.getByRole('button', { name: 'Recurring' }));
-    expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-any-time-summary-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('proposed-slots-grid-panel')).not.toBeInTheDocument();
     expect(screen.getByText('Pick the weekdays voters should see.')).toBeInTheDocument();
+  });
+
+  it('opens the specific-time grid on mobile after explicit request', async () => {
+    stubMatchMedia(true);
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    await user.click(screen.getByRole('button', { name: 'Pick specific times instead' }));
+
+    expect(screen.getByTestId('proposed-slots-grid-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('mobile-any-time-summary-card')).not.toBeInTheDocument();
   });
 
   it('prevents selecting past dates for one-time events', async () => {

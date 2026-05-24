@@ -80,6 +80,11 @@ type CreateEventPayload = {
   allow_if_needed?: boolean;
   anonymous_mode?: boolean;
   access_passcode?: string;
+  any_time?: boolean;
+  one_time_dates?: string[];
+  recurring_weekdays?: number[];
+  daily_start_time?: string;
+  daily_end_time?: string;
   proposed_slots?: Array<{
     date?: string;
     weekday?: number;
@@ -313,6 +318,36 @@ function toSeedSlots(payload: CreateEventPayload): SeedSlot[] {
     }
     return a.date.localeCompare(b.date);
   });
+}
+
+function buildAnyTimeSeedSlots(payload: CreateEventPayload): SeedSlot[] {
+  const type = payload.event_type === 'recurring' ? 'recurring' : 'one_time';
+  const durationMinutes = normalizeDurationMinutes(payload.slot_duration_minutes);
+  const startMinutes = parseTimeToMinutes(payload.daily_start_time || '09:00');
+  const endMinutes = parseTimeToMinutes(payload.daily_end_time || '17:00');
+  if (endMinutes - startMinutes < durationMinutes) {
+    return [];
+  }
+
+  const dates =
+    type === 'one_time'
+      ? (Array.isArray(payload.one_time_dates) ? payload.one_time_dates.filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value)) : [])
+      : (Array.isArray(payload.recurring_weekdays)
+          ? payload.recurring_weekdays
+              .filter((value) => Number.isInteger(value))
+              .map((value) => weekdayToSeedDate(value))
+          : []);
+
+  const slots: SeedSlot[] = [];
+  for (const date of dates) {
+    for (let current = startMinutes; current + durationMinutes <= endMinutes; current += durationMinutes) {
+      slots.push({
+        date,
+        time: formatMinutes(current)
+      });
+    }
+  }
+  return slots;
 }
 
 function extractSlugFromPath(pathname: string): string | null {
@@ -633,7 +668,7 @@ export class MockApiServer {
 
   private async handleCreateEvent(route: Route): Promise<void> {
     const payload = this.parseJson<CreateEventPayload>(route);
-    const slots = toSeedSlots(payload);
+    const slots = payload.any_time ? buildAnyTimeSeedSlots(payload) : toSeedSlots(payload);
     if (slots.length === 0) {
       await this.error(route, 400, 'At least one proposed slot is required');
       return;

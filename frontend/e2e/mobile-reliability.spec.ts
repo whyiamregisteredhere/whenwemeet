@@ -66,6 +66,7 @@ test.describe('Mobile reliability coverage', () => {
     try {
       await session.page.goto('/');
       await session.page.getByLabel('Title').fill('Touch scroll should not paint');
+      await session.page.getByRole('button', { name: 'Pick specific times instead' }).click();
 
       const gridPanel = session.page.getByTestId('proposed-slots-grid-panel');
       await expect(gridPanel).toBeVisible();

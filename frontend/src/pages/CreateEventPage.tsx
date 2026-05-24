@@ -338,6 +338,7 @@ export function CreateEventPage() {
   const highlightDayTimerRef = useRef<number | null>(null);
   const [recurringWeekdays, setRecurringWeekdays] = useState<number[]>([...DEFAULT_RECURRING_WEEKDAYS]);
   const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
+  const [mobileSpecificTimesExpanded, setMobileSpecificTimesExpanded] = useState(false);
   const [slotPickerRevision, setSlotPickerRevision] = useState(0);
   const [customSlugInput, setCustomSlugInput] = useState('');
   const [accessPasscodeInput, setAccessPasscodeInput] = useState('');
@@ -602,6 +603,13 @@ export function CreateEventPage() {
       .sort((a, b) => (weekdayOrder.get(a) ?? 0) - (weekdayOrder.get(b) ?? 0))
       .map((weekday) => ({ key: String(weekday), label: weekdayLabel(weekday) }));
   }, [eventType, locale, oneTimeDays, recurringWeekdays, weekdayOrder]);
+  const isImplicitAnyTime = selectedSlots.size === 0;
+  const shouldShowCollapsedMobileAnyTimeCard =
+    isMobileWizard &&
+    !mobileSpecificTimesExpanded &&
+    !allDayDuration &&
+    isImplicitAnyTime &&
+    dayColumns.length > 0;
 
   const slotDurationHours = Math.floor(slotDurationMinutes / 60);
   const slotDurationRemainder = slotDurationMinutes % 60;
@@ -661,6 +669,12 @@ export function CreateEventPage() {
     const next = new Set(dayColumns.map((day) => `${day.key}${SLOT_KEY_SEP}${slotRangeStart}`));
     setSelectedSlots((previous) => (areSlotSetsEqual(previous, next) ? previous : next));
   }, [allDayDuration, dayColumns, slotRangeStart]);
+
+  useEffect(() => {
+    if (selectedSlots.size > 0) {
+      setMobileSpecificTimesExpanded(true);
+    }
+  }, [selectedSlots.size]);
 
   useEffect(() => {
     if (templates.length === 0) {
@@ -2205,7 +2219,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               >
                 <div>
                   <p className="mb-1 text-sm font-semibold text-ink">{pick('Time options', 'Часові опції')}</p>
-                  {selectedSlots.size === 0 && (
+                  {selectedSlots.size === 0 && !shouldShowCollapsedMobileAnyTimeCard && (
                     <p className="mb-2 text-xs font-semibold text-ink">
                       {pick(
                         'Optional: pick specific slots below, or leave blank to allow any time in the range. Adjust start/end in Advanced.',
@@ -2237,9 +2251,40 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       )}
                     </p>
                   )}
+                  {shouldShowCollapsedMobileAnyTimeCard && (
+                    <section
+                      data-testid="mobile-any-time-summary-card"
+                      className="grid gap-2 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+                    >
+                      <div className="grid gap-1">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                          {pick('Any time in range', 'Будь-який час у діапазоні')}
+                        </p>
+                        <p className="text-sm font-semibold text-ink">
+                          {pick(
+                            'Create now to let people choose any start time in this window.',
+                            'Створіть зараз, щоб дозволити учасникам обирати будь-який старт у цьому вікні.'
+                          )}
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          {pick(
+                            `Current window: ${slotRangeStart} to ${slotRangeEnd}. Open specific times only if you want to limit the choices.`,
+                            `Поточне вікно: ${slotRangeStart} до ${slotRangeEnd}. Відкрийте конкретні часи лише якщо хочете обмежити вибір.`
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMobileSpecificTimesExpanded(true)}
+                        className="touch-target inline-flex min-h-[44px] items-center justify-center rounded-xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-ink"
+                      >
+                        {pick('Pick specific times instead', 'Натомість вибрати конкретні часи')}
+                      </button>
+                    </section>
+                  )}
                   {showAdvancedAvailabilityEditor && (
                     <div className={availabilityEditorLayoutClass}>
-                      {shouldDeferAvailabilityGrid ? (
+                      {shouldShowCollapsedMobileAnyTimeCard ? null : shouldDeferAvailabilityGrid ? (
                         <DeferredMount
                           testId="proposed-slots-grid-panel"
                           className={`defer-render ${
