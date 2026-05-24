@@ -37,34 +37,34 @@ function SimpleNav() {
 
 function ProofGrid() {
   return (
-    <div className="rounded-[28px] border border-slate-200 bg-white p-4 shadow-[0_18px_40px_rgba(20,32,25,0.06)] sm:p-5">
-      <div className="grid grid-cols-[72px_repeat(3,minmax(0,1fr))] gap-2 text-xs text-slate-600">
+    <div className="surface-card rounded-[28px] p-4 sm:p-5">
+      <div className="grid grid-cols-[72px_repeat(3,minmax(0,1fr))] gap-2 text-xs text-muted-ui">
         <div />
         <div className="rounded-lg bg-canvas px-2 py-2 text-center font-semibold text-ink">Mon</div>
         <div className="rounded-lg bg-canvas px-2 py-2 text-center font-semibold text-ink">Wed</div>
         <div className="rounded-lg bg-canvas px-2 py-2 text-center font-semibold text-ink">Sat</div>
 
-        <div className="flex items-center text-slate-500">18:00</div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">2 free</div>
-        <div className="rounded-lg border border-emerald-300 bg-emerald-300 px-2 py-3 text-center font-semibold text-emerald-950">4 free</div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">2 free</div>
+        <div className="text-subtle-ui flex items-center">18:00</div>
+        <div className="proof-slot-light rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold">2 free</div>
+        <div className="proof-slot-medium rounded-lg border border-emerald-300 bg-emerald-300 px-2 py-3 text-center font-semibold">4 free</div>
+        <div className="proof-slot-light rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold">2 free</div>
 
-        <div className="flex items-center text-slate-500">18:30</div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-3 text-center font-semibold text-slate-500">1 free</div>
-        <div className="rounded-lg border border-emerald-400 bg-emerald-500 px-2 py-3 text-center font-semibold text-white">5 free</div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">3 free</div>
+        <div className="text-subtle-ui flex items-center">18:30</div>
+        <div className="proof-slot-low rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-3 text-center font-semibold">1 free</div>
+        <div className="proof-slot-strong rounded-lg border border-emerald-400 bg-emerald-500 px-2 py-3 text-center font-semibold">5 free</div>
+        <div className="proof-slot-light rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold">3 free</div>
 
-        <div className="flex items-center text-slate-500">19:00</div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold text-emerald-900">2 free</div>
-        <div className="rounded-lg border border-emerald-300 bg-emerald-300 px-2 py-3 text-center font-semibold text-emerald-950">4 free</div>
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-3 text-center font-semibold text-slate-500">1 free</div>
+        <div className="text-subtle-ui flex items-center">19:00</div>
+        <div className="proof-slot-light rounded-lg border border-emerald-200 bg-emerald-100 px-2 py-3 text-center font-semibold">2 free</div>
+        <div className="proof-slot-medium rounded-lg border border-emerald-300 bg-emerald-300 px-2 py-3 text-center font-semibold">4 free</div>
+        <div className="proof-slot-low rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-3 text-center font-semibold">1 free</div>
       </div>
-      <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
-        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1">
+      <div className="text-muted-ui mt-4 flex flex-wrap gap-2 text-xs">
+        <span className="button-secondary-ui inline-flex items-center gap-2 rounded-full px-3 py-1">
           <span className="h-3 w-3 rounded-sm bg-emerald-100" />
           Lighter = fewer people
         </span>
-        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1">
+        <span className="button-secondary-ui inline-flex items-center gap-2 rounded-full px-3 py-1">
           <span className="h-3 w-3 rounded-sm bg-emerald-500" />
           Darker = more people
         </span>

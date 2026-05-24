@@ -143,6 +143,29 @@ body {
     color: var(--color-ink);
     border: 1px solid var(--color-border);
   }
+
+  .proof-slot-low,
+  .proof-slot-light,
+  .proof-slot-medium {
+    color: #0f172a;
+  }
+
+  .proof-slot-strong {
+    color: #f8fafc;
+  }
+}
+
+html.dark .proof-slot-light,
+html.dark .proof-slot-medium {
+  color: #020617 !important;
+}
+
+html.dark .proof-slot-low {
+  color: #e5edf6 !important;
+}
+
+html.dark .proof-slot-strong {
+  color: #f8fafc !important;
 }
 
 @layer components {

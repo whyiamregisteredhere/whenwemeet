@@ -135,6 +135,10 @@ test.describe('Theme readability', () => {
         await setTheme(session.page, mode);
         await expectReadable(session.page.getByRole('heading', { name: 'The fastest way to find a group time' }));
         await expectReadable(session.page.getByRole('link', { name: 'Create event' }).first());
+        await expectReadable(session.page.getByRole('heading', { name: 'A clear answer, not just a grid' }));
+        await expectReadable(session.page.getByText('2 free').first(), 3.5);
+        await expectReadable(session.page.getByText('4 free').first(), 4.5);
+        await expectReadable(session.page.getByText('1 free').first(), 3.5);
       }
     } finally {
       await session.context.close().catch(() => undefined);
