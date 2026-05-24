@@ -1995,7 +1995,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         )}
 
         {!created && (
-          <section className="rounded-[26px] border border-slate-200 bg-white p-3 shadow-[0_18px_40px_rgba(20,32,25,0.06)] sm:p-4">
+          <section className="surface-card rounded-[26px] p-3 sm:p-4">
             <h2 className="sr-only">{pick('Create event', 'Створити подію')}</h2>
             <form
               id="create-event-form"
@@ -2013,7 +2013,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       {pick('Start here: choose one-time or recurring.', 'Почніть тут: оберіть одноразову або повторювану.')}
                     </p>
                   )}
-                  <p className="text-xs text-slate-500">
+                  <p className="text-subtle-ui text-xs">
                     {pick('Title is optional.', 'Назва необовʼязкова.')}
                   </p>
                   <div
@@ -2025,12 +2025,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <input
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        className="h-11 rounded-xl border border-slate-300 bg-white px-3 outline-none focus:border-accent"
+                        className="button-secondary-ui h-11 rounded-xl px-3 outline-none focus:border-accent"
                         placeholder={pick('Team sync', 'Командна синхронізація')}
                       />
                     </label>
                     <div className="grid gap-2">
-                      <div className="flex items-center justify-between text-2xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                      <div className="text-subtle-ui flex items-center justify-between text-2xs font-semibold uppercase tracking-[0.12em]">
                         <span>{pick('Event type', 'Тип події')}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -2170,16 +2170,16 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   {eventType === 'recurring' && (
                     <section
                       data-testid="recurring-weekday-main-group"
-                      className="grid gap-2 rounded-2xl border border-slate-200 bg-canvas/40 p-3"
+                      className="surface-muted grid gap-2 rounded-2xl p-3"
                     >
                       <div className="grid gap-1">
-                        <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                        <p className="text-subtle-ui text-2xs font-semibold uppercase tracking-[0.12em]">
                           {pick('Days', 'Дні')}
                         </p>
                         <p className="text-sm font-medium text-ink">
                           {pick('Pick the weekdays voters should see.', 'Оберіть дні тижня, які бачитимуть учасники.')}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-subtle-ui text-xs">
                           {pick('Selected days appear in the grid below.', 'Вибрані дні з’являються в сітці нижче.')}
                         </p>
                       </div>
@@ -2254,10 +2254,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   {shouldShowCollapsedMobileAnyTimeCard && (
                     <section
                       data-testid="mobile-any-time-summary-card"
-                      className="grid gap-2 rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+                      className="surface-card grid gap-2 rounded-2xl p-3"
                     >
                       <div className="grid gap-1">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                        <p className="text-muted-ui text-xs font-semibold uppercase tracking-wide">
                           {pick('Any time in range', 'Будь-який час у діапазоні')}
                         </p>
                         <p className="text-sm font-semibold text-ink">
@@ -2266,7 +2266,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                             'Створіть зараз, щоб дозволити учасникам обирати будь-який старт у цьому вікні.'
                           )}
                         </p>
-                        <p className="text-xs text-slate-600">
+                        <p className="text-muted-ui text-xs">
                           {pick(
                             `Current window: ${slotRangeStart} to ${slotRangeEnd}. Open specific times only if you want to limit the choices.`,
                             `Поточне вікно: ${slotRangeStart} до ${slotRangeEnd}. Відкрийте конкретні часи лише якщо хочете обмежити вибір.`
@@ -2276,7 +2276,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <button
                         type="button"
                         onClick={() => setMobileSpecificTimesExpanded(true)}
-                        className="touch-target inline-flex min-h-[44px] items-center justify-center rounded-xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-ink"
+                        className="button-secondary-ui touch-target inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-semibold"
                       >
                         {pick('Pick specific times instead', 'Натомість вибрати конкретні часи')}
                       </button>
@@ -2289,20 +2289,20 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           testId="proposed-slots-grid-panel"
                           className={`defer-render ${
                             isMobileWizard
-                              ? 'overflow-auto rounded-2xl border border-slate-200 bg-white p-2 sm:p-3 max-h-[70vh]'
-                              : 'overflow-auto rounded-2xl border border-slate-200 bg-white p-2 sm:p-3 max-h-[70vh] xl:col-start-1 xl:row-start-1'
+                              ? 'surface-card overflow-auto rounded-2xl p-2 sm:p-3 max-h-[70vh]'
+                              : 'surface-card overflow-auto rounded-2xl p-2 sm:p-3 max-h-[70vh] xl:col-start-1 xl:row-start-1'
                           }`}
                           rootMargin="460px 0px"
                           minHeight={gridPlaceholderHeight}
                           placeholder={
-                            <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-slate-600">
+                            <div className="surface-card text-muted-ui flex min-h-[360px] items-center justify-center rounded-xl text-xs">
                               {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
                             </div>
                           }
                         >
                           <Suspense
                             fallback={
-                              <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-slate-600">
+                              <div className="surface-card text-muted-ui flex min-h-[360px] items-center justify-center rounded-xl text-xs">
                                 {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
                               </div>
                             }
@@ -2326,7 +2326,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       ) : (
                         <Suspense
                           fallback={
-                            <div className="flex min-h-[360px] items-center justify-center rounded-xl border border-slate-200 bg-white text-xs text-slate-600">
+                            <div className="surface-card text-muted-ui flex min-h-[360px] items-center justify-center rounded-xl text-xs">
                               {pick('Loading availability grid...', 'Завантаження сітки доступності...')}
                             </div>
                           }
@@ -2350,7 +2350,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         </Suspense>
                       )}
                       {!isWorkspaceDesktop && (
-                        <p className={`mt-2 text-xs text-slate-500 ${isMobileWizard ? '' : 'xl:col-start-1'}`}>
+                        <p className={`text-subtle-ui mt-2 text-xs ${isMobileWizard ? '' : 'xl:col-start-1'}`}>
                           {pick(
                             'Long grid? Scroll inside this panel to review times faster.',
                             'Дуже довга сітка? Прокручуйте всередині цієї панелі, щоб швидше переглядати часи.'
@@ -2365,17 +2365,17 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             {advancedSettingsPanel}
 
             {!isMobileWizard && error && (
-              <p ref={errorRef} className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              <p ref={errorRef} className="surface-danger rounded-lg px-3 py-2 text-sm">
                 {error}
               </p>
             )}
 
             {!isMobileWizard && (
               <div
-                className="safe-sticky-actions sticky bottom-3 z-20 mt-1 w-auto min-w-0 rounded-2xl border border-slate-200 bg-white/96 p-2 shadow-[0_10px_24px_rgba(20,32,25,0.08)] backdrop-blur"
+                className="safe-sticky-actions surface-card sticky bottom-3 z-20 mt-1 w-auto min-w-0 rounded-2xl p-2 backdrop-blur"
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-slate-600">
+                  <div className="text-muted-ui flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
                     <span>
                       {pick('Times selected', 'Вибрані часи')}: <span className="font-semibold text-ink">{selectedSlots.size}</span>
                     </span>
@@ -2407,7 +2407,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   aria-modal="true"
                   aria-labelledby="template-sheet-title"
                   tabIndex={-1}
-                  className="safe-bottom-sheet fixed inset-x-0 bottom-0 z-50 max-h-[78vh] overflow-auto rounded-t-2xl border border-slate-200 bg-white p-4 shadow-panel"
+                  className="safe-bottom-sheet surface-card fixed inset-x-0 bottom-0 z-50 max-h-[78vh] overflow-auto rounded-t-2xl p-4"
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <p id="template-sheet-title" className="text-sm font-semibold text-ink">

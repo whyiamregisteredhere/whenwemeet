@@ -33,7 +33,7 @@ export function FinalAnswerSummaryCard({
   outlookAddCalendarURL,
 }: FinalAnswerSummaryCardProps) {
   return (
-    <div data-testid="final-answer-card" className="rounded-3xl border border-emerald-200 bg-white px-5 py-5 text-sm text-ink shadow-panel">
+    <div data-testid="final-answer-card" className="surface-card rounded-3xl px-5 py-5 text-sm text-ink">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
         {pick('Final answer', 'Остаточна відповідь')}
       </p>
@@ -41,24 +41,24 @@ export function FinalAnswerSummaryCard({
         <div className="mt-3 space-y-3">
           <p className="max-w-[22ch] text-[28px] font-semibold leading-[1.05] tracking-[-0.03em] text-ink">{finalSlotLabels[0]}</p>
           {finalSlotLabels.length > 1 && (
-            <div className="space-y-1 rounded-2xl border border-emerald-100 bg-canvas/50 p-3">
-              <p className="text-2xs font-semibold uppercase tracking-wide text-slate-600">
+            <div className="surface-muted space-y-1 rounded-2xl p-3">
+              <p className="text-muted-ui text-2xs font-semibold uppercase tracking-wide">
                 {pick('Also locked', 'Також зафіксовано')}
               </p>
               {finalSlotLabels.slice(1).map((label) => (
-                <p key={label} className="text-sm text-slate-700">
+                <p key={label} className="text-sm text-ink">
                   {label}
                 </p>
               ))}
             </div>
           )}
-          <div className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3 text-xs text-slate-700">
+          <div className="surface-muted rounded-2xl p-3 text-xs text-ink">
             <p>{pick('Shown in your selected timezone.', 'Показано у вибраному часовому поясі.')} {participantTimezone}</p>
             <p className="mt-1">{pick('Voting is closed. This is the single answer to send back to the group.', 'Голосування завершено. Це єдина відповідь, яку потрібно надіслати групі.')}</p>
           </div>
         </div>
       ) : (
-        <div className="mt-3 rounded-2xl border border-slate-200 bg-canvas/40 p-3 text-slate-700">
+        <div className="surface-muted mt-3 rounded-2xl p-3 text-ink">
           <p className="font-semibold">{pick('Event finalized', 'Подію завершено')}</p>
           <p className="mt-1">{pick('No final slot was selected.', 'Фінальний слот не був обраний.')}</p>
         </div>
@@ -72,7 +72,7 @@ export function FinalAnswerSummaryCard({
                 trackEvent('ics_downloaded', { event_slug: slug });
                 trackEvent('calendar_add_clicked', { poll_id: slug, provider: 'ics', surface: 'participant_locked_card' });
               }}
-              className="touch-target inline-flex items-center rounded-xl border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
+              className="button-secondary-ui touch-target inline-flex items-center rounded-xl px-3 text-xs font-semibold"
             >
               {pick('Download ICS', 'Завантажити ICS')}
             </a>
@@ -82,7 +82,7 @@ export function FinalAnswerSummaryCard({
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => trackEvent('calendar_add_clicked', { poll_id: slug, provider: 'google', surface: 'participant_locked_card' })}
-                className="touch-target inline-flex items-center rounded-xl border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
+                className="button-secondary-ui touch-target inline-flex items-center rounded-xl px-3 text-xs font-semibold"
               >
                 {pick('Add to Google', 'Додати в Google')}
               </a>
@@ -93,13 +93,13 @@ export function FinalAnswerSummaryCard({
                 target="_blank"
                 rel="noreferrer"
                 onClick={() => trackEvent('calendar_add_clicked', { poll_id: slug, provider: 'outlook', surface: 'participant_locked_card' })}
-                className="touch-target inline-flex items-center rounded-xl border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink"
+                className="button-secondary-ui touch-target inline-flex items-center rounded-xl px-3 text-xs font-semibold"
               >
                 {pick('Add to Outlook', 'Додати в Outlook')}
               </a>
             )}
           </div>
-          <p className="mt-2 text-xs text-slate-600">
+          <p className="text-muted-ui mt-2 text-xs">
             {pick(
               'Download ICS or add this finalized time directly to Google Calendar / Outlook.',
               'Завантажте ICS або додайте цей фінальний час прямо в Google Calendar / Outlook.'
@@ -150,10 +150,10 @@ export function EventPageHeader({
 }: EventPageHeaderProps) {
   return (
     <header
-      className={`rounded-2xl border border-emerald-100 bg-white shadow-panel ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}
+      className={`surface-card rounded-2xl ${isParticipantView ? 'p-3' : 'p-3 sm:p-4'}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs font-semibold uppercase tracking-[0.1em] text-slate-500">
-        <Link to="/" className="no-underline text-slate-500">
+      <div className="text-muted-ui flex flex-wrap items-center justify-between gap-2 text-2xs font-semibold uppercase tracking-[0.1em]">
+        <Link to="/" className="no-underline text-inherit">
           whenwemeet.io
         </Link>
         <Link to="/why-whenwemeet" className="text-ink underline">
@@ -171,7 +171,7 @@ export function EventPageHeader({
           >
             {votingOpen ? pick('Voting open', 'Голосування відкрите') : pick('Time selected', 'Час обрано')}
           </span>
-          <p className="truncate text-xs font-medium text-slate-600">
+          <p className="text-muted-ui truncate text-xs font-medium">
             {votingOpen
               ? liveTransport === 'sse'
                 ? pick('Live updates instantly.', 'Оновлення наживо миттєво.')
@@ -204,12 +204,12 @@ export function EventPageHeader({
             </h1>
             <div className="mt-1 flex flex-wrap gap-2 text-2xs font-medium text-slate-700">
               {isOrganizerView && !isOrganizerDesktopLayout && (
-                <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2.5 py-1">
+                <span className="surface-muted rounded-full px-2.5 py-1">
                   {pick('Event timezone', 'Часовий пояс події')}: {eventTimezone}
                 </span>
               )}
               {showEventLengthInHeader && (
-                <span className="rounded-full border border-emerald-100 bg-canvas/60 px-2.5 py-1">
+                <span className="surface-muted rounded-full px-2.5 py-1">
                   {pick('Event length', 'Тривалість події')}: {eventLengthText}
                 </span>
               )}
@@ -217,7 +217,7 @@ export function EventPageHeader({
           </div>
         </div>
       </div>
-      {error && <p className="relative mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      {error && <p className="surface-danger relative mt-3 rounded-lg px-3 py-2 text-sm">{error}</p>}
     </header>
   );
 }

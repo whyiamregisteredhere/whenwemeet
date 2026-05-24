@@ -141,21 +141,21 @@ export function FeedbackDialog({
         aria-modal="true"
         aria-label={pick('Send feedback', 'Надіслати відгук')}
         tabIndex={-1}
-        className="safe-bottom-sheet fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border border-emerald-100 bg-white p-4 shadow-panel sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[460px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
+        className="safe-bottom-sheet surface-card fixed inset-x-0 bottom-0 z-50 rounded-t-2xl p-4 sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[460px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
       >
         <div className="mb-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-base font-semibold text-ink">{pick('Send feedback', 'Надіслати відгук')}</p>
-            <p className="mt-1 text-xs text-slate-600">{pick('Anything confusing or missing?', 'Щось було незрозуміло або бракує?')}</p>
+            <p className="text-muted-ui mt-1 text-xs">{pick('Anything confusing or missing?', 'Щось було незрозуміло або бракує?')}</p>
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} className="touch-target rounded-md px-2 py-1 text-xs text-slate-600">
+          <button ref={closeRef} type="button" onClick={onClose} className="touch-target text-muted-ui rounded-md px-2 py-1 text-xs">
             {pick('Close', 'Закрити')}
           </button>
         </div>
 
         <form className="grid gap-3" onSubmit={onSubmit}>
           <fieldset className="grid gap-2">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('How did it feel?', 'Як це відчувалося?')}</legend>
+            <legend className="text-muted-ui text-xs font-semibold uppercase tracking-wide">{pick('How did it feel?', 'Як це відчувалося?')}</legend>
             <div className="grid grid-cols-3 gap-2">
               {SENTIMENT_OPTIONS.map((option) => (
                 <button
@@ -163,7 +163,7 @@ export function FeedbackDialog({
                   type="button"
                   onClick={() => setSentiment(option.value)}
                   className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
-                    sentiment === option.value ? 'border-emerald-400 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-700'
+                    sentiment === option.value ? 'surface-success border-ui-strong' : 'button-secondary-ui text-muted-ui'
                   }`}
                 >
                   {pick(option.english, option.ukrainian)}
@@ -173,10 +173,10 @@ export function FeedbackDialog({
           </fieldset>
 
           <fieldset className="grid gap-2">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('What should we know?', 'Що нам варто знати?')}</legend>
+            <legend className="text-muted-ui text-xs font-semibold uppercase tracking-wide">{pick('What should we know?', 'Що нам варто знати?')}</legend>
             <div className="grid gap-2">
               {CATEGORY_OPTIONS.map((option) => (
-                <label key={option.value} className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+                <label key={option.value} className="button-secondary-ui text-muted-ui flex items-start gap-2 rounded-lg px-3 py-2 text-sm">
                   <input
                     type="radio"
                     name="feedback-category"
@@ -192,7 +192,7 @@ export function FeedbackDialog({
           </fieldset>
 
           <label className="grid gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <span className="text-muted-ui text-xs font-semibold uppercase tracking-wide">
               {pick('Optional details', 'Додаткові деталі')}
             </span>
             <textarea
@@ -200,15 +200,15 @@ export function FeedbackDialog({
               onChange={(event) => setMessage(event.target.value)}
               maxLength={2000}
               rows={5}
-              className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm text-ink outline-none ring-0 placeholder:text-slate-400 focus:border-emerald-400"
+              className="button-secondary-ui w-full rounded-xl px-3 py-2 text-sm text-ink outline-none ring-0 placeholder:text-slate-400 focus:border-accent"
               placeholder={pick('What happened or what would have helped?', 'Що сталося або що могло б допомогти?')}
             />
           </label>
 
-          {error ? <p className="text-xs text-rose-700">{error}</p> : null}
+          {error ? <p className="text-xs surface-danger rounded-lg px-2 py-2">{error}</p> : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-slate-500">{pick('Plain text only. Do not include sensitive information.', 'Лише звичайний текст. Не додавайте конфіденційні дані.')}</p>
+            <p className="text-subtle-ui text-[11px]">{pick('Plain text only. Do not include sensitive information.', 'Лише звичайний текст. Не додавайте конфіденційні дані.')}</p>
             <button
               type="submit"
               disabled={!canSubmit || submitting}

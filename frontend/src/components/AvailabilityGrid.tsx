@@ -340,7 +340,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   return (
     <div
       data-testid="availability-grid-surface"
-      className="defer-render overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
+      className="surface-card defer-render overflow-hidden rounded-2xl p-3"
       style={{ overflowAnchor: 'none' }}
       onPointerUp={() => {
         if (currentPaintRef.current.length > 0) {
@@ -383,23 +383,23 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       )}
       {showContextMeta &&
         (compactChrome ? (
-          <div className="mb-3 flex flex-wrap gap-2 text-2xs text-slate-700">
-            <span className="inline-flex items-center rounded-full border border-emerald-100 bg-canvas/60 px-2 py-1">
+          <div className="mb-3 flex flex-wrap gap-2 text-2xs text-ink">
+            <span className="surface-muted inline-flex items-center rounded-full px-2 py-1">
               {pick('Times shown in', 'Час показано в')}: {participantTimezone}
             </span>
             {!eventTimezoneMatchesParticipant && (
-              <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-1">
+              <span className="surface-warning inline-flex items-center rounded-full px-2 py-1">
                 {pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}
               </span>
             )}
           </div>
         ) : (
-          <div className="mb-3 grid gap-1 text-xs text-slate-600 sm:grid-cols-3 sm:gap-3">
+          <div className="text-muted-ui mb-3 grid gap-1 text-xs sm:grid-cols-3 sm:gap-3">
             <p>{pick('Event timezone', 'Часовий пояс події')}: {event.event_timezone}</p>
             <p>{pick('Your timezone', 'Ваш часовий пояс')}: {participantTimezone}</p>
             <p>{pick('Event length', 'Тривалість події')}: {eventLengthDisplay}</p>
             {!eventTimezoneMatchesParticipant && (
-              <p className="col-span-full rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800">
+              <p className="surface-warning col-span-full rounded-md px-2 py-1">
                 {pick('Times below are in YOUR timezone. Event organizer\'s timezone differs.', 'Часи нижче у ВАШОМУ часовому поясі. Часовий пояс організатора відрізняється.')}
               </p>
             )}
@@ -409,34 +409,34 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
         <div className="mb-3 flex flex-wrap gap-2 text-2xs">
           {!isReadOnly && (
             <>
-              <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+              <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
                 <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-teal-500" />
                 {pick('You selected', 'Ви обрали')}
               </span>
               {allowIfNeeded && (
-                <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+                <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
                   <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-amber-400" />
                   {pick('If needed', 'Якщо потрібно')}
                 </span>
               )}
-              <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+              <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
                 <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-rose-400" />
                 {pick("You can't make", 'Ви не можете')}
               </span>
             </>
           )}
           {showLockedLegend && (
-            <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+            <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
               <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-amber-300" />
               {pick('Locked final time', 'Зафіксований фінальний час')}
             </span>
           )}
-          <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
+          <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
             <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-emerald-300" />
             {pick('Darker means more people available', 'Темніше = більше людей можуть')}
           </span>
-          <span className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700">
-            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-micro text-slate-500">
+          <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
+            <span className="button-secondary-ui text-muted-ui inline-flex h-4 w-4 items-center justify-center rounded-full text-micro">
               P
             </span>
             {pick('P = number of people who can make it', 'P = кількість людей, які можуть')}
@@ -444,7 +444,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           <button
             type="button"
             onClick={() => setUseAltPalette((v) => { const next = !v; saveAltPalette(next); return next; })}
-            className="legend-chip inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-slate-700 hover:bg-slate-200"
+            className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink hover:bg-slate-200"
             aria-label={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
             title={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
           >
@@ -455,12 +455,12 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       )}
       {!isReadOnly && !isEventLocked && !compactChrome && (
         <div
-          className={`mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2 ${
+          className={`surface-muted mb-3 rounded-lg p-2 ${
             stickyVoteBrush ? 'sticky top-2 z-20 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-canvas/80' : ''
           }`}
         >
-          <p className="text-2xs font-semibold text-slate-700">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
-          <div className="mt-2 inline-flex w-full max-w-xs rounded-lg border border-emerald-200 bg-white p-1">
+          <p className="text-2xs font-semibold text-ink">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
+          <div className="button-secondary-ui mt-2 inline-flex w-full max-w-xs rounded-lg p-1">
             <button
               type="button"
               className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
@@ -494,16 +494,16 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
         </div>
       )}
       {!compactChrome && (
-        <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/70 px-2 py-2">
-          <p className="mb-1 text-2xs font-semibold text-slate-600">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
+        <div className="surface-muted mb-3 rounded-lg px-2 py-2">
+          <p className="text-muted-ui mb-1 text-2xs font-semibold">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
           {focusMode === 'best' && maxScore > 0 && (
-            <p className="mb-2 text-2xs text-slate-500">
+            <p className="text-subtle-ui mb-2 text-2xs">
               {pick('Best-only mode highlights slots with stronger consensus.', 'Режим "лише найкращі" підсвічує слоти з кращим консенсусом.')}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             {legendCounts.map((count) => (
-              <span key={count} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-2xs text-slate-600">
+              <span key={count} className="button-secondary-ui text-muted-ui inline-flex items-center gap-1 rounded-full px-2 py-1 text-2xs">
                 <span className="h-3 w-3 rounded-sm border border-emerald-200" style={{ backgroundColor: legendColorForCount(count) }} />
                 <span className="inline-flex items-center gap-1">
                   <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-slate-300 text-micro text-slate-500">P</span>

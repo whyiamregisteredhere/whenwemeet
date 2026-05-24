@@ -1,4 +1,5 @@
 import { useI18n } from '../lib/i18n';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 const SUPPORT_EMAIL = 'whenwemeet.suppport@gmail.com';
 const FEEDBACK_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('WhenWeMeet feedback')}`;
@@ -40,6 +41,9 @@ export function FooterMetaLinks({ className = '' }: FooterMetaLinksProps) {
           {pick('About', 'Про сервіс')}
         </a>
       </p>
+      <div className="flex justify-center pt-1">
+        <ThemeSwitcher className="max-w-full" />
+      </div>
     </div>
   );
 }

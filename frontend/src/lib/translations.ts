@@ -9,6 +9,7 @@ import { translations as zhHansTranslations } from './translations-locales/zh-Ha
 export type TranslatedLocale = 'es' | 'fr' | 'de' | 'pt-BR' | 'zh-Hans' | 'hi' | 'pl';
 
 const englishFallbacks = {
+  Auto: 'Auto',
   'Any time in range': 'Any time in range',
   'Anything organizer should know': 'Anything organizer should know',
   'Best time': 'Best time',
@@ -21,6 +22,7 @@ const englishFallbacks = {
   'Create now to let people choose any start time in this window.':
     'Create now to let people choose any start time in this window.',
   Dates: 'Dates',
+  Dark: 'Dark',
   'Deletion and expiration': 'Deletion and expiration',
   Days: 'Days',
   'Default is auto-detected.': 'Default is auto-detected.',
@@ -41,6 +43,7 @@ const englishFallbacks = {
   'For support, feedback, abuse, or security reports, contact:':
     'For support, feedback, abuse, or security reports, contact:',
   'Grid key': 'Grid key',
+  Light: 'Light',
   'Need to adjust it? Update the locked slots below.': 'Need to adjust it? Update the locked slots below.',
   'Next month': 'Next month',
   'Next: pick weekdays.': 'Next: pick weekdays.',
