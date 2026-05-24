@@ -71,7 +71,7 @@ async function expectInsideViewport(page: Page, locator: Locator): Promise<void>
 
 async function createEventFromDesktop(page: Page, title: string): Promise<string> {
   await page.goto('/');
-  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Title (optional)').fill(title);
   await page.locator('button[title^="Start slot"]').first().click();
   const createResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
@@ -139,6 +139,7 @@ test.describe('Mobile recovery smoke', () => {
       await expectInsideViewport(session.page, createButton);
 
       await recoveryDate.click();
+      await session.page.getByRole('button', { name: 'Pick specific times instead' }).click();
       await session.page.locator('button[title^="Start slot"]').first().click();
       const createResponsePromise = session.page.waitForResponse(
         (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
@@ -173,7 +174,8 @@ test.describe('Mobile recovery smoke', () => {
 
     try {
       await session.page.goto('/');
-      await session.page.getByLabel('Title').fill('Mobile retry after server error');
+      await session.page.getByLabel('Title (optional)').fill('Mobile retry after server error');
+      await session.page.getByRole('button', { name: 'Pick specific times instead' }).click();
       await session.page.locator('button[title^="Start slot"]').first().click();
 
       const createButton = session.page.getByRole('button', { name: 'Create event' });

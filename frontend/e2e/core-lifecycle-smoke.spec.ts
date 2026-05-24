@@ -39,13 +39,13 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
 
 async function startCreateFlow(page: Page): Promise<void> {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Create event' }).click();
   await expect(page.locator('h1').filter({ hasText: 'Create event' })).toBeVisible();
+  await expect(page.getByLabel('Title (optional)')).toBeVisible();
 }
 
 async function createDefaultEvent(page: Page, title: string): Promise<{ slug: string; eventUrl: string }> {
   await startCreateFlow(page);
-  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Title (optional)').fill(title);
   await page.locator('button[title^="Start slot"]').first().click();
   const createResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
@@ -98,7 +98,7 @@ test.describe('Core lifecycle smoke', () => {
 
     try {
       await startCreateFlow(organizer.page);
-      await organizer.page.getByLabel('Title').fill('Interrupted draft');
+      await organizer.page.getByLabel('Title (optional)').fill('Interrupted draft');
       await organizer.page.locator('button[title^="Start slot"]').first().click();
 
       await organizer.page.reload();
