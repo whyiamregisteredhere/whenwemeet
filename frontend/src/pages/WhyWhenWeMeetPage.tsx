@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 
+import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { usePageMetadata } from '../lib/metadata';
 
 const TRUST_CHIPS = ['No signup', 'Mobile-first', 'Timezone-safe', 'Share by link'] as const;
@@ -180,6 +181,8 @@ export function WhyWhenWeMeetPage() {
             </Link>
           </div>
         </section>
+
+        <FooterMetaLinks className="pb-4" />
       </div>
     </main>
   );

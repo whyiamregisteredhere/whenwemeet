@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
+import { FooterMetaLinks } from '../components/FooterMetaLinks';
 import { usePageMetadata } from '../lib/metadata';
 import { getSeoPage, SEO_PAGES } from '../lib/seoPages';
 
@@ -401,6 +402,8 @@ export function SeoContentPage() {
             </a>
           </div>
         </Section>
+
+        <FooterMetaLinks className="mt-6 pb-4" />
       </div>
     </main>
   );

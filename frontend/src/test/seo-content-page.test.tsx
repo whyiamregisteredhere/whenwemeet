@@ -54,7 +54,11 @@ describe('SeoContentPage routing and metadata', () => {
       ['/guides/schedule-study-group', 'Schedule a Study Group'],
       ['/guides/club-meeting-poll', 'Club Meeting Poll Guide'],
       ['/guides/find-time-across-time-zones', 'Find a Time Across Time Zones'],
-      ['/guides/friend-group-plans', 'Plan Group Hangouts Faster']
+      ['/guides/friend-group-plans', 'Plan Group Hangouts Faster'],
+      ['/guides/schedule-lab-meeting', 'Schedule a Lab Meeting'],
+      ['/guides/schedule-volunteer-group', 'Schedule a Volunteer Group'],
+      ['/guides/schedule-game-night', 'Schedule a Game Night'],
+      ['/guides/recurring-team-sync', 'Find a Recurring Team Sync Time']
     ] as const;
 
     for (const [path, heading] of cases) {
@@ -63,6 +67,16 @@ describe('SeoContentPage routing and metadata', () => {
       expect(screen.getByRole('heading', { name: 'Explore the full library' })).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it('shows trust links on SEO landing pages', () => {
+    renderSeoPage('/alternatives/when2meet');
+
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('mailto:whenwemeet.suppport@gmail.com')
+    );
   });
 
   it('applies deterministic metadata for SEO pages', () => {

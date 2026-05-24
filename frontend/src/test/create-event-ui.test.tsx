@@ -616,6 +616,8 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByRole('button', { name: 'Feedback' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Feedback' })).toHaveAttribute('href', expect.stringContaining('mailto:whenwemeet.suppport@gmail.com'));
     expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:whenwemeet.suppport@gmail.com');
+    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute('href', expect.stringContaining('mailto:whenwemeet.suppport@gmail.com'));
     expect(screen.getByRole('link', { name: 'About' })).toHaveAttribute('href', '/why-whenwemeet');
   });
 

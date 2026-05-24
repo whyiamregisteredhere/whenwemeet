@@ -1,45 +1,63 @@
-# whenwemeet.io Privacy Policy (Template)
+# Privacy
 
-Last updated: February 16, 2026
+Last updated: 2026-05-23
 
-## What whenwemeet.io stores
-whenwemeet.io stores only the minimum data required to coordinate availability:
-- Event details (title, date range, daily window, event timezone)
-- Participant display names
-- Participant timezone
-- Availability slots in UTC
-- Hashed organizer and participant edit tokens
-- Creation and expiration timestamps
+whenwemeet.io is a lightweight group scheduling tool.
 
-## What whenwemeet.io does not collect
-- No accounts
-- No email addresses
-- No OAuth or social logins
-- No tracking pixels or analytics by default
-- No advertising identifiers
+## What data may be stored
 
-## Cookies
-whenwemeet.io does not require non-technical cookies. Local browser storage may be used to keep organizer/participant edit tokens on your device.
+Depending on how an organizer configures an event and how participants respond, whenwemeet.io may store:
 
-## Retention
-Events are long-lived by default. The service records `last_accessed_at` for each event so inactive events can be reviewed and archived operationally if needed.
+- event title
+- event timezone and slot configuration
+- participant names
+- participant availability selections
+- optional participant contact details
+- optional organizer-only notes or comments
+- optional notification email addresses
+- feedback messages and optional feedback contact details
 
-## Security
-- Tokens are generated from cryptographically secure randomness.
-- Only token hashes are stored server-side.
-- Availability is stored in UTC for consistent processing.
+## Why data is stored
 
-## Server Logs
-The web server records standard access logs that may include:
-- Truncated IP address (last octet masked)
-- HTTP method, path, and response status code
-- User-Agent header
-- Timestamp and response latency
+The service stores only what is needed to:
 
-Logs are retained for **30 days** and used only for debugging, abuse detection, and uptime monitoring. Logs are not shared with third parties.
+- create and show scheduling polls
+- let participants vote
+- help organizers choose and lock a final time
+- support optional organizer features like contact or note collection
+- respond to support, feedback, or abuse reports
 
-## Third parties
-No third-party analytics are enabled by default.
+## Who can see what
 
-## Contact
-For questions, feedback, or partnership inquiries: 000yube@gmail.com
+- participants can see the event and voting surface
+- organizers can see organizer-facing event details and participant details relevant to the event
+- optional contact fields and organizer notes are intended for organizer-facing use
+
+## Deletion and expiration
+
+- organizers can delete events
+- expired events, votes, and associated participant data are intended to be permanently deleted
+- browser-local state may also be stored on the participant or organizer device to preserve session continuity
+
+## Security and abuse contact
+
+For support, feedback, abuse, or security reports:
+
+- support: `whenwemeet.suppport@gmail.com`
+- security / abuse: `whenwemeet.suppport@gmail.com`
+
+## Server logs
+
+Operational request logs may include standard request metadata needed for reliability and abuse prevention, such as:
+
+- IP address
+- user agent
+- referer
+- route
+- response status
+- timing information
+
+## What is not promised
+
+whenwemeet.io is a side project and is not marketed as an enterprise compliance platform.
+If you should not place specific personal or sensitive information into a lightweight scheduling tool, do not put it into event titles, notes, comments, or contact fields.

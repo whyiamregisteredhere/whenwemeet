@@ -2,6 +2,7 @@ import { useI18n } from '../lib/i18n';
 
 const SUPPORT_EMAIL = 'whenwemeet.suppport@gmail.com';
 const FEEDBACK_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('WhenWeMeet feedback')}`;
+const SECURITY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('WhenWeMeet security or abuse report')}`;
 
 type FooterMetaLinksProps = {
   className?: string;
@@ -25,6 +26,14 @@ export function FooterMetaLinks({ className = '' }: FooterMetaLinksProps) {
         {' · '}
         <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-accent underline">
           {pick('Contact', 'Контакт')}
+        </a>
+        {' · '}
+        <a href="/privacy" className="font-semibold text-accent underline">
+          {pick('Privacy', 'Приватність')}
+        </a>
+        {' · '}
+        <a href={SECURITY_MAILTO} className="font-semibold text-accent underline">
+          {pick('Security', 'Безпека')}
         </a>
         {' · '}
         <a href="/why-whenwemeet" className="font-semibold text-accent underline">

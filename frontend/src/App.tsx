@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CreateEventPage } from './pages/CreateEventPage';
 import { EventPage } from './pages/EventPage';
+import { PrivacyPage } from './pages/PrivacyPage';
 import { WhyWhenWeMeetPage } from './pages/WhyWhenWeMeetPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -70,6 +71,7 @@ function AppRoutes() {
           <Route path="/" element={<CreateEventPage />} />
           <Route path="/why-whenwemeet" element={<WhyWhenWeMeetPage />} />
           <Route path="/about" element={<Navigate to="/why-whenwemeet" replace />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/alternatives/:slug" element={<SeoContentPage />} />
           <Route path="/guides/:slug" element={<SeoContentPage />} />
           <Route path="/s/:slug" element={<ShareRedirectPage />} />

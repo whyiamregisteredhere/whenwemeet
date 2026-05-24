@@ -42,6 +42,8 @@ CLOUDFLARE_API_TOKEN=... ./tools/deploy_edge.sh --zone-id <cloudflare-zone-id>
   - `TURNSTILE_REQUIRE_ON_JOIN=true`
   - `TURNSTILE_REQUIRE_ON_FEEDBACK=true`
   - `VITE_TURNSTILE_SITE_KEY=...`
+- Exact production enable sequence:
+  - see [docs/TURNSTILE_PRODUCTION_ENABLE.md](/docs/TURNSTILE_PRODUCTION_ENABLE.md)
 - Add custom WAF/rate rules:
   - stricter controls for:
     - `/api/events/*/stream`
