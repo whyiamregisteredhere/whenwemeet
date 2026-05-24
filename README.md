@@ -28,6 +28,8 @@ Start with these files on a new machine:
 - [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
 - [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
+- [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md)
+- [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md)
 - [docs/PROMPT_TEMPLATES.md](/docs/PROMPT_TEMPLATES.md)
 - [docs/skills/whenwemeet-low-token.md](/docs/skills/whenwemeet-low-token.md)
 
@@ -169,6 +171,7 @@ Lower-level production commands still exist:
 
 - [docs/SECURITY_NOTES.md](/docs/SECURITY_NOTES.md)
 - [docs/CLOUDFLARE_HARDENING_CHECKLIST.md](/docs/CLOUDFLARE_HARDENING_CHECKLIST.md)
+- [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md)
 - [docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md](/docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md)
 
 ## Screenshots and catalogs

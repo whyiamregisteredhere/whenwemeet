@@ -17,6 +17,7 @@
     "test:e2e:group-realism": "playwright test e2e/group-participation-realism.spec.ts",
     "test:e2e:after-gate": "playwright test e2e/real-behavior-smoke.spec.ts e2e/group-participation-realism.spec.ts",
     "test:e2e:abuse": "playwright test e2e/third-party-abuse-resilience.spec.ts",
+    "test:e2e:perf-smoke": "playwright test e2e/performance-smoke.spec.ts",
     "test:e2e:real": "PW_REAL_BACKEND=1 playwright test",
     "test:e2e:visual": "playwright test e2e/visual-baseline.spec.ts",
     "test:e2e:matrix": "PW_DEVICE_MATRIX=1 playwright test",

@@ -15,6 +15,10 @@ echo "==> rate-limit worker smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_rate_limits.sh)
 
 echo
+echo "==> local performance smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_performance.sh)
+
+echo
 echo "==> group realism smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_group_realism.sh)
 

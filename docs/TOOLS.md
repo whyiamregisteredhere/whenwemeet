@@ -32,10 +32,14 @@
   - run the larger-group realism suite for 3, 10, 20, and 50 participants across organizer, desktop, mobile, and tablet surfaces
 - `./tools/smoke_rate_limits.sh`
   - run direct worker integration tests for rate-limit thresholds, Cloudflare KV TTL floors, dedupe behavior, and legit-vs-spam abuse patterns
+- `./tools/smoke_performance.sh`
+  - run the small local perceived-speed smoke for create shell, event shell, create success, and vote feedback budgets
 - `./tools/smoke_third_party_abuse.sh`
   - run the outsider-abuse suite for hostile strings, unauthorized actions, bad passcodes, and malformed create requests
 - `./tools/smoke_live_prod_edge.sh`
   - run a real production create/get/delete smoke against `https://whenwemeet.io`
+- `./tools/estimate_cloudflare_free_tier.sh`
+  - estimate Pages Function request burn for a typical create/join/vote/watch session before public traffic
 - `./tools/capture_core_views.sh`
   - print the standard screenshot list for audits
 

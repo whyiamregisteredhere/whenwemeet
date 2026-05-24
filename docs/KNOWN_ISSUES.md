@@ -84,8 +84,19 @@ Current status:
 
 - available
 - intentionally broader and slower than the trusted release gate
-- includes interruption/restart behavior plus 3/10/20/50-participant realism
+- includes interruption/restart behavior, worker rate-limit smoke, local performance smoke, plus 3/10/20/50-participant realism
 - should be used before higher-risk launches and public traffic pushes
+
+Release quality bar:
+
+```bash
+cat docs/RELEASE_QUALITY_BAR.md
+```
+
+Current status:
+
+- available
+- defines explicit ship criteria for correctness, realism, edge/runtime safety, speed, and viewport validation
 
 Live production edge verification:
 

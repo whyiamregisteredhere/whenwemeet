@@ -55,10 +55,29 @@ It runs:
 - the full trusted release gate
 - realistic interruption/restart smoke
 - worker rate-limit integration and abuse-pattern smoke
+- local perceived-speed smoke
 - realistic group-participation smoke for 3, 10, 20, and 50 participants
 
 This is intentionally broader and slower than the trusted gate.
 Use it before high-risk launches, major event-page changes, or public traffic pushes.
+
+## Performance smoke
+
+Use this when you need a small local speed contract instead of only correctness:
+
+```bash
+./tools/smoke_performance.sh
+```
+
+It currently enforces local perceived-speed budgets for:
+
+- create page shell visibility
+- create submit to reachable event state
+- event page shell visibility
+- participant vote tap to visible confirmation
+
+This is not a microbenchmark.
+It is meant to catch regressions like blank loading, dead-feeling buttons, or slow visible feedback.
 
 ## Live production edge verification
 
@@ -100,6 +119,28 @@ It covers:
 - availability threshold crossing
 - dedupe behavior
 - legit-vs-spam abuse patterns that should block the abuser without breaking unrelated traffic
+
+## Cloudflare free-tier budgeting
+
+Use this before:
+
+- Reddit or student-community launches
+- Product Hunt or other public spikes
+- deciding whether free tier is still enough for expected traffic
+
+Run:
+
+```bash
+./tools/estimate_cloudflare_free_tier.sh
+```
+
+This is an operator-side estimator, not a correctness test.
+It models likely Pages Function request burn for:
+
+- organizer create/open flow
+- participant open/join/vote flow
+- organizer watch-session long-poll traffic
+- extra revisits and vote rewrites
 
 ## Default browser contract gate
 

@@ -93,6 +93,8 @@ Defaults baked in:
 Repository policy lives in [docs/REPO_RULES.md](/docs/REPO_RULES.md). Historical context and major product decisions live in [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md).
 Local-model preparation and repo reasoning bottlenecks live in [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md).
 UI state ownership lives in [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md). Task-to-test mapping lives in [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md). Current baseline status and warnings live in [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md).
+Release ship criteria live in [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md).
+Cloudflare free-tier request budgeting and routing notes live in [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md).
 Low-token workflow rules live in [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md). Repo-local skill guidance lives in [docs/skills/whenwemeet-low-token.md](/docs/skills/whenwemeet-low-token.md). Prompt templates live in [docs/PROMPT_TEMPLATES.md](/docs/PROMPT_TEMPLATES.md).
 
 
