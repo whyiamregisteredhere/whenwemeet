@@ -179,6 +179,8 @@ export const translations = {
   "Remove event from your local list?": "要从你的本地列表中移除此活动吗？",
   "Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.": "请先设置最早/最晚时间，再点击开始时刻。创建活动至少需要一个提议时段。",
   "Saving changes...": "正在保存更改...",
+  "Joining event...": "正在加入活动...",
+  "Too many attempts. Wait a moment and try again.": "尝试次数过多。请稍等片刻再试。",
   "Scan to join": "扫描加入",
   "Search city, country, or timezone": "搜索城市、国家或时区",
   "See who can make each slot. Anonymous voters are shown as Anonymous.": "看看谁能占据每个位置。匿名选民显示为匿名。",

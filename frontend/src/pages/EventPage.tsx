@@ -260,6 +260,7 @@ export function EventPage() {
     joinPasscodeError, setJoinPasscodeError,
     joinContactError, setJoinContactError,
     joinNoteError, setJoinNoteError,
+    joiningParticipant,
     joinSectionRef,
     joinNameRef,
     joinPasscodeRef,
@@ -302,6 +303,11 @@ export function EventPage() {
         : pick('Share', 'Поділитися');
   const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
   const joinNameFieldMessageId = joinNameError ? 'join-name-error' : 'join-name-help';
+  const inlineJoinPanelError =
+    joinNameError
+      ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
+      : joinContactError || joinNoteError || joinPasscodeError || (!credentials ? error : null) || nameSaveError;
+  const showParticipantSavedState = Boolean(credentials) && !error;
 
   // Early-computed values for organizer tools hook (safe when view is null)
   const earlyEventShareUrl = slug ? new URL(`/s/${slug}`, window.location.origin).toString() : '';
@@ -1604,16 +1610,16 @@ export function EventPage() {
                               </>
                             )}
                           </div>
-                          {(joinNameError || joinContactError || joinNoteError || joinPasscodeError || nameSaveError) && (
+                          {inlineJoinPanelError && (
                             <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
-                              {joinNameError
-                                ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-                                : joinContactError || joinNoteError || joinPasscodeError || nameSaveError}
+                              {inlineJoinPanelError}
                             </p>
                           )}
-                          {!credentials && !isOrganizerView && !joinNameError && !joinPasscodeError && !nameSaveError && (
+                          {!credentials && !isOrganizerView && !inlineJoinPanelError && (
                             <p id="join-name-help" className="mt-2 text-xs text-slate-600">
-                              {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
+                              {joiningParticipant
+                                ? pick('Joining event...', 'Приєднання до події...')
+                                : pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
                             </p>
                           )}
                         </>
@@ -1713,9 +1719,13 @@ export function EventPage() {
             </aside>
 
             <div className="space-y-3">
-              {credentials && !isLockedParticipantDesktop && (
+              {showParticipantSavedState && !isLockedParticipantDesktop && (
                 <p className="text-center text-xs font-medium text-emerald-700">
-                  {saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}
+                  {joiningParticipant
+                    ? pick('Joining event...', 'Приєднання до події...')
+                    : saving || dirty
+                      ? pick('Saving changes...', 'Збереження змін...')
+                      : pick('Your vote saved', 'Ваш голос збережено')}
                 </p>
               )}
               {isLockedParticipantDesktop ? finalAnswerSummaryCard : null}
@@ -2017,16 +2027,16 @@ export function EventPage() {
 	                  {showJoinSectionTimezone && (
 	                    <div className="mt-3">{openParticipantTimezonePanel}</div>
                     )}
-	                  {(joinNameError || joinContactError || joinNoteError || joinPasscodeError || nameSaveError) && (
+	                  {inlineJoinPanelError && (
 	                    <p id={joinNameError ? 'join-name-error' : undefined} className="mt-2 text-xs text-rose-700">
-	                      {joinNameError
-	                        ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
-	                        : joinContactError || joinNoteError || joinPasscodeError || nameSaveError}
+	                      {inlineJoinPanelError}
 	                    </p>
 	                  )}
-	                  {!shouldHideJoinNameField && !credentials && !isOrganizerView && !joinNameError && !joinContactError && !joinNoteError && !joinPasscodeError && !nameSaveError && (
+	                  {!shouldHideJoinNameField && !credentials && !isOrganizerView && !inlineJoinPanelError && (
 	                    <p id="join-name-help" className="mt-2 text-xs text-slate-600">
-	                      {pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
+	                      {joiningParticipant
+	                        ? pick('Joining event...', 'Приєднання до події...')
+	                        : pick('Enter your name first, then tap times on the grid.', 'Спочатку введіть імʼя, потім оберіть часи в сітці.')}
 	                    </p>
 	                  )}
                 </div>
@@ -2083,9 +2093,13 @@ export function EventPage() {
                 mobileSimplePrioritizeGrid ? 'order-1' : 'order-2'
               }`}
             >
-              {credentials && (
+              {showParticipantSavedState && (
                 <p className="text-center text-xs font-medium text-emerald-700">
-                  {saving || dirty ? pick('Saving changes...', 'Збереження змін...') : pick('Your vote saved', 'Ваш голос збережено')}
+                  {joiningParticipant
+                    ? pick('Joining event...', 'Приєднання до події...')
+                    : saving || dirty
+                      ? pick('Saving changes...', 'Збереження змін...')
+                      : pick('Your vote saved', 'Ваш голос збережено')}
                 </p>
               )}
 

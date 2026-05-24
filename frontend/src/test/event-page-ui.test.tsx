@@ -1994,6 +1994,72 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
   });
 
+  it('deduplicates in-flight participant join requests across rapid slot taps', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    type CreateParticipantResult = Awaited<ReturnType<typeof createParticipant>>;
+    let resolveJoin!: (value: CreateParticipantResult) => void;
+    mockedCreateParticipant.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveJoin = resolve as (value: CreateParticipantResult) => void;
+        })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+
+    await user.click(slotButton);
+    await user.click(slotButton);
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Joining event...')).toBeVisible();
+
+    resolveJoin({
+      participant: { id: 'p-joined', name: 'Alice', timezone: 'UTC' },
+      edit_token: 'edit-joined'
+    } as CreateParticipantResult);
+
+    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+  });
+
+  it('shows participant rate-limit join errors inline and does not show saved state', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+    mockedCreateParticipant.mockRejectedValue(
+      new ApiError('Rate limit exceeded', 429, 1000, { error: 'Rate limit exceeded' })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+
+    await user.click(slotButton);
+
+    const joinErrors = await screen.findAllByText('Too many attempts. Wait a moment and try again.');
+    expect(joinErrors.length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
+  });
+
   it('organizer share panel copies event link via clipboard', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

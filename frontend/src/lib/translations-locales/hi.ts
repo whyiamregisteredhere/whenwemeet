@@ -193,6 +193,8 @@ export const translations = {
   "Save": "बचाना",
   "Saved on this browser": "इस ब्राउज़र पर सहेजा गया",
   "Saving changes...": "परिवर्तन सहेजे जा रहे हैं...",
+  "Joining event...": "इवेंट से जुड़ा जा रहा है...",
+  "Too many attempts. Wait a moment and try again.": "बहुत ज़्यादा प्रयास हुए। थोड़ी देर रुकें और फिर कोशिश करें।",
   "Saving...": "सहेजा जा रहा है...",
   "Scan to join": "शामिल होने के लिए स्कैन करें",
   "Search city, country, or timezone": "शहर, देश या समयक्षेत्र खोजें",

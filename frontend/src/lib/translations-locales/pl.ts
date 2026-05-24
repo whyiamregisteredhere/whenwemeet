@@ -193,6 +193,8 @@ export const translations = {
   "Save": "Ratować",
   "Saved on this browser": "Zapisano w tej przeglądarce",
   "Saving changes...": "Zapisywanie zmian...",
+  "Joining event...": "Dołączanie do wydarzenia...",
+  "Too many attempts. Wait a moment and try again.": "Zbyt wiele prób. Poczekaj chwilę i spróbuj ponownie.",
   "Saving...": "Oszczędność...",
   "Scan to join": "Zeskanuj, aby dołączyć",
   "Search city, country, or timezone": "Wyszukaj miasto, kraj lub strefę czasową",

@@ -32,6 +32,7 @@ export interface JoinFlowDeps {
 export function useJoinFlow(deps: JoinFlowDeps) {
   const d = useRef(deps);
   d.current = deps;
+  const pendingJoinRef = useRef<Promise<Credentials | null> | null>(null);
 
   const [joinName, setJoinName] = useState('');
   const [joinNameError, setJoinNameError] = useState(false);
@@ -39,6 +40,7 @@ export function useJoinFlow(deps: JoinFlowDeps) {
   const [joinPasscodeError, setJoinPasscodeError] = useState<string | null>(null);
   const [joinContactError, setJoinContactError] = useState<string | null>(null);
   const [joinNoteError, setJoinNoteError] = useState<string | null>(null);
+  const [joiningParticipant, setJoiningParticipant] = useState(false);
 
   const joinSectionRef = useRef<HTMLElement | null>(null);
   const joinNameRef = useRef<HTMLInputElement | null>(null);
@@ -85,6 +87,9 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     if (credentials) {
       return credentials;
     }
+    if (pendingJoinRef.current) {
+      return pendingJoinRef.current;
+    }
     if (!slug) {
       return null;
     }
@@ -129,7 +134,9 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     setJoinContactError(null);
     setJoinNoteError(null);
     setError(null);
-    try {
+    const joinPromise = (async () => {
+      try {
+        setJoiningParticipant(true);
       let turnstileToken: string | undefined;
       try {
         turnstileToken = await runJoinChallenge();
@@ -174,15 +181,26 @@ export function useJoinFlow(deps: JoinFlowDeps) {
       return newCreds;
     } catch (err) {
       trackApiError('/api/events/:slug/participants', err);
-      const message = err instanceof Error ? err.message : pick('Failed to join event', 'Не вдалося приєднатися до події');
-      if (eventPasscodeRequired && message.toLowerCase().includes('access_passcode')) {
+      const rawMessage = err instanceof Error ? err.message : '';
+      const lowerMessage = rawMessage.toLowerCase();
+      const message =
+        err instanceof Error && 'status' in err && Number((err as { status?: unknown }).status) === 429
+          ? pick('Too many attempts. Wait a moment and try again.', 'Забагато спроб. Зачекайте трохи і спробуйте ще раз.')
+          : rawMessage || pick('Failed to join event', 'Не вдалося приєднатися до події');
+      if (eventPasscodeRequired && lowerMessage.includes('access_passcode')) {
         setJoinPasscodeError(pick('Incorrect voting passcode.', 'Неправильний код доступу для голосування.'));
       } else {
         setJoinPasscodeError(null);
       }
       setError(message);
       return null;
-    }
+      } finally {
+        pendingJoinRef.current = null;
+        setJoiningParticipant(false);
+      }
+    })();
+    pendingJoinRef.current = joinPromise;
+    return joinPromise;
   }, [joinName, joinPasscode]);
 
   return {
@@ -192,6 +210,7 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     joinPasscodeError, setJoinPasscodeError,
     joinContactError, setJoinContactError,
     joinNoteError, setJoinNoteError,
+    joiningParticipant,
     joinSectionRef,
     joinNameRef,
     joinPasscodeRef,

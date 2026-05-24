@@ -179,6 +179,8 @@ export const translations = {
   "Remove event from your local list?": "Remover evento da sua lista local?",
   "Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.": "Defina primeiro o horário mais cedo/mais tarde e depois toque nos horários de início. É necessário pelo menos um slot proposto para criar um evento.",
   "Saving changes...": "Salvando alterações...",
+  "Joining event...": "Entrando no evento...",
+  "Too many attempts. Wait a moment and try again.": "Muitas tentativas. Aguarde um momento e tente novamente.",
   "Scan to join": "Digitalize para participar",
   "Search city, country, or timezone": "Pesquise cidade, país ou fuso horário",
   "See who can make each slot. Anonymous voters are shown as Anonymous.": "Veja quem consegue ocupar cada vaga. Eleitores anônimos são mostrados como Anônimos.",
