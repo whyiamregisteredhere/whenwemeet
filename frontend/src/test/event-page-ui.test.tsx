@@ -764,6 +764,29 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
   });
 
+  it('shows both vote brush buttons and tap-to-cycle guidance on compact participant layout', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmapCount: 1,
+        participantCount: 1,
+        anonymousMode: true,
+        allowIfNeeded: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    expect(screen.getByTestId('compact-vote-brush-controls')).toBeInTheDocument();
+    expect(screen.getByText('Paint vote type')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Can make' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'If needed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Can't make" })).toBeInTheDocument();
+    expect(screen.getByText(/Tap a slot again to cycle/i)).toBeInTheDocument();
+  });
+
   it('prioritizes the grid above identity controls on mobile simple mode when voting can start immediately', async () => {
     const user = userEvent.setup();
     stubMatchMedia(true);
@@ -1528,6 +1551,32 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByText('No slot selected. Finalizing now will close voting without a locked time.')).toBeInTheDocument();
   });
 
+  it('shows finalize errors inline beside organizer close controls', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 2
+      })
+    );
+    mockedLockEvent.mockRejectedValueOnce(new Error('Finalize failed'));
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+    const statusPanel = await screen.findByText('Event status');
+    const statusCard = statusPanel.closest('div.rounded-xl');
+    if (!(statusCard instanceof HTMLElement)) {
+      throw new Error('Expected organizer status card');
+    }
+    expect(within(statusCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
+
+    await user.click(within(statusCard).getByRole('button', { name: 'Close voting' }));
+    await user.click(screen.getByRole('button', { name: 'Finalize event' }));
+
+    expect(await screen.findByTestId('organizer-finalize-error')).toHaveTextContent('Finalize failed');
+  });
+
   it('renders multiple locked final slots in organizer summary', async () => {
     vi.stubGlobal('EventSource', undefined);
     const secondSlotStart = '2026-01-12T09:30:00Z';
@@ -2256,6 +2305,31 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
     const joinErrors = await screen.findAllByText('Too many attempts. Wait a moment and try again.');
+    expect(joinErrors.length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
+  });
+
+  it('surfaces malformed join responses as a user-facing error instead of crashing', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+    mockedCreateParticipant.mockResolvedValue({ edit_token: 'edit-only' } as Awaited<ReturnType<typeof createParticipant>>);
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+
+    await user.click(slotButton);
+
+    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    const joinErrors = await screen.findAllByText('Failed to join event');
     expect(joinErrors.length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
   });

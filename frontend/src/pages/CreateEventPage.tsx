@@ -2486,7 +2486,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         <DeferredMount
           testId="create-secondary-aids"
-          className="defer-render"
+          className="defer-render mt-4"
           rootMargin="260px 0px"
           minHeight={showSecondaryCreateAids || organizerEvents.length > 0 || participantEvents.length > 0 ? 140 : 40}
           placeholder={<div className="min-h-[40px]" />}

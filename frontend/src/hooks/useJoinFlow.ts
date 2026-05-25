@@ -154,6 +154,9 @@ export function useJoinFlow(deps: JoinFlowDeps) {
         organizer_note: normalizedNote || undefined,
         turnstile_token: turnstileToken,
       });
+      if (!joined?.participant?.id || typeof joined.edit_token !== 'string') {
+        throw new Error(pick('Failed to join event', 'Не вдалося приєднатися до події'));
+      }
       const newCreds = {
         participantId: joined.participant.id,
         editToken: joined.edit_token

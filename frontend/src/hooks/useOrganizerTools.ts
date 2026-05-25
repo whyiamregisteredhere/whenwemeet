@@ -80,6 +80,7 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
   const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [showFinalizeMode, setShowFinalizeMode] = useState(false);
+  const [finalizeError, setFinalizeError] = useState<string | null>(null);
   const [showQR, setShowQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
@@ -110,6 +111,12 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
       setShowFinalizeMode(false);
     }
   }, [deps.isOrganizerView, deps.view?.event.is_locked]);
+
+  useEffect(() => {
+    if (!showFinalizeMode) {
+      setFinalizeError(null);
+    }
+  }, [showFinalizeMode]);
 
   useEffect(() => {
     if (!reminderDeadlineInput) {
@@ -188,6 +195,7 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
       return;
     }
     setError(null);
+    setFinalizeError(null);
     setLocking(true);
     try {
       const idempotencyKey = buildFinalizeIdempotencyKey(slug, finalSlots);
@@ -215,13 +223,14 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
       setShowFinalizeMode(false);
     } catch (err) {
       trackApiError('/api/events/:slug/lock', err);
-      setError(
+      const message =
         err instanceof Error
           ? err.message
           : view?.event.is_locked
             ? pick('Failed to update final time', 'Не вдалося оновити фінальний час')
-            : pick('Failed to lock slot', 'Не вдалося зафіксувати слот')
-      );
+            : pick('Failed to lock slot', 'Не вдалося зафіксувати слот');
+      setFinalizeError(message);
+      setError(message);
     } finally {
       setLocking(false);
     }
@@ -568,6 +577,7 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
     showAdvancedOrganizerTools, setShowAdvancedOrganizerTools,
     showShareSheet, setShowShareSheet,
     showFinalizeMode, setShowFinalizeMode,
+    finalizeError, setFinalizeError,
     showQR,
     qrDataUrl,
     // Refs

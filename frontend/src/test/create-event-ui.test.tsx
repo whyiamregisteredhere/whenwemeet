@@ -586,6 +586,20 @@ describe('CreateEventPage UI behavior', () => {
     });
   });
 
+  it('keeps saved-browser event sections visually separated from the block above on mobile', () => {
+    saveOrganizerEvent({
+      slug: 'same-event',
+      title: 'Team Sync',
+      eventType: 'recurring',
+      shareUrl: 'https://whenwemeet.io/e/same-event'
+    });
+
+    renderCreatePage();
+    revealSecondaryCreateAids();
+
+    expect(screen.getByTestId('create-secondary-aids')).toHaveClass('mt-4');
+  });
+
   it('keeps list actions visible with very long event titles', () => {
     const longTitle =
       'Very long event name description that keeps growing to verify wrapping across mobile cards without breaking action controls';

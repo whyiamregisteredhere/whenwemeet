@@ -475,6 +475,7 @@ export function EventPage() {
     showAdvancedOrganizerTools, setShowAdvancedOrganizerTools,
     showShareSheet, setShowShareSheet,
     showFinalizeMode, setShowFinalizeMode,
+    finalizeError,
     showQR, qrDataUrl,
     shareDialogRef, shareDialogCloseRef,
     qrDialogRef, qrDialogCloseRef,
@@ -1391,6 +1392,7 @@ export function EventPage() {
       locking={locking}
       showFinalizeMode={showFinalizeMode}
       setShowFinalizeMode={setShowFinalizeMode}
+      finalizeError={finalizeError}
       onLock={onLock}
       shareStatus={shareStatus}
       onCopyLink={onCopyLink}

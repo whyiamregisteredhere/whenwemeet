@@ -248,6 +248,7 @@ interface OrganizerStatusPanelProps {
   locking: boolean;
   showFinalizeMode: boolean;
   setShowFinalizeMode: Dispatch<SetStateAction<boolean>>;
+  finalizeError: string | null;
   onLock: () => Promise<void>;
   shareStatus: string;
   onCopyLink: () => Promise<void>;
@@ -282,6 +283,7 @@ export function OrganizerStatusPanel({
   locking,
   showFinalizeMode,
   setShowFinalizeMode,
+  finalizeError,
   onLock,
   shareStatus,
   onCopyLink,
@@ -364,6 +366,7 @@ export function OrganizerStatusPanel({
                   )}
                 </p>
               )}
+              {finalizeError ? <p data-testid="organizer-finalize-error" className="surface-danger mt-2 rounded-lg px-3 py-2 text-xs">{finalizeError}</p> : null}
             </>
           )}
         </div>
@@ -425,6 +428,7 @@ export function OrganizerStatusPanel({
                   )}
                 </p>
               )}
+              {finalizeError ? <p data-testid="organizer-finalize-error" className="surface-danger mt-2 rounded-lg px-3 py-2 text-xs">{finalizeError}</p> : null}
             </>
           )}
         </div>

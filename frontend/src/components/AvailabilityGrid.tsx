@@ -227,6 +227,86 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     onBlockedInteraction?.();
   }, [onBlockedInteraction]);
 
+  const renderVoteBrushControls = (compact: boolean) => (
+    <div
+      data-testid={compact ? 'compact-vote-brush-controls' : 'vote-brush-controls'}
+      className={`surface-muted rounded-lg p-2 ${
+        !compact && stickyVoteBrush ? 'sticky top-2 z-20 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-canvas/80' : ''
+      }`}
+    >
+      <div className={`flex ${compact ? 'flex-col gap-2' : 'flex-col'}`}>
+        <div>
+          <p className="text-2xs font-semibold text-ink">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
+          {compact ? (
+            <p className="mt-1 text-2xs text-slate-600">
+              {allowIfNeeded
+                ? pick(
+                    'Choose a vote type below, or keep tapping a slot to cycle through all vote states.',
+                    'Оберіть тип голосу нижче або продовжуйте натискати на слот, щоб циклічно перемикати всі стани голосу.'
+                  )
+                : pick(
+                    'Choose a vote type below, or keep tapping a slot to cycle through the available states.',
+                    'Оберіть тип голосу нижче або продовжуйте натискати на слот, щоб циклічно перемикати доступні стани.'
+                  )}
+            </p>
+          ) : null}
+        </div>
+        <div className={`button-secondary-ui inline-flex ${compact ? 'w-full' : 'w-full max-w-xs'} rounded-lg p-1`}>
+          <button
+            type="button"
+            className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
+              voteBrush === 'available' ? 'bg-emerald-700 text-white' : 'text-slate-700'
+            }`}
+            onClick={() => {
+              if (interactionLocked) {
+                notifyBlockedInteraction();
+                return;
+              }
+              setVoteBrush('available');
+            }}
+            aria-disabled={interactionLocked}
+          >
+            {pick('Can make', 'Можу')}
+          </button>
+          {allowIfNeeded && (
+            <button
+              type="button"
+              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
+                voteBrush === 'if_needed' ? 'bg-amber-500 text-white' : 'text-slate-700'
+              }`}
+              onClick={() => {
+                if (interactionLocked) {
+                  notifyBlockedInteraction();
+                  return;
+                }
+                setVoteBrush('if_needed');
+              }}
+              aria-disabled={interactionLocked}
+            >
+              {pick('If needed', 'Якщо потрібно')}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
+              voteBrush === 'cannot_make' ? 'bg-rose-600 text-white' : 'text-slate-700'
+            }`}
+            onClick={() => {
+              if (interactionLocked) {
+                notifyBlockedInteraction();
+                return;
+              }
+              setVoteBrush('cannot_make');
+            }}
+            aria-disabled={interactionLocked}
+          >
+            {pick("Can't make", 'Не можу')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   const handleGridKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (interactionLocked) {
       if (e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow')) {
@@ -489,67 +569,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           {interactionLockedMessage}
         </div>
       ) : null}
-      {!isReadOnly && !isEventLocked && !compactChrome && (
-        <div
-          className={`surface-muted mb-3 rounded-lg p-2 ${
-            stickyVoteBrush ? 'sticky top-2 z-20 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-canvas/80' : ''
-          }`}
-        >
-          <p className="text-2xs font-semibold text-ink">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
-          <div className="button-secondary-ui mt-2 inline-flex w-full max-w-xs rounded-lg p-1">
-            <button
-              type="button"
-              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                voteBrush === 'available' ? 'bg-emerald-700 text-white' : 'text-slate-700'
-              }`}
-              onClick={() => {
-                if (interactionLocked) {
-                  notifyBlockedInteraction();
-                  return;
-                }
-                setVoteBrush('available');
-              }}
-              aria-disabled={interactionLocked}
-            >
-              {pick('Can make', 'Можу')}
-            </button>
-            {allowIfNeeded && (
-              <button
-                type="button"
-                className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                  voteBrush === 'if_needed' ? 'bg-amber-500 text-white' : 'text-slate-700'
-                }`}
-                onClick={() => {
-                  if (interactionLocked) {
-                    notifyBlockedInteraction();
-                    return;
-                  }
-                  setVoteBrush('if_needed');
-                }}
-                aria-disabled={interactionLocked}
-              >
-                {pick('If needed', 'Якщо потрібно')}
-              </button>
-            )}
-            <button
-              type="button"
-              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                voteBrush === 'cannot_make' ? 'bg-rose-600 text-white' : 'text-slate-700'
-              }`}
-              onClick={() => {
-                if (interactionLocked) {
-                  notifyBlockedInteraction();
-                  return;
-                }
-                setVoteBrush('cannot_make');
-              }}
-              aria-disabled={interactionLocked}
-            >
-              {pick("Can't make", 'Не можу')}
-            </button>
-          </div>
-        </div>
-      )}
+      {!isReadOnly && !isEventLocked && !compactChrome && <div className="mb-3">{renderVoteBrushControls(false)}</div>}
       {!compactChrome && (
         <div className="surface-muted mb-3 rounded-lg px-2 py-2">
           <p className="text-muted-ui mb-1 text-2xs font-semibold">{pick('Response heatmap', 'Теплокарта відповідей')}</p>
@@ -576,19 +596,22 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
         /* ── Mobile: day-by-day card view with tap-to-cycle ── */
         <div>
           {!isReadOnly && !isEventLocked && (
-            <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
-              <p className="text-2xs text-slate-600">
-                {allowIfNeeded
-                  ? pick(
-                      'Tap a slot to cycle: ✓ Can make → ~ If needed → × Can\'t make → clear',
-                      'Натисніть на слот: ✓ Можу → ~ Якщо потрібно → × Не можу → очистити'
-                    )
-                  : pick(
-                      'Tap a slot to cycle: ✓ Can make → × Can\'t make → clear',
-                      'Натисніть на слот: ✓ Можу → × Не можу → очистити'
-                    )}
-              </p>
-            </div>
+            <>
+              <div className="mb-3">{renderVoteBrushControls(true)}</div>
+              <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
+                <p className="text-2xs text-slate-600">
+                  {allowIfNeeded
+                    ? pick(
+                        'Tap a slot again to cycle: ✓ Can make → ~ If needed → × Can\'t make → clear',
+                        'Натисніть на слот ще раз, щоб циклічно перемикати: ✓ Можу → ~ Якщо потрібно → × Не можу → очистити'
+                      )
+                    : pick(
+                        'Tap a slot again to cycle: ✓ Can make → × Can\'t make → clear',
+                        'Натисніть на слот ще раз, щоб циклічно перемикати: ✓ Можу → × Не можу → очистити'
+                      )}
+                </p>
+              </div>
+            </>
           )}
           {/* Day navigator */}
           <div className="mb-2 flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-2 py-2">
