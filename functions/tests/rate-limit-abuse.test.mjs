@@ -127,7 +127,7 @@ test('availability spam returns 429 cleanly and preserves last successful state'
   });
 
   await withFakeNow(0, async () => {
-    for (let index = 0; index < 8; index += 1) {
+    for (let index = 0; index < 14; index += 1) {
       const response = await replaceAvailabilityThroughHandler(
         replaceAvailabilityHandler,
         env,
@@ -144,13 +144,24 @@ test('availability spam returns 429 cleanly and preserves last successful state'
       assert.equal(response.status, 200);
     }
 
+    const fifteenth = await replaceAvailabilityThroughHandler(
+      replaceAvailabilityHandler,
+      env,
+      slug,
+      participant.id,
+      participant.edit_token,
+      [{ slot_start_utc: '2027-06-15T15:00:00Z', slot_end_utc: '2027-06-15T15:30:00Z', vote_type: 'available' }],
+      { ip: '198.51.100.72' },
+    );
+    assert.equal(fifteenth.status, 200);
+
     const blocked = await replaceAvailabilityThroughHandler(
       replaceAvailabilityHandler,
       env,
       slug,
       participant.id,
       participant.edit_token,
-      [{ slot_start_utc: '2027-06-15T09:00:00Z', slot_end_utc: '2027-06-15T09:30:00Z', vote_type: 'available' }],
+      [{ slot_start_utc: '2027-06-15T16:00:00Z', slot_end_utc: '2027-06-15T16:30:00Z', vote_type: 'available' }],
       { ip: '198.51.100.72' },
     );
     assert.equal(blocked.status, 429);
@@ -158,5 +169,39 @@ test('availability spam returns 429 cleanly and preserves last successful state'
   });
 
   assert.equal(env.DB.availability.length, 1);
-  assert.equal(env.DB.availability[0].slot_start_utc, '2027-06-15T07:00:00Z');
+  assert.equal(env.DB.availability[0].slot_start_utc, '2027-06-15T15:00:00Z');
+});
+
+test('legitimate vote exploration can make many distinct changes before hitting limits', async () => {
+  const env = createEnv();
+  let slug;
+  let participant;
+
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.80',
+      title: 'Legitimate exploration',
+    });
+    slug = (await readJson(createResponse)).slug;
+    participant = await readJson(await createParticipantThroughHandler(createParticipantHandler, env, slug, { ip: '198.51.100.81', name: 'Explorer' }));
+  });
+
+  await withFakeNow(0, async () => {
+    for (let index = 0; index < 12; index += 1) {
+      const response = await replaceAvailabilityThroughHandler(
+        replaceAvailabilityHandler,
+        env,
+        slug,
+        participant.id,
+        participant.edit_token,
+        [{
+          slot_start_utc: `2027-06-16T${String(index).padStart(2, '0')}:00:00Z`,
+          slot_end_utc: `2027-06-16T${String(index).padStart(2, '0')}:30:00Z`,
+          vote_type: index % 3 === 0 ? 'available' : index % 3 === 1 ? 'if_needed' : 'cannot_make',
+        }],
+        { ip: '198.51.100.82' },
+      );
+      assert.equal(response.status, 200);
+    }
+  });
 });

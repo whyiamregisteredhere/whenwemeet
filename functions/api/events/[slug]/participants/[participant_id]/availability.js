@@ -7,12 +7,12 @@ import {
 
 const VALID_VOTE_TYPES = ['available', 'if_needed', 'cannot_make'];
 const AVAILABILITY_RATE_LIMIT_WINDOWS = [
-  { maxRequests: 10, windowMs: 30_000 },
-  { maxRequests: 30, windowMs: 10 * 60_000 },
+  { maxRequests: 15, windowMs: 30_000 },
+  { maxRequests: 50, windowMs: 10 * 60_000 },
 ];
 const AVAILABILITY_PARTICIPANT_RATE_LIMIT_WINDOWS = [
-  { maxRequests: 8, windowMs: 60_000 },
-  { maxRequests: 25, windowMs: 10 * 60_000 },
+  { maxRequests: 15, windowMs: 60_000 },
+  { maxRequests: 60, windowMs: 10 * 60_000 },
 ];
 
 export async function onRequest(context) {
@@ -22,13 +22,6 @@ export async function onRequest(context) {
 
   const { slug, participant_id } = params;
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-
-  if (!(await checkRateLimits(env, `availability-ip:${slug}:${ip}`, AVAILABILITY_RATE_LIMIT_WINDOWS))) {
-    return errorResponse('Rate limit exceeded', 429, request);
-  }
-  if (!(await checkRateLimits(env, `availability-participant:${slug}:${participant_id}`, AVAILABILITY_PARTICIPANT_RATE_LIMIT_WINDOWS))) {
-    return errorResponse('Rate limit exceeded', 429, request);
-  }
 
   // Auth: participant must own this
   const partAuth = getParticipantAuth(request, slug);
@@ -70,6 +63,13 @@ export async function onRequest(context) {
   const dedupeFingerprint = await sha256(JSON.stringify(normalizedVotes));
   if (await markShortLivedDedup(env, `availability:${slug}:${participant_id}:${dedupeFingerprint}`, 5)) {
     return jsonResponse({ ok: true, count: votes.length, deduped: true }, 200, request);
+  }
+
+  if (!(await checkRateLimits(env, `availability-ip:${slug}:${ip}`, AVAILABILITY_RATE_LIMIT_WINDOWS))) {
+    return errorResponse('Rate limit exceeded', 429, request);
+  }
+  if (!(await checkRateLimits(env, `availability-participant:${slug}:${participant_id}`, AVAILABILITY_PARTICIPANT_RATE_LIMIT_WINDOWS))) {
+    return errorResponse('Rate limit exceeded', 429, request);
   }
 
   // Replace: delete all existing, insert new (transactional via batch)

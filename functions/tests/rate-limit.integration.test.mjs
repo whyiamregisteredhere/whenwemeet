@@ -86,7 +86,7 @@ test('join handler returns 429 on the sixth request in the 30 second window', as
   });
 });
 
-test('availability handler returns 429 on the ninth request for one participant in one minute', async () => {
+test('availability handler returns 429 on the sixteenth request for one participant in one minute', async () => {
   const env = createEnv();
 
   let slug;
@@ -110,7 +110,7 @@ test('availability handler returns 429 on the ninth request for one participant 
   });
 
   await withFakeNow(0, async () => {
-    for (let index = 0; index < 8; index += 1) {
+    for (let index = 0; index < 15; index += 1) {
       const response = await replaceAvailabilityThroughHandler(
         replaceAvailabilityHandler,
         env,
@@ -118,8 +118,8 @@ test('availability handler returns 429 on the ninth request for one participant 
         participantId,
         editToken,
         [{
-          slot_start_utc: `2027-06-15T0${index}:00:00Z`,
-          slot_end_utc: `2027-06-15T0${index}:30:00Z`,
+          slot_start_utc: `2027-06-15T${String(index).padStart(2, '0')}:00:00Z`,
+          slot_end_utc: `2027-06-15T${String(index).padStart(2, '0')}:30:00Z`,
           vote_type: index % 2 === 0 ? 'available' : 'if_needed',
         }],
         { ip: '198.51.100.32' },
@@ -182,5 +182,69 @@ test('availability dedupe returns deduped=true without duplicating state', async
     assert.equal(second.status, 200);
     assert.equal(env.DB.availability.length, 1);
     assert.deepEqual(await readJson(second), { ok: true, count: 1, deduped: true });
+  });
+});
+
+test('duplicate availability retries do not consume participant rate-limit budget', async () => {
+  const env = createEnv();
+
+  let slug;
+  let participantId;
+  let editToken;
+
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.43',
+      title: 'Duplicate retry budget event',
+    });
+    slug = (await readJson(createResponse)).slug;
+
+    const participantResponse = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+      ip: '198.51.100.44',
+      name: 'Repeat voter',
+    });
+    const participantBody = await readJson(participantResponse);
+    participantId = participantBody.id;
+    editToken = participantBody.edit_token;
+  });
+
+  const payload = [{
+    slot_start_utc: '2027-06-15T09:00:00Z',
+    slot_end_utc: '2027-06-15T09:30:00Z',
+    vote_type: 'available',
+  }];
+
+  await withFakeNow(0, async () => {
+    const first = await replaceAvailabilityThroughHandler(replaceAvailabilityHandler, env, slug, participantId, editToken, payload, { ip: '198.51.100.45' });
+    assert.equal(first.status, 200);
+
+    for (let index = 0; index < 20; index += 1) {
+      const duplicate = await replaceAvailabilityThroughHandler(
+        replaceAvailabilityHandler,
+        env,
+        slug,
+        participantId,
+        editToken,
+        payload,
+        { ip: '198.51.100.45' },
+      );
+      assert.equal(duplicate.status, 200);
+      assert.deepEqual(await readJson(duplicate), { ok: true, count: 1, deduped: true });
+    }
+
+    const changed = await replaceAvailabilityThroughHandler(
+      replaceAvailabilityHandler,
+      env,
+      slug,
+      participantId,
+      editToken,
+      [{
+        slot_start_utc: '2027-06-15T10:00:00Z',
+        slot_end_utc: '2027-06-15T10:30:00Z',
+        vote_type: 'if_needed',
+      }],
+      { ip: '198.51.100.45' },
+    );
+    assert.equal(changed.status, 200);
   });
 });
