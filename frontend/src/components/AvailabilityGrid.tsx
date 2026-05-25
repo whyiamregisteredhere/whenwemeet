@@ -36,6 +36,9 @@ type Props = {
   participantCount: number;
   isEventLocked: boolean;
   isReadOnly?: boolean;
+  interactionLocked?: boolean;
+  interactionLockedMessage?: string | null;
+  onBlockedInteraction?: () => void;
   stickyVoteBrush?: boolean;
   focusMode?: 'all' | 'best';
   onSetSlot: (slotStartUTC: string, nextState: SlotVoteState) => void;
@@ -71,6 +74,9 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   participantCount,
   isEventLocked,
   isReadOnly = false,
+  interactionLocked = false,
+  interactionLockedMessage = null,
+  onBlockedInteraction,
   stickyVoteBrush = false,
   focusMode = 'all',
   onSetSlot,
@@ -217,7 +223,18 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     el?.focus();
   }, []);
 
+  const notifyBlockedInteraction = useCallback(() => {
+    onBlockedInteraction?.();
+  }, [onBlockedInteraction]);
+
   const handleGridKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (interactionLocked) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        notifyBlockedInteraction();
+      }
+      return;
+    }
     const [row, col] = focusCellRef.current;
     let nextRow = row;
     let nextCol = col;
@@ -250,7 +267,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       e.preventDefault();
       focusCell(nextRow, nextCol);
     }
-  }, [colCount, rowCount, grid.days, grid.rowTimes, matrix, isEventLocked, isReadOnly, getSelectedState, getNextCycleState, onSetSlot, focusCell]);
+  }, [interactionLocked, notifyBlockedInteraction, colCount, rowCount, grid.days, grid.rowTimes, matrix, isEventLocked, isReadOnly, getSelectedState, getNextCycleState, onSetSlot, focusCell]);
 
   const formatTimeRange = useCallback((slotStartUTC: string): string => {
     const start = new Date(slotStartUTC);
@@ -279,6 +296,10 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   }, [heatmapBySlot, participantCount]);
 
   const applySlot = useCallback((slotStartUTC: string, nextState: SlotVoteState) => {
+    if (interactionLocked) {
+      notifyBlockedInteraction();
+      return;
+    }
     if (isEventLocked || isReadOnly) {
       return;
     }
@@ -286,7 +307,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     if (currentState !== nextState) {
       onSetSlot(slotStartUTC, nextState);
     }
-  }, [isEventLocked, isReadOnly, getSelectedState, onSetSlot]);
+  }, [interactionLocked, notifyBlockedInteraction, isEventLocked, isReadOnly, getSelectedState, onSetSlot]);
 
   const slotBackground = useCallback((score: number): string => {
     if (maxScore <= minScore) {
@@ -329,19 +350,29 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   }, [eventTimezoneMatchesParticipant, event.event_timezone, slotLengthMinutes]);
 
   const activateCompactSlot = useCallback((slotStartUTC: string, selectedState: SlotVoteState) => {
+    if (interactionLocked) {
+      notifyBlockedInteraction();
+      return;
+    }
     if (isEventLocked || isReadOnly) {
       return;
     }
     const nextState = getNextCycleState(selectedState);
     lastPaintRef.current = [{ slotStart: slotStartUTC, previousState: selectedState }];
     onSetSlot(slotStartUTC, nextState);
-  }, [getNextCycleState, isEventLocked, isReadOnly, onSetSlot]);
+  }, [interactionLocked, notifyBlockedInteraction, getNextCycleState, isEventLocked, isReadOnly, onSetSlot]);
 
   return (
     <div
       data-testid="availability-grid-surface"
-      className="surface-card defer-render overflow-hidden rounded-2xl p-3"
+      className={`surface-card defer-render overflow-hidden rounded-2xl p-3 ${interactionLocked ? 'opacity-85' : ''}`}
       style={{ overflowAnchor: 'none' }}
+      aria-disabled={interactionLocked}
+      onPointerDownCapture={() => {
+        if (interactionLocked) {
+          notifyBlockedInteraction();
+        }
+      }}
       onPointerUp={() => {
         if (currentPaintRef.current.length > 0) {
           lastPaintRef.current = currentPaintRef.current;
@@ -453,6 +484,11 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           </button>
         </div>
       )}
+      {interactionLockedMessage ? (
+        <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {interactionLockedMessage}
+        </div>
+      ) : null}
       {!isReadOnly && !isEventLocked && !compactChrome && (
         <div
           className={`surface-muted mb-3 rounded-lg p-2 ${
@@ -466,7 +502,14 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
                 voteBrush === 'available' ? 'bg-emerald-700 text-white' : 'text-slate-700'
               }`}
-              onClick={() => setVoteBrush('available')}
+              onClick={() => {
+                if (interactionLocked) {
+                  notifyBlockedInteraction();
+                  return;
+                }
+                setVoteBrush('available');
+              }}
+              aria-disabled={interactionLocked}
             >
               {pick('Can make', 'Можу')}
             </button>
@@ -476,7 +519,14 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
                   voteBrush === 'if_needed' ? 'bg-amber-500 text-white' : 'text-slate-700'
                 }`}
-                onClick={() => setVoteBrush('if_needed')}
+                onClick={() => {
+                  if (interactionLocked) {
+                    notifyBlockedInteraction();
+                    return;
+                  }
+                  setVoteBrush('if_needed');
+                }}
+                aria-disabled={interactionLocked}
               >
                 {pick('If needed', 'Якщо потрібно')}
               </button>
@@ -486,7 +536,14 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
                 voteBrush === 'cannot_make' ? 'bg-rose-600 text-white' : 'text-slate-700'
               }`}
-              onClick={() => setVoteBrush('cannot_make')}
+              onClick={() => {
+                if (interactionLocked) {
+                  notifyBlockedInteraction();
+                  return;
+                }
+                setVoteBrush('cannot_make');
+              }}
+              aria-disabled={interactionLocked}
             >
               {pick("Can't make", 'Не можу')}
             </button>
@@ -575,6 +632,10 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               <button
                 type="button"
                 onClick={() => {
+                  if (interactionLocked) {
+                    notifyBlockedInteraction();
+                    return;
+                  }
                   const day = grid.days[currentDayIndex];
                   if (!day) return;
                   for (const row of grid.rowTimes) {
@@ -591,6 +652,10 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               <button
                 type="button"
                 onClick={() => {
+                  if (interactionLocked) {
+                    notifyBlockedInteraction();
+                    return;
+                  }
                   const day = grid.days[currentDayIndex];
                   if (!day) return;
                   for (const row of grid.rowTimes) {
@@ -690,8 +755,12 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   className={cellClass}
                   style={cellStyle}
                   aria-pressed={selectedState !== 'none'}
-                  disabled={isEventLocked || isReadOnly}
+                  aria-disabled={interactionLocked || isEventLocked || isReadOnly}
                   onTouchEnd={(event) => {
+                    if (interactionLocked) {
+                      notifyBlockedInteraction();
+                      return;
+                    }
                     if (isEventLocked || isReadOnly) {
                       return;
                     }
@@ -706,6 +775,10 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     activateCompactSlot(slotStartUTC, selectedState);
                   }}
                   onPointerUp={(event) => {
+                    if (interactionLocked) {
+                      notifyBlockedInteraction();
+                      return;
+                    }
                     if (isEventLocked || isReadOnly) {
                       return;
                     }
@@ -723,6 +796,12 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     activateCompactSlot(slotStartUTC, selectedState);
                   }}
                   onClick={(event) => {
+                    if (interactionLocked) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      notifyBlockedInteraction();
+                      return;
+                    }
                     if (Date.now() - lastCompactTouchActivationRef.current < 2000) {
                       event.preventDefault();
                       event.stopPropagation();
@@ -828,7 +907,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     aria-label={`${day.label} ${localLabel}`}
                     aria-pressed={selectedState !== 'none'}
                     className={className}
-                    disabled={isEventLocked || isReadOnly}
+                    aria-disabled={interactionLocked || isEventLocked || isReadOnly}
                     title={titleText}
                     style={
                       locked
@@ -844,6 +923,10 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     tabIndex={rowIndex === 0 && colIndex === 0 ? 0 : -1}
                     onFocus={() => { focusCellRef.current = [rowIndex, colIndex]; }}
                     onPointerDown={(eventPointer) => {
+                      if (interactionLocked) {
+                        notifyBlockedInteraction();
+                        return;
+                      }
                       if (isEventLocked || isReadOnly) {
                         return;
                       }
@@ -856,6 +939,9 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       applySlot(slotStartUTC, nextState);
                     }}
                     onPointerEnter={() => {
+                      if (interactionLocked) {
+                        return;
+                      }
                       if (dragging) {
                         const prev = getSelectedState(slotStartUTC);
                         currentPaintRef.current.push({ slotStart: slotStartUTC, previousState: prev });

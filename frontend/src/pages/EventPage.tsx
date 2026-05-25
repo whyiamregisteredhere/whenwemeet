@@ -131,6 +131,8 @@ export function EventPage() {
   const [lockedGridExpanded, setLockedGridExpanded] = useState(false);
 
   const [showParticipantTimezoneOptions, setShowParticipantTimezoneOptions] = useState(false);
+  const joinContactRef = useRef<HTMLInputElement | null>(null);
+  const joinNoteRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string; message: string; confirmLabel?: string; destructive?: boolean;
@@ -303,6 +305,88 @@ export function EventPage() {
         : pick('Share', 'Поділитися');
   const joinNameRequiredMessage = pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.');
   const joinNameFieldMessageId = joinNameError ? 'join-name-error' : 'join-name-help';
+  const participantVotingOpen = Boolean(view ? !view.event.is_locked : false);
+  const participantVotingPrerequisiteMessage = useMemo(() => {
+    if (credentials || isOrganizerView || !participantVotingOpen) {
+      return null;
+    }
+    if (!shouldHideJoinNameField && !joinName.trim()) {
+      return pick('Enter your name before selecting times.', 'Спочатку введіть імʼя, а потім обирайте час.');
+    }
+    if (eventPasscodeRequired && !joinPasscode.trim()) {
+      return pick('Enter the voting passcode before selecting times.', 'Спочатку введіть код доступу для голосування, а потім обирайте час.');
+    }
+    if (view?.event.require_contact && !contactDraft.trim()) {
+      return pick('Add your contact detail before selecting times.', 'Спочатку додайте контакт, а потім обирайте час.');
+    }
+    if (view?.event.require_comment && !noteDraft.trim()) {
+      return pick('Add your note before selecting times.', 'Спочатку додайте нотатку, а потім обирайте час.');
+    }
+    return null;
+  }, [
+    credentials,
+    isOrganizerView,
+    participantVotingOpen,
+    shouldHideJoinNameField,
+    joinName,
+    eventPasscodeRequired,
+    joinPasscode,
+    view,
+    contactDraft,
+    noteDraft,
+    pick,
+  ]);
+  const participantVotingPrerequisitesLocked = Boolean(participantVotingPrerequisiteMessage);
+  const focusParticipantPrerequisite = useCallback(() => {
+    if (credentials || isOrganizerView) {
+      return;
+    }
+    joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => {
+      if (!shouldHideJoinNameField && !joinName.trim()) {
+        setJoinNameError(true);
+        setError(null);
+        joinNameRef.current?.focus();
+        return;
+      }
+      if (eventPasscodeRequired && !joinPasscode.trim()) {
+        setJoinPasscodeError(pick('Enter the voting passcode before voting.', 'Введіть код доступу для голосування перед голосуванням.'));
+        setError(null);
+        joinPasscodeRef.current?.focus();
+        return;
+      }
+      if (view?.event.require_contact && !contactDraft.trim()) {
+        setJoinContactError(pick('Please add a contact detail.', 'Будь ласка, додайте контакт.'));
+        setError(null);
+        joinContactRef.current?.focus();
+        return;
+      }
+      if (view?.event.require_comment && !noteDraft.trim()) {
+        setJoinNoteError(pick('Please add a short note.', 'Будь ласка, додайте нотатку.'));
+        setError(null);
+        joinNoteRef.current?.focus();
+      }
+    }, 50);
+  }, [
+    credentials,
+    isOrganizerView,
+    joinSectionRef,
+    shouldHideJoinNameField,
+    joinName,
+    eventPasscodeRequired,
+    joinPasscode,
+    view,
+    contactDraft,
+    noteDraft,
+    joinNameRef,
+    joinPasscodeRef,
+    pick,
+    setJoinNameError,
+    setJoinPasscodeError,
+    setJoinContactError,
+    setJoinNoteError,
+    setError,
+  ]);
   const inlineJoinPanelError =
     joinNameError
       ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
@@ -1175,6 +1259,9 @@ export function EventPage() {
       participantCount={participantCount}
       isEventLocked={view.event.is_locked}
       isReadOnly={!votingOpen}
+      interactionLocked={participantVotingPrerequisitesLocked}
+      interactionLockedMessage={participantVotingPrerequisiteMessage}
+      onBlockedInteraction={focusParticipantPrerequisite}
       stickyVoteBrush={!isOrganizerView && isCompactLayout}
       onSetSlot={handleSetSlot}
       lockedSlotStartUTCList={lockedSlotStartUTCList}
@@ -1632,6 +1719,7 @@ export function EventPage() {
                                 {view.event.contact_label || pick('Contact', 'Контакт')}
                               </span>
                               <input
+                                ref={joinContactRef}
                                 maxLength={200}
                                 value={contactDraft}
                                 onChange={(e) => {
@@ -1656,6 +1744,7 @@ export function EventPage() {
                                 {view.event.comment_label || pick('Note to organizer', 'Нотатка організатору')}
                               </span>
                               <textarea
+                                ref={joinNoteRef}
                                 maxLength={500}
                                 value={noteDraft}
                                 onChange={(e) => {
@@ -1983,6 +2072,7 @@ export function EventPage() {
 	                            {view.event.contact_label || pick('Contact', 'Контакт')}
 	                          </span>
 	                          <input
+                                ref={joinContactRef}
 	                            maxLength={200}
 	                            value={contactDraft}
 	                            onChange={(e) => {
@@ -2007,6 +2097,7 @@ export function EventPage() {
 	                            {view.event.comment_label || pick('Note to organizer', 'Нотатка організатору')}
 	                          </span>
 	                          <textarea
+                                ref={joinNoteRef}
 	                            maxLength={500}
 	                            value={noteDraft}
 	                            onChange={(e) => {

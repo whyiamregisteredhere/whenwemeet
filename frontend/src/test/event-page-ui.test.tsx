@@ -165,6 +165,10 @@ function makeEventView(params?: {
 	  dailyEndTime?: string;
 	  anonymousMode?: boolean;
     accessPasscodeRequired?: boolean;
+    requireContact?: boolean;
+    requireComment?: boolean;
+    contactLabel?: string;
+    commentLabel?: string;
     expiresAt?: string;
 	}): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
@@ -202,8 +206,12 @@ function makeEventView(params?: {
       event_timezone: params?.eventTimezone ?? 'UTC',
 	      slot_duration_minutes: params?.slotDurationMinutes ?? 30,
 	      allow_if_needed: params?.allowIfNeeded ?? false,
-	      anonymous_mode: params?.anonymousMode ?? false,
+      anonymous_mode: params?.anonymousMode ?? false,
       access_passcode_required: params?.accessPasscodeRequired ?? false,
+      require_contact: params?.requireContact ?? false,
+      require_comment: params?.requireComment ?? false,
+      contact_label: params?.contactLabel,
+      comment_label: params?.commentLabel,
 	      start_date: '2026-01-12',
       end_date: '2026-01-12',
       daily_start_time: params?.dailyStartTime ?? '09:00',
@@ -2045,11 +2053,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!slotButton) {
       throw new Error('Expected availability slot button');
     }
+    expect(slotButton).toHaveAttribute('aria-disabled', 'true');
     await user.click(slotButton);
 
     expect(await screen.findByText('Name is required before selecting a time.')).toBeInTheDocument();
     expect(nameInput).toHaveAttribute('aria-describedby', 'join-name-error');
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(nameInput).toHaveFocus();
+    expect(mockedCreateParticipant).not.toHaveBeenCalled();
   });
 
   it('auto-joins without name when event anonymous mode is enabled', async () => {
@@ -2102,10 +2113,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     if (!slotButton) {
       throw new Error('Expected availability slot button');
     }
+    expect(slotButton).toHaveAttribute('aria-disabled', 'true');
     await user.click(slotButton);
 
     const passcodeErrors = await screen.findAllByText('Enter the voting passcode before voting.');
     expect(passcodeErrors.length).toBeGreaterThan(0);
+    expect(screen.getByPlaceholderText('Enter voting passcode')).toHaveFocus();
     expect(mockedCreateParticipant).not.toHaveBeenCalled();
   });
 
@@ -2142,6 +2155,37 @@ describe('EventPage multi-user + multitasking behavior', () => {
         access_passcode: 'team-secret'
       })
     );
+  });
+
+  it('focuses the required contact field before allowing grid interaction', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmapCount: 1,
+        participantCount: 2,
+        requireContact: true,
+        contactLabel: 'Email'
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Your name'), 'Alice');
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    expect(slotButton).toHaveAttribute('aria-disabled', 'true');
+
+    await user.click(slotButton);
+
+    expect(await screen.findByText('Please add a contact detail.')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Email, WhatsApp, phone')).toHaveFocus();
+    expect(mockedCreateParticipant).not.toHaveBeenCalled();
   });
 
   it('deduplicates in-flight participant join requests across rapid slot taps', async () => {

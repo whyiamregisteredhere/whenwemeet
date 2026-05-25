@@ -11,6 +11,10 @@ echo "==> real behavior smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_real_behavior.sh)
 
 echo
+echo "==> confused-user recovery smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_confused_user.sh)
+
+echo
 echo "==> rate-limit worker smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_rate_limits.sh)
 
