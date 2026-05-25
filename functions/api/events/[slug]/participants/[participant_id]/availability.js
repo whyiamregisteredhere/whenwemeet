@@ -15,6 +15,54 @@ const AVAILABILITY_PARTICIPANT_RATE_LIMIT_WINDOWS = [
   { maxRequests: 60, windowMs: 10 * 60_000 },
 ];
 
+function canonicalizeTimestamp(value) {
+  if (typeof value !== 'string' || !value) {
+    return value;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toISOString();
+}
+
+async function buildHeatmap(env, eventId) {
+  const { results: eventSlots } = await env.DB.prepare(
+    'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
+  ).bind(eventId).all();
+  const { results: availabilityRows } = await env.DB.prepare(
+    'SELECT a.slot_start_utc, a.slot_end_utc, a.vote_type FROM availability a JOIN participants p ON p.id = a.participant_id WHERE p.event_id = ?'
+  ).bind(eventId).all();
+
+  const countsBySlot = new Map();
+  for (const row of availabilityRows || []) {
+    const key = canonicalizeTimestamp(row.slot_start_utc);
+    const current = countsBySlot.get(key) || {
+      slot_start_utc: canonicalizeTimestamp(row.slot_start_utc),
+      slot_end_utc: canonicalizeTimestamp(row.slot_end_utc),
+      count: 0,
+      available_count: 0,
+      if_needed_count: 0,
+      cannot_make_count: 0,
+    };
+    current.count += 1;
+    if (row.vote_type === 'if_needed') {
+      current.if_needed_count += 1;
+    } else if (row.vote_type === 'cannot_make') {
+      current.cannot_make_count += 1;
+    } else {
+      current.available_count += 1;
+    }
+    countsBySlot.set(key, current);
+  }
+
+  return (eventSlots || []).map((slot) => countsBySlot.get(canonicalizeTimestamp(slot.slot_start_utc)) || {
+    slot_start_utc: canonicalizeTimestamp(slot.slot_start_utc),
+    slot_end_utc: canonicalizeTimestamp(slot.slot_end_utc),
+    count: 0,
+    available_count: 0,
+    if_needed_count: 0,
+    cannot_make_count: 0,
+  });
+}
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   if (request.method === 'OPTIONS') return handleOptions(request);
@@ -39,7 +87,28 @@ export async function onRequest(context) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid request body', 400, request); }
 
-  const votes = body.availability;
+  let votes = body.availability;
+  if (!Array.isArray(votes)) {
+    const availableStarts = Array.isArray(body.slot_start_utc) ? body.slot_start_utc : [];
+    const ifNeededStarts = Array.isArray(body.if_needed_slot_start_utc) ? body.if_needed_slot_start_utc : [];
+    const cannotMakeStarts = Array.isArray(body.cannot_make_slot_start_utc) ? body.cannot_make_slot_start_utc : [];
+    if (availableStarts.length > 0 || ifNeededStarts.length > 0 || cannotMakeStarts.length > 0) {
+      const { results: eventSlots } = await env.DB.prepare(
+        'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
+      ).bind(event.id).all();
+      const slotMap = new Map((eventSlots || []).map((slot) => [canonicalizeTimestamp(slot.slot_start_utc), canonicalizeTimestamp(slot.slot_end_utc)]));
+      const buildVotes = (slotStarts, voteType) => slotStarts.map((slotStartUTC) => ({
+        slot_start_utc: canonicalizeTimestamp(slotStartUTC),
+        slot_end_utc: slotMap.get(canonicalizeTimestamp(slotStartUTC)),
+        vote_type: voteType,
+      }));
+      votes = [
+        ...buildVotes(availableStarts, 'available'),
+        ...buildVotes(ifNeededStarts, 'if_needed'),
+        ...buildVotes(cannotMakeStarts, 'cannot_make'),
+      ];
+    }
+  }
   if (!Array.isArray(votes)) return errorResponse('availability must be an array', 400, request);
 
   // Validate votes
@@ -51,8 +120,8 @@ export async function onRequest(context) {
 
   const normalizedVotes = votes
     .map((vote) => ({
-      slot_start_utc: vote.slot_start_utc,
-      slot_end_utc: vote.slot_end_utc,
+      slot_start_utc: canonicalizeTimestamp(vote.slot_start_utc),
+      slot_end_utc: canonicalizeTimestamp(vote.slot_end_utc),
       vote_type: vote.vote_type || 'available',
     }))
     .sort((a, b) => {
@@ -62,7 +131,13 @@ export async function onRequest(context) {
     });
   const dedupeFingerprint = await sha256(JSON.stringify(normalizedVotes));
   if (await markShortLivedDedup(env, `availability:${slug}:${participant_id}:${dedupeFingerprint}`, 5)) {
-    return jsonResponse({ ok: true, count: votes.length, deduped: true }, 200, request);
+    return jsonResponse({
+      ok: true,
+      count: votes.length,
+      updated_slots: votes.length,
+      deduped: true,
+      heatmap: await buildHeatmap(env, event.id),
+    }, 200, request);
   }
 
   if (!(await checkRateLimits(env, `availability-ip:${slug}:${ip}`, AVAILABILITY_RATE_LIMIT_WINDOWS))) {
@@ -89,5 +164,10 @@ export async function onRequest(context) {
   // D1 batch is transactional
   await env.DB.batch(statements);
 
-  return jsonResponse({ ok: true, count: votes.length }, 200, request);
+  return jsonResponse({
+    ok: true,
+    count: votes.length,
+    updated_slots: votes.length,
+    heatmap: await buildHeatmap(env, event.id),
+  }, 200, request);
 }

@@ -764,7 +764,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
   });
 
-  it('shows both vote brush buttons and tap-to-cycle guidance on compact participant layout', async () => {
+  it('keeps compact participant layout on tap-to-cycle only without vote brush buttons', async () => {
     stubMatchMedia(true);
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
@@ -779,12 +779,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
 
-    expect(screen.getByTestId('compact-vote-brush-controls')).toBeInTheDocument();
-    expect(screen.getByText('Paint vote type')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Can make' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'If needed' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Can't make" })).toBeInTheDocument();
-    expect(screen.getByText(/Tap a slot again to cycle/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('compact-vote-brush-controls')).not.toBeInTheDocument();
+    expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Can make' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'If needed' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Can't make" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
   });
 
   it('prioritizes the grid above identity controls on mobile simple mode when voting can start immediately', async () => {

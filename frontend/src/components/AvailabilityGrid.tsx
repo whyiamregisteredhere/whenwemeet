@@ -237,19 +237,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       <div className={`flex ${compact ? 'flex-col gap-2' : 'flex-col'}`}>
         <div>
           <p className="text-2xs font-semibold text-ink">{pick('Paint vote type', 'Оберіть тип голосу')}</p>
-          {compact ? (
-            <p className="mt-1 text-2xs text-slate-600">
-              {allowIfNeeded
-                ? pick(
-                    'Choose a vote type below, or keep tapping a slot to cycle through all vote states.',
-                    'Оберіть тип голосу нижче або продовжуйте натискати на слот, щоб циклічно перемикати всі стани голосу.'
-                  )
-                : pick(
-                    'Choose a vote type below, or keep tapping a slot to cycle through the available states.',
-                    'Оберіть тип голосу нижче або продовжуйте натискати на слот, щоб циклічно перемикати доступні стани.'
-                  )}
-            </p>
-          ) : null}
+          {compact ? null : null}
         </div>
         <div className={`button-secondary-ui inline-flex ${compact ? 'w-full' : 'w-full max-w-xs'} rounded-lg p-1`}>
           <button
@@ -593,25 +581,22 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       )}
 
       {compactChrome ? (
-        /* ── Mobile: day-by-day card view with tap-to-cycle ── */
+        /* ── Mobile: day-by-day card view with tap-to-cycle only ── */
         <div>
           {!isReadOnly && !isEventLocked && (
-            <>
-              <div className="mb-3">{renderVoteBrushControls(true)}</div>
-              <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
-                <p className="text-2xs text-slate-600">
-                  {allowIfNeeded
-                    ? pick(
-                        'Tap a slot again to cycle: ✓ Can make → ~ If needed → × Can\'t make → clear',
-                        'Натисніть на слот ще раз, щоб циклічно перемикати: ✓ Можу → ~ Якщо потрібно → × Не можу → очистити'
-                      )
-                    : pick(
-                        'Tap a slot again to cycle: ✓ Can make → × Can\'t make → clear',
-                        'Натисніть на слот ще раз, щоб циклічно перемикати: ✓ Можу → × Не можу → очистити'
-                      )}
-                </p>
-              </div>
-            </>
+            <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
+              <p className="text-2xs text-slate-600">
+                {allowIfNeeded
+                  ? pick(
+                      'Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can\'t make → clear',
+                      'Натисніть на той самий слот ще раз, щоб циклічно перемикати: ✓ Можу → ~ Якщо потрібно → × Не можу → очистити'
+                    )
+                  : pick(
+                      'Tap the same slot again to cycle: ✓ Can make → × Can\'t make → clear',
+                      'Натисніть на той самий слот ще раз, щоб циклічно перемикати: ✓ Можу → × Не можу → очистити'
+                    )}
+              </p>
+            </div>
           )}
           {/* Day navigator */}
           <div className="mb-2 flex items-center justify-between rounded-xl border border-emerald-100 bg-canvas/50 px-2 py-2">
@@ -663,14 +648,14 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   if (!day) return;
                   for (const row of grid.rowTimes) {
                     const slotStart = matrix[`${day.key}|${row.key}`];
-                    if (slotStart && getSelectedState(slotStart) !== voteBrush) {
-                      onSetSlot(slotStart, voteBrush);
+                    if (slotStart && getSelectedState(slotStart) !== 'available') {
+                      onSetSlot(slotStart, 'available');
                     }
                   }
                 }}
                 className="flex-1 rounded-lg border border-emerald-300 bg-emerald-50 py-1.5 text-xs font-semibold text-emerald-800"
               >
-                ✓ {pick('Select all', 'Обрати всі')}
+                ✓ {pick('Mark all can make', 'Позначити все як можу')}
               </button>
               <button
                 type="button"

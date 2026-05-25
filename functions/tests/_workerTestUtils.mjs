@@ -119,6 +119,34 @@ export class FakeDB {
       };
     }
 
+    if (sql.includes('SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?')) {
+      return {
+        results: this.eventSlots
+          .filter((slot) => slot.event_id === args[0])
+          .map((slot) => ({
+            slot_start_utc: slot.slot_start_utc,
+            slot_end_utc: slot.slot_end_utc,
+          })),
+      };
+    }
+
+    if (sql.includes('SELECT a.slot_start_utc, a.slot_end_utc, a.vote_type FROM availability a JOIN participants p ON p.id = a.participant_id WHERE p.event_id = ?')) {
+      const participantIds = new Set(
+        this.participants
+          .filter((participant) => participant.event_id === args[0])
+          .map((participant) => participant.id)
+      );
+      return {
+        results: this.availability
+          .filter((row) => participantIds.has(row.participant_id))
+          .map((row) => ({
+            slot_start_utc: row.slot_start_utc,
+            slot_end_utc: row.slot_end_utc,
+            vote_type: row.vote_type,
+          })),
+      };
+    }
+
     throw new Error(`Unhandled all() SQL: ${sql}`);
   }
 
@@ -273,10 +301,22 @@ export async function createParticipantThroughHandler(onRequest, env, slug, { ip
 }
 
 export async function replaceAvailabilityThroughHandler(onRequest, env, slug, participantId, editToken, availability, { ip = '203.0.113.12' } = {}) {
+  return replaceAvailabilityPayloadThroughHandler(
+    onRequest,
+    env,
+    slug,
+    participantId,
+    editToken,
+    { availability },
+    { ip },
+  );
+}
+
+export async function replaceAvailabilityPayloadThroughHandler(onRequest, env, slug, participantId, editToken, payload, { ip = '203.0.113.12' } = {}) {
   const request = createJsonRequest(
     `https://whenwemeet.io/api/events/${slug}/participants/${participantId}/availability`,
     'PUT',
-    { availability },
+    payload,
     {
       headers: {
         'CF-Connecting-IP': ip,

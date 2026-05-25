@@ -9,6 +9,7 @@ import {
   createEnv,
   createEventThroughHandler,
   createParticipantThroughHandler,
+  replaceAvailabilityPayloadThroughHandler,
   replaceAvailabilityThroughHandler,
   readJson,
 } from './_workerTestUtils.mjs';
@@ -181,7 +182,93 @@ test('availability dedupe returns deduped=true without duplicating state', async
     assert.equal(first.status, 200);
     assert.equal(second.status, 200);
     assert.equal(env.DB.availability.length, 1);
-    assert.deepEqual(await readJson(second), { ok: true, count: 1, deduped: true });
+    assert.deepEqual(await readJson(second), {
+      ok: true,
+      count: 1,
+      updated_slots: 1,
+      deduped: true,
+      heatmap: [
+        {
+          slot_start_utc: '2027-06-15T09:00:00.000Z',
+          slot_end_utc: '2027-06-15T09:30:00.000Z',
+          count: 1,
+          available_count: 1,
+          if_needed_count: 0,
+          cannot_make_count: 0,
+        },
+        {
+          slot_start_utc: '2027-06-15T09:30:00.000Z',
+          slot_end_utc: '2027-06-15T10:00:00.000Z',
+          count: 0,
+          available_count: 0,
+          if_needed_count: 0,
+          cannot_make_count: 0,
+        },
+      ],
+    });
+  });
+});
+
+test('availability handler accepts legacy slot-list payloads from the app client', async () => {
+  const env = createEnv();
+
+  let slug;
+  let participantId;
+  let editToken;
+
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.46',
+      title: 'Legacy availability payload event',
+    });
+    slug = (await readJson(createResponse)).slug;
+
+    const participantResponse = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+      ip: '198.51.100.47',
+      name: 'Legacy payload voter',
+    });
+    const participantBody = await readJson(participantResponse);
+    participantId = participantBody.id;
+    editToken = participantBody.edit_token;
+  });
+
+  await withFakeNow(0, async () => {
+    const response = await replaceAvailabilityPayloadThroughHandler(
+      replaceAvailabilityHandler,
+      env,
+      slug,
+      participantId,
+      editToken,
+      {
+        timezone: 'UTC',
+        slot_start_utc: ['2027-06-15T09:00:00Z'],
+        if_needed_slot_start_utc: ['2027-06-15T09:30:00Z'],
+        cannot_make_slot_start_utc: [],
+      },
+      { ip: '198.51.100.48' },
+    );
+
+    assert.equal(response.status, 200);
+    assert.equal(env.DB.availability.length, 2);
+    assert.deepEqual(
+      env.DB.availability.map((entry) => ({
+        slot_start_utc: entry.slot_start_utc,
+        slot_end_utc: entry.slot_end_utc,
+        vote_type: entry.vote_type,
+      })),
+      [
+        {
+          slot_start_utc: '2027-06-15T09:00:00.000Z',
+          slot_end_utc: '2027-06-15T09:30:00.000Z',
+          vote_type: 'available',
+        },
+        {
+          slot_start_utc: '2027-06-15T09:30:00.000Z',
+          slot_end_utc: '2027-06-15T10:00:00.000Z',
+          vote_type: 'if_needed',
+        },
+      ],
+    );
   });
 });
 
@@ -229,7 +316,30 @@ test('duplicate availability retries do not consume participant rate-limit budge
         { ip: '198.51.100.45' },
       );
       assert.equal(duplicate.status, 200);
-      assert.deepEqual(await readJson(duplicate), { ok: true, count: 1, deduped: true });
+      assert.deepEqual(await readJson(duplicate), {
+        ok: true,
+        count: 1,
+        updated_slots: 1,
+        deduped: true,
+        heatmap: [
+          {
+            slot_start_utc: '2027-06-15T09:00:00.000Z',
+            slot_end_utc: '2027-06-15T09:30:00.000Z',
+            count: 1,
+            available_count: 1,
+            if_needed_count: 0,
+            cannot_make_count: 0,
+          },
+          {
+            slot_start_utc: '2027-06-15T09:30:00.000Z',
+            slot_end_utc: '2027-06-15T10:00:00.000Z',
+            count: 0,
+            available_count: 0,
+            if_needed_count: 0,
+            cannot_make_count: 0,
+          },
+        ],
+      });
     }
 
     const changed = await replaceAvailabilityThroughHandler(
