@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createEvent,
+  createParticipant,
   createGroup,
   createGroupEvent,
   lockEvent,
@@ -87,6 +88,72 @@ describe('api client getEvent auth transport', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc?view=compact');
+  });
+});
+
+describe('api client createParticipant response normalization', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('accepts the nested participant response shape', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          participant: {
+            id: 'p1',
+            event_id: 'e1',
+            name: 'Alice',
+            timezone: 'UTC',
+            anonymous: false,
+            created_at: '2026-01-01T00:00:00Z'
+          },
+          edit_token: 'edit-1'
+        }),
+        { status: 201 }
+      )
+    );
+
+    const response = await createParticipant('abc', {
+      name: 'Alice',
+      timezone: 'UTC'
+    });
+
+    expect(response.participant.id).toBe('p1');
+    expect(response.edit_token).toBe('edit-1');
+  });
+
+  it('normalizes the flat edge participant response shape', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'p1',
+          name: 'Alice',
+          timezone: 'UTC',
+          edit_token: 'edit-1'
+        }),
+        { status: 201 }
+      )
+    );
+
+    const response = await createParticipant('abc', {
+      name: 'Alice',
+      timezone: 'UTC'
+    });
+
+    expect(response).toEqual({
+      participant: {
+        id: 'p1',
+        event_id: '',
+        name: 'Alice',
+        timezone: 'UTC',
+        contact_value: undefined,
+        organizer_note: undefined,
+        anonymous: false,
+        created_at: ''
+      },
+      edit_token: 'edit-1'
+    });
   });
 });
 
@@ -644,5 +711,4 @@ describe('api client reminders contract', () => {
     expect(response.sent_count).toBe(1);
   });
 });
-
 

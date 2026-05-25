@@ -272,9 +272,34 @@ export function createParticipant(
   slug: string,
   payload: CreateParticipantPayload
 ): Promise<CreateParticipantResponse> {
-  return request(`/api/events/${slug}/participants`, {
+  return request<Record<string, unknown>>(`/api/events/${slug}/participants`, {
     method: 'POST',
     body: JSON.stringify(payload)
+  }).then((response) => {
+    const nestedParticipant = response.participant;
+    const editToken = typeof response.edit_token === 'string' ? response.edit_token : '';
+    if (nestedParticipant && typeof nestedParticipant === 'object' && editToken) {
+      return response as unknown as CreateParticipantResponse;
+    }
+
+    const participantId = typeof response.id === 'string' ? response.id : '';
+    if (participantId && editToken) {
+      return {
+        participant: {
+          id: participantId,
+          event_id: typeof response.event_id === 'string' ? response.event_id : '',
+          name: typeof response.name === 'string' ? response.name : payload.name,
+          timezone: typeof response.timezone === 'string' ? response.timezone : payload.timezone,
+          contact_value: typeof response.contact_value === 'string' ? response.contact_value : payload.contact_value,
+          organizer_note: typeof response.organizer_note === 'string' ? response.organizer_note : payload.organizer_note,
+          anonymous: typeof response.anonymous === 'boolean' ? response.anonymous : Boolean(payload.anonymous),
+          created_at: typeof response.created_at === 'string' ? response.created_at : ''
+        },
+        edit_token: editToken
+      };
+    }
+
+    throw new Error('Invalid participant response');
   });
 }
 
