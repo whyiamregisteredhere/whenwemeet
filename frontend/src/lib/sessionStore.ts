@@ -21,6 +21,15 @@ export type ParticipantEventSummary = {
   updatedAt: string;
 };
 
+export type AvailabilityDraft = {
+  participantId?: string;
+  timezone: string;
+  selectedSlots: string[];
+  ifNeededSlots: string[];
+  cannotMakeSlots: string[];
+  updatedAt: string;
+};
+
 const ORGANIZER_EVENTS_LIMIT = 20;
 const PARTICIPANT_EVENTS_LIMIT = 30;
 const ORGANIZER_COOKIE_DAYS = 3650;
@@ -47,6 +56,10 @@ function participantEventsStorageKey(): string {
 
 function participantHiddenEventsStorageKey(): string {
   return 'commontime:participant:hidden';
+}
+
+function availabilityDraftStorageKey(slug: string): string {
+  return `commontime:availability:draft:${slug}`;
 }
 
 function cookieName(key: string): string {
@@ -212,6 +225,59 @@ export function clearParticipantCredentials(slug: string): void {
   const key = participantStorageKey(slug);
   removeLocalStorage(key);
   removeCookie(key);
+}
+
+function normalizeAvailabilityDraft(raw: unknown): AvailabilityDraft | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  const timezone = typeof record.timezone === 'string' ? record.timezone.trim() : '';
+  if (!timezone) {
+    return null;
+  }
+  const selectedSlots = Array.isArray(record.selectedSlots) ? record.selectedSlots.filter((item): item is string => typeof item === 'string') : [];
+  const ifNeededSlots = Array.isArray(record.ifNeededSlots) ? record.ifNeededSlots.filter((item): item is string => typeof item === 'string') : [];
+  const cannotMakeSlots = Array.isArray(record.cannotMakeSlots) ? record.cannotMakeSlots.filter((item): item is string => typeof item === 'string') : [];
+  const updatedAt = typeof record.updatedAt === 'string' ? record.updatedAt : '';
+  const participantId = typeof record.participantId === 'string' && record.participantId.trim() ? record.participantId.trim() : undefined;
+  return {
+    participantId,
+    timezone,
+    selectedSlots,
+    ifNeededSlots,
+    cannotMakeSlots,
+    updatedAt: updatedAt || new Date(0).toISOString()
+  };
+}
+
+export function saveAvailabilityDraft(slug: string, draft: AvailabilityDraft): void {
+  if (!slug.trim()) {
+    return;
+  }
+  writeLocalStorage(availabilityDraftStorageKey(slug), JSON.stringify(draft));
+}
+
+export function loadAvailabilityDraft(slug: string): AvailabilityDraft | null {
+  if (!slug.trim()) {
+    return null;
+  }
+  const local = readLocalStorage(availabilityDraftStorageKey(slug));
+  if (!local) {
+    return null;
+  }
+  try {
+    return normalizeAvailabilityDraft(JSON.parse(local));
+  } catch {
+    return null;
+  }
+}
+
+export function clearAvailabilityDraft(slug: string): void {
+  if (!slug.trim()) {
+    return;
+  }
+  removeLocalStorage(availabilityDraftStorageKey(slug));
 }
 
 function normalizeOrganizerEventRecord(raw: unknown): OrganizerEventSummary | null {

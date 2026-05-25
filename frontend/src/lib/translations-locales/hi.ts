@@ -193,6 +193,7 @@ export const translations = {
   "Save": "बचाना",
   "Saved on this browser": "इस ब्राउज़र पर सहेजा गया",
   "Saving changes...": "परिवर्तन सहेजे जा रहे हैं...",
+  "Changes saved on this device. Syncing...": "बदलाव इस डिवाइस पर सहेज लिए गए हैं। सिंक किया जा रहा है...",
   "Joining event...": "इवेंट से जुड़ा जा रहा है...",
   "Too many attempts. Wait a moment and try again.": "बहुत ज़्यादा प्रयास हुए। थोड़ी देर रुकें और फिर कोशिश करें।",
   "Enter your name before selecting times.": "समय चुनने से पहले अपना नाम दर्ज करें।",

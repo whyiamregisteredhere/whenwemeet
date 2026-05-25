@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { replaceAvailability } from '../api/client';
-import { clearParticipantCredentials } from '../lib/sessionStore';
+import { clearAvailabilityDraft, clearParticipantCredentials, saveAvailabilityDraft } from '../lib/sessionStore';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import type { HeatmapSlot, EventView } from '../types/api';
 import { type Credentials, type SlotVoteState, toSelectionKey } from '../pages/eventPageUtils';
@@ -29,6 +29,7 @@ export interface VotingDeps {
   setRestoredParticipantAccess: React.Dispatch<React.SetStateAction<boolean>>;
   refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }) => Promise<unknown>;
   ensureParticipant: () => Promise<Credentials | null>;
+  participantPrerequisitesLocked: boolean;
   lastSynced: React.MutableRefObject<{ slotsKey: string; timezone: string }>;
 }
 
@@ -39,6 +40,7 @@ export function useVoting(deps: VotingDeps) {
   const saveInFlightRef = useRef<Promise<void> | null>(null);
 
   const [showSavedToast, setShowSavedToast] = useState(false);
+  const [hasLocalOnlyDraft, setHasLocalOnlyDraft] = useState(Boolean(deps.dirty));
   const dismissSavedToast = useCallback(() => setShowSavedToast(false), []);
 
   const voteStartedTrackedRef = useRef(false);
@@ -50,14 +52,14 @@ export function useVoting(deps: VotingDeps) {
       selectedSlots, ifNeededSlots, cannotMakeSlots, dirty,
       setSelectedSlots, setIfNeededSlots, setCannotMakeSlots, setDirty, setSaving,
       setHeatmap, setError, setCredentials, setRestoredParticipantAccess,
-      refresh, joinNameRequiredMessage } = d.current;
+      refresh, joinNameRequiredMessage, ensureParticipant, participantPrerequisitesLocked } = d.current;
 
     if (pendingSaveTimeoutRef.current !== null) {
       window.clearTimeout(pendingSaveTimeoutRef.current);
       pendingSaveTimeoutRef.current = null;
     }
 
-    if (!slug || !credentials || !dirty || !view || view.event.is_locked) {
+    if (!slug || !dirty || !view || view.event.is_locked) {
       return Promise.resolve();
     }
     const slotsKey = toSelectionKey([...selectedSlots], [...ifNeededSlots], [...cannotMakeSlots]);
@@ -66,6 +68,8 @@ export function useVoting(deps: VotingDeps) {
 
     if (!slotsChanged && !timezoneChanged) {
       setDirty(false);
+      setHasLocalOnlyDraft(false);
+      clearAvailabilityDraft(slug);
       return Promise.resolve();
     }
 
@@ -73,20 +77,41 @@ export function useVoting(deps: VotingDeps) {
       return saveInFlightRef.current;
     }
 
+    const joinAndSave = async () => {
+      if (credentials) {
+        return credentials;
+      }
+      if (participantPrerequisitesLocked) {
+        setHasLocalOnlyDraft(true);
+        return null;
+      }
+      const joined = await ensureParticipant();
+      if (!joined) {
+        setHasLocalOnlyDraft(true);
+        return null;
+      }
+      return joined;
+    };
+
     const savePromise = (async () => {
+      const activeCredentials = await joinAndSave();
+      if (!activeCredentials) {
+        return;
+      }
       try {
+        setHasLocalOnlyDraft(false);
         setSaving(true);
         const wasPreviouslyEmpty = lastSynced.current.slotsKey === '';
         const payload = {
           timezone: participantTimezone,
-          ...(credentials.editToken ? { edit_token: credentials.editToken } : {}),
+          ...(activeCredentials.editToken ? { edit_token: activeCredentials.editToken } : {}),
           slot_start_utc: [...selectedSlots].sort(),
           if_needed_slot_start_utc: [...ifNeededSlots].sort(),
           cannot_make_slot_start_utc: [...cannotMakeSlots].sort()
         };
         const response = await replaceAvailability(
           slug,
-          credentials.participantId,
+          activeCredentials.participantId,
           payload,
           options?.keepalive ? { keepalive: true } : undefined
         );
@@ -124,11 +149,13 @@ export function useVoting(deps: VotingDeps) {
         }
         setError(null);
         setShowSavedToast(true);
+        clearAvailabilityDraft(slug);
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
         const message = err instanceof Error ? err.message : '';
         if (message.toLowerCase().includes('not found')) {
           clearParticipantCredentials(slug);
+          clearAvailabilityDraft(slug);
           setCredentials(null);
           setRestoredParticipantAccess(false);
           setSelectedSlots(new Set());
@@ -139,6 +166,7 @@ export function useVoting(deps: VotingDeps) {
           refresh(null, { setBusy: false, syncMine: false, suppressErrors: true });
           return;
         }
+        setHasLocalOnlyDraft(true);
         setError(message || pick('Failed to save availability', 'Не вдалося зберегти доступність'));
       } finally {
         setSaving(false);
@@ -152,10 +180,38 @@ export function useVoting(deps: VotingDeps) {
 
   // Debounced save effect
   useEffect(() => {
-    const { slug, credentials, view, participantTimezone, lastSynced,
+    const { slug, participantTimezone, selectedSlots, ifNeededSlots, cannotMakeSlots, credentials, dirty, view } = d.current;
+    if (!slug || !view || view.event.is_locked) {
+      return;
+    }
+    if (!dirty && !hasLocalOnlyDraft) {
+      return;
+    }
+    saveAvailabilityDraft(slug, {
+      participantId: credentials?.participantId,
+      timezone: participantTimezone,
+      selectedSlots: [...selectedSlots].sort(),
+      ifNeededSlots: [...ifNeededSlots].sort(),
+      cannotMakeSlots: [...cannotMakeSlots].sort(),
+      updatedAt: new Date().toISOString()
+    });
+  }, [
+    deps.slug,
+    deps.credentials,
+    deps.participantTimezone,
+    deps.selectedSlots,
+    deps.ifNeededSlots,
+    deps.cannotMakeSlots,
+    deps.dirty,
+    deps.view,
+    hasLocalOnlyDraft
+  ]);
+
+  useEffect(() => {
+    const { slug, view, participantTimezone, lastSynced,
       selectedSlots, ifNeededSlots, cannotMakeSlots, dirty, setDirty } = d.current;
 
-    if (!slug || !credentials || !dirty || !view || view.event.is_locked) {
+    if (!slug || !dirty || !view || view.event.is_locked) {
       return;
     }
     const slotsKey = toSelectionKey([...selectedSlots], [...ifNeededSlots], [...cannotMakeSlots]);
@@ -199,25 +255,18 @@ export function useVoting(deps: VotingDeps) {
     };
   }, [flushPendingSave]);
 
-  async function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {
-    const { slug, credentials, isOrganizerView, view, ensureParticipant,
+  function onSetSlot(slotStartUTC: string, nextState: SlotVoteState) {
+    const { slug, credentials, isOrganizerView, view,
       setSelectedSlots, setIfNeededSlots, setCannotMakeSlots, setDirty } = d.current;
-    const scrollBeforeVote = window.scrollY;
-    if (!credentials) {
-      const joined = await ensureParticipant();
-      if (!joined) {
-        return;
-      }
-      if (Math.abs(window.scrollY - scrollBeforeVote) > 1) {
-        window.scrollTo({ top: scrollBeforeVote });
-      }
-    }
     if (!isOrganizerView && !voteStartedTrackedRef.current) {
       voteStartedTrackedRef.current = true;
       trackEvent('vote_started', {
         poll_id: slug,
         mode: view?.event.event_type || 'unknown',
       });
+    }
+    if (!credentials) {
+      setHasLocalOnlyDraft(true);
     }
     if (nextState === 'available') {
       setSelectedSlots((prev) => {
@@ -322,6 +371,7 @@ export function useVoting(deps: VotingDeps) {
 
   return {
     showSavedToast, dismissSavedToast,
+    hasLocalOnlyDraft,
     onSetSlot,
     resetTracking,
   };

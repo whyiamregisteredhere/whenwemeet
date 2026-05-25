@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   hasOrganizerAccessHint,
+  loadAvailabilityDraft,
   loadOrganizerToken,
   loadParticipantCredentials,
   purgeStoredEvent,
@@ -109,22 +110,23 @@ export function EventPage() {
   const params = useParams();
   const slug = params.slug ?? '';
   const navigate = useNavigate();
+  const initialAvailabilityDraft = useMemo(() => (slug ? loadAvailabilityDraft(slug) : null), [slug]);
   const initialTimezoneDetection = useMemo(() => detectTimezone(), []);
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
   const isCompactLayout = useMediaQuery(COMPACT_QUERY);
 
-  const [participantTimezone, setParticipantTimezone] = useState(initialTimezoneDetection.timezone);
+  const [participantTimezone, setParticipantTimezone] = useState(initialAvailabilityDraft?.timezone || initialTimezoneDetection.timezone);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
   const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
   const [hasOrganizerAccess, setHasOrganizerAccess] = useState<boolean>(slug ? hasOrganizerAccessHint(slug) : false);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
   const { organizerEvents, participantEvents, syncOrganizerEventSummary, syncParticipantEventSummary, refreshStoredEvents } = useStoredEvents(slug);
 
-  const [selectedSlots, setSelectedSlots] = useState<Set<string>>(new Set());
-  const [ifNeededSlots, setIfNeededSlots] = useState<Set<string>>(new Set());
-  const [cannotMakeSlots, setCannotMakeSlots] = useState<Set<string>>(new Set());
-  const [dirty, setDirty] = useState(false);
+  const [selectedSlots, setSelectedSlots] = useState<Set<string>>(() => new Set(initialAvailabilityDraft?.selectedSlots ?? []));
+  const [ifNeededSlots, setIfNeededSlots] = useState<Set<string>>(() => new Set(initialAvailabilityDraft?.ifNeededSlots ?? []));
+  const [cannotMakeSlots, setCannotMakeSlots] = useState<Set<string>>(() => new Set(initialAvailabilityDraft?.cannotMakeSlots ?? []));
+  const [dirty, setDirty] = useState(Boolean(initialAvailabilityDraft));
   const [saving, setSaving] = useState(false);
 
   const [showParticipantOptionalTools, setShowParticipantOptionalTools] = useState(false);
@@ -194,37 +196,6 @@ export function EventPage() {
     path: `/e/${slug}`,
     image: metadataImage
   });
-
-  const { showSavedToast, dismissSavedToast, onSetSlot, resetTracking } = useVoting({
-    slug,
-    credentials,
-    participantTimezone,
-    view,
-    isOrganizerView: Boolean(view?.is_organizer_view),
-    pick,
-    joinNameRequiredMessage: pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'),
-    selectedSlots,
-    ifNeededSlots,
-    cannotMakeSlots,
-    dirty,
-    saving,
-    setSelectedSlots,
-    setIfNeededSlots,
-    setCannotMakeSlots,
-    setDirty,
-    setSaving,
-    setHeatmap,
-    setError,
-    setCredentials,
-    setRestoredParticipantAccess,
-    refresh,
-    ensureParticipant: () => ensureParticipantRef.current(),
-    lastSynced,
-  });
-
-  const handleSetSlot = useCallback((slotStartUTC: string, nextState: 'none' | 'available' | 'if_needed' | 'cannot_make') => {
-    void onSetSlot(slotStartUTC, nextState);
-  }, [onSetSlot]);
 
   const topSlotsViewedTrackedRef = useRef(false);
   const currentParticipant = useMemo(
@@ -387,11 +358,49 @@ export function EventPage() {
     setJoinNoteError,
     setError,
   ]);
+  const { showSavedToast, dismissSavedToast, hasLocalOnlyDraft, onSetSlot, resetTracking } = useVoting({
+    slug,
+    credentials,
+    participantTimezone,
+    view,
+    isOrganizerView,
+    pick,
+    joinNameRequiredMessage: pick('Please enter your name to vote.', 'Будь ласка, введіть імʼя, щоб голосувати.'),
+    selectedSlots,
+    ifNeededSlots,
+    cannotMakeSlots,
+    dirty,
+    saving,
+    setSelectedSlots,
+    setIfNeededSlots,
+    setCannotMakeSlots,
+    setDirty,
+    setSaving,
+    setHeatmap,
+    setError,
+    setCredentials,
+    setRestoredParticipantAccess,
+    refresh,
+    ensureParticipant: () => ensureParticipantRef.current(),
+    participantPrerequisitesLocked: participantVotingPrerequisitesLocked,
+    lastSynced,
+  });
+  const handleSetSlot = useCallback((slotStartUTC: string, nextState: 'none' | 'available' | 'if_needed' | 'cannot_make') => {
+    void onSetSlot(slotStartUTC, nextState);
+  }, [onSetSlot]);
   const inlineJoinPanelError =
     joinNameError
       ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
       : joinContactError || joinNoteError || joinPasscodeError || (!credentials ? error : null) || nameSaveError;
-  const showParticipantSavedState = Boolean(credentials) && !error;
+  const showParticipantSavedState = (Boolean(credentials) || hasLocalOnlyDraft) && !error;
+  const participantSyncStatusLabel =
+    joiningParticipant
+      ? pick('Joining event...', 'Приєднання до події...')
+      : hasLocalOnlyDraft
+        ? pick('Changes saved on this device. Syncing...', 'Зміни збережено на цьому пристрої. Синхронізуємо...')
+        : saving || dirty
+          ? pick('Saving changes...', 'Збереження змін...')
+          : pick('Your vote saved', 'Ваш голос збережено');
 
   // Early-computed values for organizer tools hook (safe when view is null)
   const earlyEventShareUrl = slug ? new URL(`/s/${slug}`, window.location.origin).toString() : '';
@@ -904,16 +913,16 @@ export function EventPage() {
         })
         .slice(0, 3);
   const currentParticipantName = currentParticipant?.name?.trim() || pick('Anonymous', 'Анонім');
-  const participantSelectionCount =
-    (view.my_availability?.length ?? 0) +
-    (view.my_if_needed_availability?.length ?? 0) +
-    (view.my_cannot_make_availability?.length ?? 0);
+  const participantSelectionCount = selectedSlots.size + ifNeededSlots.size + cannotMakeSlots.size;
   const showParticipantMobileGridHint = isParticipantMobileLayout && mobileSimplePrioritizeGrid && votingOpen && participantSelectionCount === 0;
   const showFirstTimeVoteHint = !isOrganizerView && votingOpen && participantSelectionCount === 0;
 
   const onParticipantTimezoneChange = (nextTimezone: string, source: 'manual_prejoin' | 'manual_join_section' = 'manual_prejoin') => {
     setTimezoneTouched(true);
     setParticipantTimezone(nextTimezone);
+    if (!isOrganizerView && view && !view.event.is_locked) {
+      setDirty(true);
+    }
     trackEvent('timezone_changed', {
       event_slug: slug,
       scope: 'participant_timezone',
@@ -1810,11 +1819,7 @@ export function EventPage() {
             <div className="space-y-3">
               {showParticipantSavedState && !isLockedParticipantDesktop && (
                 <p className="text-center text-xs font-medium text-emerald-700">
-                  {joiningParticipant
-                    ? pick('Joining event...', 'Приєднання до події...')
-                    : saving || dirty
-                      ? pick('Saving changes...', 'Збереження змін...')
-                      : pick('Your vote saved', 'Ваш голос збережено')}
+                  {participantSyncStatusLabel}
                 </p>
               )}
               {isLockedParticipantDesktop ? finalAnswerSummaryCard : null}
@@ -2186,11 +2191,7 @@ export function EventPage() {
             >
               {showParticipantSavedState && (
                 <p className="text-center text-xs font-medium text-emerald-700">
-                  {joiningParticipant
-                    ? pick('Joining event...', 'Приєднання до події...')
-                    : saving || dirty
-                      ? pick('Saving changes...', 'Збереження змін...')
-                      : pick('Your vote saved', 'Ваш голос збережено')}
+                  {participantSyncStatusLabel}
                 </p>
               )}
 

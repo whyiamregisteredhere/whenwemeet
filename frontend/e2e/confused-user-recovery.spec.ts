@@ -94,7 +94,7 @@ test.describe('Confused user recovery', () => {
 
       await participant.page.getByPlaceholder('Your name').fill('Desktop recovery');
       await firstSlot.click();
-      await expect(participant.page.getByText('Saving changes...')).toBeVisible();
+      await expect(participant.page.getByText('Changes saved on this device. Syncing...')).toBeVisible();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
       expect(joinRequests).toBe(1);
       await expectNoBrokenSurface(participant.page, 'desktop-recovered');
@@ -138,7 +138,7 @@ test.describe('Confused user recovery', () => {
 
       await participant.getByPlaceholder('Your name').fill('Mobile recovery');
       await firstSlot.click();
-      await expect(participant.getByText('Saving changes...')).toBeVisible();
+      await expect(participant.getByText('Changes saved on this device. Syncing...')).toBeVisible();
       await expect(participant.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
       await expectNoBrokenSurface(participant, 'mobile-recovered');
     } finally {
@@ -168,7 +168,8 @@ test.describe('Confused user recovery', () => {
 
       const firstSlot = await participantSlotByIndex(participant.page, 0);
       await firstSlot.click();
-      await expect(participant.page.getByText('Joining event...')).toBeVisible();
+      await expect(participant.page.getByText('Changes saved on this device. Syncing...')).toBeVisible();
+      await expect(participant.page.getByText('Joining event...').first()).toBeVisible({ timeout: 5000 });
 
       const secondSlot = await participantSlotByIndex(participant.page, 0);
       await secondSlot.click();

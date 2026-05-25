@@ -135,7 +135,7 @@ export function useEventData(deps: EventDataDeps) {
         );
       }
 
-      if (currentCreds && syncMine) {
+      if (currentCreds && syncMine && !d.current.dirty) {
         const mine = new Set(myAvailability);
         const ifNeededMine = new Set(myIfNeededAvailability);
         const cannotMine = new Set(myCannotMakeAvailability);

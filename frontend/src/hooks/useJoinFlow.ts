@@ -172,7 +172,7 @@ export function useJoinFlow(deps: JoinFlowDeps) {
         });
         refreshStoredEvents();
       }
-      await refresh(newCreds, { setBusy: false, syncMine: true });
+      await refresh(newCreds, { setBusy: false, syncMine: false });
       trackEvent('participant_joined', {
         event_slug: slug,
         anonymous: shouldJoinAnonymous,

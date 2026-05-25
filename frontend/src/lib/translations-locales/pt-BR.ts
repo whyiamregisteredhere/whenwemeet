@@ -179,6 +179,7 @@ export const translations = {
   "Remove event from your local list?": "Remover evento da sua lista local?",
   "Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.": "Defina primeiro o horário mais cedo/mais tarde e depois toque nos horários de início. É necessário pelo menos um slot proposto para criar um evento.",
   "Saving changes...": "Salvando alterações...",
+  "Changes saved on this device. Syncing...": "Alterações salvas neste dispositivo. Sincronizando...",
   "Joining event...": "Entrando no evento...",
   "Too many attempts. Wait a moment and try again.": "Muitas tentativas. Aguarde um momento e tente novamente.",
   "Enter your name before selecting times.": "Digite seu nome antes de selecionar horários.",

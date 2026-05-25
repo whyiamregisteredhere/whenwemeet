@@ -73,7 +73,9 @@ test.describe('Performance smoke', () => {
 
       const voteStart = Date.now();
       await voteTarget.click();
-      await expect(participant.page.getByText('Saving changes...')).toBeVisible();
+      await expect(
+        participant.page.getByText(/Changes saved on this device\. Syncing\.\.\.|Saving changes\.\.\./)
+      ).toBeVisible();
       const voteSavingFeedbackMs = Date.now() - voteStart;
       expect(voteSavingFeedbackMs).toBeLessThan(VOTE_SAVING_FEEDBACK_BUDGET_MS);
 

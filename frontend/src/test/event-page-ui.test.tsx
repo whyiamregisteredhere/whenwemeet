@@ -11,8 +11,10 @@ vi.mock('../lib/analytics', () => ({
 import { I18nProvider } from '../lib/i18n';
 import { trackEvent } from '../lib/analytics';
 import {
+  loadAvailabilityDraft,
   loadOrganizerEvents,
   loadParticipantEvents,
+  saveAvailabilityDraft,
   saveOrganizerEvent,
   saveParticipantCredentials,
   saveParticipantEvent,
@@ -2082,7 +2084,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(slotButton);
 
-    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
     expect(mockedCreateParticipant).toHaveBeenCalledWith(
       'abc',
       expect.objectContaining({
@@ -2147,7 +2150,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(slotButton);
 
-    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
     expect(mockedCreateParticipant).toHaveBeenCalledWith(
       'abc',
       expect.objectContaining({
@@ -2217,8 +2221,9 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(slotButton);
     await user.click(slotButton);
 
-    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
-    expect(screen.getByText('Joining event...')).toBeVisible();
+    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
+    expect(screen.getAllByText('Joining event...').length).toBeGreaterThanOrEqual(1);
 
     resolveJoin({
       participant: { id: 'p-joined', name: 'Alice', timezone: 'UTC' },
@@ -2249,9 +2254,85 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(slotButton);
 
+    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
     const joinErrors = await screen.findAllByText('Too many attempts. Wait a moment and try again.');
     expect(joinErrors.length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
+  });
+
+  it('stores a provisional vote draft locally before anonymous join and flushes it after the idle window', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2, anonymousMode: true }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+
+    await user.click(slotButton);
+
+    expect(mockedCreateParticipant).toHaveBeenCalledTimes(0);
+    expect(loadAvailabilityDraft('abc')).toEqual(
+      expect.objectContaining({
+        selectedSlots: [SLOT_START],
+        ifNeededSlots: [],
+        cannotMakeSlots: []
+      })
+    );
+    expect(screen.getByText('Changes saved on this device. Syncing...')).toBeVisible();
+
+    await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1800 });
+    expect(loadAvailabilityDraft('abc')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+  });
+
+  it('restores an unsynced local draft instead of clobbering it with the server snapshot', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+    saveAvailabilityDraft('abc', {
+      participantId: 'p1',
+      timezone: 'UTC',
+      selectedSlots: [SLOT_START],
+      ifNeededSlots: [],
+      cannotMakeSlots: [],
+      updatedAt: new Date().toISOString()
+    });
+    mockedGetEvent.mockResolvedValue(makeEventView({ participantCount: 2, participantID: 'p1', myAvailability: [] }));
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 1,
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 1,
+          available_count: 1,
+          if_needed_count: 0,
+          cannot_make_count: 0
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.getByText('Changes saved on this device. Syncing...')).toBeVisible();
+
+    expect(loadAvailabilityDraft('abc')).toEqual(
+      expect.objectContaining({
+        participantId: 'p1',
+        selectedSlots: [SLOT_START]
+      })
+    );
+    expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
   });
 
   it('organizer share panel copies event link via clipboard', async () => {

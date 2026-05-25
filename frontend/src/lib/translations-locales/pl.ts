@@ -193,6 +193,7 @@ export const translations = {
   "Save": "Ratować",
   "Saved on this browser": "Zapisano w tej przeglądarce",
   "Saving changes...": "Zapisywanie zmian...",
+  "Changes saved on this device. Syncing...": "Zmiany zapisano na tym urządzeniu. Trwa synchronizacja...",
   "Joining event...": "Dołączanie do wydarzenia...",
   "Too many attempts. Wait a moment and try again.": "Zbyt wiele prób. Poczekaj chwilę i spróbuj ponownie.",
   "Enter your name before selecting times.": "Wpisz swoje imię, zanim wybierzesz terminy.",
