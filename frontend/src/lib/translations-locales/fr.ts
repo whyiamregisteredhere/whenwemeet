@@ -8,6 +8,7 @@ export const translations = {
   "Mark all can make": "Tout marquer comme possible",
   "Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can't make → clear": "Touchez à nouveau le même créneau pour faire défiler : ✓ Possible → ~ Si besoin → × Impossible → effacer",
   "Tap the same slot again to cycle: ✓ Can make → × Can't make → clear": "Touchez à nouveau le même créneau pour faire défiler : ✓ Possible → × Impossible → effacer",
+  "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Use the arrows to switch days.": "Touchez n’importe quel créneau pour faire défiler : ✓ Possible → ~ Si besoin → × Impossible → effacer. Utilisez les flèches pour changer de jour.",
   "This event does not require names. We remember one voter identity per browser profile.": "Cet événement ne nécessite pas de noms. Nous mémorisons une identité de votant par profil de navigateur.",
   "This finalized event did not require names.": "Cet événement finalisé ne nécessitait pas de noms.",
   "Tap a start time every": "Touchez une heure de début toutes les",

@@ -42,6 +42,7 @@ type Props = {
   stickyVoteBrush?: boolean;
   focusMode?: 'all' | 'best';
   onSetSlot: (slotStartUTC: string, nextState: SlotVoteState) => void;
+  onSetManySlots?: (updates: Array<{ slotStartUTC: string; nextState: SlotVoteState }>) => void;
   lockedSlotStartUTCList?: string[];
 };
 
@@ -80,6 +81,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   stickyVoteBrush = false,
   focusMode = 'all',
   onSetSlot,
+  onSetManySlots,
   lockedSlotStartUTCList = []
 }: Props) {
   const { locale, pick } = useI18n();
@@ -129,7 +131,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [useAltPalette, setUseAltPalette] = useState(loadAltPalette);
   const focusCellRef = useRef<[number, number]>([0, 0]);
-  const lastCompactTouchActivationRef = useRef(0);
+  const lastCompactTouchActivationRef = useRef<{ slotStartUTC: string; at: number } | null>(null);
 
   useEffect(() => {
     if (!isReadOnly && !isEventLocked && !hasSeenOnboarding()) {
@@ -462,8 +464,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           <div className="flex-1 text-xs text-sky-900">
             {compactChrome
               ? pick(
-                  'Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can\'t make → clear. Swipe left/right to switch days.',
-                  'Натисніть на слот, щоб обрати: ✓ Можу → ~ Якщо потрібно → × Не можу → очистити. Свайп ліворуч/праворуч для зміни дня.'
+                  'Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can\'t make → clear. Use the arrows to switch days.',
+                  'Натисніть на слот, щоб обрати: ✓ Можу → ~ Якщо потрібно → × Не можу → очистити. Використовуйте стрілки для зміни дня.'
                 )
               : pick(
                   'Choose a vote type above (Can make / If needed / Can\'t make), then click and drag across slots to paint your availability.',
@@ -645,10 +647,18 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   }
                   const day = grid.days[currentDayIndex];
                   if (!day) return;
+                  const updates: Array<{ slotStartUTC: string; nextState: SlotVoteState }> = [];
                   for (const row of grid.rowTimes) {
                     const slotStart = matrix[`${day.key}|${row.key}`];
                     if (slotStart && getSelectedState(slotStart) !== 'available') {
-                      onSetSlot(slotStart, 'available');
+                      updates.push({ slotStartUTC: slotStart, nextState: 'available' });
+                    }
+                  }
+                  if (updates.length > 0) {
+                    if (onSetManySlots) {
+                      onSetManySlots(updates);
+                    } else {
+                      updates.forEach(({ slotStartUTC, nextState }) => onSetSlot(slotStartUTC, nextState));
                     }
                   }
                 }}
@@ -665,14 +675,22 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   }
                   const day = grid.days[currentDayIndex];
                   if (!day) return;
+                  const updates: Array<{ slotStartUTC: string; nextState: SlotVoteState }> = [];
                   for (const row of grid.rowTimes) {
                     const slotStart = matrix[`${day.key}|${row.key}`];
                     if (slotStart && getSelectedState(slotStart) !== 'none') {
-                      onSetSlot(slotStart, 'none');
+                      updates.push({ slotStartUTC: slotStart, nextState: 'none' });
+                    }
+                  }
+                  if (updates.length > 0) {
+                    if (onSetManySlots) {
+                      onSetManySlots(updates);
+                    } else {
+                      updates.forEach(({ slotStartUTC, nextState }) => onSetSlot(slotStartUTC, nextState));
                     }
                   }
                 }}
-                className="flex-1 rounded-lg border border-slate-300 bg-slate-50 py-1.5 text-xs font-semibold text-slate-700"
+                className="button-secondary-ui flex-1 rounded-lg py-1.5 text-xs font-semibold"
               >
                 {pick('Clear all', 'Очистити всі')}
               </button>
@@ -683,7 +701,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
             <button
               type="button"
               onClick={() => setUseAltPalette((v) => { const next = !v; saveAltPalette(next); return next; })}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-1 text-2xs text-slate-700"
+              className="button-secondary-ui inline-flex items-center gap-1 rounded-full px-2 py-1 text-2xs"
               aria-label={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
             >
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: useAltPalette ? 'hsl(172 78% 55%)' : 'linear-gradient(135deg, #2d64b4, #e88c30)' }} />
@@ -718,7 +736,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               } else if (selectedState === 'available') {
                 cellClass += ' border-2 border-teal-700';
                 cellStyle = { backgroundColor: slotBackground(counts.score) };
-                stateIcon = <span className="text-xs font-bold text-teal-800">✓ {pick('Can make', 'Можу')}</span>;
+                stateIcon = <span className="text-xs font-bold text-white drop-shadow-sm">✓ {pick('Can make', 'Можу')}</span>;
               } else if (selectedState === 'if_needed') {
                 cellClass += ' border-2 border-amber-500';
                 cellStyle = { backgroundColor: '#fef3c7' };
@@ -759,14 +777,15 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     if (isEventLocked || isReadOnly) {
                       return;
                     }
-                    if (Date.now() - lastCompactTouchActivationRef.current < 500) {
+                    const lastActivation = lastCompactTouchActivationRef.current;
+                    if (lastActivation && lastActivation.slotStartUTC === slotStartUTC && Date.now() - lastActivation.at < 700) {
                       event.preventDefault();
                       event.stopPropagation();
                       return;
                     }
                     event.preventDefault();
                     event.stopPropagation();
-                    lastCompactTouchActivationRef.current = Date.now();
+                    lastCompactTouchActivationRef.current = { slotStartUTC, at: Date.now() };
                     activateCompactSlot(slotStartUTC, selectedState);
                   }}
                   onPointerUp={(event) => {
@@ -777,7 +796,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     if (isEventLocked || isReadOnly) {
                       return;
                     }
-                    if (Date.now() - lastCompactTouchActivationRef.current < 500) {
+                    const lastActivation = lastCompactTouchActivationRef.current;
+                    if (lastActivation && lastActivation.slotStartUTC === slotStartUTC && Date.now() - lastActivation.at < 700) {
                       event.preventDefault();
                       event.stopPropagation();
                       return;
@@ -787,7 +807,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     }
                     event.preventDefault();
                     event.stopPropagation();
-                    lastCompactTouchActivationRef.current = Date.now();
+                    lastCompactTouchActivationRef.current = { slotStartUTC, at: Date.now() };
                     activateCompactSlot(slotStartUTC, selectedState);
                   }}
                   onClick={(event) => {
@@ -797,7 +817,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       notifyBlockedInteraction();
                       return;
                     }
-                    if (Date.now() - lastCompactTouchActivationRef.current < 2000) {
+                    const lastActivation = lastCompactTouchActivationRef.current;
+                    if (lastActivation && lastActivation.slotStartUTC === slotStartUTC && Date.now() - lastActivation.at < 1200) {
                       event.preventDefault();
                       event.stopPropagation();
                       return;

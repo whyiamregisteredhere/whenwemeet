@@ -33,6 +33,11 @@ export interface VotingDeps {
   lastSynced: React.MutableRefObject<{ slotsKey: string; timezone: string }>;
 }
 
+type SlotStateUpdate = {
+  slotStartUTC: string;
+  nextState: SlotVoteState;
+};
+
 export function useVoting(deps: VotingDeps) {
   const d = useRef(deps);
   d.current = deps;
@@ -363,6 +368,47 @@ export function useVoting(deps: VotingDeps) {
     setDirty(true);
   }
 
+  function onSetManySlots(updates: SlotStateUpdate[]) {
+    if (updates.length === 0) {
+      return;
+    }
+    const { slug, credentials, isOrganizerView, view,
+      setSelectedSlots, setIfNeededSlots, setCannotMakeSlots, setDirty } = d.current;
+
+    if (!isOrganizerView && !voteStartedTrackedRef.current) {
+      voteStartedTrackedRef.current = true;
+      trackEvent('vote_started', {
+        poll_id: slug,
+        mode: view?.event.event_type || 'unknown',
+      });
+    }
+    if (!credentials) {
+      setHasLocalOnlyDraft(true);
+    }
+
+    const available = new Set(d.current.selectedSlots);
+    const ifNeeded = new Set(d.current.ifNeededSlots);
+    const cannotMake = new Set(d.current.cannotMakeSlots);
+
+    for (const { slotStartUTC, nextState } of updates) {
+      available.delete(slotStartUTC);
+      ifNeeded.delete(slotStartUTC);
+      cannotMake.delete(slotStartUTC);
+      if (nextState === 'available') {
+        available.add(slotStartUTC);
+      } else if (nextState === 'if_needed') {
+        ifNeeded.add(slotStartUTC);
+      } else if (nextState === 'cannot_make') {
+        cannotMake.add(slotStartUTC);
+      }
+    }
+
+    setSelectedSlots(available);
+    setIfNeededSlots(ifNeeded);
+    setCannotMakeSlots(cannotMake);
+    setDirty(true);
+  }
+
   const resetTracking = useCallback(() => {
     voteStartedTrackedRef.current = false;
     firstVoteSavedTrackedRef.current = false;
@@ -373,6 +419,7 @@ export function useVoting(deps: VotingDeps) {
     showSavedToast, dismissSavedToast,
     hasLocalOnlyDraft,
     onSetSlot,
+    onSetManySlots,
     resetTracking,
   };
 }

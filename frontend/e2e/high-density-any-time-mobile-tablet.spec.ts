@@ -148,18 +148,21 @@ test.describe('High-density any-time mobile and tablet behavior', () => {
 
       await participant.page.getByRole('button', { name: 'Next day' }).click();
 
-      const slotButton = participant.page
+      const slotButtons = participant.page
         .locator('[data-testid="availability-grid-surface"] button')
         .filter({ hasText: /\d{2}:\d{2}-\d{2}:\d{2}/ })
-        .first();
+      const firstSlotButton = slotButtons.first();
+      const secondSlotButton = slotButtons.nth(1);
       const saveResponsePromise = participant.page.waitForResponse(
         (response) =>
           response.request().method() === 'PUT' &&
           /\/api\/events\/[^/]+\/participants\/[^/]+\/availability$/.test(new URL(response.url()).pathname) &&
           response.status() === 200
       );
-      await slotButton.click();
-      await expect(slotButton).toHaveAttribute('aria-pressed', 'true');
+      await firstSlotButton.click();
+      await secondSlotButton.click();
+      await expect(firstSlotButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(secondSlotButton).toHaveAttribute('aria-pressed', 'true');
       await saveResponsePromise;
       await expectVotePersistsAfterReload(participant.page, { nextDayClicks: 1, slotIndex: 0 });
     } finally {

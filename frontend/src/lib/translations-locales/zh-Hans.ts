@@ -8,6 +8,7 @@ export const translations = {
   "Mark all can make": "全部标记为可以参加",
   "Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can't make → clear": "再次点按同一时间段可循环切换：✓ 可以参加 → ~ 必要时参加 → × 不能参加 → 清除",
   "Tap the same slot again to cycle: ✓ Can make → × Can't make → clear": "再次点按同一时间段可循环切换：✓ 可以参加 → × 不能参加 → 清除",
+  "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Use the arrows to switch days.": "点按任意时间块即可切换：✓ 可以参加 → ~ 必要时参加 → × 不能参加 → 清除。使用箭头切换日期。",
   "This event does not require names. We remember one voter identity per browser profile.": "此活动不要求姓名。我们会按浏览器配置文件记住一个投票者身份。",
   "This finalized event did not require names.": "此已结束活动不要求姓名。",
   "Tap a start time every": "每隔以下时间点击一个开始时间",

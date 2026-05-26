@@ -759,9 +759,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: 'Advanced' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change timezone' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show options' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Grid key')).not.toBeInTheDocument();
 
     await user.click(screen.getByText('More options'));
     expect(await screen.findByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
+    expect(screen.queryByText('Grid key')).not.toBeInTheDocument();
   });
 
   it('keeps compact participant layout on tap-to-cycle only without vote brush buttons', async () => {
@@ -1778,6 +1780,34 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
     expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
+  });
+
+  it('clears compact mobile day selections immediately with the clear-all action', async () => {
+    const user = userEvent.setup();
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        heatmapCount: 2,
+        participantCount: 1,
+        anonymousMode: true,
+        allowIfNeeded: true
+      })
+    );
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const slotButtons = screen
+      .getAllByRole('button')
+      .filter((button) => /\d{2}:\d{2}-\d{2}:\d{2}/.test(button.textContent || ''));
+    expect(slotButtons.length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: /Mark all can make/i }));
+    expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Clear all' }));
+    expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('keeps locked participant mobile focused on the final answer and compact context only', async () => {

@@ -350,6 +350,8 @@ html.dark .bg-emerald-50,
 html.dark .bg-emerald-50\/60,
 html.dark .bg-amber-50,
 html.dark .bg-rose-50,
+html.dark .bg-slate-50,
+html.dark .bg-slate-100,
 html.dark .bg-canvas\/40,
 html.dark .bg-canvas\/50,
 html.dark .bg-canvas\/60,
@@ -381,6 +383,12 @@ html.dark .text-emerald-900,
 html.dark .text-emerald-800,
 html.dark .text-emerald-700 {
   color: var(--color-success-text) !important;
+}
+
+html.dark .text-teal-900,
+html.dark .text-teal-800,
+html.dark .text-teal-700 {
+  color: #d7fff6 !important;
 }
 
 html.dark .text-amber-900,

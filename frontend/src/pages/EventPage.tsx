@@ -358,7 +358,7 @@ export function EventPage() {
     setJoinNoteError,
     setError,
   ]);
-  const { showSavedToast, dismissSavedToast, hasLocalOnlyDraft, onSetSlot, resetTracking } = useVoting({
+  const { showSavedToast, dismissSavedToast, hasLocalOnlyDraft, onSetSlot, onSetManySlots, resetTracking } = useVoting({
     slug,
     credentials,
     participantTimezone,
@@ -388,6 +388,9 @@ export function EventPage() {
   const handleSetSlot = useCallback((slotStartUTC: string, nextState: 'none' | 'available' | 'if_needed' | 'cannot_make') => {
     void onSetSlot(slotStartUTC, nextState);
   }, [onSetSlot]);
+  const handleSetManySlots = useCallback((updates: Array<{ slotStartUTC: string; nextState: 'none' | 'available' | 'if_needed' | 'cannot_make' }>) => {
+    void onSetManySlots(updates);
+  }, [onSetManySlots]);
   const inlineJoinPanelError =
     joinNameError
       ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
@@ -1198,37 +1201,7 @@ export function EventPage() {
           <p className="mt-2 text-xs text-slate-600">
             {pick('Open this only if you need timezone options.', 'Відкривайте це лише якщо потрібні параметри часового поясу.')}
           </p>
-          <div className="mt-3 space-y-3">
-            <div
-              data-testid="participant-mobile-legend-panel"
-              className="rounded-xl border border-emerald-100 bg-canvas/50 p-3"
-            >
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                {pick('Grid key', 'Пояснення сітки')}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2 text-2xs">
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-teal-500" />
-                  {pick('You selected', 'Ви обрали')}
-                </span>
-                {view.event.allow_if_needed && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-slate-700">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
-                    {pick('If needed', 'Якщо потрібно')}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-rose-400" />
-                  {pick("You can't make", 'Ви не можете')}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-slate-700">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-emerald-300" />
-                  {pick('Darker means more people available', 'Темніше = більше людей можуть')}
-                </span>
-              </div>
-            </div>
-            {openParticipantTimezonePanel}
-          </div>
+          <div className="mt-3 space-y-3">{openParticipantTimezonePanel}</div>
         </>
       )}
     </details>
@@ -1274,6 +1247,7 @@ export function EventPage() {
       onBlockedInteraction={focusParticipantPrerequisite}
       stickyVoteBrush={!isOrganizerView && isCompactLayout}
       onSetSlot={handleSetSlot}
+      onSetManySlots={handleSetManySlots}
       lockedSlotStartUTCList={lockedSlotStartUTCList}
     />
   );
