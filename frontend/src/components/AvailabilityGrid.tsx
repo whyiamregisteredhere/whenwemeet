@@ -126,7 +126,6 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const currentPaintRef = useRef<{ slotStart: string; previousState: SlotVoteState }[]>([]);
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [useAltPalette, setUseAltPalette] = useState(loadAltPalette);
   const focusCellRef = useRef<[number, number]>([0, 0]);
@@ -582,7 +581,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
 
       {compactChrome ? (
         /* ── Mobile: day-by-day card view with tap-to-cycle only ── */
-        <div>
+        <div className="max-w-full overflow-x-hidden">
           {!isReadOnly && !isEventLocked && (
             <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
               <p className="text-2xs text-slate-600">
@@ -693,20 +692,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           </div>
           {/* Slot list for current day */}
           <div
-            className="space-y-1.5"
-            onTouchStart={(e) => {
-              touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-            }}
-            onTouchEnd={(e) => {
-              if (!touchStartRef.current) return;
-              const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
-              const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
-              if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) {
-                if (dx > 0) setCurrentDayIndex((i) => Math.max(0, i - 1));
-                else setCurrentDayIndex((i) => Math.min(grid.days.length - 1, i + 1));
-              }
-              touchStartRef.current = null;
-            }}
+            className="space-y-1.5 overflow-x-hidden"
+            style={{ touchAction: 'pan-y' }}
           >
             {grid.rowTimes.map((row) => {
               const day = grid.days[currentDayIndex];

@@ -1760,6 +1760,26 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText('Response heatmap')).not.toBeInTheDocument();
   });
 
+  it('uses tap-to-cycle compact voting for organizers on mobile instead of desktop brush controls', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 3,
+        allowIfNeeded: true,
+      })
+    );
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
+    expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
+  });
+
   it('keeps locked participant mobile focused on the final answer and compact context only', async () => {
     stubMatchMedia(true);
     vi.stubGlobal('EventSource', undefined);

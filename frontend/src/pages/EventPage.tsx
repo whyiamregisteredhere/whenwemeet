@@ -1261,7 +1261,7 @@ export function EventPage() {
       participantTimezone={participantTimezone}
       eventLengthLabel={eventLengthText}
       showContextMeta={showContextMeta}
-      compactChrome={isParticipantMobileLayout}
+      compactChrome={isCompactLayout}
       selectedSlots={selectedSlots}
       ifNeededSlots={ifNeededSlots}
       cannotMakeSlots={cannotMakeSlots}
