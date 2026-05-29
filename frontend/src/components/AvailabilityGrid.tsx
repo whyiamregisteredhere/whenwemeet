@@ -725,6 +725,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               const localLabel = formatTimeRange(slotStartUTC);
               const isBestFocused = counts.score >= bestThreshold;
               const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
+              const availableReadableClass = countTextClass(counts.score);
 
               let cellClass =
                 'flex w-full items-center justify-between rounded-xl px-4 py-3 text-left transition-colors';
@@ -736,7 +737,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               } else if (selectedState === 'available') {
                 cellClass += ' border-2 border-teal-700';
                 cellStyle = { backgroundColor: slotBackground(counts.score) };
-                stateIcon = <span className="text-xs font-bold text-white drop-shadow-sm">✓ {pick('Can make', 'Можу')}</span>;
+                stateIcon = <span className={`text-xs font-bold ${availableReadableClass}`}>✓ {pick('Can make', 'Можу')}</span>;
               } else if (selectedState === 'if_needed') {
                 cellClass += ' border-2 border-amber-500';
                 cellStyle = { backgroundColor: '#fef3c7' };
@@ -754,7 +755,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               const countClass = locked
                 ? 'text-amber-900'
                 : selectedState === 'available'
-                  ? 'text-white drop-shadow-sm'
+                  ? availableReadableClass
                   : selectedState === 'if_needed'
                     ? 'text-amber-900'
                     : selectedState === 'cannot_make'
