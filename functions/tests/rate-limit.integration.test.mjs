@@ -272,6 +272,90 @@ test('availability handler accepts legacy slot-list payloads from the app client
   });
 });
 
+test('availability handler accepts legacy empty slot-list payloads for clear-all actions', async () => {
+  const env = createEnv();
+
+  let slug;
+  let participantId;
+  let editToken;
+
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.61',
+      title: 'Legacy clear-all payload event',
+    });
+    slug = (await readJson(createResponse)).slug;
+
+    const participantResponse = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+      ip: '198.51.100.62',
+      name: 'Clear-all voter',
+    });
+    const participantBody = await readJson(participantResponse);
+    participantId = participantBody.id;
+    editToken = participantBody.edit_token;
+  });
+
+  await withFakeNow(0, async () => {
+    const seedResponse = await replaceAvailabilityPayloadThroughHandler(
+      replaceAvailabilityHandler,
+      env,
+      slug,
+      participantId,
+      editToken,
+      {
+        timezone: 'UTC',
+        slot_start_utc: ['2027-06-15T09:00:00Z'],
+        if_needed_slot_start_utc: ['2027-06-15T09:30:00Z'],
+        cannot_make_slot_start_utc: [],
+      },
+      { ip: '198.51.100.63' },
+    );
+    assert.equal(seedResponse.status, 200);
+    assert.equal(env.DB.availability.length, 2);
+
+    const clearResponse = await replaceAvailabilityPayloadThroughHandler(
+      replaceAvailabilityHandler,
+      env,
+      slug,
+      participantId,
+      editToken,
+      {
+        timezone: 'UTC',
+        slot_start_utc: [],
+        if_needed_slot_start_utc: [],
+        cannot_make_slot_start_utc: [],
+      },
+      { ip: '198.51.100.63' },
+    );
+
+    assert.equal(clearResponse.status, 200);
+    assert.equal(env.DB.availability.length, 0);
+    assert.deepEqual(await readJson(clearResponse), {
+      ok: true,
+      count: 0,
+      updated_slots: 0,
+      heatmap: [
+        {
+          slot_start_utc: '2027-06-15T09:00:00.000Z',
+          slot_end_utc: '2027-06-15T09:30:00.000Z',
+          count: 0,
+          available_count: 0,
+          if_needed_count: 0,
+          cannot_make_count: 0,
+        },
+        {
+          slot_start_utc: '2027-06-15T09:30:00.000Z',
+          slot_end_utc: '2027-06-15T10:00:00.000Z',
+          count: 0,
+          available_count: 0,
+          if_needed_count: 0,
+          cannot_make_count: 0,
+        },
+      ],
+    });
+  });
+});
+
 test('duplicate availability retries do not consume participant rate-limit budget', async () => {
   const env = createEnv();
 

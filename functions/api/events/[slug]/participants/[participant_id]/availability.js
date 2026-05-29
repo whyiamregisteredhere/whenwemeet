@@ -89,10 +89,14 @@ export async function onRequest(context) {
 
   let votes = body.availability;
   if (!Array.isArray(votes)) {
+    const hasLegacyAvailabilityShape =
+      Array.isArray(body.slot_start_utc) ||
+      Array.isArray(body.if_needed_slot_start_utc) ||
+      Array.isArray(body.cannot_make_slot_start_utc);
     const availableStarts = Array.isArray(body.slot_start_utc) ? body.slot_start_utc : [];
     const ifNeededStarts = Array.isArray(body.if_needed_slot_start_utc) ? body.if_needed_slot_start_utc : [];
     const cannotMakeStarts = Array.isArray(body.cannot_make_slot_start_utc) ? body.cannot_make_slot_start_utc : [];
-    if (availableStarts.length > 0 || ifNeededStarts.length > 0 || cannotMakeStarts.length > 0) {
+    if (hasLegacyAvailabilityShape) {
       const { results: eventSlots } = await env.DB.prepare(
         'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
       ).bind(event.id).all();
