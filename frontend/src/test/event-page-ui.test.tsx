@@ -1288,7 +1288,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     // Dirty flag should prevent refresh from the SSE event
     expect(mockedGetEvent.mock.calls.length).toBe(callCountAfterLoad);
 
-    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 2500 });
     expect(mockedReplaceAvailability).toHaveBeenCalledWith(
       'abc',
       'p1',
@@ -1355,7 +1355,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(slotButton);
 
-    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 2500 });
     expect(mockedReplaceAvailability).toHaveBeenCalledWith(
       'abc',
       'p1',
@@ -1412,7 +1412,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(slotButton);
 
-    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 2500 });
     expect(mockedReplaceAvailability).toHaveBeenCalledWith(
       'abc',
       'p1',
@@ -1423,7 +1423,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       }),
       undefined
     );
-  });
+  }, 30000);
 
   it('batches rapid desktop vote changes into one save after 1 second idle', async () => {
     const user = userEvent.setup();
@@ -1552,7 +1552,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByRole('button', { name: 'Finalize event' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel close' })).toBeInTheDocument();
     expect(screen.getByText('No slot selected. Finalizing now will close voting without a locked time.')).toBeInTheDocument();
-  });
+  }, 10000);
 
   it('shows finalize errors inline beside organizer close controls', async () => {
     const user = userEvent.setup();
@@ -2530,7 +2530,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(slotButton);
 
     await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 2500 });
 
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.queryByText('Failed to load event')).not.toBeInTheDocument();

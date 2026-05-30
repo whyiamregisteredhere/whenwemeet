@@ -5,4 +5,4 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRONTEND_DIR="$ROOT_DIR/frontend"
 
 cd "$FRONTEND_DIR"
-npx playwright test e2e/real-behavior-smoke.spec.ts
+PW_PORT=42175 npx playwright test e2e/real-behavior-smoke.spec.ts

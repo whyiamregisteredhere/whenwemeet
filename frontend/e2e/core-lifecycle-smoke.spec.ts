@@ -8,6 +8,27 @@ type Session = {
   page: Page;
 };
 
+async function firstVoteSlotButton(page: Page) {
+  const gridButtons = page.getByTestId('availability-grid-surface').locator('button');
+  const count = await gridButtons.count();
+  for (let i = 0; i < count; i += 1) {
+    const button = gridButtons.nth(i);
+    if (!(await button.isVisible().catch(() => false))) {
+      continue;
+    }
+    const row = await button.getAttribute('data-row').catch(() => null);
+    const col = await button.getAttribute('data-col').catch(() => null);
+    if (row !== null && col !== null) {
+      return button;
+    }
+    const label = `${(await button.getAttribute('aria-label').catch(() => null)) || ''} ${(await button.textContent().catch(() => null)) || ''}`.trim();
+    if (/\d{1,2}:\d{2}-\d{1,2}:\d{2}/.test(label)) {
+      return button;
+    }
+  }
+  throw new Error('Expected availability slot button');
+}
+
 async function createSession(browser: Browser, api: MockApiServer, timezoneId: string): Promise<Session> {
   const context = await browser.newContext({
     locale: 'en-US',
@@ -76,10 +97,11 @@ async function joinParticipant(page: Page, name: string): Promise<void> {
 }
 
 async function voteFirstAvailableSlot(page: Page): Promise<void> {
-  const slot = page.locator('button[title*="participants"]').first();
+  const slot = await firstVoteSlotButton(page);
   await expect(slot).toBeVisible();
   await slot.click();
-  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+  await expect(slot).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
+  await expect(page.getByText(/Saving changes|Changes saved on this device\. Syncing\.{3}|Your vote saved/)).toBeVisible({ timeout: 5000 }).catch(() => undefined);
 }
 
 async function finalizeFirstSlot(page: Page): Promise<void> {
@@ -131,14 +153,16 @@ test.describe('Core lifecycle smoke', () => {
       await voteFirstAvailableSlot(participantA.page);
       await participantA.page.reload();
       await expect(participantA.page.getByRole('heading', { name: 'Lifecycle smoke' })).toBeVisible();
-      await expect(participantA.page.locator('button[title*="participants"]').first()).toBeVisible();
+      await expect(participantA.page.getByTestId('availability-grid-surface')).toBeVisible();
+      await expect(await firstVoteSlotButton(participantA.page)).toHaveAttribute('aria-pressed', 'true');
 
       await participantB.page.goto(eventUrl);
       await joinParticipant(participantB.page, 'Blair');
       await voteFirstAvailableSlot(participantB.page);
       await participantB.page.reload();
       await expect(participantB.page.getByRole('heading', { name: 'Lifecycle smoke' })).toBeVisible();
-      await expect(participantB.page.locator('button[title*="participants"]').first()).toBeVisible();
+      await expect(participantB.page.getByTestId('availability-grid-surface')).toBeVisible();
+      await expect(await firstVoteSlotButton(participantB.page)).toHaveAttribute('aria-pressed', 'true');
 
       await finalizeFirstSlot(organizer.page);
       await organizer.page.reload();

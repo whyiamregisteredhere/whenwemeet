@@ -38,7 +38,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 cd "$FRONTEND_DIR"
-npx playwright test e2e/core-lifecycle-smoke.spec.ts
+PW_PORT=42173 npx playwright test e2e/core-lifecycle-smoke.spec.ts
 
 if [[ "$RUN_BUILD" -eq 1 ]]; then
   npm run build

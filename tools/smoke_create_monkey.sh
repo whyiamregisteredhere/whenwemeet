@@ -4,4 +4,4 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 cd "$ROOT_DIR/frontend"
-npx playwright test e2e/create-consistency-monkey.spec.ts
+PW_PORT=42178 npx playwright test e2e/create-consistency-monkey.spec.ts

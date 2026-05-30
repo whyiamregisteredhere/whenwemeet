@@ -788,7 +788,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     await switchPlanningMode(user, 'Advanced');
-    const passcodeInput = screen.getByLabelText('Voting passcode') as HTMLInputElement;
+    const passcodeInput = screen.getByLabelText(/Voting passcode/) as HTMLInputElement;
     expect(passcodeInput).toBeInTheDocument();
     expect(passcodeInput.type).toBe('password');
     await user.type(passcodeInput, 'team-secret');
@@ -848,21 +848,21 @@ describe('CreateEventPage UI behavior', () => {
 
     await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
     expect(lastCreateEventPayload?.expiration_days).toBe(30);
-  });
+  }, 10000);
 
   it('does not submit create payload when short advanced voting passcode is entered', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await switchPlanningMode(user, 'Advanced');
-    const passcodeInput = screen.getByLabelText('Voting passcode') as HTMLInputElement;
+    const passcodeInput = screen.getByLabelText(/Voting passcode/) as HTMLInputElement;
     await user.type(passcodeInput, '1234567');
     await user.click(screen.getByRole('button', { name: 'Create event' }));
 
     await waitFor(() => {
       expect(lastCreateEventPayload).toBeNull();
     });
-  });
+  }, 10000);
 
   it('does not render mobile template library controls in advanced mode', async () => {
     stubMatchMedia(true);

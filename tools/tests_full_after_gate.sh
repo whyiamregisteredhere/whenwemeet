@@ -22,6 +22,9 @@ echo
 echo "==> create consistency monkey smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_create_monkey.sh)
 
+echo "==> state validity monkey smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_state_validity.sh)
+
 echo
 echo "==> rate-limit worker smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_rate_limits.sh)

@@ -31,4 +31,4 @@ while [[ $# -gt 0 ]]; do
 done
 
 cd "$FRONTEND_DIR"
-npx playwright test e2e/performance-smoke.spec.ts
+PW_PORT=42180 npx playwright test e2e/performance-smoke.spec.ts

@@ -236,7 +236,17 @@ export function useVoting(deps: VotingDeps) {
         pendingSaveTimeoutRef.current = null;
       }
     };
-  }, [deps.dirty, deps.selectedSlots, deps.ifNeededSlots, deps.cannotMakeSlots, deps.participantTimezone, flushPendingSave]);
+  }, [
+    deps.dirty,
+    deps.selectedSlots,
+    deps.ifNeededSlots,
+    deps.cannotMakeSlots,
+    deps.participantTimezone,
+    deps.view,
+    deps.credentials,
+    deps.participantPrerequisitesLocked,
+    flushPendingSave
+  ]);
 
   useEffect(() => {
     const flushIfHidden = () => {
