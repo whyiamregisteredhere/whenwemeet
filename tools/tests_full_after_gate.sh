@@ -15,6 +15,14 @@ echo "==> confused-user recovery smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_confused_user.sh)
 
 echo
+echo "==> vote consistency monkey smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_vote_monkey.sh)
+
+echo
+echo "==> create consistency monkey smoke"
+(cd "$ROOT_DIR" && bash ./tools/smoke_create_monkey.sh)
+
+echo
 echo "==> rate-limit worker smoke"
 (cd "$ROOT_DIR" && bash ./tools/smoke_rate_limits.sh)
 

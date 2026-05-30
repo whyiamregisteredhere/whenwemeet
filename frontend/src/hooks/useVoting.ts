@@ -44,9 +44,7 @@ export function useVoting(deps: VotingDeps) {
   const pendingSaveTimeoutRef = useRef<number | null>(null);
   const saveInFlightRef = useRef<Promise<void> | null>(null);
 
-  const [showSavedToast, setShowSavedToast] = useState(false);
   const [hasLocalOnlyDraft, setHasLocalOnlyDraft] = useState(Boolean(deps.dirty));
-  const dismissSavedToast = useCallback(() => setShowSavedToast(false), []);
 
   const voteStartedTrackedRef = useRef(false);
   const firstVoteSavedTrackedRef = useRef(false);
@@ -153,7 +151,6 @@ export function useVoting(deps: VotingDeps) {
           });
         }
         setError(null);
-        setShowSavedToast(true);
         clearAvailabilityDraft(slug);
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
@@ -416,7 +413,6 @@ export function useVoting(deps: VotingDeps) {
   }, []);
 
   return {
-    showSavedToast, dismissSavedToast,
     hasLocalOnlyDraft,
     onSetSlot,
     onSetManySlots,

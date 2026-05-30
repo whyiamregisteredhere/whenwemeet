@@ -115,6 +115,7 @@ type EventState = {
   eventSlots: EventSlot[];
   participants: Map<string, { participant: Participant; editToken: string }>;
   availabilityByParticipant: Map<string, string[]>;
+  ifNeededByParticipant: Map<string, string[]>;
   cannotMakeByParticipant: Map<string, string[]>;
   hiddenParticipants: Set<string>;
   reminders: {
@@ -156,6 +157,7 @@ type SeedOneTimeEventInput = {
   timezone: string;
   slotDurationMinutes: number;
   slots: SeedSlot[];
+  allowIfNeeded?: boolean;
   accessPasscode?: string;
 };
 
@@ -424,11 +426,40 @@ export class MockApiServer {
       eventTimezone: input.timezone,
       slotDurationMinutes: input.slotDurationMinutes,
       slots: input.slots,
-      allowIfNeeded: false,
+      allowIfNeeded: Boolean(input.allowIfNeeded),
       accessPasscode: input.accessPasscode
     });
     this.events.set(slug, state);
     return slug;
+  }
+
+  getParticipantVotesByName(slug: string, name: string): {
+    participantId: string;
+    timezone: string;
+    available: string[];
+    ifNeeded: string[];
+    cannotMake: string[];
+  } | null {
+    const state = this.events.get(slug);
+    if (!state) {
+      return null;
+    }
+    for (const [participantId, entry] of state.participants.entries()) {
+      if (state.hiddenParticipants.has(participantId)) {
+        continue;
+      }
+      if (entry.participant.name !== name) {
+        continue;
+      }
+      return {
+        participantId,
+        timezone: entry.participant.timezone,
+        available: [...(state.availabilityByParticipant.get(participantId) || [])].sort((a, b) => a.localeCompare(b)),
+        ifNeeded: [...(state.ifNeededByParticipant.get(participantId) || [])].sort((a, b) => a.localeCompare(b)),
+        cannotMake: [...(state.cannotMakeByParticipant.get(participantId) || [])].sort((a, b) => a.localeCompare(b)),
+      };
+    }
+    return null;
   }
 
 
@@ -522,6 +553,7 @@ export class MockApiServer {
       eventSlots,
       participants: new Map(),
       availabilityByParticipant: new Map(),
+      ifNeededByParticipant: new Map(),
       cannotMakeByParticipant: new Map(),
       hiddenParticipants: new Set(),
       reminders: null
@@ -724,6 +756,7 @@ export class MockApiServer {
     let authorizedParticipantId: string | null = null;
 
     let myAvailability: string[] = [];
+    let myIfNeededAvailability: string[] = [];
     let myCannotMakeAvailability: string[] = [];
     if (participantId || editToken) {
       if (!participantId) {
@@ -741,6 +774,7 @@ export class MockApiServer {
       }
       authorizedParticipantId = participantId;
       myAvailability = state.availabilityByParticipant.get(participantId) || [];
+      myIfNeededAvailability = state.ifNeededByParticipant.get(participantId) || [];
       myCannotMakeAvailability = state.cannotMakeByParticipant.get(participantId) || [];
     }
 
@@ -765,7 +799,7 @@ export class MockApiServer {
       participants,
       heatmap: this.buildHeatmap(state),
       my_availability: myAvailability,
-      my_if_needed_availability: [],
+      my_if_needed_availability: myIfNeededAvailability,
       my_cannot_make_availability: myCannotMakeAvailability,
       slot_votes: isOrganizerView ? this.buildSlotVotes(state) : undefined,
       is_organizer_view: isOrganizerView
@@ -1319,11 +1353,16 @@ export class MockApiServer {
     const nextSlots = [...new Set(nextSlotsRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
       a.localeCompare(b)
     );
+    const nextIfNeededRaw = Array.isArray(payload.if_needed_slot_start_utc) ? payload.if_needed_slot_start_utc : [];
+    const nextIfNeeded = [...new Set(nextIfNeededRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
+      a.localeCompare(b)
+    );
     const nextCannotMakeRaw = Array.isArray(payload.cannot_make_slot_start_utc) ? payload.cannot_make_slot_start_utc : [];
     const nextCannotMake = [...new Set(nextCannotMakeRaw.filter((slot) => typeof slot === 'string').filter((slot) => validSlots.has(slot)))].sort((a, b) =>
       a.localeCompare(b)
     );
     state.availabilityByParticipant.set(participantId, nextSlots);
+    state.ifNeededByParticipant.set(participantId, nextIfNeeded);
     state.cannotMakeByParticipant.set(participantId, nextCannotMake);
 
     await this.json(route, 200, {
@@ -1467,9 +1506,11 @@ export class MockApiServer {
 
   private buildHeatmap(state: EventState): HeatmapSlot[] {
     const countBySlot = new Map<string, number>();
+    const ifNeededBySlot = new Map<string, number>();
     const cannotMakeBySlot = new Map<string, number>();
     for (const slot of state.eventSlots) {
       countBySlot.set(slot.slot_start_utc, 0);
+      ifNeededBySlot.set(slot.slot_start_utc, 0);
       cannotMakeBySlot.set(slot.slot_start_utc, 0);
     }
 
@@ -1482,6 +1523,18 @@ export class MockApiServer {
           continue;
         }
         countBySlot.set(slot, (countBySlot.get(slot) || 0) + 1);
+      }
+    }
+
+    for (const [participantId, selectedSlots] of state.ifNeededByParticipant.entries()) {
+      if (state.hiddenParticipants.has(participantId)) {
+        continue;
+      }
+      for (const slot of selectedSlots) {
+        if (!ifNeededBySlot.has(slot)) {
+          continue;
+        }
+        ifNeededBySlot.set(slot, (ifNeededBySlot.get(slot) || 0) + 1);
       }
     }
 
@@ -1498,14 +1551,15 @@ export class MockApiServer {
     }
 
     return state.eventSlots.map((slot) => {
-      const count = countBySlot.get(slot.slot_start_utc) || 0;
+      const availableCount = countBySlot.get(slot.slot_start_utc) || 0;
+      const ifNeededCount = ifNeededBySlot.get(slot.slot_start_utc) || 0;
       const cannotMakeCount = cannotMakeBySlot.get(slot.slot_start_utc) || 0;
       return {
         slot_start_utc: slot.slot_start_utc,
         slot_end_utc: slot.slot_end_utc,
-        count,
-        available_count: count,
-        if_needed_count: 0,
+        count: availableCount + ifNeededCount,
+        available_count: availableCount,
+        if_needed_count: ifNeededCount,
         cannot_make_count: cannotMakeCount
       };
     });

@@ -22,7 +22,6 @@ import { DeferredMount } from '../components/DeferredMount';
 import { LazyTimezoneSelect, preloadTimezoneSelect } from '../components/LazyTimezoneSelect';
 import { MobileActionBar } from '../components/MobileActionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Toast } from '../components/Toast';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
@@ -358,7 +357,7 @@ export function EventPage() {
     setJoinNoteError,
     setError,
   ]);
-  const { showSavedToast, dismissSavedToast, hasLocalOnlyDraft, onSetSlot, onSetManySlots, resetTracking } = useVoting({
+  const { hasLocalOnlyDraft, onSetSlot, onSetManySlots, resetTracking } = useVoting({
     slug,
     credentials,
     participantTimezone,
@@ -2499,7 +2498,6 @@ export function EventPage() {
           {pick('Saving...', 'Збереження...')}
         </div>
       )}
-      <Toast message={pick('Saved ✓', 'Збережено ✓')} visible={showSavedToast} onDismiss={dismissSavedToast} />
     </main>
   );
 }

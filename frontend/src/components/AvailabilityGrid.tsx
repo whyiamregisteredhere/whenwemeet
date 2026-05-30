@@ -6,6 +6,7 @@ import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
 
 const ONBOARDING_KEY = 'when2plan_grid_onboarded';
+const COMPACT_SYNTHETIC_CLICK_GUARD_MS = 220;
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
 }
@@ -741,34 +742,6 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     if (isEventLocked || isReadOnly) {
                       return;
                     }
-                    const lastActivation = lastCompactTouchActivationRef.current;
-                    if (lastActivation && lastActivation.slotStartUTC === slotStartUTC && Date.now() - lastActivation.at < 700) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      return;
-                    }
-                    event.preventDefault();
-                    event.stopPropagation();
-                    lastCompactTouchActivationRef.current = { slotStartUTC, at: Date.now() };
-                    activateCompactSlot(slotStartUTC, selectedState);
-                  }}
-                  onPointerUp={(event) => {
-                    if (interactionLocked) {
-                      notifyBlockedInteraction();
-                      return;
-                    }
-                    if (isEventLocked || isReadOnly) {
-                      return;
-                    }
-                    const lastActivation = lastCompactTouchActivationRef.current;
-                    if (lastActivation && lastActivation.slotStartUTC === slotStartUTC && Date.now() - lastActivation.at < 700) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      return;
-                    }
-                    if (event.pointerType === 'mouse') {
-                      return;
-                    }
                     event.preventDefault();
                     event.stopPropagation();
                     lastCompactTouchActivationRef.current = { slotStartUTC, at: Date.now() };
@@ -782,7 +755,11 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       return;
                     }
                     const lastActivation = lastCompactTouchActivationRef.current;
-                    if (lastActivation && lastActivation.slotStartUTC === slotStartUTC && Date.now() - lastActivation.at < 1200) {
+                    if (
+                      lastActivation &&
+                      lastActivation.slotStartUTC === slotStartUTC &&
+                      Date.now() - lastActivation.at < COMPACT_SYNTHETIC_CLICK_GUARD_MS
+                    ) {
                       event.preventDefault();
                       event.stopPropagation();
                       return;
