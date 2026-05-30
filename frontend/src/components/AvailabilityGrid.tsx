@@ -6,13 +6,6 @@ import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
 
 const ONBOARDING_KEY = 'when2plan_grid_onboarded';
-const ALT_PALETTE_KEY = 'when2plan_alt_palette';
-function loadAltPalette(): boolean {
-  try { return localStorage.getItem(ALT_PALETTE_KEY) === '1'; } catch { return false; }
-}
-function saveAltPalette(v: boolean): void {
-  try { localStorage.setItem(ALT_PALETTE_KEY, v ? '1' : '0'); } catch { /* noop */ }
-}
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
 }
@@ -129,7 +122,6 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [useAltPalette, setUseAltPalette] = useState(loadAltPalette);
   const focusCellRef = useRef<[number, number]>([0, 0]);
   const lastCompactTouchActivationRef = useRef<{ slotStartUTC: string; at: number } | null>(null);
 
@@ -383,16 +375,9 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       return '#f6f7f3';
     }
     const normalized = (score - minScore) / (maxScore - minScore);
-    if (useAltPalette) {
-      // Blue-to-orange colorblind-friendly palette
-      const r = Math.round(45 + normalized * 200);
-      const g = Math.round(100 + normalized * 80);
-      const b = Math.round(180 - normalized * 140);
-      return `rgb(${r} ${g} ${b})`;
-    }
     const lightness = 92 - normalized * 62;
     return `hsl(172 78% ${lightness.toFixed(1)}%)`;
-  }, [minScore, maxScore, useAltPalette]);
+  }, [minScore, maxScore]);
 
   const legendColorForCount = useCallback((count: number): string => {
     return slotBackground(slotScore(count, 0, 0, participantCount));
@@ -403,8 +388,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       return 'text-slate-500';
     }
     const normalized = (score - minScore) / (maxScore - minScore);
-    return normalized >= 0.45 ? 'text-white drop-shadow-sm' : useAltPalette ? 'text-slate-900' : 'text-teal-900';
-  }, [minScore, maxScore, useAltPalette]);
+    return normalized >= 0.45 ? 'text-white drop-shadow-sm' : 'text-teal-900';
+  }, [minScore, maxScore]);
 
   const formatDualTz = useCallback((slotStartUTC: string): string | null => {
     if (eventTimezoneMatchesParticipant) return null;
@@ -541,16 +526,6 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
             </span>
             {pick('P = number of people who can make it', 'P = кількість людей, які можуть')}
           </span>
-          <button
-            type="button"
-            onClick={() => setUseAltPalette((v) => { const next = !v; saveAltPalette(next); return next; })}
-            className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink hover:bg-slate-200"
-            aria-label={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
-            title={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
-          >
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: useAltPalette ? 'hsl(172 78% 55%)' : 'linear-gradient(135deg, #2d64b4, #e88c30)' }} />
-            {useAltPalette ? pick('Default colors', 'Стандартні кольори') : pick('Colorblind mode', 'Режим дальтонізму')}
-          </button>
         </div>
       )}
       {interactionLockedMessage ? (
@@ -696,18 +671,6 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               </button>
             </div>
           )}
-          {/* Colorblind toggle (mobile) */}
-          <div className="mb-2 flex justify-end">
-            <button
-              type="button"
-              onClick={() => setUseAltPalette((v) => { const next = !v; saveAltPalette(next); return next; })}
-              className="button-secondary-ui inline-flex items-center gap-1 rounded-full px-2 py-1 text-2xs"
-              aria-label={pick('Toggle colorblind-friendly palette', 'Перемкнути палітру для дальтоніків')}
-            >
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: useAltPalette ? 'hsl(172 78% 55%)' : 'linear-gradient(135deg, #2d64b4, #e88c30)' }} />
-              {useAltPalette ? pick('Default colors', 'Стандартні кольори') : pick('Colorblind mode', 'Режим дальтонізму')}
-            </button>
-          </div>
           {/* Slot list for current day */}
           <div
             className="space-y-1.5 overflow-x-hidden"

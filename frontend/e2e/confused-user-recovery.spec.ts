@@ -41,8 +41,7 @@ async function createSpecificTimeEvent(page: Page, title: string): Promise<strin
 async function participantSlotByIndex(page: Page, index = 0) {
   const buttons = page
     .getByTestId('availability-grid-surface')
-    .locator('button[aria-label]')
-    .filter({ hasNot: page.getByText('Colorblind mode') });
+    .locator('button[aria-label]');
   const count = await buttons.count();
   let matched = -1;
   for (let i = 0; i < count; i += 1) {
