@@ -257,7 +257,6 @@ interface OrganizerStatusPanelProps {
   onDuplicate: (source: 'organizer' | 'participant') => Promise<void>;
   duplicatingFrom: string;
   trackShareByEmail: () => void;
-  setShowAdvancedOrganizerTools: Dispatch<SetStateAction<boolean>>;
   finalAnswerContent: React.ReactNode;
 }
 
@@ -292,10 +291,17 @@ export function OrganizerStatusPanel({
   onDuplicate,
   duplicatingFrom,
   trackShareByEmail,
-  setShowAdvancedOrganizerTools,
   finalAnswerContent,
 }: OrganizerStatusPanelProps) {
   const votingOpen = !event.is_locked;
+  const selectedSlotChoices = slotChoices.filter((slot) => lockSlots.includes(slot.slot_start_utc));
+  const finalizeButtonLabel = votingOpen
+    ? lockSlots.length > 0
+      ? pick('Close voting and lock selected times', 'Закрити голосування й зафіксувати вибраний час')
+      : pick('Close voting without final time', 'Закрити голосування без фінального часу')
+    : lockSlots.length > 0
+      ? pick('Update locked time', 'Оновити зафіксований час')
+      : pick('Clear locked time', 'Очистити фінальний час');
 
   return (
     <section
@@ -324,14 +330,42 @@ export function OrganizerStatusPanel({
             <>
               <p className="mt-3 text-xs text-amber-800">
                 {pick(
-                  'Optionally pick final time slot(s) before closing. Leave all unchecked to close without selecting a specific final time.',
-                  'За бажанням оберіть фінальний слот(и) перед закриттям. Залиште все без позначок, щоб закрити без вибору конкретного фінального часу.'
+                  'Pick final times only if you want to lock a specific answer. Leave everything unchecked to close voting without one.',
+                  'Оберіть фінальні слоти, лише якщо хочете зафіксувати конкретну відповідь. Залиште все без позначок, щоб закрити голосування без фінального часу.'
                 )}
               </p>
+              {lockSlots.length > 0 && (
+                <div className="surface-muted mt-3 rounded-xl p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-ink">
+                      {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setLockSlots([])}
+                      className="text-xs font-semibold text-amber-900 underline underline-offset-2"
+                    >
+                      {pick('Clear selection', 'Очистити вибір')}
+                    </button>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {selectedSlotChoices.map((slot) => (
+                      <span key={slot.slot_start_utc} className="rounded-full border border-emerald-200 bg-white px-2 py-1 text-2xs text-ink">
+                        {formatSlotChoice(slot, countMap.get(slot.slot_start_utc), participantTimezone, locale, pick)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
                 <div className="max-h-52 overflow-auto rounded-xl border border-emerald-200 bg-white p-2">
                   {slotChoices.map((slot) => (
-                    <label key={slot.slot_start_utc} className="flex items-start gap-2 py-1 text-xs text-slate-700">
+                    <label
+                      key={slot.slot_start_utc}
+                      className={`flex items-start gap-2 rounded-lg px-2 py-2 text-xs ${
+                        lockSlots.includes(slot.slot_start_utc) ? 'bg-emerald-50 text-emerald-900' : 'text-slate-700'
+                      }`}
+                    >
                       <input
                         type="checkbox"
                         checked={lockSlots.includes(slot.slot_start_utc)}
@@ -351,14 +385,10 @@ export function OrganizerStatusPanel({
                   disabled={locking}
                   className="touch-target rounded-xl bg-amber-500 px-4 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  {locking ? pick('Locking...', 'Фіксуємо...') : pick('Finalize event', 'Завершити подію')}
+                  {locking ? pick('Closing...', 'Закриваємо...') : finalizeButtonLabel}
                 </button>
               </div>
-              {lockSlots.length > 0 ? (
-                <p className="mt-2 text-xs text-slate-600">
-                  {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
-                </p>
-              ) : (
+              {lockSlots.length === 0 && (
                 <p className="mt-2 text-xs font-medium text-amber-800">
                   {pick(
                     'No slot selected. Finalizing now will close voting without a locked time.',
@@ -390,10 +420,38 @@ export function OrganizerStatusPanel({
           </div>
           {showFinalizeMode && (
             <>
+              {lockSlots.length > 0 && (
+                <div className="surface-muted mt-3 rounded-xl p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-ink">
+                      {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setLockSlots([])}
+                      className="text-xs font-semibold text-emerald-900 underline underline-offset-2"
+                    >
+                      {pick('Clear selection', 'Очистити вибір')}
+                    </button>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {selectedSlotChoices.map((slot) => (
+                      <span key={slot.slot_start_utc} className="rounded-full border border-emerald-200 bg-white px-2 py-1 text-2xs text-ink">
+                        {formatSlotChoice(slot, countMap.get(slot.slot_start_utc), participantTimezone, locale, pick)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
                 <div className="max-h-52 overflow-auto rounded-xl border border-emerald-200 bg-white p-2">
                   {slotChoices.map((slot) => (
-                    <label key={slot.slot_start_utc} className="flex items-start gap-2 py-1 text-xs text-slate-700">
+                    <label
+                      key={slot.slot_start_utc}
+                      className={`flex items-start gap-2 rounded-lg px-2 py-2 text-xs ${
+                        lockSlots.includes(slot.slot_start_utc) ? 'bg-emerald-50 text-emerald-900' : 'text-slate-700'
+                      }`}
+                    >
                       <input
                         type="checkbox"
                         checked={lockSlots.includes(slot.slot_start_utc)}
@@ -413,14 +471,10 @@ export function OrganizerStatusPanel({
                   disabled={locking}
                   className="touch-target rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  {locking ? pick('Updating...', 'Оновлюємо...') : pick('Update final time', 'Оновити фінальний час')}
+                  {locking ? pick('Updating...', 'Оновлюємо...') : finalizeButtonLabel}
                 </button>
               </div>
-              {lockSlots.length > 0 ? (
-                <p className="mt-2 text-xs text-slate-600">
-                  {pick('Selected final slots', 'Обрані фінальні слоти')}: {lockSlots.length}
-                </p>
-              ) : (
+              {lockSlots.length === 0 && (
                 <p className="mt-2 text-xs text-emerald-800">
                   {pick(
                     'No slot selected. Updating now will clear the locked time.',
@@ -453,10 +507,7 @@ export function OrganizerStatusPanel({
             <button type="button" onClick={() => void onCopyLink()} className="touch-target w-full rounded-lg bg-accent px-3 text-sm font-semibold text-white">
               {shareStatus === 'copied' ? pick('Link copied', 'Посилання скопійовано') : pick('Copy link', 'Копіювати посилання')}
             </button>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              <button type="button" onClick={() => setShowAdvancedOrganizerTools(true)} className="touch-target rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink">
-                {pick('Remind participants', 'Нагадати учасникам')}
-              </button>
+            <div className="mt-2 grid gap-2 sm:grid-cols-1">
               <button type="button" onClick={() => void onNativeShare()} className="touch-target rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink">
                 {pick('Share', 'Поділитися')}
               </button>
@@ -469,11 +520,11 @@ export function OrganizerStatusPanel({
               {showFinalizeMode ? pick('Hide finalize options', 'Сховати параметри завершення') : pick('Finalize event', 'Завершити подію')}
             </button>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <button type="button" onClick={() => void onCopyLink()} className="touch-target rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink">
+                {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+              </button>
               <button type="button" onClick={() => void onNativeShare()} className="touch-target rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink">
                 {pick('Share event', 'Поділитися подією')}
-              </button>
-              <button type="button" onClick={() => setShowAdvancedOrganizerTools(true)} className="touch-target rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink">
-                {pick('Reminder tools', 'Інструменти нагадування')}
               </button>
             </div>
           </>

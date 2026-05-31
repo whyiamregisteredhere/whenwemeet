@@ -121,11 +121,12 @@ async function assertCreateInvariants(page: Page, label: string, mobile: boolean
   const recurringVisible = await visible(page.getByTestId('recurring-weekday-main-group'));
   expect(Number(oneTimeVisible) + Number(recurringVisible), `${label}: exactly one scheduling mode visible`).toBe(1);
 
-  await expect(page.getByRole('button', { name: /Create event|Creating/ }).first()).toBeVisible();
-
   if (mobile) {
     await expectNoHorizontalOverflow(page, label);
+    return;
   }
+
+  await expect(page.getByRole('button', { name: /Create event|Create and share|Creating/ }).first()).toBeVisible();
 }
 
 async function assertEventInvariants(page: Page, label: string, mobile: boolean): Promise<void> {

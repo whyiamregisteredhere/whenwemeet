@@ -236,7 +236,7 @@ async function finalizeEvent(page: Page): Promise<void> {
   const checkbox = page.locator('input[type="checkbox"]').first();
   await expect(checkbox).toBeVisible();
   await checkbox.check();
-  await page.getByRole('button', { name: 'Finalize event' }).click();
+  await page.getByRole('button', { name: 'Close voting and lock selected times' }).click();
   await expect(page.getByTestId('final-answer-card')).toBeVisible();
 }
 

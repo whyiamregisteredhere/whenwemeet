@@ -31,8 +31,7 @@ import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } fr
 import { useTurnstile } from '../lib/useTurnstile';
 import { useMediaQuery, COMPACT_QUERY } from '../lib/useMediaQuery';
 import type {
-  EventView,
-  ReminderStatus
+  EventView
 } from '../types/api';
 import {
   type Credentials,
@@ -260,7 +259,6 @@ export function EventPage() {
   ensureParticipantRef.current = ensureParticipant;
 
   const shareResultsEnabled = import.meta.env.VITE_ENABLE_SHARE_RESULTS === 'true';
-  const organizerToolsEnabled = import.meta.env.VITE_ENABLE_ORGANIZER_TOOLS === 'true';
   const duplicatePollEnabled = import.meta.env.VITE_ENABLE_DUPLICATE_POLL === 'true';
   const organizerSharePrimaryVariant = useMemo<OrganizerSharePrimaryVariant>(
     () => getExperimentVariant('organizer_share_primary_action', ['share_event', 'copy_link', 'share']),
@@ -469,13 +467,10 @@ export function EventPage() {
   });
   const {
     shareStatus, resultsExportStatus, exportingResultsImage,
-    duplicatingFrom, reminderStatus,
-    reminderDeadlineInput, setReminderDeadlineInput,
-    savingReminderConfig, sendingReminderNudge,
+    duplicatingFrom,
     eventTitleDraft, setEventTitleDraft,
     savingEventTitle, eventTitleError, setEventTitleError,
     eventTitleSaved, setEventTitleSaved,
-    showAdvancedOrganizerTools, setShowAdvancedOrganizerTools,
     showShareSheet, setShowShareSheet,
     showFinalizeMode, setShowFinalizeMode,
     finalizeError,
@@ -487,7 +482,6 @@ export function EventPage() {
     onShareByEmail, onCopyLink, onNativeShare, onOpenQR,
     onOrganizerPrimaryShareAction, onSaveEventTitle,
     onRemoveOrganizerEvent, onDuplicate,
-    onSaveReminderConfig, onSendReminder,
     trackShareByEmail,
   } = orgTools;
 
@@ -1375,129 +1369,32 @@ export function EventPage() {
       onDuplicate={onDuplicate}
       duplicatingFrom={duplicatingFrom}
       trackShareByEmail={trackShareByEmail}
-      setShowAdvancedOrganizerTools={setShowAdvancedOrganizerTools}
       finalAnswerContent={finalAnswerSummaryCard}
     />
   ) : null;
 
-  const organizerToolsPanel = isOrganizerView && organizerToolsEnabled ? (
-    <details
+  const organizerDetailsPanel = isOrganizerView && (view.event.require_contact || view.event.require_comment) ? (
+    <section
+      data-testid="organizer-participant-details-panel"
       className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel"
-      open={showAdvancedOrganizerTools}
-      onToggle={(event) => setShowAdvancedOrganizerTools(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer text-sm font-semibold text-ink">
-        {pick('Organizer panel', 'Панель організатора')}
-      </summary>
-      <p className="mt-2 text-xs text-slate-500">
-        {pick('Optional reminder tools.', 'Додаткові інструменти нагадувань.')}
-      </p>
-      <div className="mt-3">
-          <section
-            data-testid="organizer-advanced-panel"
-            className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3"
-          >
-            <p className="text-sm font-semibold text-ink">
-              {pick('Reminder tools', 'Інструменти нагадувань')}
-            </p>
-            <p className="mt-2 text-xs text-slate-500">
-              {pick(
-                'Reminder settings are grouped here to keep voting surfaces cleaner on mobile.',
-                'Налаштування нагадувань згруповані тут, щоб спростити поверхню голосування на мобільних.'
-              )}
-            </p>
-            <div className="mt-3 space-y-3">
-              <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Reminders', 'Нагадування')}</p>
-                <span
-                  className={`inline-flex rounded-full border px-2 py-0.5 text-2xs font-semibold ${
-                    reminderStatus?.status === 'overdue'
-                      ? 'border-rose-300 bg-rose-50 text-rose-700'
-                      : reminderStatus?.status === 'due_soon'
-                        ? 'border-amber-300 bg-amber-50 text-amber-800'
-                        : reminderStatus?.configured
-                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                          : 'border-slate-300 bg-slate-50 text-slate-600'
-                  }`}
-                >
-                  {reminderStatus?.status === 'overdue'
-                    ? pick('Overdue', 'Прострочено')
-                    : reminderStatus?.status === 'due_soon'
-                      ? pick('Due soon', 'Скоро дедлайн')
-                      : reminderStatus?.configured
-                        ? pick('Scheduled', 'Заплановано')
-                        : pick('Not set', 'Не налаштовано')}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-slate-700">
-                {pick(
-                  'In-app nudges only: remind participants who have not voted yet.',
-                  'Лише нагадування в застосунку: нагадайте учасникам, які ще не проголосували.'
-                )}
-              </p>
-              <div className={`mt-2 grid gap-2 ${isOrganizerDesktopLayout ? '' : 'sm:grid-cols-[1fr_auto_auto]'}`}>
-                <label className="grid gap-1 text-xs text-slate-600">
-                  <span>{pick('Deadline', 'Дедлайн')}</span>
-                  <input
-                    type="datetime-local"
-                    value={reminderDeadlineInput}
-                    onChange={(event) => setReminderDeadlineInput(event.target.value)}
-                    className="h-10 rounded-lg border border-emerald-200 px-3 text-sm"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void onSaveReminderConfig()}
-                  disabled={savingReminderConfig}
-                  className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
-                >
-                  {savingReminderConfig ? pick('Saving...', 'Збереження...') : pick('Save deadline', 'Зберегти дедлайн')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onSendReminder()}
-                  disabled={!reminderStatus?.configured || sendingReminderNudge || (reminderStatus?.non_respondent_count || 0) === 0}
-                  className="touch-target rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white disabled:opacity-50"
-                >
-                  {sendingReminderNudge ? pick('Sending...', 'Надсилання...') : pick('Send nudge', 'Надіслати нагадування')}
-                </button>
-              </div>
-              <p className="mt-2 text-xs text-slate-600">
-                {pick('Non-respondents', 'Не відповіли')}: {reminderStatus?.non_respondent_count ?? 0}
-              </p>
-              {reminderStatus?.last_sent_at && (
-                <p className="mt-1 text-xs text-emerald-700">
-                  {pick('Reminder sent', 'Нагадування надіслано')}: {new Date(reminderStatus.last_sent_at).toLocaleString(getIntlLocale(locale))}
-                </p>
-              )}
-              </section>
-
-              {(view.event.require_contact || view.event.require_comment) && (
-                <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Participant details', 'Дані учасників')}</p>
-                    <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-2xs font-semibold text-emerald-700">
-                      {participantCount}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {pick('Only visible to organizers.', 'Видно лише організатору.')}
-                  </p>
-                  <div className="mt-3 space-y-2 text-xs text-slate-700">
-                    {view.participants.length === 0 ? (
-                      <p className="text-xs text-slate-500">{pick('No participant details yet.', 'Дані учасників ще не надані.')}</p>
-                    ) : (
-                      <ParticipantDetailsList participants={view.participants} event={view.event} pick={pick} />
-                    )}
-                  </div>
-                </section>
-              )}
-
-            </div>
-          </section>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-ink">{pick('Participant details', 'Дані учасників')}</p>
+        <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-2xs font-semibold text-emerald-700">
+          {participantCount}
+        </span>
       </div>
-    </details>
+      <p className="mt-2 text-xs text-slate-600">
+        {pick('Only visible to organizers.', 'Видно лише організатору.')}
+      </p>
+      <div className="mt-3 space-y-2 text-xs text-slate-700">
+        {view.participants.length === 0 ? (
+          <p className="text-xs text-slate-500">{pick('No participant details yet.', 'Дані учасників ще не надані.')}</p>
+        ) : (
+          <ParticipantDetailsList participants={view.participants} event={view.event} pick={pick} />
+        )}
+      </div>
+    </section>
   ) : null;
 
   const slotVotersPanel = isOrganizerView ? (
@@ -1578,7 +1475,7 @@ export function EventPage() {
         {!isParticipantMobileLayout && participantEventsPanel}
 
         {!prioritizeOrganizerMobileGrid && !isOrganizerDesktopLayout && !view.event.is_locked && organizerOverviewPanel}
-        {!prioritizeOrganizerMobileGrid && !isOrganizerDesktopLayout && !view.event.is_locked && organizerToolsPanel}
+        {!prioritizeOrganizerMobileGrid && !isOrganizerDesktopLayout && !view.event.is_locked && organizerDetailsPanel}
 
         {isLockedParticipantMobile && (
           <section className="space-y-3">
@@ -1958,7 +1855,7 @@ export function EventPage() {
                     )}
                   </section>
                 )}
-                {isOrganizerDesktopLayout && !view.event.is_locked && organizerToolsPanel}
+                {isOrganizerDesktopLayout && !view.event.is_locked && organizerDetailsPanel}
                 {!isOrganizerView && (
 	                <>
 	                <div className="rounded-xl border border-emerald-100 bg-canvas/40 p-3">
@@ -2205,7 +2102,7 @@ export function EventPage() {
 
         {prioritizeOrganizerMobileGrid && organizerOverviewPanel}
         {prioritizeOrganizerMobileGrid && organizerStatusPanel}
-        {prioritizeOrganizerMobileGrid && organizerToolsPanel}
+        {prioritizeOrganizerMobileGrid && organizerDetailsPanel}
         {prioritizeOrganizerMobileGrid && organizerEventsPanel}
 
 

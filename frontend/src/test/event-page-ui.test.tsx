@@ -1546,10 +1546,10 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
     expect(await screen.findByRole('button', { name: 'Close voting' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close voting without final time' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Close voting' }));
-    expect(screen.getByRole('button', { name: 'Finalize event' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close voting without final time' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel close' })).toBeInTheDocument();
     expect(screen.getByText('No slot selected. Finalizing now will close voting without a locked time.')).toBeInTheDocument();
   }, 10000);
@@ -1575,7 +1575,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(within(statusCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
 
     await user.click(within(statusCard).getByRole('button', { name: 'Close voting' }));
-    await user.click(screen.getByRole('button', { name: 'Finalize event' }));
+    await user.click(screen.getByRole('button', { name: 'Close voting without final time' }));
 
     expect(await screen.findByTestId('organizer-finalize-error')).toHaveTextContent('Finalize failed');
   });
@@ -2555,7 +2555,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const panel = screen.getByTestId('organizer-share-panel');
     expect(within(panel).getAllByRole('button', { name: 'Copy link' }).length).toBeGreaterThan(0);
-    expect(within(panel).getByRole('button', { name: 'Remind participants' })).toBeInTheDocument();
     expect(within(panel).getAllByRole('button', { name: 'Share' }).length).toBeGreaterThan(0);
     expect(within(panel).getByText('More share options')).toBeInTheDocument();
   });
@@ -2649,100 +2648,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('heading', { name: 'Renamed event' })).toBeInTheDocument();
   });
 
-  it('configures reminders and sends nudge from organizer panel', async () => {
-    const user = userEvent.setup();
+  it('shows participant details for organizers when protected participant fields are enabled', async () => {
     vi.stubGlobal('EventSource', undefined);
     saveOrganizerToken('abc', 'org-token');
     mockedGetEvent.mockResolvedValue(
       makeEventView({
         isOrganizerView: true,
-        participantCount: 2
-      })
-    );
-    mockedGetReminderStatus
-      .mockResolvedValueOnce({
-        slug: 'abc',
-        configured: false,
-        enabled: false,
-        status: 'none',
-        non_respondent_count: 1,
-        sent_count: 0,
-        last_sent_at: null,
-        deadline_utc: '',
-        cadence: '',
-        in_app_reminder_supported: true
-      })
-      .mockResolvedValue({
-        slug: 'abc',
-        configured: true,
-        enabled: true,
-        status: 'due_soon',
-        non_respondent_count: 1,
-        sent_count: 1,
-        last_sent_at: '2026-01-01T10:00:00Z',
-        deadline_utc: '2026-01-01T12:00:00Z',
-        cadence: 'daily',
-        in_app_reminder_supported: true
-      });
-
-    renderEventPage('/e/abc');
-    await waitForLoad();
-    expect(await screen.findByText('Reminders')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Save deadline' }));
-    expect(mockedUpdateReminderConfig).toHaveBeenCalledWith(
-      'abc',
-      expect.objectContaining({
-        cadence: 'daily',
-        enabled: true
-      })
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Send nudge' }));
-    expect(mockedSendReminderNudge).toHaveBeenCalledWith('abc', 'org-token');
-    expect(await screen.findByText(/Reminder sent/i)).toBeInTheDocument();
-  });
-
-  it('keeps Send nudge disabled until reminders are configured and non-respondents exist', async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal('EventSource', undefined);
-    saveOrganizerToken('abc', 'org-token');
-    mockedGetEvent.mockResolvedValue(
-      makeEventView({
-        isOrganizerView: true,
-        participantCount: 1
-      })
-    );
-    mockedGetReminderStatus.mockResolvedValue({
-      slug: 'abc',
-      configured: true,
-      enabled: true,
-      status: 'due_soon',
-      non_respondent_count: 0,
-      sent_count: 0,
-      last_sent_at: null,
-      deadline_utc: '2026-01-01T12:00:00Z',
-      cadence: 'daily',
-      in_app_reminder_supported: true
-    });
-
-    renderEventPage('/e/abc');
-    expect(await screen.findByText('Reminders')).toBeInTheDocument();
-
-    const sendNudgeButton = screen.getByRole('button', { name: 'Send nudge' });
-    expect(sendNudgeButton).toBeDisabled();
-    await user.click(sendNudgeButton);
-    expect(mockedSendReminderNudge).not.toHaveBeenCalled();
-  });
-
-  it('keeps organizer event overview and share visible while hiding reminder tools when organizer tools flag is disabled', async () => {
-    vi.stubGlobal('EventSource', undefined);
-    vi.stubEnv('VITE_ENABLE_ORGANIZER_TOOLS', 'false');
-    saveOrganizerToken('abc', 'org-token');
-    mockedGetEvent.mockResolvedValue(
-      makeEventView({
-        isOrganizerView: true,
-        participantCount: 1
+        participantCount: 1,
+        requireContact: true
       })
     );
 
@@ -2751,7 +2664,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByLabelText('Event name')).toBeInTheDocument();
     expect(screen.getByTestId('organizer-share-panel')).toBeInTheDocument();
-    expect(screen.queryByTestId('organizer-advanced-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('organizer-participant-details-panel')).toBeInTheDocument();
   });
 
   it('uses native share when available without falling back to clipboard copy', async () => {

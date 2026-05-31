@@ -79,12 +79,12 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Export a finalized result card as PNG.',
   'Export the final answer card as PNG.',
   'Final answer PNG downloaded.',
-  'Failed to save reminders.',
-  'Failed to send reminder.',
   'No slot selected. Finalizing now will close voting without a locked time.',
-  'Optional reminder tools.',
-  'Reminder deadline is required.',
-  'Save deadline'
+  'Pick final times only if you want to lock a specific answer. Leave everything unchecked to close voting without one.',
+  'Close voting and lock selected times',
+  'Close voting without final time',
+  'Clear selection',
+  'Clear locked time'
 ];
 
 describe('i18n translation coverage', () => {

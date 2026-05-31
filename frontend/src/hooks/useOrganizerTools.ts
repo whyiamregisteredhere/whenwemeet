@@ -4,12 +4,9 @@ import {
   deleteEvent,
   duplicateEvent,
   fetchResultsImage,
-  getReminderStatus,
   lockEvent,
-  updateLockedEvent,
-  sendReminderNudge,
   updateEvent,
-  updateReminderConfig,
+  updateLockedEvent,
 } from '../api/client';
 import {
   clearOrganizerToken,
@@ -21,7 +18,7 @@ import {
 } from '../lib/sessionStore';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { useDialogA11y } from '../lib/useDialogA11y';
-import type { EventView, ReminderStatus } from '../types/api';
+import type { EventView } from '../types/api';
 import {
   type Credentials,
   type OrganizerSharePrimaryVariant,
@@ -69,15 +66,10 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
   const [resultsExportStatus, setResultsExportStatus] = useState<'idle' | 'done' | 'error'>('idle');
   const [exportingResultsImage, setExportingResultsImage] = useState(false);
   const [duplicatingFrom, setDuplicatingFrom] = useState<'idle' | 'organizer' | 'participant'>('idle');
-  const [reminderStatus, setReminderStatus] = useState<ReminderStatus | null>(null);
-  const [reminderDeadlineInput, setReminderDeadlineInput] = useState('');
-  const [savingReminderConfig, setSavingReminderConfig] = useState(false);
-  const [sendingReminderNudge, setSendingReminderNudge] = useState(false);
   const [eventTitleDraft, setEventTitleDraft] = useState('');
   const [savingEventTitle, setSavingEventTitle] = useState(false);
   const [eventTitleError, setEventTitleError] = useState<string | null>(null);
   const [eventTitleSaved, setEventTitleSaved] = useState(false);
-  const [showAdvancedOrganizerTools, setShowAdvancedOrganizerTools] = useState(false);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [showFinalizeMode, setShowFinalizeMode] = useState(false);
   const [finalizeError, setFinalizeError] = useState<string | null>(null);
@@ -117,41 +109,6 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
       setFinalizeError(null);
     }
   }, [showFinalizeMode]);
-
-  useEffect(() => {
-    if (!reminderDeadlineInput) {
-      const nextDay = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      setReminderDeadlineInput(nextDay.toISOString().slice(0, 16));
-    }
-  }, [reminderDeadlineInput]);
-
-  useEffect(() => {
-    if (!deps.slug || !deps.hasOrganizerAccess || !deps.view?.is_organizer_view) {
-      setReminderStatus(null);
-      return;
-    }
-    let active = true;
-    getReminderStatus(deps.slug, deps.organizerToken || undefined)
-      .then((status) => {
-        if (active) {
-          setReminderStatus(status);
-          if (status.deadline_utc) {
-            const deadline = new Date(status.deadline_utc);
-            if (!Number.isNaN(deadline.getTime())) {
-              setReminderDeadlineInput(deadline.toISOString().slice(0, 16));
-            }
-          }
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setReminderStatus(null);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [deps.hasOrganizerAccess, deps.organizerToken, deps.slug, deps.view?.is_organizer_view]);
 
   useEffect(() => {
     if (!deps.view || !deps.slug || !deps.isOrganizerView) {
@@ -509,72 +466,16 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
     }
   }
 
-  async function onSaveReminderConfig() {
-    const { slug, hasOrganizerAccess, organizerToken, pick, setError } = d.current;
-    if (!slug || !hasOrganizerAccess) {
-      return;
-    }
-    const parsedDeadline = new Date(reminderDeadlineInput);
-    if (Number.isNaN(parsedDeadline.getTime())) {
-      setError(pick('Reminder deadline is required.', 'Потрібно вказати дедлайн нагадування.'));
-      return;
-    }
-    setSavingReminderConfig(true);
-    setError(null);
-    try {
-      const status = await updateReminderConfig(slug, {
-        organizer_token: organizerToken || undefined,
-        deadline_utc: parsedDeadline.toISOString(),
-        cadence: 'daily',
-        enabled: true
-      });
-      setReminderStatus(status);
-    } catch (err) {
-      trackApiError('/api/events/:slug/reminders', err);
-      setError(err instanceof Error ? err.message : pick('Failed to save reminders.', 'Не вдалося зберегти нагадування.'));
-    } finally {
-      setSavingReminderConfig(false);
-    }
-  }
-
-  async function onSendReminder() {
-    const { slug, hasOrganizerAccess, organizerToken, pick, setError } = d.current;
-    if (!slug || !hasOrganizerAccess) {
-      return;
-    }
-    setSendingReminderNudge(true);
-    setError(null);
-    try {
-      const sendResult = await sendReminderNudge(slug, organizerToken || undefined);
-      trackEvent('reminder_sent', {
-        poll_id: slug,
-        non_respondents_notified: sendResult.non_respondents_notified
-      });
-      const status = await getReminderStatus(slug, organizerToken || undefined);
-      setReminderStatus(status);
-    } catch (err) {
-      trackApiError('/api/events/:slug/reminders/send', err);
-      setError(err instanceof Error ? err.message : pick('Failed to send reminder.', 'Не вдалося надіслати нагадування.'));
-    } finally {
-      setSendingReminderNudge(false);
-    }
-  }
-
   return {
     // State
     shareStatus,
     resultsExportStatus,
     exportingResultsImage,
     duplicatingFrom,
-    reminderStatus,
-    reminderDeadlineInput, setReminderDeadlineInput,
-    savingReminderConfig,
-    sendingReminderNudge,
     eventTitleDraft, setEventTitleDraft,
     savingEventTitle,
     eventTitleError, setEventTitleError,
     eventTitleSaved, setEventTitleSaved,
-    showAdvancedOrganizerTools, setShowAdvancedOrganizerTools,
     showShareSheet, setShowShareSheet,
     showFinalizeMode, setShowFinalizeMode,
     finalizeError, setFinalizeError,
@@ -597,8 +498,6 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
     onSaveEventTitle,
     onRemoveOrganizerEvent,
     onDuplicate,
-    onSaveReminderConfig,
-    onSendReminder,
     trackShareByEmail,
   };
 }
