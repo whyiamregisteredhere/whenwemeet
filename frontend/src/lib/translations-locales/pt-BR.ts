@@ -362,7 +362,9 @@ export const translations = {
   "Cancel close": "Cancelar encerramento",
   "Cannot": "Não pode",
   "Choose this time": "Escolher este horário",
+  "Use as final time": "Usar como horário final",
   "Choosing...": "Escolhendo...",
+  "Preparing...": "Preparando...",
   "Clear selected day": "Limpar dia selecionado",
   "Cleared starts for selected day.": "Cleared starts for selected day.",
   "Close template picker": "Fechar seletor de modelos",
@@ -628,4 +630,5 @@ export const translations = {
   "Filter by name...": "Filtrar por nome...",
   "No matches.": "Nenhum resultado.",
   "View in grid": "Ver na grade",
+  "Show in grid": "Mostrar na grade",
 } as const;

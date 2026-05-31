@@ -193,7 +193,7 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
     }
   }
 
-  async function onChooseBestTimeSlot(slotStartUTC: string) {
+  function onChooseBestTimeSlot(slotStartUTC: string) {
     if (!d.current.votingOpen || locking) {
       return;
     }
@@ -201,8 +201,9 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
       poll_id: d.current.slug,
       slot_start_utc: slotStartUTC,
     });
+    setFinalizeError(null);
     setLockSlots([slotStartUTC]);
-    await onLock([slotStartUTC]);
+    setShowFinalizeMode(true);
   }
 
   async function onExportResultsImage() {

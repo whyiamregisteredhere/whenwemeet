@@ -300,7 +300,9 @@ export const translations = {
   "Cancel close": "बंद करना रद्द करें",
   "Cannot": "नहीं आ सकता",
   "Choose this time": "यह समय चुनें",
+  "Use as final time": "अंतिम समय के रूप में उपयोग करें",
   "Choosing...": "चुना जा रहा है...",
+  "Preparing...": "तैयार किया जा रहा है...",
   "Clear selected day": "चयनित दिन साफ करें",
   "Cleared starts for selected day.": "Cleared starts for selected day.",
   "Close template picker": "टेम्पलेट चयनकर्ता बंद करें",
@@ -566,4 +568,5 @@ export const translations = {
   "Filter by name...": "नाम से खोजें...",
   "No matches.": "कोई परिणाम नहीं।",
   "View in grid": "ग्रिड में देखें",
+  "Show in grid": "ग्रिड में दिखाएं",
 } as const;

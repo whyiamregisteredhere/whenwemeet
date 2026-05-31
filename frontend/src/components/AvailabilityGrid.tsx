@@ -38,6 +38,8 @@ type Props = {
   onSetSlot: (slotStartUTC: string, nextState: SlotVoteState) => void;
   onSetManySlots?: (updates: Array<{ slotStartUTC: string; nextState: SlotVoteState }>) => void;
   lockedSlotStartUTCList?: string[];
+  highlightedSlotStartUTC?: string | null;
+  highlightedSlotNonce?: number;
 };
 
 type SlotCounts = {
@@ -76,7 +78,9 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   focusMode = 'all',
   onSetSlot,
   onSetManySlots,
-  lockedSlotStartUTCList = []
+  lockedSlotStartUTCList = [],
+  highlightedSlotStartUTC = null,
+  highlightedSlotNonce = 0
 }: Props) {
   const { locale, pick } = useI18n();
   const allowIfNeeded = event.allow_if_needed;
@@ -123,6 +127,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [activeHighlightedSlotStartUTC, setActiveHighlightedSlotStartUTC] = useState<string | null>(null);
   const focusCellRef = useRef<[number, number]>([0, 0]);
   const lastCompactTouchActivationRef = useRef<{ slotStartUTC: string; at: number } | null>(null);
 
@@ -210,6 +215,30 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   }, [selectedSlots, ifNeededSlots, cannotMakeSlots]);
 
   const gridRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!highlightedSlotStartUTC) {
+      return;
+    }
+    const index = grid.days.findIndex((day) => grid.rowTimes.some((row) => matrix[`${day.key}|${row.key}`] === highlightedSlotStartUTC));
+    if (index >= 0 && compactChrome) {
+      setCurrentDayIndex(index);
+    }
+    setActiveHighlightedSlotStartUTC(highlightedSlotStartUTC);
+    const timer = window.setTimeout(() => setActiveHighlightedSlotStartUTC((current) => current === highlightedSlotStartUTC ? null : current), 1800);
+    const raf = window.requestAnimationFrame(() => {
+      const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(highlightedSlotStartUTC)
+        : highlightedSlotStartUTC.replace(/"/g, '\\"');
+      const cell = gridRef.current?.querySelector<HTMLElement>(`[data-slot-start-utc="${escaped}"]`) || document.querySelector<HTMLElement>(`[data-slot-start-utc="${escaped}"]`);
+      cell?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      cell?.focus?.();
+    });
+    return () => {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(raf);
+    };
+  }, [highlightedSlotStartUTC, highlightedSlotNonce, compactChrome, grid.days, grid.rowTimes, matrix]);
 
   const focusCell = useCallback((rowIdx: number, colIdx: number) => {
     focusCellRef.current = [rowIdx, colIdx];
@@ -690,6 +719,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               const isBestFocused = counts.score >= bestThreshold;
               const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
               const availableReadableClass = countTextClass(counts.score);
+              const isHighlighted = activeHighlightedSlotStartUTC === slotStartUTC;
 
               let cellClass =
                 'flex w-full items-center justify-between rounded-xl px-4 py-3 text-left transition-colors';
@@ -715,6 +745,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 cellStyle = { backgroundColor: slotBackground(counts.score) };
               }
               if (isDimmed) cellClass += ' opacity-30';
+              if (isHighlighted) cellClass += ' ring-2 ring-offset-2 ring-accent animate-highlight-date';
 
               const countClass = locked
                 ? 'text-amber-900'
@@ -732,6 +763,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   type="button"
                   className={cellClass}
                   style={cellStyle}
+                  data-slot-start-utc={slotStartUTC}
                   aria-pressed={selectedState !== 'none'}
                   aria-disabled={interactionLocked || isEventLocked || isReadOnly}
                   onTouchEnd={(event) => {
@@ -822,6 +854,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 const locked = lockedSlotSet.has(slotStartUTC);
                 const isBestFocused = counts.score >= bestThreshold;
                 const isDimmed = focusMode === 'best' && !locked && selectedState === 'none' && !isBestFocused;
+                const isHighlighted = activeHighlightedSlotStartUTC === slotStartUTC;
 
                 let className = compactChrome
                   ? 'relative flex h-20 min-h-[72px] max-h-[72px] flex-col items-end justify-between rounded-md border pb-1 pr-1 transition touch-none'
@@ -839,6 +872,9 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 }
                 if (isDimmed) {
                   className += ' opacity-30';
+                }
+                if (isHighlighted) {
+                  className += ' ring-2 ring-offset-2 ring-accent animate-highlight-date';
                 }
                 const countClass = locked
                   ? 'text-amber-900'
@@ -861,6 +897,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     type="button"
                     data-row={rowIndex}
                     data-col={colIndex}
+                    data-slot-start-utc={slotStartUTC}
                     aria-label={`${day.label} ${localLabel}`}
                     aria-pressed={selectedState !== 'none'}
                     className={className}

@@ -362,7 +362,9 @@ export const translations = {
   "Cancel close": "取消关闭",
   "Cannot": "不可以",
   "Choose this time": "选择这个时间",
+  "Use as final time": "用作最终时间",
   "Choosing...": "正在选择...",
+  "Preparing...": "正在准备...",
   "Clear selected day": "清除所选日期",
   "Cleared starts for selected day.": "Cleared starts for selected day.",
   "Close template picker": "关闭模板选择器",
@@ -628,4 +630,5 @@ export const translations = {
   "Filter by name...": "按名称筛选...",
   "No matches.": "无匹配结果。",
   "View in grid": "在表格中查看",
+  "Show in grid": "在表格中显示",
 } as const;

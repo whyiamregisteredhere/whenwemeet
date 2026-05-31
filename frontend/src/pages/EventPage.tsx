@@ -115,6 +115,7 @@ export function EventPage() {
   const isCompactLayout = useMediaQuery(COMPACT_QUERY);
 
   const [participantTimezone, setParticipantTimezone] = useState(initialAvailabilityDraft?.timezone || initialTimezoneDetection.timezone);
+  const [gridPreviewTarget, setGridPreviewTarget] = useState<{ slotStartUTC: string; nonce: number } | null>(null);
   const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
   const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
   const [hasOrganizerAccess, setHasOrganizerAccess] = useState<boolean>(slug ? hasOrganizerAccessHint(slug) : false);
@@ -573,6 +574,11 @@ export function EventPage() {
       }
     });
   }
+
+  const previewSlotInGrid = useCallback((slotStartUTC: string) => {
+    setGridPreviewTarget({ slotStartUTC, nonce: Date.now() });
+    document.querySelector('[data-testid="availability-grid-surface"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, []);
 
   useEffect(() => {
     if (!isOrganizerView || !view || view.event.is_locked) {
@@ -1243,6 +1249,8 @@ export function EventPage() {
       onSetSlot={handleSetSlot}
       onSetManySlots={handleSetManySlots}
       lockedSlotStartUTCList={lockedSlotStartUTCList}
+      highlightedSlotStartUTC={gridPreviewTarget?.slotStartUTC ?? null}
+      highlightedSlotNonce={gridPreviewTarget?.nonce ?? 0}
     />
   );
 
@@ -1832,20 +1840,20 @@ export function EventPage() {
                               <div className="mt-2 flex gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
+                                  onClick={() => onChooseBestTimeSlot(slot.slotStartUTC)}
                                   disabled={locking}
                                   className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
                                 >
-                                  {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
+                                  {locking ? pick('Preparing...', 'Готуємо...') : pick('Use as final time', 'Використати як фінальний час')}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    document.querySelector('[data-testid="availability-grid-surface"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                    previewSlotInGrid(slot.slotStartUTC);
                                   }}
                                   className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-2xs font-semibold text-slate-600"
                                 >
-                                  {pick('View in grid', 'Дивитись у таблиці')}
+                                  {pick('Show in grid', 'Показати в сітці')}
                                 </button>
                               </div>
                             )}
@@ -2198,20 +2206,20 @@ export function EventPage() {
                       <div className="mt-2 flex gap-2">
                         <button
                           type="button"
-                          onClick={() => void onChooseBestTimeSlot(slot.slotStartUTC)}
+                          onClick={() => onChooseBestTimeSlot(slot.slotStartUTC)}
                           disabled={locking}
                           className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
                         >
-                          {locking ? pick('Choosing...', 'Обираємо...') : pick('Choose this time', 'Обрати цей час')}
+                          {locking ? pick('Preparing...', 'Готуємо...') : pick('Use as final time', 'Використати як фінальний час')}
                         </button>
                         <button
                           type="button"
                           onClick={() => {
-                            document.querySelector('[data-testid="availability-grid-surface"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            previewSlotInGrid(slot.slotStartUTC);
                           }}
                           className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-2xs font-semibold text-slate-600"
                         >
-                          {pick('View in grid', 'Дивитись у таблиці')}
+                          {pick('Show in grid', 'Показати в сітці')}
                         </button>
                       </div>
                     )}

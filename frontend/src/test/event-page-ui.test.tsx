@@ -1081,7 +1081,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(third).toHaveTextContent('If needed: 2');
   });
 
-  it('locks a selected best-time slot from the consensus shortcut button', async () => {
+  it('preselects a best-time slot in finalize mode from the consensus shortcut button', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     saveOrganizerToken('abc', 'org-token');
@@ -1096,15 +1096,38 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await waitForLoad();
 
     const card = await screen.findByTestId('organizer-consensus-card');
-    const chooseButtons = within(card).getAllByRole('button', { name: 'Choose this time' });
+    const chooseButtons = within(card).getAllByRole('button', { name: 'Use as final time' });
     expect(chooseButtons.length).toBeGreaterThan(0);
 
     await user.click(chooseButtons[0]);
-    await waitFor(() =>
-      expect(mockedLockEvent).toHaveBeenCalledWith('abc', 'org-token', [SLOT_START], {
-        idempotencyKey: `lock:abc:${SLOT_START}`
+
+    expect(mockedLockEvent).not.toHaveBeenCalled();
+    expect(await screen.findByText('Selected final slots: 1')).toBeInTheDocument();
+    const selectedCheckboxes = screen.getAllByRole('checkbox').filter((el) => (el as HTMLInputElement).checked);
+    expect(selectedCheckboxes).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Close voting and lock selected times' })).toBeInTheDocument();
+  });
+
+  it('highlights the matching grid slot when organizer chooses show in grid from recommendations', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 6
       })
     );
+
+    renderEventPage('/e/abc');
+    await waitForLoad();
+
+    const card = await screen.findByTestId('organizer-consensus-card');
+    const viewButtons = within(card).getAllByRole('button', { name: 'Show in grid' });
+    await user.click(viewButtons[0]);
+
+    const highlighted = document.querySelector('[data-slot-start-utc="2026-01-12T09:00:00Z"].animate-highlight-date');
+    expect(highlighted).toBeTruthy();
   });
 
   it('waits for enough votes before showing ranked organizer recommendations', async () => {
