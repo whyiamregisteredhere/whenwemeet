@@ -21,6 +21,7 @@
     "test:e2e:create-monkey": "playwright test e2e/create-consistency-monkey.spec.ts",
     "test:e2e:state-monkey": "playwright test e2e/state-validity-monkey.spec.ts",
     "test:e2e:ten-monkeys": "playwright test e2e/ten-monkey-collaboration-chaos.spec.ts",
+    "test:e2e:organizer-monkey": "playwright test e2e/organizer-transition-chaos.spec.ts",
     "test:e2e:abuse": "playwright test e2e/third-party-abuse-resilience.spec.ts",
     "test:e2e:perf-smoke": "playwright test e2e/performance-smoke.spec.ts",
     "test:e2e:real": "PW_REAL_BACKEND=1 playwright test",
