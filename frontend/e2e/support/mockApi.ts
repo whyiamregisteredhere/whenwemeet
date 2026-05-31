@@ -631,6 +631,11 @@ export class MockApiServer {
       return;
     }
 
+    if (method === 'POST' && /^\/api\/events\/[^/]+\/restore-organizer$/.test(path)) {
+      await this.handleRestoreOrganizer(route);
+      return;
+    }
+
     if (method === 'POST' && /^\/api\/events\/[^/]+\/participants$/.test(path)) {
       await this.handleCreateParticipant(route);
       return;
@@ -806,6 +811,26 @@ export class MockApiServer {
     };
 
     await this.json(route, 200, payload);
+  }
+
+  private async handleRestoreOrganizer(route: Route): Promise<void> {
+    const requestUrl = new URL(route.request().url());
+    const slug = extractSlugFromPath(requestUrl.pathname);
+    if (!slug) {
+      await this.error(route, 400, 'Invalid slug');
+      return;
+    }
+    const state = this.events.get(slug);
+    if (!state) {
+      await this.error(route, 404, 'Event not found');
+      return;
+    }
+    const payload = this.parseJson<{ token?: string }>(route);
+    if ((payload.token || '').trim() !== state.organizerToken) {
+      await this.error(route, 401, 'Invalid organizer token');
+      return;
+    }
+    await this.json(route, 200, { status: 'ok', slug });
   }
 
   private async handleLongPoll(route: Route): Promise<void> {
