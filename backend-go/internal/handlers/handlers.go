@@ -313,6 +313,7 @@ func (h *Handler) createParticipant(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON body"})
 		return
 	}
+	req.OrganizerToken = organizerTokenFromRequest(c, slug, req.OrganizerToken)
 	if ok := h.requireTurnstile(c, req.TurnstileToken, h.turnstileConfig.requireOnJoin, "join_event"); !ok {
 		return
 	}

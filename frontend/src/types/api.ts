@@ -207,6 +207,7 @@ export type CreateParticipantPayload = {
   timezone: string;
   anonymous?: boolean;
   access_passcode?: string;
+  organizer_token?: string;
   turnstile_token?: string;
   contact_value?: string;
   organizer_note?: string;

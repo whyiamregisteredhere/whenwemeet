@@ -829,6 +829,33 @@ func TestCreateParticipant_RequiresValidEventPasscodeWhenConfigured(t *testing.T
 	}
 }
 
+func TestCreateParticipant_AllowsOrganizerBypassForProtectedEvent(t *testing.T) {
+	event := models.Event{
+		ID:                 "e1",
+		Slug:               "abc",
+		Title:              "Protected event",
+		EventType:          "one_time",
+		EventTimezone:      "UTC",
+		AccessPasscodeHash: utils.HashToken("team-secret"),
+		RequireContact:     true,
+		RequireComment:     true,
+	}
+	repo := newFakeRepo(event, nil, "org-token")
+	svc := New(repo)
+
+	out, err := svc.CreateParticipant(context.Background(), "abc", CreateParticipantInput{
+		Name:           "Organizer",
+		Timezone:       "UTC",
+		OrganizerToken: "org-token",
+	})
+	if err != nil {
+		t.Fatalf("expected organizer bypass to succeed, got %v", err)
+	}
+	if out.Participant.Name != "Organizer" {
+		t.Fatalf("expected organizer participant name to be stored, got %q", out.Participant.Name)
+	}
+}
+
 func TestCreateEvent_RejectsTooShortAccessPasscode(t *testing.T) {
 	event := models.Event{
 		ID:            "e1",

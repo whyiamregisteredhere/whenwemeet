@@ -12,6 +12,10 @@ type EventRecord = {
   slot_duration_minutes: number;
   allow_if_needed: boolean;
   anonymous_mode: boolean;
+  require_contact?: boolean;
+  contact_label?: string;
+  require_comment?: boolean;
+  comment_label?: string;
   access_passcode_required: boolean;
   start_date: string;
   end_date: string;
@@ -41,6 +45,8 @@ type Participant = {
   event_id: string;
   name: string;
   timezone: string;
+  contact_value?: string;
+  organizer_note?: string;
   anonymous: boolean;
   created_at: string;
 };
@@ -79,6 +85,10 @@ type CreateEventPayload = {
   slot_duration_minutes?: number;
   allow_if_needed?: boolean;
   anonymous_mode?: boolean;
+  require_contact?: boolean;
+  contact_label?: string;
+  require_comment?: boolean;
+  comment_label?: string;
   access_passcode?: string;
   any_time?: boolean;
   one_time_dates?: string[];
@@ -97,6 +107,8 @@ type ParticipantInput = {
   timezone?: string;
   anonymous?: boolean;
   access_passcode?: string;
+  contact_value?: string;
+  organizer_note?: string;
 };
 
 type AvailabilityInput = {
@@ -485,6 +497,10 @@ export class MockApiServer {
     slots: SeedSlot[];
     allowIfNeeded: boolean;
     anonymousMode?: boolean;
+    requireContact?: boolean;
+    contactLabel?: string;
+    requireComment?: boolean;
+    commentLabel?: string;
     accessPasscode?: string;
   }): EventState {
     const createdAt = this.nowISO();
@@ -533,6 +549,10 @@ export class MockApiServer {
       slot_duration_minutes: slotDurationMinutes,
       allow_if_needed: input.allowIfNeeded,
       anonymous_mode: Boolean(input.anonymousMode),
+      require_contact: Boolean(input.requireContact),
+      contact_label: (input.contactLabel || '').trim(),
+      require_comment: Boolean(input.requireComment),
+      comment_label: (input.commentLabel || '').trim(),
       access_passcode_required: normalizedAccessPasscode.length > 0,
       start_date: startDate,
       end_date: endDate,
@@ -721,6 +741,10 @@ export class MockApiServer {
       slots,
       allowIfNeeded: Boolean(payload.allow_if_needed),
       anonymousMode: Boolean(payload.anonymous_mode),
+      requireContact: Boolean(payload.require_contact),
+      contactLabel: payload.contact_label,
+      requireComment: Boolean(payload.require_comment),
+      commentLabel: payload.comment_label,
       accessPasscode: payload.access_passcode
     });
 
@@ -1091,9 +1115,19 @@ export class MockApiServer {
     }
 
     const payload = this.parseJson<ParticipantInput>(route);
+    const organizerToken = (route.request().headers()['x-organizer-token'] || '').trim();
+    const organizerBypass = organizerToken !== '' && organizerToken === state.organizerToken;
     const requiredPasscode = (state.accessPasscode || '').trim();
-    if (requiredPasscode && (payload.access_passcode || '').trim() !== requiredPasscode) {
+    if (!organizerBypass && requiredPasscode && (payload.access_passcode || '').trim() !== requiredPasscode) {
       await this.error(route, 400, 'invalid access_passcode');
+      return;
+    }
+    if (!organizerBypass && state.event.require_contact && (payload.contact_value || '').trim() === '') {
+      await this.error(route, 400, 'contact_value is required');
+      return;
+    }
+    if (!organizerBypass && state.event.require_comment && (payload.organizer_note || '').trim() === '') {
+      await this.error(route, 400, 'organizer_note is required');
       return;
     }
     const anonymous = Boolean(payload.anonymous || state.event.anonymous_mode);
@@ -1108,6 +1142,8 @@ export class MockApiServer {
       event_id: state.event.id,
       name: anonymous ? '' : (payload.name || '').trim(),
       timezone: (payload.timezone || '').trim() || 'UTC',
+      contact_value: (payload.contact_value || '').trim() || undefined,
+      organizer_note: (payload.organizer_note || '').trim() || undefined,
       anonymous,
       created_at: this.nowISO()
     };
@@ -1155,6 +1191,10 @@ export class MockApiServer {
       slots: sourceSlots,
       allowIfNeeded: state.event.allow_if_needed,
       anonymousMode: state.event.anonymous_mode,
+      requireContact: state.event.require_contact,
+      contactLabel: state.event.contact_label,
+      requireComment: state.event.require_comment,
+      commentLabel: state.event.comment_label,
       accessPasscode: state.accessPasscode
     });
     this.events.set(nextSlug, duplicated);

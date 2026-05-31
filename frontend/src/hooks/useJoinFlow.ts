@@ -13,6 +13,7 @@ export interface JoinFlowDeps {
   slug: string;
   view: EventView | null;
   credentials: Credentials | null;
+  organizerToken: string | null;
   isOrganizerView: boolean;
   isParticipantView: boolean;
   participantTimezone: string;
@@ -79,7 +80,7 @@ export function useJoinFlow(deps: JoinFlowDeps) {
   const ensureParticipant = useCallback(async (): Promise<Credentials | null> => {
     const {
       slug, view, credentials, participantTimezone, pick, contactDraft, noteDraft,
-      eventPasscodeRequired, shouldHideJoinNameField, isOrganizerView,
+      eventPasscodeRequired, shouldHideJoinNameField, isOrganizerView, organizerToken,
       setError, setCredentials, setRestoredParticipantAccess,
       runJoinChallenge, refresh, refreshStoredEvents
     } = d.current;
@@ -119,12 +120,12 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     }
     const normalizedContact = contactDraft.trim();
     const normalizedNote = noteDraft.trim();
-    if (view?.event.require_contact && normalizedContact === '') {
+    if (!isOrganizerView && view?.event.require_contact && normalizedContact === '') {
       setJoinContactError(pick('Please add a contact detail.', 'Будь ласка, додайте контакт.'));
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return null;
     }
-    if (view?.event.require_comment && normalizedNote === '') {
+    if (!isOrganizerView && view?.event.require_comment && normalizedNote === '') {
       setJoinNoteError(pick('Please add a short note.', 'Будь ласка, додайте нотатку.'));
       joinSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return null;
@@ -153,7 +154,7 @@ export function useJoinFlow(deps: JoinFlowDeps) {
         contact_value: normalizedContact || undefined,
         organizer_note: normalizedNote || undefined,
         turnstile_token: turnstileToken,
-      });
+      }, isOrganizerView && organizerToken ? { organizerToken } : undefined);
       if (!joined?.participant?.id || typeof joined.edit_token !== 'string') {
         throw new Error(pick('Failed to join event', 'Не вдалося приєднатися до події'));
       }

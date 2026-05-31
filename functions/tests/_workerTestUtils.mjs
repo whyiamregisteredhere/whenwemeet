@@ -291,11 +291,14 @@ export async function createEventThroughHandler(onRequest, env, { ip = '203.0.11
   return onRequest({ request, env, params: {} });
 }
 
-export async function createParticipantThroughHandler(onRequest, env, slug, { ip = '203.0.113.11', name = 'Alice', passcode } = {}) {
+export async function createParticipantThroughHandler(onRequest, env, slug, { ip = '203.0.113.11', name = 'Alice', passcode, organizerToken } = {}) {
   const payload = { name, timezone: 'UTC' };
   if (passcode) payload.access_passcode = passcode;
   const request = createJsonRequest(`https://whenwemeet.io/api/events/${slug}/participants`, 'POST', payload, {
-    headers: { 'CF-Connecting-IP': ip },
+    headers: {
+      'CF-Connecting-IP': ip,
+      ...(organizerToken ? { 'X-Organizer-Token': organizerToken } : {}),
+    },
   });
   return onRequest({ request, env, params: { slug } });
 }

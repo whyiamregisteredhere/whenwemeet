@@ -270,10 +270,12 @@ export function getGroupHistory(groupSlug: string, eventType?: 'one_time' | 'rec
 
 export function createParticipant(
   slug: string,
-  payload: CreateParticipantPayload
+  payload: CreateParticipantPayload,
+  options?: { organizerToken?: string }
 ): Promise<CreateParticipantResponse> {
   return request<Record<string, unknown>>(`/api/events/${slug}/participants`, {
     method: 'POST',
+    headers: options?.organizerToken ? { 'X-Organizer-Token': options.organizerToken } : undefined,
     body: JSON.stringify(payload)
   }).then((response) => {
     const nestedParticipant = response.participant;

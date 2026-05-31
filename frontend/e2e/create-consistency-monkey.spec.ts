@@ -178,6 +178,13 @@ async function finalizeOneTimeSpecificCreate(page: Page, title: string): Promise
   await page.getByTestId('event-type-one-time-btn').click();
   await page.getByLabel('Title (optional)').fill(title);
 
+  const advancedSettingsToggle = page.getByRole('button', { name: 'Advanced settings' });
+  if (await advancedSettingsToggle.count()) {
+    if (await advancedSettingsToggle.first().isVisible().catch(() => false)) {
+      await advancedSettingsToggle.first().click().catch(() => undefined);
+    }
+  }
+
   const customUrl = page.getByLabel('Custom event URL');
   if (await customUrl.isVisible().catch(() => false)) {
     await customUrl.fill('');

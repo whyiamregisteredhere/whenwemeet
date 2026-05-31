@@ -2191,7 +2191,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
       expect.objectContaining({
         name: '',
         anonymous: true
-      })
+      }),
+      undefined
     );
   });
 
@@ -2257,7 +2258,8 @@ describe('EventPage multi-user + multitasking behavior', () => {
       expect.objectContaining({
         name: 'Alice',
         access_passcode: 'team-secret'
-      })
+      }),
+      undefined
     );
   });
 

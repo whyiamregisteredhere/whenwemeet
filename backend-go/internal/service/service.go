@@ -175,6 +175,7 @@ type CreateParticipantInput struct {
 	Timezone          string `json:"timezone"`
 	Anonymous         bool   `json:"anonymous"`
 	AccessPasscode    string `json:"access_passcode,omitempty"`
+	OrganizerToken    string `json:"organizer_token,omitempty"`
 	ContactValue      string `json:"contact_value,omitempty"`
 	OrganizerNote     string `json:"organizer_note,omitempty"`
 	NotificationEmail string `json:"notification_email"`
@@ -815,7 +816,13 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 		return CreateParticipantOutput{}, err
 	}
 	ev.AccessPasscodeRequired = strings.TrimSpace(ev.AccessPasscodeHash) != ""
-	if ev.AccessPasscodeHash != "" {
+	organizerBypass := false
+	if token := strings.TrimSpace(in.OrganizerToken); token != "" {
+		if err := s.repo.VerifyOrganizerToken(ctx, slug, utils.HashToken(token)); err == nil {
+			organizerBypass = true
+		}
+	}
+	if !organizerBypass && ev.AccessPasscodeHash != "" {
 		accessPasscode, err := normalizeAccessPasscode(in.AccessPasscode)
 		if err != nil {
 			return CreateParticipantOutput{}, err
@@ -843,14 +850,14 @@ func (s *Service) CreateParticipant(ctx context.Context, slug string, in CreateP
 		return CreateParticipantOutput{}, repository.Validation(fmt.Sprintf("name must be at most %d characters", maxNameLen))
 	}
 	contactValue := strings.TrimSpace(in.ContactValue)
-	if ev.RequireContact && contactValue == "" {
+	if !organizerBypass && ev.RequireContact && contactValue == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("contact_value is required")
 	}
 	if len([]rune(contactValue)) > maxContactValueLen {
 		return CreateParticipantOutput{}, fmt.Errorf("contact_value must be at most %d characters", maxContactValueLen)
 	}
 	organizerNote := strings.TrimSpace(in.OrganizerNote)
-	if ev.RequireComment && organizerNote == "" {
+	if !organizerBypass && ev.RequireComment && organizerNote == "" {
 		return CreateParticipantOutput{}, fmt.Errorf("organizer_note is required")
 	}
 	if len([]rune(organizerNote)) > maxOrganizerNoteLen {

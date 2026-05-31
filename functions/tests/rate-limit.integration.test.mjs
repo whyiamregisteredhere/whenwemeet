@@ -87,6 +87,36 @@ test('join handler returns 429 on the sixth request in the 30 second window', as
   });
 });
 
+test('join handler lets organizer auth bypass participant passcode requirements', async () => {
+  const env = createEnv();
+
+  let slug;
+  let organizerToken;
+  await withFakeNow(0, async () => {
+    const createResponse = await createEventThroughHandler(createEventHandler, env, {
+      ip: '198.51.100.26',
+      title: 'Organizer bypass event',
+    });
+    const created = await readJson(createResponse);
+    slug = created.slug;
+    organizerToken = created.organizer_token;
+    const event = env.DB.events.find((entry) => entry.slug === slug);
+    event.access_passcode_hash = 'hash:team-secret';
+  });
+
+  await withFakeNow(0, async () => {
+    const response = await createParticipantThroughHandler(createParticipantHandler, env, slug, {
+      ip: '198.51.100.27',
+      name: 'Organizer',
+      organizerToken,
+    });
+    assert.equal(response.status, 201);
+    const body = await readJson(response);
+    assert.equal(body.name, 'Organizer');
+    assert.ok(body.edit_token);
+  });
+});
+
 test('availability handler returns 429 on the sixteenth request for one participant in one minute', async () => {
   const env = createEnv();
 

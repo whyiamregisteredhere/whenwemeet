@@ -2,7 +2,7 @@
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
   generateToken, setParticipantCookie, checkRateLimits, verifyTurnstile,
-  verifyAccessPasscode, parseJSON, now, corsHeaders,
+  verifyAccessPasscode, parseJSON, now, corsHeaders, getOrganizerToken, verifyOrganizerToken,
 } from '../../_helpers.js';
 
 const JOIN_RATE_LIMIT_WINDOWS = [
@@ -36,8 +36,11 @@ export async function onRequest(context) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid request body', 400, request); }
 
+  const organizerToken = getOrganizerToken(request, slug);
+  const organizerBypass = organizerToken ? await verifyOrganizerToken(env, slug, organizerToken) : false;
+
   // Access passcode check
-  if (event.access_passcode_hash) {
+  if (!organizerBypass && event.access_passcode_hash) {
     if (!(await verifyAccessPasscode(env, slug, body.access_passcode)))
       return errorResponse('Invalid access passcode', 403, request);
   }

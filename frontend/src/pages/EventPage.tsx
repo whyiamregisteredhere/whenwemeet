@@ -241,6 +241,7 @@ export function EventPage() {
     slug,
     view,
     credentials,
+    organizerToken,
     isOrganizerView,
     isParticipantView,
     participantTimezone,
@@ -286,10 +287,10 @@ export function EventPage() {
     if (eventPasscodeRequired && !joinPasscode.trim()) {
       return pick('Enter the voting passcode before selecting times.', 'Спочатку введіть код доступу для голосування, а потім обирайте час.');
     }
-    if (view?.event.require_contact && !contactDraft.trim()) {
+    if (!isOrganizerView && view?.event.require_contact && !contactDraft.trim()) {
       return pick('Add your contact detail before selecting times.', 'Спочатку додайте контакт, а потім обирайте час.');
     }
-    if (view?.event.require_comment && !noteDraft.trim()) {
+    if (!isOrganizerView && view?.event.require_comment && !noteDraft.trim()) {
       return pick('Add your note before selecting times.', 'Спочатку додайте нотатку, а потім обирайте час.');
     }
     return null;

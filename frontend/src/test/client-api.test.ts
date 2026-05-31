@@ -155,6 +155,32 @@ describe('api client createParticipant response normalization', () => {
       edit_token: 'edit-1'
     });
   });
+
+  it('sends organizer auth when creating an organizer vote participant', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'p1',
+          name: 'Organizer',
+          timezone: 'UTC',
+          edit_token: 'edit-1'
+        }),
+        { status: 201 }
+      )
+    );
+
+    await createParticipant(
+      'abc',
+      {
+        name: 'Organizer',
+        timezone: 'UTC'
+      },
+      { organizerToken: 'org-token-123' }
+    );
+
+    const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
+    expect(requestInit?.headers).toMatchObject({ 'X-Organizer-Token': 'org-token-123' });
+  });
 });
 
 describe('api client getEventView contract', () => {
@@ -711,4 +737,3 @@ describe('api client reminders contract', () => {
     expect(response.sent_count).toBe(1);
   });
 });
-
