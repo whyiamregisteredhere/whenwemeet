@@ -180,10 +180,10 @@ async function organizerOpenFinalize(page: Page, eventUrl: string): Promise<void
   const closeButton = page.getByRole('button', { name: 'Close voting' }).first();
   if (await closeButton.isVisible().catch(() => false)) {
     await closeButton.click();
-    await expect(page.getByRole('button', { name: 'Finalize event' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).first()).toBeVisible();
     return;
   }
-  const finalizePrimary = page.getByRole('button', { name: 'Finalize event' }).first();
+  const finalizePrimary = page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).first();
   if (await finalizePrimary.isVisible().catch(() => false)) {
     return;
   }
@@ -206,7 +206,7 @@ async function organizerFinalizeViaUi(page: Page, eventUrl: string, random: () =
   const selectedLabels = await Promise.all(
     [...selectedIndexes].map(async (index) => (await checkboxes.nth(index).locator('..').textContent()) || '')
   );
-  await page.getByRole('button', { name: 'Finalize event' }).first().click();
+  await page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).first().click();
   await expect(page.getByTestId('final-answer-card')).toBeVisible({ timeout: 10000 });
   return selectedLabels;
 }
@@ -215,7 +215,7 @@ async function organizerEditFinalTimeViaUi(page: Page, random: () => number): Pr
   const editButton = page.getByRole('button', { name: 'Edit final time' }).first();
   await expect(editButton).toBeVisible();
   await editButton.click();
-  const updateButton = page.getByRole('button', { name: 'Update final time' }).first();
+  const updateButton = page.getByRole('button', { name: /Update locked time|Clear locked time/ }).first();
   await expect(updateButton).toBeVisible();
   const checkboxes = page.locator('input[type="checkbox"]');
   const count = await checkboxes.count();
