@@ -1,4 +1,4 @@
-FROM node:20-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 ARG VITE_API_BASE_URL=http://localhost:8080
 ARG VITE_APP_BASE_URL=http://localhost:5173
