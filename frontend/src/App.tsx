@@ -1,13 +1,13 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { CreateEventPage } from './pages/CreateEventPage';
-import { EventPage } from './pages/EventPage';
-import { PrivacyPage } from './pages/PrivacyPage';
-import { WhyWhenWeMeetPage } from './pages/WhyWhenWeMeetPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineBanner } from './components/OfflineBanner';
 import { initAnalytics, trackPageView } from './lib/analytics';
 
+const CreateEventPage = lazy(() => import('./pages/CreateEventPage').then((module) => ({ default: module.CreateEventPage })));
+const EventPage = lazy(() => import('./pages/EventPage').then((module) => ({ default: module.EventPage })));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((module) => ({ default: module.PrivacyPage })));
+const WhyWhenWeMeetPage = lazy(() => import('./pages/WhyWhenWeMeetPage').then((module) => ({ default: module.WhyWhenWeMeetPage })));
 const OrganizerRestorePage = lazy(() => import('./pages/OrganizerRestorePage').then((module) => ({ default: module.OrganizerRestorePage })));
 const ShareRedirectPage = lazy(() => import('./pages/ShareRedirectPage').then((module) => ({ default: module.ShareRedirectPage })));
 const SeoContentPage = lazy(() => import('./pages/SeoContentPage').then((module) => ({ default: module.SeoContentPage })));
