@@ -220,6 +220,8 @@ export const translations = {
   "Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.": "पहले प्रारंभिक/नवीनतम समय सेट करें, फिर प्रारंभ समय पर टैप करें। किसी ईवेंट को बनाने के लिए कम से कम एक प्रस्तावित स्लॉट आवश्यक है।",
   "Share": "शेयर करना",
   "Share event": "ईवेंट साझा करें",
+  "Share the event now or add your own vote to start the grid.": "अभी इवेंट साझा करें या ग्रिड शुरू करने के लिए अपना वोट जोड़ें।",
+  "Start voting yourself": "खुद वोटिंग शुरू करें",
   "Share the link with participants, then open the event to watch responses live.": "प्रतिभागियों के साथ लिंक साझा करें, फिर प्रतिक्रियाओं को लाइव देखने के लिए इवेंट खोलें।",
   "Share this link:": "इस लिंक को साझा करें:",
   "Showing common timezones. Start typing for full city/country search.": "सामान्य समयक्षेत्र दिखा रहा है. पूरे शहर/देश की खोज के लिए टाइप करना प्रारंभ करें।",

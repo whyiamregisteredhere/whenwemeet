@@ -225,6 +225,8 @@ export const translations = {
   "Selected start": "选定的开始",
   "Share": "分享",
   "Share event": "分享活动",
+  "Share the event now or add your own vote to start the grid.": "现在分享活动，或先添加你自己的投票来启动时间网格。",
+  "Start voting yourself": "自己先开始投票",
   "Share the link with participants, then open event to watch responses.": "先将链接分享给参与者，然后打开活动查看实时响应。",
   "Share this link:": "分享此链接：",
   "Showing common timezones. Start typing for full city/country search.": "显示共同时区。开始输入完整的城市/国家搜索。",

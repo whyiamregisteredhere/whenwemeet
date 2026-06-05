@@ -1220,8 +1220,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const nudgeCard = await screen.findByTestId('organizer-next-step-card');
     expect(within(nudgeCard).getByText('Get the first vote')).toBeInTheDocument();
-    expect(within(nudgeCard).getByText('Share the event now to collect the first response.')).toBeInTheDocument();
+    expect(within(nudgeCard).getByText('Share the event now or add your own vote to start the grid.')).toBeInTheDocument();
     expect(within(nudgeCard).getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+
+    const startVotingButton = within(nudgeCard).getByRole('button', { name: 'Start voting yourself' });
+    await userEvent.setup().click(startVotingButton);
+
+    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
   it('adds expiry urgency when the poll is close to deletion', async () => {

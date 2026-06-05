@@ -220,6 +220,8 @@ export const translations = {
   "Set earliest/latest time first, then tap start times. At least one proposed slot is required to create an event.": "Najpierw ustaw najwcześniejszą/najpóźniejszą godzinę, a następnie dotknij godziny rozpoczęcia. Aby utworzyć wydarzenie, wymagany jest co najmniej jeden proponowany termin.",
   "Share": "Udział",
   "Share event": "Udostępnij wydarzenie",
+  "Share the event now or add your own vote to start the grid.": "Udostępnij wydarzenie teraz albo dodaj własny głos, aby uruchomić siatkę.",
+  "Start voting yourself": "Zacznij głosować samodzielnie",
   "Share the link with participants, then open the event to watch responses live.": "Udostępnij link uczestnikom, a następnie otwórz wydarzenie, aby na żywo oglądać odpowiedzi.",
   "Share this link:": "Udostępnij ten link:",
   "Showing common timezones. Start typing for full city/country search.": "Wyświetlanie typowych stref czasowych. Zacznij pisać, aby wyszukać pełne miasto/kraj.",

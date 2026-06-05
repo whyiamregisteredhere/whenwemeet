@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   hasOrganizerAccessHint,
@@ -54,8 +54,16 @@ import { useEventData } from '../hooks/useEventData';
 import { useVoting } from '../hooks/useVoting';
 import { useJoinFlow } from '../hooks/useJoinFlow';
 import { useParticipantEdit } from '../hooks/useParticipantEdit';
-import { EventPageHeader, FinalAnswerSummaryCard, OrganizerStatusPanel } from './EventPagePanels';
+import { EventPageHeader } from './EventPageHeader';
+import { lazy } from 'react';
 const PARTICIPANT_FILTER_THRESHOLD = 10;
+
+const LazyFinalAnswerSummaryCard = lazy(() =>
+  import('./EventPagePanels').then((module) => ({ default: module.FinalAnswerSummaryCard }))
+);
+const LazyOrganizerStatusPanel = lazy(() =>
+  import('./EventPagePanels').then((module) => ({ default: module.OrganizerStatusPanel }))
+);
 
 function ParticipantDetailsList({ participants, event, pick }: {
   participants: EventView['participants'];
@@ -579,6 +587,28 @@ export function EventPage() {
     setGridPreviewTarget({ slotStartUTC, nonce: Date.now() });
     document.querySelector('[data-testid="availability-grid-surface"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, []);
+  const organizerFocusSlotChoices = useMemo(
+    () =>
+      (view?.event_slots ?? []).slice().sort((a, b) => {
+        if (a.day_sort === b.day_sort) {
+          return a.time_sort - b.time_sort;
+        }
+        return a.day_sort - b.day_sort;
+      }),
+    [view?.event_slots]
+  );
+  const focusAvailabilityGrid = useCallback(() => {
+    const firstSlotStartUTC = organizerFocusSlotChoices[0]?.slot_start_utc;
+    if (firstSlotStartUTC) {
+      setGridPreviewTarget({ slotStartUTC: firstSlotStartUTC, nonce: Date.now() });
+    }
+    const grid = document.querySelector<HTMLElement>('[data-testid="availability-grid-surface"]');
+    grid?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => {
+      const firstSlot = document.querySelector<HTMLElement>('[data-slot-start-utc]');
+      firstSlot?.focus?.();
+    }, 220);
+  }, [organizerFocusSlotChoices]);
 
   useEffect(() => {
     if (!isOrganizerView || !view || view.event.is_locked) {
@@ -840,8 +870,8 @@ export function EventPage() {
               )}`
       : participantCount === 0
         ? pick(
-            'Share the event now to collect the first response.',
-            'Поділіться подією зараз, щоб отримати першу відповідь.'
+            'Share the event now or add your own vote to start the grid.',
+            'Поділіться подією зараз або додайте свій голос, щоб почати сітку.'
           )
         : recommendationsReady
           ? pick(
@@ -1046,7 +1076,7 @@ export function EventPage() {
             </p>
             <p className={`mt-1 text-sm font-semibold ${recommendationsReady ? 'text-emerald-900' : 'text-amber-900'}`}>{organizerNextStepTitle}</p>
             <p className={`mt-1 text-sm ${recommendationsReady ? 'text-emerald-900' : 'text-amber-900'}`}>{organizerNextStepBody}</p>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -1064,6 +1094,15 @@ export function EventPage() {
               >
                 {organizerNextStepActionLabel}
               </button>
+              {votingOpen && participantCount === 0 && (
+                <button
+                  type="button"
+                  onClick={focusAvailabilityGrid}
+                  className="touch-target rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900"
+                >
+                  {pick('Start voting yourself', 'Проголосувати самому')}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1208,16 +1247,18 @@ export function EventPage() {
   ) : null;
 
   const finalAnswerSummaryCard = view.event.is_locked ? (
-    <FinalAnswerSummaryCard
-      slug={slug}
-      pick={pick}
-      lockedSlotStartUTCList={lockedSlotStartUTCList}
-      finalSlotLabels={finalSlotLabels}
-      participantTimezone={participantTimezone}
-      isOrganizerView={isOrganizerView}
-      googleAddCalendarURL={googleAddCalendarURL}
-      outlookAddCalendarURL={outlookAddCalendarURL}
-    />
+    <Suspense fallback={<div data-testid="final-answer-card-skeleton" className="surface-card rounded-3xl px-5 py-5 text-sm text-ink" />}>
+      <LazyFinalAnswerSummaryCard
+        slug={slug}
+        pick={pick}
+        lockedSlotStartUTCList={lockedSlotStartUTCList}
+        finalSlotLabels={finalSlotLabels}
+        participantTimezone={participantTimezone}
+        isOrganizerView={isOrganizerView}
+        googleAddCalendarURL={googleAddCalendarURL}
+        outlookAddCalendarURL={outlookAddCalendarURL}
+      />
+    </Suspense>
   ) : null;
 
   const gridPanelHeading = view.event.is_locked
@@ -1346,39 +1387,41 @@ export function EventPage() {
   ) : null;
 
   const organizerStatusPanel = isOrganizerView ? (
-    <OrganizerStatusPanel
-      slug={slug}
-      pick={pick}
-      locale={locale}
-      event={view.event}
-      slotChoices={slotChoices}
-      participantTimezone={participantTimezone}
-      participantCount={participantCount}
-      isDesktopLayout={isOrganizerDesktopLayout}
-      countMap={countMap}
-      lockedSlotStartUTCList={lockedSlotStartUTCList}
-      panelState={organizerPanelState}
-      primaryCalendarHref={primaryCalendarHref}
-      googleAddCalendarURL={googleAddCalendarURL}
-      outlookAddCalendarURL={outlookAddCalendarURL}
-      organizerEmailHref={organizerEmailHref}
-      duplicatePollEnabled={duplicatePollEnabled}
-      lockSlots={lockSlots}
-      setLockSlots={setLockSlots}
-      locking={locking}
-      showFinalizeMode={showFinalizeMode}
-      setShowFinalizeMode={setShowFinalizeMode}
-      finalizeError={finalizeError}
-      onLock={onLock}
-      shareStatus={shareStatus}
-      onCopyLink={onCopyLink}
-      onNativeShare={onNativeShare}
-      onOpenQR={onOpenQR}
-      onDuplicate={onDuplicate}
-      duplicatingFrom={duplicatingFrom}
-      trackShareByEmail={trackShareByEmail}
-      finalAnswerContent={finalAnswerSummaryCard}
-    />
+    <Suspense fallback={<section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel" />}>
+      <LazyOrganizerStatusPanel
+        slug={slug}
+        pick={pick}
+        locale={locale}
+        event={view.event}
+        slotChoices={slotChoices}
+        participantTimezone={participantTimezone}
+        participantCount={participantCount}
+        isDesktopLayout={isOrganizerDesktopLayout}
+        countMap={countMap}
+        lockedSlotStartUTCList={lockedSlotStartUTCList}
+        panelState={organizerPanelState}
+        primaryCalendarHref={primaryCalendarHref}
+        googleAddCalendarURL={googleAddCalendarURL}
+        outlookAddCalendarURL={outlookAddCalendarURL}
+        organizerEmailHref={organizerEmailHref}
+        duplicatePollEnabled={duplicatePollEnabled}
+        lockSlots={lockSlots}
+        setLockSlots={setLockSlots}
+        locking={locking}
+        showFinalizeMode={showFinalizeMode}
+        setShowFinalizeMode={setShowFinalizeMode}
+        finalizeError={finalizeError}
+        onLock={onLock}
+        shareStatus={shareStatus}
+        onCopyLink={onCopyLink}
+        onNativeShare={onNativeShare}
+        onOpenQR={onOpenQR}
+        onDuplicate={onDuplicate}
+        duplicatingFrom={duplicatingFrom}
+        trackShareByEmail={trackShareByEmail}
+        finalAnswerContent={finalAnswerSummaryCard}
+      />
+    </Suspense>
   ) : null;
 
   const organizerDetailsPanel = isOrganizerView && (view.event.require_contact || view.event.require_comment) ? (

@@ -225,6 +225,8 @@ export const translations = {
   "Selected start": "Ausgewählter Start",
   "Share": "Teilen",
   "Share event": "Veranstaltung teilen",
+  "Share the event now or add your own vote to start the grid.": "Teile das Ereignis jetzt oder gib deine eigene Stimme ab, um das Raster zu starten.",
+  "Start voting yourself": "Selbst abstimmen",
   "Share the link with participants, then open event to watch responses.": "Teilen Sie den Link mit Teilnehmern und öffnen Sie dann das Ereignis, um die Antworten zu verfolgen.",
   "Share this link:": "Teilen Sie diesen Link:",
   "Showing common timezones. Start typing for full city/country search.": "Gemeinsame Zeitzonen werden angezeigt. Beginnen Sie mit der Eingabe für eine vollständige Stadt-/Landsuche.",
