@@ -7,7 +7,7 @@ import { buildGridModelFromSlots } from '../lib/timezone';
 
 const ONBOARDING_KEY = 'when2plan_grid_onboarded';
 const COMPACT_SYNTHETIC_CLICK_GUARD_MS = 220;
-const DARK_TEXT_LIGHTNESS_THRESHOLD = 50;
+const DARK_TEXT_LIGHTNESS_THRESHOLD = 42;
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
 }
@@ -752,6 +752,26 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               if (isDimmed) cellClass += ' opacity-30';
               if (isHighlighted) cellClass += ' ring-2 ring-offset-2 ring-accent animate-highlight-date';
 
+                const labelClass = locked
+                  ? 'text-amber-900'
+                  : selectedState === 'available'
+                    ? availableReadableClass
+                    : selectedState === 'if_needed'
+                      ? 'text-amber-900'
+                      : selectedState === 'cannot_make'
+                        ? 'text-rose-700'
+                        : countTextClass(counts.score);
+
+                const metaClass = locked
+                  ? 'text-amber-800'
+                  : selectedState === 'available'
+                    ? availableReadableClass
+                    : selectedState === 'if_needed'
+                      ? 'text-amber-700'
+                      : selectedState === 'cannot_make'
+                        ? 'text-rose-600'
+                        : 'text-subtle-ui';
+
                 const countClass = locked
                   ? 'text-amber-900'
                   : selectedState === 'available'
@@ -805,8 +825,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   }}
                 >
                   <span className="flex flex-col">
-                    <span className="text-sm font-medium text-ink">{localLabel}</span>
-                    {(() => { const dtz = formatDualTz(slotStartUTC); return dtz ? <span className="text-3xs text-subtle-ui">{pick('Event tz', 'Час події')}: {dtz}</span> : null; })()}
+                    <span className={`text-sm font-medium ${labelClass}`}>{localLabel}</span>
+                    {(() => { const dtz = formatDualTz(slotStartUTC); return dtz ? <span className={`text-3xs ${metaClass}`}>{pick('Event tz', 'Час події')}: {dtz}</span> : null; })()}
                   </span>
                   <span className="flex items-center gap-2">
                     {stateIcon}

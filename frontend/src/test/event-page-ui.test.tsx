@@ -1559,6 +1559,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
   it('uses dark readable text for pale available cells instead of forcing white text', async () => {
     const user = userEvent.setup();
+    stubMatchMedia(true);
     vi.stubGlobal('EventSource', undefined);
     document.documentElement.classList.add('dark');
     saveParticipantCredentials('abc', {
@@ -1592,12 +1593,13 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const slotButton = screen
       .getAllByRole('button')
-      .find((button) => (button.getAttribute('aria-label') || '').includes('09:00-09:30'));
+      .find((button) => (button.textContent || '').includes('09:00-09:30'));
     if (!slotButton) {
       throw new Error('Expected availability slot button');
     }
 
     await user.click(slotButton);
+    expect(slotButton.textContent).toContain('09:00-09:30');
     expect(slotButton.innerHTML).toContain('text-teal-950');
     expect(slotButton.innerHTML).not.toContain('text-white drop-shadow-sm');
   });
@@ -1910,7 +1912,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     vi.stubGlobal('EventSource', undefined);
     mockedGetEvent.mockResolvedValue(
       makeEventView({
-        heatmapCount: 2,
+        heatmapCount: 0,
         participantCount: 1,
         anonymousMode: true,
         allowIfNeeded: true
@@ -1924,12 +1926,17 @@ describe('EventPage multi-user + multitasking behavior', () => {
       .getAllByRole('button')
       .filter((button) => /\d{2}:\d{2}-\d{2}:\d{2}/.test(button.textContent || ''));
     expect(slotButtons.length).toBeGreaterThan(0);
+    expect(slotButtons[0]?.textContent).toContain('0');
 
     await user.click(screen.getByRole('button', { name: /Mark all can make/i }));
     expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(slotButtons[0]?.textContent).toContain('1');
+    expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
 
     await user.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'false');
+    expect(slotButtons[0]?.textContent).toContain('0');
+    expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
   });
 
   it('keeps locked participant mobile focused on the final answer and compact context only', async () => {
