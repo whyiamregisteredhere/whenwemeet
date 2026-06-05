@@ -88,7 +88,7 @@ async function openCreateTimezonePicker(page: Page, expectedButtonText: RegExp):
 
 async function openFinalizeMode(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Close voting' }).first().click();
-  await expect(page.getByRole('button', { name: 'Finalize event' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).first()).toBeVisible();
 }
 
 async function voteFirstSlot(page: Page): Promise<void> {
@@ -268,7 +268,7 @@ test.describe('Playwright multi-user flows', () => {
 
       await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
       await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
 
       const eventURL = organizer.page.url();
@@ -296,7 +296,7 @@ test.describe('Playwright multi-user flows', () => {
       await (await slotButtonByIndex(organizer.page, 0)).click();
       await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
       await openFinalizeMode(organizer.page);
-      await expect(organizer.page.getByRole('button', { name: 'Finalize event' })).toBeEnabled();
+      await expect(organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ })).toBeEnabled();
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -319,7 +319,7 @@ test.describe('Playwright multi-user flows', () => {
       await expect(checkboxes).toHaveCount(2);
       await checkboxes.nth(0).check();
       await checkboxes.nth(1).check();
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
 
       await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
       await expect(organizer.page.getByRole('button', { name: 'Share final answer' })).toBeVisible();
@@ -342,7 +342,7 @@ test.describe('Playwright multi-user flows', () => {
       await openCreatedEvent(organizer.page);
 
       await openFinalizeMode(organizer.page);
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
 
       await expect(organizer.page.getByText('Event finalized')).toBeVisible();
       await expect(organizer.page.getByText('No final slot was selected.')).toBeVisible();
@@ -369,7 +369,7 @@ test.describe('Playwright multi-user flows', () => {
 
       await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
 
       await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
       await expect(organizer.page.getByRole('button', { name: 'Share final answer' })).toBeVisible();
@@ -429,11 +429,12 @@ test.describe('Playwright multi-user flows', () => {
       await participant.page.goto(eventURL);
 
       await expect(participant.page.getByText(/Your name/i).first()).toBeVisible();
-      await (await slotButtonByIndex(participant.page, 0)).click();
-      await expect(participant.page.getByText('Name is required before selecting a time.')).toBeVisible();
+      await expect(participant.page.getByText('Enter your name first, then tap times on the grid.')).toBeVisible();
+      await expect(await slotButtonByIndex(participant.page, 0)).toBeDisabled();
 
       await participant.page.getByPlaceholder('Your name').fill('Taylor');
       await (await slotButtonByIndex(participant.page, 0)).click();
+      await expect(participant.page.getByText('Changes saved on this device. Syncing...')).toBeVisible();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
     } finally {
       for (const context of sessionsToClose.reverse()) {
@@ -465,8 +466,8 @@ test.describe('Playwright multi-user flows', () => {
 
       await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
-      await expect(organizer.page.getByRole('button', { name: 'Finalize event' })).toBeVisible();
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await expect(organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ })).toBeVisible();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
 
       await expect(organizer.page.getByTestId('final-answer-card')).toBeVisible();
       await expect(organizer.page.getByRole('button', { name: 'Share final answer' })).toBeVisible();

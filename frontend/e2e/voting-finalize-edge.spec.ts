@@ -109,7 +109,7 @@ test.describe('Voting and finalize edge coverage', () => {
       await organizer.page.getByRole('button', { name: 'Close voting' }).click();
       await expect(organizer.page.getByText('No slot selected. Finalizing now will close voting without a locked time.')).toBeVisible();
 
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
       await expect(organizer.page.getByText('Event finalized')).toBeVisible();
       await expect(organizer.page.getByText('No final slot was selected.')).toBeVisible();
     } finally {

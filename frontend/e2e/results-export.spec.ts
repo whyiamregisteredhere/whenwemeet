@@ -92,7 +92,7 @@ test.describe('Results export @feature-6', () => {
       await expect(organizer.page.getByText('1 responses so far')).toBeVisible();
       await organizer.page.getByRole('button', { name: 'Close voting' }).click();
       await organizer.page.locator('input[type="checkbox"]').first().check();
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
       await expect(organizer.page.getByText('Event finalized')).toBeVisible();
       await expect(organizer.page.getByText('Final time locked')).toBeVisible();
 

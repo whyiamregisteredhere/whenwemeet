@@ -190,7 +190,7 @@ test('organizer desktop controls are interactive across status, share, naming, a
 
       const closeVoting = organizer.page.getByRole('button', { name: 'Close voting' }).first();
       await closeVoting.click();
-      await expect(organizer.page.getByRole('button', { name: 'Finalize event' })).toBeVisible();
+      await expect(organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ })).toBeVisible();
       await organizer.page.getByRole('button', { name: 'Cancel close' }).click();
       await expect(organizer.page.getByRole('button', { name: 'Cancel close' })).toHaveCount(0);
 

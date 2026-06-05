@@ -131,12 +131,12 @@ async function firstAvailabilitySlot(page: Page) {
 }
 
 async function enterFinalizeMode(page: Page): Promise<void> {
-  const finalizeButton = page.getByRole('button', { name: 'Finalize event' });
+  const finalizeButton = page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ });
   if (await finalizeButton.isVisible().catch(() => false)) {
     return;
   }
   await page.getByRole('button', { name: /Close voting|Cancel close/i }).first().click();
-  await expect(finalizeButton).toBeVisible({ timeout: 10_000 });
+  await expect(finalizeButton.first()).toBeVisible({ timeout: 10_000 });
 }
 
 test.describe('UIUX catalog capture', () => {
@@ -215,7 +215,7 @@ test.describe('UIUX catalog capture', () => {
       if (await finalSlotCheckbox.isVisible().catch(() => false)) {
         await finalSlotCheckbox.check();
       }
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
       await expect
         .poll(
           async () =>
@@ -233,7 +233,7 @@ test.describe('UIUX catalog capture', () => {
         await lockSummaryNoSlot.click();
       }
       await enterFinalizeMode(organizer.page);
-      await organizer.page.getByRole('button', { name: 'Finalize event' }).click();
+      await organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
       await expect
         .poll(
           async () =>

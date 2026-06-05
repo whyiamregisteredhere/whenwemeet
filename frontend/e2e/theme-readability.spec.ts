@@ -156,7 +156,7 @@ test.describe('Theme readability', () => {
       const checkbox = session.page.locator('input[type="checkbox"]').first();
       await expect(checkbox).toBeVisible();
       await checkbox.check();
-      await session.page.getByRole('button', { name: 'Finalize event' }).click();
+      await session.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).click();
       await expect(session.page.getByTestId('final-answer-card')).toBeVisible();
 
       for (const mode of ['Light', 'Dark'] as const) {
