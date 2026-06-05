@@ -41,6 +41,10 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 async function createEventAndGetSlug(page: Page, title: string): Promise<string> {
   await page.goto('/');
   await page.getByLabel('Title').fill(title);
+  const switchToSpecificTimes = page.getByRole('button', { name: 'Pick specific times instead' });
+  if (await switchToSpecificTimes.isVisible().catch(() => false)) {
+    await switchToSpecificTimes.click();
+  }
   await page.locator('button[title^="Start slot"]').first().click();
   const createResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/events'
@@ -113,6 +117,46 @@ test.describe('Mobile reliability coverage', () => {
       const shareButton = organizer.page.getByTestId('organizer-share-panel').getByRole('button', { name: /Copy link|Share|Share event/i }).first();
       await expect(shareButton).toBeVisible();
       await expect(shareButton).toBeEnabled();
+    } finally {
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('mobile create and event pages stay width-clamped across portrait and landscape rotation', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, {
+      locale: 'en-US',
+      timezoneId: 'UTC',
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true
+    });
+
+    try {
+      await organizer.page.goto('/');
+      await expect(organizer.page.getByRole('button', { name: 'Create event' })).toBeVisible();
+      await assertNoHorizontalOverflow(organizer.page);
+
+      await organizer.page.setViewportSize({ width: 844, height: 390 });
+      await expect(organizer.page.getByRole('button', { name: 'Create event' })).toBeVisible();
+      await assertNoHorizontalOverflow(organizer.page);
+
+      await organizer.page.setViewportSize({ width: 390, height: 844 });
+      await expect(organizer.page.getByRole('button', { name: 'Create event' })).toBeVisible();
+      await assertNoHorizontalOverflow(organizer.page);
+
+      const slug = await createEventAndGetSlug(organizer.page, 'Rotation width clamp');
+      await organizer.page.goto(`/e/${slug}`);
+      await expect(organizer.page.getByRole('heading', { name: 'Rotation width clamp' })).toBeVisible();
+      await assertNoHorizontalOverflow(organizer.page);
+
+      await organizer.page.setViewportSize({ width: 844, height: 390 });
+      await expect(organizer.page.getByRole('heading', { name: 'Rotation width clamp' })).toBeVisible();
+      await assertNoHorizontalOverflow(organizer.page);
+
+      await organizer.page.setViewportSize({ width: 390, height: 844 });
+      await expect(organizer.page.getByRole('heading', { name: 'Rotation width clamp' })).toBeVisible();
+      await assertNoHorizontalOverflow(organizer.page);
     } finally {
       await organizer.context.close().catch(() => undefined);
     }

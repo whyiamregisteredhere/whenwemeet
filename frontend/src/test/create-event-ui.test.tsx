@@ -991,6 +991,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     expect(screen.getByText('Tip: rotate your phone to landscape for a wider scheduling grid.')).toBeInTheDocument();
+    expect(screen.getByTestId('rotate-phone-landscape-hint')).toBeInTheDocument();
   });
 
   it('keeps the one-time date picker stacked cleanly on mobile', async () => {
@@ -1033,6 +1034,7 @@ describe('CreateEventPage UI behavior', () => {
     renderCreatePage();
 
     expect(screen.queryByText('Tip: rotate your phone to landscape for a wider scheduling grid.')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rotate-phone-landscape-hint')).not.toBeInTheDocument();
   });
 
   it('shows advanced settings while keeping mobile any-time create available', async () => {

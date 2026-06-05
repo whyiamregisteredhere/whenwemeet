@@ -1,0 +1,25 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" rx="12" fill="rgba(255,255,255,0.88)"/>
+  <rect x="0.75" y="0.75" width="46.5" height="46.5" rx="11.25" stroke="rgba(16,185,129,0.22)" stroke-width="1.5"/>
+  <g opacity="0.92">
+    <path d="M11 18C12.6 13.4 16.7 10 21.5 10" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+    <path d="M9.8 14.8L11 18L14.3 17" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M37 30C35.6 34.9 31.2 38.5 26.1 38.7" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+    <path d="M38.2 33.1L37 30L33.8 31" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g>
+    <animateTransform
+      attributeName="transform"
+      type="rotate"
+      values="0 24 24;0 24 24;90 24 24;90 24 24;0 24 24;0 24 24"
+      keyTimes="0;0.18;0.38;0.62;0.82;1"
+      dur="1.7s"
+      repeatCount="indefinite"
+      calcMode="spline"
+      keySplines="0.25 0.1 0.25 1;0.25 0.1 0.25 1;0.25 0.1 0.25 1;0.25 0.1 0.25 1;0.25 0.1 0.25 1"
+    />
+    <rect x="16" y="7" width="16" height="30" rx="4.5" fill="white" stroke="#10B981" stroke-opacity="0.85" stroke-width="2"/>
+    <rect x="19" y="11" width="10" height="19" rx="2.5" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.5"/>
+    <circle cx="24" cy="33.5" r="1.4" fill="#10B981" fill-opacity="0.85"/>
+  </g>
+</svg>

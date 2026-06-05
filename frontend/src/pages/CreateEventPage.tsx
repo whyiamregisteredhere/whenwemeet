@@ -208,6 +208,27 @@ function isValidCustomSlug(value: string): boolean {
   return value.length >= 3 && value.length <= 64 && CUSTOM_SLUG_PATTERN.test(value);
 }
 
+function RotatePhoneLandscapeHint({
+  text
+}: {
+  text: string;
+}) {
+  return (
+    <div
+      data-testid="rotate-phone-landscape-hint"
+      className="surface-muted mb-2 flex items-center gap-2 rounded-xl px-2.5 py-2 text-slate-600"
+    >
+      <img
+        src="/rotate-phone-landscape.svg"
+        alt=""
+        aria-hidden="true"
+        className="h-10 w-10 shrink-0"
+      />
+      <p className="min-w-0 text-2xs leading-5 text-slate-500">{text}</p>
+    </div>
+  );
+}
+
 function DeferredTimezoneSelect({
   value,
   onChange,
@@ -2228,12 +2249,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     </p>
                   )}
                   {isPortraitMobile && (
-                    <p className="mb-2 text-2xs text-slate-500">
-                      {pick(
+                    <RotatePhoneLandscapeHint
+                      text={pick(
                         'Tip: rotate your phone to landscape for a wider scheduling grid.',
                         'Порада: поверніть телефон горизонтально, щоб сітка була ширшою.'
                       )}
-                    </p>
+                    />
                   )}
                   {allDayDuration && (
                     <p className="mb-2 text-xs text-slate-600">
