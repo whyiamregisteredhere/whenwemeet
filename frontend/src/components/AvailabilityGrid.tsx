@@ -7,6 +7,7 @@ import { buildGridModelFromSlots } from '../lib/timezone';
 
 const ONBOARDING_KEY = 'when2plan_grid_onboarded';
 const COMPACT_SYNTHETIC_CLICK_GUARD_MS = 220;
+const DARK_TEXT_LIGHTNESS_THRESHOLD = 50;
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
 }
@@ -266,7 +267,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           <button
             type="button"
             className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
-              voteBrush === 'available' ? 'bg-emerald-700 text-white' : 'text-slate-700'
+              voteBrush === 'available' ? 'bg-emerald-700 text-white' : 'text-ink'
             }`}
             onClick={() => {
               if (interactionLocked) {
@@ -283,7 +284,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
             <button
               type="button"
               className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                voteBrush === 'if_needed' ? 'bg-amber-500 text-white' : 'text-slate-700'
+                voteBrush === 'if_needed' ? 'bg-amber-500 text-white' : 'text-ink'
               }`}
               onClick={() => {
                 if (interactionLocked) {
@@ -300,7 +301,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           <button
             type="button"
             className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold ${
-              voteBrush === 'cannot_make' ? 'bg-rose-600 text-white' : 'text-slate-700'
+              voteBrush === 'cannot_make' ? 'bg-rose-600 text-white' : 'text-ink'
             }`}
             onClick={() => {
               if (interactionLocked) {
@@ -409,17 +410,21 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     return `hsl(172 78% ${lightness.toFixed(1)}%)`;
   }, [minScore, maxScore]);
 
+  const slotBackgroundLightness = useCallback((score: number): number => {
+    if (maxScore <= minScore) {
+      return 92;
+    }
+    const normalized = (score - minScore) / (maxScore - minScore);
+    return 92 - normalized * 62;
+  }, [minScore, maxScore]);
+
   const legendColorForCount = useCallback((count: number): string => {
     return slotBackground(slotScore(count, 0, 0, participantCount));
   }, [slotBackground, participantCount]);
 
   const countTextClass = useCallback((score: number): string => {
-    if (maxScore <= minScore) {
-      return 'text-slate-500';
-    }
-    const normalized = (score - minScore) / (maxScore - minScore);
-    return normalized >= 0.45 ? 'text-white drop-shadow-sm' : 'text-teal-900';
-  }, [minScore, maxScore]);
+    return slotBackgroundLightness(score) <= DARK_TEXT_LIGHTNESS_THRESHOLD ? 'text-white drop-shadow-sm' : 'text-teal-950';
+  }, [slotBackgroundLightness]);
 
   const formatDualTz = useCallback((slotStartUTC: string): string | null => {
     if (eventTimezoneMatchesParticipant) return null;
@@ -577,7 +582,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               <span key={count} className="button-secondary-ui text-muted-ui inline-flex items-center gap-1 rounded-full px-2 py-1 text-2xs">
                 <span className="h-3 w-3 rounded-sm border border-emerald-200" style={{ backgroundColor: legendColorForCount(count) }} />
                 <span className="inline-flex items-center gap-1">
-                  <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-slate-300 text-micro text-slate-500">P</span>
+                  <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-slate-300 text-micro text-muted-ui">P</span>
                   {count}/{participantCount || 0}
                 </span>
               </span>
@@ -591,7 +596,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
         <div className="max-w-full overflow-x-hidden">
           {!isReadOnly && !isEventLocked && (
             <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
-              <p className="text-2xs text-slate-600">
+              <p className="text-2xs text-muted-ui">
                 {allowIfNeeded
                   ? pick(
                       'Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can\'t make → clear',
@@ -747,10 +752,10 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               if (isDimmed) cellClass += ' opacity-30';
               if (isHighlighted) cellClass += ' ring-2 ring-offset-2 ring-accent animate-highlight-date';
 
-              const countClass = locked
-                ? 'text-amber-900'
-                : selectedState === 'available'
-                  ? availableReadableClass
+                const countClass = locked
+                  ? 'text-amber-900'
+                  : selectedState === 'available'
+                    ? availableReadableClass
                   : selectedState === 'if_needed'
                     ? 'text-amber-900'
                     : selectedState === 'cannot_make'
@@ -801,7 +806,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 >
                   <span className="flex flex-col">
                     <span className="text-sm font-medium text-ink">{localLabel}</span>
-                    {(() => { const dtz = formatDualTz(slotStartUTC); return dtz ? <span className="text-3xs text-slate-500">{pick('Event tz', 'Час події')}: {dtz}</span> : null; })()}
+                    {(() => { const dtz = formatDualTz(slotStartUTC); return dtz ? <span className="text-3xs text-subtle-ui">{pick('Event tz', 'Час події')}: {dtz}</span> : null; })()}
                   </span>
                   <span className="flex items-center gap-2">
                     {stateIcon}
@@ -842,7 +847,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
 
             return (
               <Fragment key={`row-${row.key}`}>
-                <div role="rowheader" className="flex items-center justify-end pr-1 text-3xs font-medium text-slate-500 sm:text-xs">{localLabel}</div>
+                <div role="rowheader" className="flex items-center justify-end pr-1 text-3xs font-medium text-muted-ui sm:text-xs">{localLabel}</div>
                 {grid.days.map((day, colIndex) => {
                   const slotStartUTC = matrix[`${day.key}|${row.key}`];
                   if (!slotStartUTC) {
@@ -876,10 +881,11 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 if (isHighlighted) {
                   className += ' ring-2 ring-offset-2 ring-accent animate-highlight-date';
                 }
+                const availableReadableClass = countTextClass(counts.score);
                 const countClass = locked
                   ? 'text-amber-900'
                   : selectedState === 'available'
-                    ? 'text-white drop-shadow-sm'
+                    ? availableReadableClass
                     : selectedState === 'if_needed'
                       ? 'text-amber-900'
                     : selectedState === 'cannot_make'
@@ -973,7 +979,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       )}
                     </span>
                     {dualTzLabel && !isDimmed && (
-                      <span className="pointer-events-none block text-micro leading-tight text-slate-500">{dualTzLabel}</span>
+                      <span className="pointer-events-none block text-micro leading-tight text-subtle-ui">{dualTzLabel}</span>
                     )}
                   </button>
                 );

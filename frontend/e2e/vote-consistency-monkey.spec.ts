@@ -24,6 +24,7 @@ const TIMEZONE_OPTIONS = [
   { query: 'berlin', label: /Berlin/i, value: 'Europe/Berlin' },
   { query: 'tokyo', label: /Tokyo/i, value: 'Asia/Tokyo' },
 ] as const;
+const SYNC_IDLE_SETTLE_MS = 1700;
 
 function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -76,7 +77,7 @@ function sortSlots(slots: Iterable<string>): string[] {
 }
 
 async function waitForStableVoteSave(page: Page): Promise<void> {
-  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 7000 });
+  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 10000 });
   await expect(page.getByText('Saving changes...')).toHaveCount(0);
   await expect(page.getByText('Changes saved on this device. Syncing...')).toHaveCount(0);
 }
@@ -212,7 +213,7 @@ test.describe('Vote consistency monkey', () => {
           await slotButton.click();
           applyDesktopModel(expectedState, knownSlots[slotIndex], brush);
         } else {
-          await session.page.waitForTimeout(1150);
+          await session.page.waitForTimeout(SYNC_IDLE_SETTLE_MS);
         }
 
         if (step % 6 === 5) {
@@ -300,7 +301,7 @@ test.describe('Vote consistency monkey', () => {
           expectedTimezone = timezoneOption.value;
           await changeParticipantTimezone(session.page, timezoneOption.query, timezoneOption.label);
         } else {
-          await session.page.waitForTimeout(1150);
+          await session.page.waitForTimeout(SYNC_IDLE_SETTLE_MS);
         }
 
         if (step % 6 === 5) {

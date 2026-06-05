@@ -5,6 +5,8 @@ import { trackApiError, trackEvent } from '../lib/analytics';
 import type { HeatmapSlot, EventView } from '../types/api';
 import { type Credentials, type SlotVoteState, toSelectionKey } from '../pages/eventPageUtils';
 
+const VOTE_SAVE_DEBOUNCE_MS = 1500;
+
 export interface VotingDeps {
   slug: string;
   credentials: Credentials | null;
@@ -49,6 +51,52 @@ export function useVoting(deps: VotingDeps) {
   const voteStartedTrackedRef = useRef(false);
   const firstVoteSavedTrackedRef = useRef(false);
   const voteCompletedTrackedRef = useRef(false);
+
+  const applyOptimisticHeatmapUpdates = useCallback((updates: Array<{ slotStartUTC: string; previousState: SlotVoteState; nextState: SlotVoteState }>) => {
+    const deltas = new Map<string, { count: number; available: number; ifNeeded: number; cannotMake: number }>();
+
+    const applyStateDelta = (slotStartUTC: string, state: SlotVoteState, direction: 1 | -1) => {
+      const current = deltas.get(slotStartUTC) ?? { count: 0, available: 0, ifNeeded: 0, cannotMake: 0 };
+      if (state === 'available') {
+        current.available += direction;
+        current.count += direction;
+      } else if (state === 'if_needed') {
+        current.ifNeeded += direction;
+        current.count += direction;
+      } else if (state === 'cannot_make') {
+        current.cannotMake += direction;
+      }
+      deltas.set(slotStartUTC, current);
+    };
+
+    for (const { slotStartUTC, previousState, nextState } of updates) {
+      if (previousState === nextState) {
+        continue;
+      }
+      applyStateDelta(slotStartUTC, previousState, -1);
+      applyStateDelta(slotStartUTC, nextState, 1);
+    }
+
+    if (deltas.size === 0) {
+      return;
+    }
+
+    d.current.setHeatmap((previousHeatmap) =>
+      previousHeatmap.map((slot) => {
+        const delta = deltas.get(slot.slot_start_utc);
+        if (!delta) {
+          return slot;
+        }
+        return {
+          ...slot,
+          count: Math.max(0, (slot.count ?? 0) + delta.count),
+          available_count: Math.max(0, (slot.available_count ?? Math.max(0, (slot.count ?? 0) - (slot.if_needed_count ?? 0))) + delta.available),
+          if_needed_count: Math.max(0, (slot.if_needed_count ?? 0) + delta.ifNeeded),
+          cannot_make_count: Math.max(0, (slot.cannot_make_count ?? 0) + delta.cannotMake)
+        };
+      })
+    );
+  }, []);
 
   const flushPendingSave = useCallback((options?: { keepalive?: boolean }) => {
     const { slug, credentials, view, participantTimezone, pick, lastSynced,
@@ -228,7 +276,7 @@ export function useVoting(deps: VotingDeps) {
     pendingSaveTimeoutRef.current = window.setTimeout(() => {
       pendingSaveTimeoutRef.current = null;
       void flushPendingSave();
-    }, 1000);
+    }, VOTE_SAVE_DEBOUNCE_MS);
 
     return () => {
       if (pendingSaveTimeoutRef.current !== null) {
@@ -280,6 +328,17 @@ export function useVoting(deps: VotingDeps) {
     if (!credentials) {
       setHasLocalOnlyDraft(true);
     }
+    const previousState =
+      d.current.selectedSlots.has(slotStartUTC)
+        ? 'available'
+        : d.current.ifNeededSlots.has(slotStartUTC)
+          ? 'if_needed'
+          : d.current.cannotMakeSlots.has(slotStartUTC)
+            ? 'cannot_make'
+            : 'none';
+
+    applyOptimisticHeatmapUpdates([{ slotStartUTC, previousState, nextState }]);
+
     if (nextState === 'available') {
       setSelectedSlots((prev) => {
         const next = new Set(prev);
@@ -396,8 +455,16 @@ export function useVoting(deps: VotingDeps) {
     const available = new Set(d.current.selectedSlots);
     const ifNeeded = new Set(d.current.ifNeededSlots);
     const cannotMake = new Set(d.current.cannotMakeSlots);
+    const optimisticUpdates: Array<{ slotStartUTC: string; previousState: SlotVoteState; nextState: SlotVoteState }> = [];
 
     for (const { slotStartUTC, nextState } of updates) {
+      const previousState: SlotVoteState = available.has(slotStartUTC)
+        ? 'available'
+        : ifNeeded.has(slotStartUTC)
+          ? 'if_needed'
+          : cannotMake.has(slotStartUTC)
+            ? 'cannot_make'
+            : 'none';
       available.delete(slotStartUTC);
       ifNeeded.delete(slotStartUTC);
       cannotMake.delete(slotStartUTC);
@@ -408,8 +475,10 @@ export function useVoting(deps: VotingDeps) {
       } else if (nextState === 'cannot_make') {
         cannotMake.add(slotStartUTC);
       }
+      optimisticUpdates.push({ slotStartUTC, previousState, nextState });
     }
 
+    applyOptimisticHeatmapUpdates(optimisticUpdates);
     setSelectedSlots(available);
     setIfNeededSlots(ifNeeded);
     setCannotMakeSlots(cannotMake);

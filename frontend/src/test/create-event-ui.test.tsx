@@ -977,7 +977,7 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByText('Share prep before create')).not.toBeInTheDocument();
   });
 
-  it('shows a landscape tip on portrait mobile near the grid', () => {
+  it('does not render a landscape tip on portrait mobile', () => {
     stubMatchMediaByQuery((query) => {
       if (query.includes('(max-width: 768px)') && query.includes('(orientation: portrait)')) {
         return true;
@@ -990,8 +990,7 @@ describe('CreateEventPage UI behavior', () => {
 
     renderCreatePage();
 
-    expect(screen.getByText('Tip: rotate your phone to landscape for a wider scheduling grid.')).toBeInTheDocument();
-    expect(screen.getByTestId('rotate-phone-landscape-hint')).toBeInTheDocument();
+    expect(screen.queryByTestId('rotate-phone-landscape-hint')).not.toBeInTheDocument();
   });
 
   it('keeps the one-time date picker stacked cleanly on mobile', async () => {
@@ -1018,23 +1017,6 @@ describe('CreateEventPage UI behavior', () => {
     expect(actionGrid).toHaveClass('grid-cols-4');
     expect(actionGrid).not.toHaveClass('flex');
     expect(screen.getByText('Pick the weekdays voters should see.')).toBeInTheDocument();
-  });
-
-  it('hides the landscape tip on mobile landscape', () => {
-    stubMatchMediaByQuery((query) => {
-      if (query.includes('(max-width: 768px)') && query.includes('(orientation: portrait)')) {
-        return false;
-      }
-      if (query.includes('(max-width: 768px)')) {
-        return true;
-      }
-      return false;
-    });
-
-    renderCreatePage();
-
-    expect(screen.queryByText('Tip: rotate your phone to landscape for a wider scheduling grid.')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('rotate-phone-landscape-hint')).not.toBeInTheDocument();
   });
 
   it('shows advanced settings while keeping mobile any-time create available', async () => {

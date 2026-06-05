@@ -208,27 +208,6 @@ function isValidCustomSlug(value: string): boolean {
   return value.length >= 3 && value.length <= 64 && CUSTOM_SLUG_PATTERN.test(value);
 }
 
-function RotatePhoneLandscapeHint({
-  text
-}: {
-  text: string;
-}) {
-  return (
-    <div
-      data-testid="rotate-phone-landscape-hint"
-      className="surface-muted mb-2 flex items-center gap-2 rounded-xl px-2.5 py-2 text-slate-600"
-    >
-      <img
-        src="/rotate-phone-landscape.svg"
-        alt=""
-        aria-hidden="true"
-        className="h-10 w-10 shrink-0"
-      />
-      <p className="min-w-0 text-2xs leading-5 text-slate-500">{text}</p>
-    </div>
-  );
-}
-
 function DeferredTimezoneSelect({
   value,
   onChange,
@@ -350,7 +329,6 @@ export function CreateEventPage() {
   const [expirationDays, setExpirationDays] = useState<number>(DEFAULT_EXPIRATION_DAYS);
   const [eventTimezone, setEventTimezone] = useState(initialTimezoneDetection.timezone);
   const isMobileWizard = useMediaQuery('(max-width: 768px)');
-  const isPortraitMobile = useMediaQuery('(max-width: 768px) and (orientation: portrait)');
   const [oneTimeDays, setOneTimeDays] = useState<string[]>([todayISO()]);
   const [calendarMonth, setCalendarMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [oneTimeDayNotice, setOneTimeDayNotice] = useState<string | null>(null);
@@ -2247,14 +2225,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                         'Необовʼязково: виберіть слоти нижче або залиште порожнім, щоб дозволити будь-який час у діапазоні. Початок/кінець — у розширених.'
                       )}
                     </p>
-                  )}
-                  {isPortraitMobile && (
-                    <RotatePhoneLandscapeHint
-                      text={pick(
-                        'Tip: rotate your phone to landscape for a wider scheduling grid.',
-                        'Порада: поверніть телефон горизонтально, щоб сітка була ширшою.'
-                      )}
-                    />
                   )}
                   {allDayDuration && (
                     <p className="mb-2 text-xs text-slate-600">

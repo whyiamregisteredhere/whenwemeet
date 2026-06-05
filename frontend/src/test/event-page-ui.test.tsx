@@ -447,6 +447,10 @@ describe('EventPage multi-user + multitasking behavior', () => {
     cleanup();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    document.documentElement.className = '';
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-theme-preference');
+    document.documentElement.style.colorScheme = '';
     clearCookies();
   });
 
@@ -1349,9 +1353,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       editToken: 'edit-1'
     });
 
-    mockedGetEvent
-      .mockResolvedValueOnce(makeEventView({ heatmapCount: 1, participantCount: 2, participantID: 'p1' }))
-      .mockResolvedValue(makeEventView({ heatmapCount: 0, cannotMakeCount: 1, participantCount: 2, participantID: 'p1', myCannotMakeAvailability: [SLOT_START] }));
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2, participantID: 'p1' }));
     mockedReplaceAvailability.mockResolvedValue({
       updated_slots: 1,
       heatmap: [
@@ -1448,7 +1450,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
   }, 30000);
 
-  it('batches rapid desktop vote changes into one save after 1 second idle', async () => {
+  it('batches rapid desktop vote changes into one save after a short idle pause', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
     saveParticipantCredentials('abc', {
@@ -1501,6 +1503,98 @@ describe('EventPage multi-user + multitasking behavior', () => {
       undefined
     );
     await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+  });
+
+  it('updates heatmap counts locally before the debounced save completes', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        participantCount: 2,
+        participantID: 'p1',
+        heatmapCount: 0
+      })
+    );
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 1,
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 1,
+          available_count: 1,
+          if_needed_count: 0,
+          cannot_make_count: 0
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => (button.getAttribute('aria-label') || '').includes('09:00-09:30'));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+
+    expect(slotButton).toHaveAttribute('title', expect.stringContaining('0 can make'));
+    await user.click(slotButton);
+
+    expect(screen.getByText('Saving changes...')).toBeVisible();
+    expect(slotButton).toHaveAttribute('title', expect.stringContaining('1 can make'));
+    expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
+  });
+
+  it('uses dark readable text for pale available cells instead of forcing white text', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    document.documentElement.classList.add('dark');
+    saveParticipantCredentials('abc', {
+      participantId: 'p1',
+      editToken: 'edit-1'
+    });
+
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        participantCount: 2,
+        participantID: 'p1',
+        heatmapCount: 0
+      })
+    );
+    mockedReplaceAvailability.mockResolvedValue({
+      updated_slots: 1,
+      heatmap: [
+        {
+          slot_start_utc: SLOT_START,
+          slot_end_utc: SLOT_END,
+          count: 1,
+          available_count: 1,
+          if_needed_count: 0,
+          cannot_make_count: 0
+        }
+      ]
+    });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => (button.getAttribute('aria-label') || '').includes('09:00-09:30'));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+
+    await user.click(slotButton);
+    expect(slotButton.innerHTML).toContain('text-teal-950');
+    expect(slotButton.innerHTML).not.toContain('text-white drop-shadow-sm');
   });
 
   it('flushes a pending vote save immediately when the tab becomes hidden', async () => {

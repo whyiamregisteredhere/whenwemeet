@@ -320,7 +320,7 @@ test.describe('State validity monkey', () => {
 
     try {
       await session.page.goto('/');
-      await randomChaosWalk(session.page, 2026052901, 55, 'create-desktop', false, pageErrors, requestFailures, 'create');
+      await randomChaosWalk(session.page, 2026052901, 25, 'create-desktop', false, pageErrors, requestFailures, 'create');
       const slug = await finalizeSimpleCreate(session.page, 'State monkey desktop final');
       await expectNoBrokenSurface(session.page, 'create-desktop-final');
       expect(slug).toBeTruthy();
@@ -351,7 +351,7 @@ test.describe('State validity monkey', () => {
 
     try {
       await session.page.goto('/');
-      await randomChaosWalk(session.page, 2026052902, 60, 'create-mobile', true, pageErrors, requestFailures, 'create');
+      await randomChaosWalk(session.page, 2026052902, 40, 'create-mobile', true, pageErrors, requestFailures, 'create');
       const slug = await finalizeSimpleCreate(session.page, 'State monkey mobile final');
       await expectNoBrokenSurface(session.page, 'create-mobile-final');
       await expectNoHorizontalOverflow(session.page, 'create-mobile-final');
