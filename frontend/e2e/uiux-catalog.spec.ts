@@ -90,6 +90,13 @@ async function chooseTimezoneOption(page: Page, query: string, optionSecondary: 
   await page.getByText(optionSecondary).locator('xpath=ancestor::button[1]').click();
 }
 
+async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.evaluate((nextTheme) => {
+    window.localStorage.setItem('when2plan_theme', nextTheme);
+  }, theme);
+  await page.reload();
+}
+
 async function createEventFromCreatePage(page: Page, title: string): Promise<string> {
   await page.goto('/');
   await page.getByLabel('Title').fill(title);
@@ -114,7 +121,7 @@ async function createEventFromCreatePage(page: Page, title: string): Promise<str
   } else {
     await expect(page.getByText('Share the link with participants, then open the event to watch responses live.')).toBeVisible({ timeout: 10000 });
   }
-  await page.getByRole('link', { name: 'Open event' }).click();
+  await page.getByRole('link', { name: /^Open$/ }).first().click();
   return page.url();
 }
 
@@ -154,21 +161,20 @@ test.describe('UIUX catalog capture', () => {
 
       await organizer.page.getByRole('button', { name: 'One-time', exact: true }).click();
       await shot(organizer.page, '02-create-one-time-single-day.png');
-      const dateInput = organizer.page.locator('input[type="date"]');
-      await dateInput.fill('2026-01-16');
-      await organizer.page.getByRole('button', { name: 'Add day' }).click();
-      await dateInput.fill('2026-01-17');
-      await organizer.page.getByRole('button', { name: 'Add day' }).click();
+      const dateGrid = organizer.page.locator('[role="grid"][aria-label="Date picker"]');
+      await dateGrid.getByRole('gridcell', { name: '16' }).click();
+      await dateGrid.getByRole('gridcell', { name: '17' }).click();
       await shot(organizer.page, '03-create-one-time-many-days.png');
 
-      await organizer.page.getByRole('button', { name: 'Event timezone' }).click();
+      await organizer.page.getByRole('button', { name: 'Advanced settings' }).click();
+      await organizer.page.getByTestId('advanced-timezone-group').getByRole('button').click();
       await shot(organizer.page, '04-create-timezone-picker-open.png');
       await chooseTimezoneOption(organizer.page, 'tokyo', 'Tokyo, Japan');
       await shot(organizer.page, '05-create-timezone-selected-tokyo.png');
 
-      await organizer.page.getByRole('button', { name: 'Dark' }).click();
+      await setTheme(organizer.page, 'dark');
       await shot(organizer.page, '06-create-dark-theme.png');
-      await organizer.page.getByRole('button', { name: 'Light' }).click();
+      await setTheme(organizer.page, 'light');
       await organizer.page.getByRole('button', { name: 'Recurring', exact: true }).click();
 
       await organizer.page.goto('/about');
@@ -179,18 +185,19 @@ test.describe('UIUX catalog capture', () => {
       await shot(organizer.page, '09-seo-guide-timezone.png');
 
       const openEventUrl = await createEventFromCreatePage(organizer.page, 'Catalog recurring event');
-      await expect(organizer.page.getByRole('button', { name: 'Share event' }).first()).toBeVisible();
+      await expect(organizer.page.getByTestId('organizer-share-panel')).toBeVisible();
       await shot(organizer.page, '10-organizer-open-recurring.png');
 
       await participantToronto.page.goto(openEventUrl);
       await shot(participantToronto.page, '14-participant-prejoin-toronto.png');
-      await (await firstAvailabilitySlot(participantToronto.page)).click();
-      await expect(participantToronto.page.getByText('Name is required before selecting a time.')).toBeVisible();
+      await expect(await firstAvailabilitySlot(participantToronto.page)).toBeDisabled();
+      await expect(participantToronto.page.getByText('Enter your name first, then tap times on the grid.')).toBeVisible();
       await shot(participantToronto.page, '15-participant-name-required-error.png');
 
       const joinSection = participantToronto.page.locator('section').filter({ hasText: 'Your name:' }).first();
-      await joinSection.getByRole('button').first().click();
-      await chooseTimezoneOption(participantToronto.page, 'berlin', 'Europe/Berlin');
+      await joinSection.getByRole('button', { name: 'Change timezone' }).click();
+      await joinSection.locator('button[aria-haspopup="dialog"]').first().click();
+      await chooseTimezoneOption(participantToronto.page, 'berlin', 'Europe/Berlin · UTC+01:00');
       await shot(participantToronto.page, '16-participant-timezone-changed.png');
 
       await participantToronto.page.getByPlaceholder('Your name').fill('Alex');

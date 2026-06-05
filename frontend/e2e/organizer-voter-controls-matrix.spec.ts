@@ -228,7 +228,7 @@ test('voter desktop controls support join gating and vote types @controls', asyn
       await expect(participant.page.getByText('Enter your name first, then tap times on the grid.')).toBeVisible();
 
       const firstSlot = await slotButtonByIndex(participant.page, 0);
-      await firstSlot.click();
+      await expect(firstSlot).toBeDisabled();
       await expect(participant.page.getByText('Your vote saved')).toHaveCount(0);
 
       await participant.page.getByPlaceholder('Your name').fill('Participant Matrix');
