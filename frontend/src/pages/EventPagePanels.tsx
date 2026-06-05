@@ -403,9 +403,9 @@ export function OrganizerStatusPanel({
         )}
         {panelState === 'ready_to_finalize' && (
           <>
-            <button type="button" onClick={() => setShowFinalizeMode((c) => !c)} className="touch-target w-full rounded-lg bg-amber-500 px-3 text-sm font-semibold text-white">
-              {showFinalizeMode ? pick('Hide finalize options', 'Сховати параметри завершення') : pick('Finalize event', 'Завершити подію')}
-            </button>
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              {pick('Use the close-voting panel above to lock a final time or close without one.', 'Скористайтеся панеллю закриття голосування вище, щоб зафіксувати фінальний час або закрити без нього.')}
+            </p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <button type="button" onClick={() => void onCopyLink()} className="touch-target rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink">
                 {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}

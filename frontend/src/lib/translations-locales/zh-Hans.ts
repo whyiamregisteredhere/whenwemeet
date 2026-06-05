@@ -522,8 +522,8 @@ export const translations = {
   "Continue to review": "Continue to review",
   "Enter finalize mode": "Enter finalize mode",
   "Exit finalize mode": "Exit finalize mode",
-  "Finalize mode": "Finalize mode",
-  "Lock one or more final times only when responses are ready.": "Lock one or more final times only when responses are ready.",
+  "Finalize mode": "结束设置",
+  "Lock one or more final times only when responses are ready.": "只有在收集好回复后，才锁定一个或多个最终时间。",
   "Review": "Review",
   "Review before create": "Review before create",
   "Quick availability blocks (mobile first)": "Quick availability blocks (mobile first)",
@@ -632,5 +632,6 @@ export const translations = {
   "Filter by name...": "按名称筛选...",
   "No matches.": "无匹配结果。",
   "View in grid": "在表格中查看",
+  "Use the close-voting panel above to lock a final time or close without one.": "使用上方的关闭投票面板来锁定最终时间，或在不锁定的情况下关闭。",
   "Show in grid": "在表格中显示",
 } as const;

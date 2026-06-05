@@ -1204,6 +1204,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(within(readyCard).getByText('Ready to close soon')).toBeInTheDocument();
     expect(within(readyCard).getByText('Best time spots are ready. Review them, then close voting when you are comfortable.')).toBeInTheDocument();
     expect(within(readyCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
+    expect(within(readyCard).queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
   });
 
   it('prompts organizers to get the first vote before any responses arrive', async () => {
@@ -1702,6 +1703,31 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(screen.getByRole('button', { name: 'Close voting without final time' }));
 
     expect(await screen.findByTestId('organizer-finalize-error')).toHaveTextContent('Finalize failed');
+  });
+
+  it('keeps the ready-to-finalize share panel informational instead of duplicating the finalize action', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({
+        isOrganizerView: true,
+        participantCount: 3,
+      })
+    );
+    saveOrganizerToken('abc', 'org-token');
+
+    renderEventPage('/e/abc');
+
+    const statusPanel = await screen.findByText('Event status');
+    const statusCard = statusPanel.closest('div.rounded-xl');
+    if (!(statusCard instanceof HTMLElement)) {
+      throw new Error('Expected organizer status card');
+    }
+    await user.click(within(statusCard).getByRole('button', { name: 'Close voting' }));
+
+    const sharePanel = screen.getByTestId('organizer-share-panel');
+    expect(within(sharePanel).queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
+    expect(within(sharePanel).getByText('Use the close-voting panel above to lock a final time or close without one.')).toBeInTheDocument();
   });
 
   it('renders multiple locked final slots in organizer summary', async () => {

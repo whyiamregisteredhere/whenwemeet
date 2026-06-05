@@ -522,8 +522,8 @@ export const translations = {
   "Continue to review": "Continue to review",
   "Enter finalize mode": "Enter finalize mode",
   "Exit finalize mode": "Exit finalize mode",
-  "Finalize mode": "Finalize mode",
-  "Lock one or more final times only when responses are ready.": "Lock one or more final times only when responses are ready.",
+  "Finalize mode": "Abschlussmodus",
+  "Lock one or more final times only when responses are ready.": "Fixiere einen oder mehrere Endzeiten erst, wenn genug Antworten da sind.",
   "Review": "Review",
   "Review before create": "Review before create",
   "Quick availability blocks (mobile first)": "Quick availability blocks (mobile first)",
@@ -632,5 +632,6 @@ export const translations = {
   "Filter by name...": "Nach Name filtern...",
   "No matches.": "Keine Treffer.",
   "View in grid": "In Tabelle anzeigen",
+  "Use the close-voting panel above to lock a final time or close without one.": "Nutze oben das Abstimmungsfeld, um eine Endzeit festzulegen oder ohne sie zu schließen.",
   "Show in grid": "Im Raster zeigen",
 } as const;

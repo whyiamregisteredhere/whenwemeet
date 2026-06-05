@@ -84,7 +84,8 @@ const MUST_TRANSLATE_ENABLED_KEYS = [
   'Close voting and lock selected times',
   'Close voting without final time',
   'Clear selection',
-  'Clear locked time'
+  'Clear locked time',
+  'Use the close-voting panel above to lock a final time or close without one.'
 ];
 
 describe('i18n translation coverage', () => {

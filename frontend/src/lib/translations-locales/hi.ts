@@ -460,8 +460,8 @@ export const translations = {
   "Continue to review": "Continue to review",
   "Enter finalize mode": "Enter finalize mode",
   "Exit finalize mode": "Exit finalize mode",
-  "Finalize mode": "Finalize mode",
-  "Lock one or more final times only when responses are ready.": "Lock one or more final times only when responses are ready.",
+  "Finalize mode": "समापन मोड",
+  "Lock one or more final times only when responses are ready.": "एक या अधिक अंतिम समय केवल तभी लॉक करें जब जवाब तैयार हों।",
   "Review": "Review",
   "Review before create": "Review before create",
   "Quick availability blocks (mobile first)": "Quick availability blocks (mobile first)",
@@ -570,5 +570,6 @@ export const translations = {
   "Filter by name...": "नाम से खोजें...",
   "No matches.": "कोई परिणाम नहीं।",
   "View in grid": "ग्रिड में देखें",
+  "Use the close-voting panel above to lock a final time or close without one.": "अंतिम समय लॉक करने या बिना समय चुने बंद करने के लिए ऊपर वाले वोटिंग-बंद पैनल का उपयोग करें।",
   "Show in grid": "ग्रिड में दिखाएं",
 } as const;
