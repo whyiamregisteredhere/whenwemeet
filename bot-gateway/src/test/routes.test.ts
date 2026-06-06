@@ -380,6 +380,7 @@ describe('handleTelegramWebhook', () => {
 
   it('returns a claim token when private delivery is unavailable', async () => {
     let publicText = '';
+    let publicThreadId: string | undefined;
     await handleTelegramWebhook({
       secretHeader: 'secret',
       config: { ...config, telegramBotToken: 'token' },
@@ -389,16 +390,51 @@ describe('handleTelegramWebhook', () => {
       rateLimiter,
       extractionBudget,
       backendClient: backend,
-      sendPublic: async ({ text }) => {
+      sendPublic: async ({ text, threadId }) => {
         publicText = text;
+        publicThreadId = threadId;
         return true;
       },
       sendPrivate: async () => false,
-      body: JSON.stringify({ update_id: 2, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      body: JSON.stringify({ update_id: 2, message: { message_id: 1, message_thread_id: 77, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
     expect(publicText).toContain('/claim ');
     expect(publicText).toContain('I could not send the organizer link privately yet.');
+    expect(publicThreadId).toBe('77');
+  });
+
+  it('preserves message thread id for public topic replies', async () => {
+    let publicThreadId: string | undefined;
+    let publicText = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text, threadId }) => {
+        publicText = text;
+        publicThreadId = threadId;
+        return true;
+      },
+      body: JSON.stringify({
+        update_id: 39,
+        message: {
+          message_id: 1,
+          message_thread_id: 55,
+          text: '/top demo',
+          chat: { id: 100, type: 'supergroup' },
+          from: { id: 200 }
+        }
+      })
+    });
+    expect(result.status).toBe(202);
+    expect(publicText).toContain('Top times');
+    expect(publicThreadId).toBe('55');
   });
 
   it('returns organizer details when a valid encrypted claim token is redeemed by the same user', async () => {
