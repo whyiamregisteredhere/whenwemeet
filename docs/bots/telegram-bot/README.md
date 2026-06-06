@@ -119,6 +119,7 @@ Phase 2 should add:
 | Stage 26 | Deterministic title extraction | partial | quoted and named title extraction wired into create flow |
 | Stage 27 | Reply-context title hints | partial | replied message text can seed poll title safely |
 | Stage 28 | First-class /create command support | partial | slash-command create path now uses the same draft engine |
+| Stage 29 | Provider timeout and schema hardening | partial | provider calls are time-bounded and extracted intent is sanitized |
 
 ## Owner input required
 

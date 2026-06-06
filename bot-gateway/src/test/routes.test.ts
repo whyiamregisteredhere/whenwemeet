@@ -96,6 +96,8 @@ describe('handleTelegramWebhook', () => {
       userRequestsPerMinute: 12,
       chatRequestsPerMinute: 30,
       aiExtractionsPerHour: 20,
+      aiProviderInputChars: 1200,
+      aiProviderTimeoutMs: 8000,
       aiProvider: 'disabled',
       aiModel: 'gpt-4.1-mini',
       openAIKey: '',

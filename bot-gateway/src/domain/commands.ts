@@ -4,7 +4,7 @@ import { applyDefaults, listMissingFields, parsePhase1Intent } from './parsePhas
 import { helpText, missingDatesText, missingDurationText, missingRecurringWeekdaysText, missingSpecificTimesText, missingSlugText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
 import { clampInput, MAX_INPUT_CHARS } from '../guardrails/inputLimits.js';
 import { isSchedulingIntent } from '../guardrails/intentPolicy.js';
-import { shouldUseStructuredExtraction } from './extractionPolicy.js';
+import { clampExtractionInput, shouldUseStructuredExtraction } from './extractionPolicy.js';
 
 export const BOT_COMMANDS = ['/create', '/status', '/top', '/cancel', '/help'] as const;
 
@@ -53,7 +53,7 @@ async function resolveDraft(input: IncomingMessageContext): Promise<Partial<BotD
   }
   if (input.provider && shouldUseStructuredExtraction(trimmed) && listMissingFields(merged).length > 0) {
     try {
-      const extracted = await input.provider.extractIntent({ text: trimmed, nowIso: (input.now ?? new Date()).toISOString() });
+      const extracted = await input.provider.extractIntent({ text: clampExtractionInput(trimmed), nowIso: (input.now ?? new Date()).toISOString() });
       merged = mergeDraft(merged, extracted);
     } catch {
       return merged;

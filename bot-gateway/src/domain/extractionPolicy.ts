@@ -5,6 +5,10 @@ export function shouldUseStructuredExtraction(text: string): boolean {
   return trimmed.length > 0 && trimmed.length <= EXTRACTION_INPUT_CHAR_CAP;
 }
 
+export function clampExtractionInput(text: string, limit = EXTRACTION_INPUT_CHAR_CAP): string {
+  return text.trim().slice(0, limit);
+}
+
 export function buildExtractionSystemPrompt(): string {
   return [
     'You extract scheduling intent for a Telegram scheduling bot.',

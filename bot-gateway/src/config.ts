@@ -17,6 +17,8 @@ export type BotConfig = {
   userRequestsPerMinute: number;
   chatRequestsPerMinute: number;
   aiExtractionsPerHour: number;
+  aiProviderInputChars: number;
+  aiProviderTimeoutMs: number;
   aiProvider: 'openai' | 'openrouter' | 'disabled';
   aiModel: string;
   openAIKey: string;
@@ -45,6 +47,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     userRequestsPerMinute: Number(env.BOT_USER_REQUESTS_PER_MINUTE ?? '12'),
     chatRequestsPerMinute: Number(env.BOT_CHAT_REQUESTS_PER_MINUTE ?? '30'),
     aiExtractionsPerHour: Number(env.BOT_AI_EXTRACTIONS_PER_HOUR ?? '20'),
+    aiProviderInputChars: Number(env.BOT_AI_PROVIDER_INPUT_CHARS ?? '1200'),
+    aiProviderTimeoutMs: Number(env.BOT_AI_PROVIDER_TIMEOUT_MS ?? '8000'),
     aiProvider: ((env.BOT_AI_PROVIDER ?? 'disabled').trim() as BotConfig['aiProvider']),
     aiModel: (env.BOT_AI_MODEL ?? 'gpt-4.1-mini').trim(),
     openAIKey: (env.OPENAI_API_KEY ?? '').trim(),
