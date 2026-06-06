@@ -198,6 +198,64 @@ describe('handleTelegramWebhook', () => {
     expect(captured).toContain('/status EVENT_SLUG');
   });
 
+  it('resolves /status slug from replied poll message link', async () => {
+    let captured = '';
+    backend.status = async (slug?: never) => ({
+      title: 'Demo',
+      participantCount: 2,
+      topSlots: [{ label: 'Tue 18:00', availableCount: 2, ifNeededCount: 0, cannotMakeCount: 0 }],
+      finalLabel: '',
+      participantUrl: 'https://whenwemeet.io/e/demo',
+      isLocked: false
+    });
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 48, message: { message_id: 1, text: '/status', reply_to_message: { text: 'Poll created.\nVote here: https://whenwemeet.io/e/demo' }, chat: { id: 100, type: 'private' }, from: { id: 200 } } })
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('Current status for Demo');
+  });
+
+  it('resolves /top slug from pasted poll URL', async () => {
+    let captured = '';
+    backend.status = async () => ({
+      title: 'Demo',
+      participantCount: 3,
+      topSlots: [{ label: 'Tue 18:00', availableCount: 2, ifNeededCount: 1, cannotMakeCount: 0 }],
+      finalLabel: '',
+      participantUrl: 'https://whenwemeet.io/e/demo',
+      isLocked: false
+    });
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 49, message: { message_id: 1, text: '/top https://whenwemeet.io/e/demo', chat: { id: 100, type: 'private' }, from: { id: 200 } } })
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('Top times for Demo');
+  });
+
   it('returns ranked slot details for /top', async () => {
     backend.status = async () => ({
       title: 'Demo',
@@ -272,7 +330,7 @@ describe('handleTelegramWebhook', () => {
     });
     const code = Object.keys(JSON.parse(await (await import('node:fs/promises')).readFile(join(dir, 'claims.json'), 'utf8')))[0];
     expect(code).toMatch(/^[A-Za-z0-9_-]{8}$/);
-    const claim = await claimStore.consume(code, 200);
+    const claim = await claimStore.consume(code, 200, new Date('2026-06-06T12:00:00Z'));
     expect(claim?.privateText).toContain('Organizer link:');
   });
 

@@ -3,7 +3,7 @@ export function helpText(): string {
 }
 
 export function missingSlugText(command: 'status' | 'top'): string {
-  return `Send /${command} EVENT_SLUG\nExample: /${command} team-sync`;
+  return `Send /${command} EVENT_SLUG\nExample: /${command} team-sync\nYou can also reply to a poll message and send /${command}.`;
 }
 
 export function missingTimezoneText(): string {

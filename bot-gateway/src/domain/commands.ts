@@ -20,6 +20,14 @@ export function keyForConversation(chatId: number, userId: number): string {
   return `${chatId}:${userId}`;
 }
 
+function extractSlugFromText(text?: string): string | undefined {
+  if (!text) return undefined;
+  const urlMatch = text.match(/https?:\/\/[^\s]+\/(?:e|s)\/([A-Za-z0-9_-]{3,64})\b/);
+  if (urlMatch) return urlMatch[1];
+  const bareMatch = text.match(/\b([A-Za-z0-9_-]{3,64})\b/);
+  return bareMatch?.[1];
+}
+
 function mergeDraft(existing: Partial<BotDraft>, patch: Partial<BotDraft>): Partial<BotDraft> {
   const merged: Partial<BotDraft> = { ...existing };
   for (const [key, value] of Object.entries(patch) as Array<[keyof BotDraft, BotDraft[keyof BotDraft]]>) {
@@ -72,7 +80,8 @@ export async function decideBotAction(input: IncomingMessageContext): Promise<{ 
   if (/^\/cancel\b/i.test(trimmed)) return { action: { type: 'cancel' } };
   if (/^\/(status|top)\b/i.test(trimmed)) {
     const mode = /^\/top\b/i.test(trimmed) ? 'top' : 'status';
-    const slug = trimmed.split(/\s+/)[1] ?? '';
+    const explicitArg = trimmed.split(/\s+/)[1] ?? '';
+    const slug = extractSlugFromText(explicitArg) ?? extractSlugFromText(input.replyText) ?? '';
     if (!slug) return { action: { type: 'reply', text: missingSlugText(mode) } };
     return { action: { type: 'status', slug, mode } };
   }
