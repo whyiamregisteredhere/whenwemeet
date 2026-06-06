@@ -52,6 +52,16 @@ describe('parsePhase1Intent', () => {
     expect(parsed.expirationDays).toBe(10);
   });
 
+  it('extracts quoted titles deterministically', () => {
+    const parsed = parsePhase1Intent('create a vote called "Team sync" next week evening America/Toronto');
+    expect(parsed.title).toBe('Team sync');
+  });
+
+  it('extracts titles from for-clauses when safe', () => {
+    const parsed = parsePhase1Intent('create a vote for Design review next week evening America/Toronto');
+    expect(parsed.title).toBe('Design review');
+  });
+
   it('lists recurring weekdays as required for recurring events', () => {
     const missing = listMissingFields({ eventType: 'recurring', timezone: 'America/Toronto', durationMinutes: 60, timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '21:00' });
     expect(missing).toEqual(['recurring_weekdays']);

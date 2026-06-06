@@ -559,6 +559,23 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].expirationDays).toBe(10);
   });
 
+  it('creates event with extracted title from quoted text', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 45, message: { message_id: 1, text: '@whenwemeetbot create a vote called "Team sync" next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts[0].title).toBe('Team sync');
+  });
+
   it('asks for recurring weekdays when recurring request is vague', async () => {
     const result = await handleTelegramWebhook({
       secretHeader: 'secret',

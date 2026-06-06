@@ -6,6 +6,21 @@ const timezoneAliases: Record<string, string> = {
   'london time': 'Europe/London'
 };
 
+function extractTitle(text: string): string | undefined {
+  const quoted = text.match(/["“](.{1,200}?)["”]/);
+  if (quoted) return quoted[1].trim();
+  const named = text.match(/\b(?:called|named|title)\s+([A-Za-z0-9][A-Za-z0-9 '\-_/]{1,120})/i);
+  if (named) return named[1].trim().replace(/[.,;:]$/, '');
+  const forClause = text.match(/\bfor\s+(.+?)(?=\s+(?:next week|today|tomorrow|this weekend|weekdays|weekends|every|recurring|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|morning|afternoon|evening|America\/|Europe\/|Asia\/|Australia\/|Pacific\/|Atlantic\/|Indian\/|Africa\/)|$)/i);
+  if (forClause) {
+    const candidate = forClause[1].trim().replace(/[.,;:]$/, '');
+    if (candidate.length >= 3) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
 function stripLeadMentions(text: string): string {
   return text.replace(/^\s*@\w+\s+/, '').trim();
 }
@@ -200,6 +215,7 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
   const cleaned = stripLeadMentions(text);
   const lowered = cleaned.toLowerCase();
   const eventType = /\b(every|weekdays|weekends|recurring)\b/.test(lowered) ? 'recurring' : 'one_time';
+  const title = extractTitle(cleaned);
   const duration = extractDuration(cleaned);
   const timezone = extractTimezone(cleaned);
   const accessPasscode = extractAccessPasscode(cleaned);
@@ -213,7 +229,7 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
     ? { timeMode: 'specific_slots' }
     : extractTimeWindow(cleaned);
   return {
-    title: cleaned.length <= 200 ? undefined : cleaned.slice(0, 200),
+    title: title ?? (cleaned.length > 200 ? cleaned.slice(0, 200) : undefined),
     eventType,
     timezone,
     durationMinutes: duration,

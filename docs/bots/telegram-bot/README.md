@@ -116,6 +116,7 @@ Phase 2 should add:
 | Stage 23 | Exact-slot create support | partial | explicit date-time and weekday-time specific-slots wired |
 | Stage 24 | Deterministic advanced create flags | partial | anonymous/contact/note/passcode/slug/expiration parsing wired |
 | Stage 25 | Richer Telegram status and top summaries | partial | distinct /status and /top flows with safer errors wired |
+| Stage 26 | Deterministic title extraction | partial | quoted and named title extraction wired into create flow |
 
 ## Owner input required
 
