@@ -144,7 +144,7 @@ Phase 2 should add:
 | Stage 51 | Public auth-surface verification | partial | public verification now confirms webhook and ops endpoints reject unauthorized requests before activation |
 | Stage 52 | Local preflight wrapper | partial | one-command local preflight now validates env and runs a reproducible bot build/test sequence |
 | Stage 53 | Dry-run Telegram activation path | partial | webhook verification and bootstrap scripts can now print the exact activation sequence without hitting Telegram or the public host |
-| Stage 54 | Local end-to-end bot smoke | partial | a fake-backend and fake-Telegram smoke now exercises create, DM delivery, claim recovery, thread-scoped context resolution, chat-context registration, and status preview without external services |
+| Stage 54 | Local end-to-end bot smoke | partial | a fake-backend and fake-Telegram smoke now exercises create, duplicate-delivery idempotence, DM delivery, claim recovery, thread-scoped context resolution, chat-context registration, and status preview without external services |
 | Stage 55 | Bot confidence bundle | partial | one command now runs bot unit tests, TypeScript build, and the local end-to-end smoke together |
 | Stage 56 | Deploy path uses bot confidence bundle | partial | bot deploy now runs the bot confidence runner by default instead of only compiling the package |
 | Stage 57 | Preflight includes activation rehearsal | partial | local preflight now runs the bot confidence bundle and a dry-run Telegram bootstrap sequence against the configured env |

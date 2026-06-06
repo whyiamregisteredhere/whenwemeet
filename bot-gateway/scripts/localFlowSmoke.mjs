@@ -230,6 +230,26 @@ async function main() {
     assert(telegramMessages.some((message) => String(message.chat_id) === '-9001' && String(message.text).includes('https://whenwemeet.io/e/test-slug-1')), 'missing_group_vote_link');
     assert(telegramMessages.some((message) => String(message.chat_id) === '7001' && String(message.text).includes('organizer=1')), 'missing_private_organizer_link');
 
+    const duplicateCreateResponse = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1001,
+        message: {
+          message_id: 2001,
+          from: { id: 7001, is_bot: false, first_name: 'Yurii' },
+          chat: { id: -9001, type: 'group', title: 'Test Group' },
+          text: '/create for Team Sync next week evening America/Toronto 60 minutes'
+        }
+      })
+    });
+    assert(duplicateCreateResponse.status === 202, `duplicate_create_status_${duplicateCreateResponse.status}`);
+    assert(backendState.createCalls === 1, 'duplicate_create_triggered_backend');
+    assert(telegramMessages.length === 2, 'duplicate_create_sent_extra_message');
+
     const previewResponse = await fetch(`http://127.0.0.1:${botPort}/ops/telegram/events/test-slug-1/status-preview`, {
       method: 'POST',
       headers: {
@@ -395,7 +415,8 @@ async function main() {
       registered_contexts: backendState.contexts.length,
       telegram_messages: telegramMessages.length,
       claim_recovery_verified: true,
-      thread_context_verified: true
+      thread_context_verified: true,
+      duplicate_delivery_verified: true
     }));
   } finally {
     bot.kill('SIGTERM');
