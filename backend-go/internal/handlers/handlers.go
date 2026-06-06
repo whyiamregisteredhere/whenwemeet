@@ -68,6 +68,7 @@ type HandlerOptions struct {
 	LockIdempotencyTTL         time.Duration
 	FeedbackRepo               repository.FeedbackRepository
 	ReadinessChecker           func(ctx context.Context) error
+	BotInternalAPIToken        string
 }
 
 type Handler struct {
@@ -85,6 +86,7 @@ type Handler struct {
 	runtimeMetrics   *middleware.RuntimeMetrics
 	streamShedRetry  time.Duration
 	readinessChecker func(ctx context.Context) error
+	botInternalToken string
 }
 
 func New(svc *service.Service) *Handler {
@@ -132,6 +134,7 @@ func NewWithOptions(svc *service.Service, opts HandlerOptions) *Handler {
 		runtimeMetrics:   opts.RuntimeMetrics,
 		streamShedRetry:  streamShedRetry,
 		readinessChecker: opts.ReadinessChecker,
+		botInternalToken: strings.TrimSpace(opts.BotInternalAPIToken),
 	}
 }
 

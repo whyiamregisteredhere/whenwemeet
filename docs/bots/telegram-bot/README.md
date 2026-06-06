@@ -104,8 +104,8 @@ Phase 2 should add:
 |---|---|---|---|
 | Stage 12 | Telegram copy and state inventory | complete | ready for implementation |
 | Stage 13 | Phrase-to-meaning mapping catalog | complete | ready for implementation |
-| Stage 14 | Internal backend contract implementation | pending | not started |
-| Stage 15 | Bot-gateway scaffold implementation | pending | not started |
+| Stage 14 | Internal backend contract implementation | partial | ready for handler iteration |
+| Stage 15 | Bot-gateway scaffold implementation | partial | ready for provider and webhook wiring |
 
 ## Owner input required
 

@@ -1,0 +1,39 @@
+import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { loadConfig } from './config.js';
+import { log } from './logger.js';
+import { healthResponse } from './routes/health.js';
+import { handleTelegramWebhook } from './routes/telegramWebhook.js';
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export function buildServer() {
+  const config = loadConfig();
+  return createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    if (req.url === '/healthz' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(healthResponse());
+      return;
+    }
+    if (req.url === '/telegram/webhook' && req.method === 'POST') {
+      const body = await readBody(req);
+      const result = await handleTelegramWebhook({
+        secretHeader: String(req.headers['x-telegram-bot-api-secret-token'] ?? ''),
+        expectedSecret: config.telegramWebhookSecret,
+        body
+      });
+      res.writeHead(result.status, { 'content-type': 'application/json' });
+      res.end(result.body);
+      return;
+    }
+    res.writeHead(404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'not found' }));
+  }).on('listening', () => {
+    log('info', 'bot gateway listening', { port: config.port });
+  });
+}

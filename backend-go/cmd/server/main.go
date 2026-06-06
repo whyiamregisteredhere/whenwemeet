@@ -169,6 +169,7 @@ func main() {
 		LockIdempotencyTTL:         cfg.LockIdempotencyTTL,
 		FeedbackRepo:               feedbackRepo,
 		ReadinessChecker:           readinessChecker,
+		BotInternalAPIToken:        cfg.BotInternalAPIToken,
 	})
 
 	binding.EnableDecoderDisallowUnknownFields = true
