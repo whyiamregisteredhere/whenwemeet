@@ -3,7 +3,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { BotStateStore } from '../infra/botStateStore.js';
-import { ClaimStore } from '../infra/claimStore.js';
 import { WebhookDedupeStore } from '../infra/webhookDedupeStore.js';
 
 describe('stores', () => {
@@ -49,14 +48,6 @@ describe('stores', () => {
     });
     const loaded = await store.get('100:200', new Date('2026-06-06T00:05:00Z'));
     expect(loaded).toBeNull();
-  });
-
-  it('expires old claim records', async () => {
-    const file = join(dir, 'claims.json');
-    const store = new ClaimStore(file, 60 * 1000);
-    await store.put({ code: 'abc123', userId: 200, privateText: 'secret', createdAt: '2026-06-06T00:00:00Z' });
-    const found = await store.consume('abc123', 200, new Date('2026-06-06T00:05:00Z'));
-    expect(found).toBeNull();
   });
 
   it('dedupes webhook update ids during ttl window', async () => {

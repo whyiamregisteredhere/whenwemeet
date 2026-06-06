@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { healthResponse } from '../routes/health.js';
 import { handleTelegramWebhook } from '../routes/telegramWebhook.js';
 import { BotStateStore } from '../infra/botStateStore.js';
-import { ClaimStore } from '../infra/claimStore.js';
 import { EventContextStore } from '../infra/eventContextStore.js';
 import { WebhookDedupeStore } from '../infra/webhookDedupeStore.js';
 import { RequestRateLimiter } from '../guardrails/rateLimits.js';
@@ -66,7 +65,6 @@ describe('handleTelegramWebhook', () => {
   let dir: string;
   let stateStore: BotStateStore;
   let backend: FakeBackendClient;
-  let claimStore: ClaimStore;
   let eventContextStore: EventContextStore;
   let dedupeStore: WebhookDedupeStore;
   let rateLimiter: RequestRateLimiter;
@@ -77,7 +75,6 @@ describe('handleTelegramWebhook', () => {
     dir = await mkdtemp(join(tmpdir(), 'bot-gateway-'));
     stateStore = new BotStateStore(join(dir, 'state.json'), 24 * 60 * 60 * 1000);
     backend = new FakeBackendClient();
-    claimStore = new ClaimStore(join(dir, 'claims.json'), 60 * 60 * 1000);
     eventContextStore = new EventContextStore(join(dir, 'event-context.json'), 30 * 24 * 60 * 60 * 1000);
     dedupeStore = new WebhookDedupeStore(join(dir, 'dedupe.json'), 15 * 60 * 1000);
     rateLimiter = new RequestRateLimiter();
@@ -87,13 +84,13 @@ describe('handleTelegramWebhook', () => {
       telegramWebhookSecret: 'secret',
       telegramBotToken: '',
       opsToken: 'ops-secret',
+      claimSecret: 'claim-secret',
       disableCreate: false,
       disableProviderCalls: false,
       disableGroupUsage: false,
       backendBaseUrl: 'http://127.0.0.1:8080',
       backendToken: 'backend-secret',
       stateFilePath: join(dir, 'state.json'),
-      claimFilePath: join(dir, 'claims.json'),
       eventContextFilePath: join(dir, 'event-context.json'),
       webhookDedupeFilePath: join(dir, 'dedupe.json'),
       draftTtlHours: 24,
@@ -120,17 +117,17 @@ describe('handleTelegramWebhook', () => {
   });
 
   it('rejects wrong secret', async () => {
-    const result = await handleTelegramWebhook({ secretHeader: 'wrong', config, body: '{}', stateStore, claimStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend });
+    const result = await handleTelegramWebhook({ secretHeader: 'wrong', config, body: '{}', stateStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend });
     expect(result.status).toBe(401);
   });
 
   it('rate limits repeated user requests', async () => {
     const strictConfig = { ...config, userRequestsPerMinute: 1 };
     const first = await handleTelegramWebhook({
-      secretHeader: 'secret', config: strictConfig, body: JSON.stringify({ update_id: 123, message: { message_id: 1, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), stateStore, claimStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, sendPublic: async () => true
+      secretHeader: 'secret', config: strictConfig, body: JSON.stringify({ update_id: 123, message: { message_id: 1, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), stateStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, sendPublic: async () => true
     });
     const second = await handleTelegramWebhook({
-      secretHeader: 'secret', config: strictConfig, body: JSON.stringify({ update_id: 124, message: { message_id: 2, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), stateStore, claimStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, sendPublic: async () => true
+      secretHeader: 'secret', config: strictConfig, body: JSON.stringify({ update_id: 124, message: { message_id: 2, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), stateStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, sendPublic: async () => true
     });
     expect(first.status).toBe(202);
     expect(second.body).toContain('rate_limited');
@@ -142,7 +139,6 @@ describe('handleTelegramWebhook', () => {
       config,
       body: JSON.stringify({ update_id: 223, message: { message_id: 1, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -155,7 +151,6 @@ describe('handleTelegramWebhook', () => {
       config,
       body: JSON.stringify({ update_id: 223, message: { message_id: 1, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -172,7 +167,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -194,7 +188,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -216,7 +209,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -247,7 +239,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -285,7 +276,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -315,7 +305,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -348,7 +337,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -374,7 +362,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -390,26 +377,69 @@ describe('handleTelegramWebhook', () => {
     expect(captured).toContain('could not load that poll');
   });
 
-  it('stores claim when private delivery is unavailable', async () => {
+  it('returns a claim token when private delivery is unavailable', async () => {
+    let publicText = '';
     await handleTelegramWebhook({
       secretHeader: 'secret',
       config: { ...config, telegramBotToken: 'token' },
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
       extractionBudget,
       backendClient: backend,
-      sendPublic: async () => true,
+      sendPublic: async ({ text }) => {
+        publicText = text;
+        return true;
+      },
       sendPrivate: async () => false,
       body: JSON.stringify({ update_id: 2, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
-    const code = Object.keys(JSON.parse(await (await import('node:fs/promises')).readFile(join(dir, 'claims.json'), 'utf8')))[0];
-    expect(code).toMatch(/^[A-Za-z0-9_-]{8}$/);
-    const claim = await claimStore.consume(code, 200, new Date('2026-06-06T12:00:00Z'));
-    expect(claim?.privateText).toContain('Organizer link:');
+    expect(publicText).toContain('/claim ');
+    expect(publicText).toContain('I could not send the organizer link privately yet.');
+  });
+
+  it('returns organizer details when a valid encrypted claim token is redeemed by the same user', async () => {
+    let publicText = '';
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: { ...config, telegramBotToken: 'token' },
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        publicText = text;
+        return true;
+      },
+      sendPrivate: async () => false,
+      body: JSON.stringify({ update_id: 3, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    const claimToken = publicText.match(/\/claim\s+(\S+)/)?.[1] ?? '';
+    let claimReply = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        claimReply = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 4, message: { message_id: 2, text: `/claim ${claimToken}`, chat: { id: 100, type: 'private' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:05:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(claimReply).toContain('Organizer link:');
+    expect(claimReply).toContain('Participant link:');
   });
 
   it('returns explicit feedback for invalid claim codes', async () => {
@@ -418,7 +448,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -441,7 +470,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -462,7 +490,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config: { ...config, disableProviderCalls: true },
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -483,7 +510,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config: { ...config, disableCreate: true },
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -503,7 +529,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config: { ...config, disableGroupUsage: true },
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -525,11 +550,11 @@ describe('handleTelegramWebhook', () => {
     const provider = new FakeProvider({ timezone: 'America/Toronto', durationMinutes: 60, oneTimeDates: ['2026-06-09'], timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '21:00' });
     const strictConfig = { ...config, aiExtractionsPerHour: 1 };
     await handleTelegramWebhook({
-      secretHeader: 'secret', config: strictConfig, stateStore, claimStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, provider,
+      secretHeader: 'secret', config: strictConfig, stateStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, provider,
       body: JSON.stringify({ update_id: 31, message: { message_id: 1, text: '@whenwemeetbot create a vote for planning', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), now: new Date('2026-06-06T12:00:00Z')
     });
     const second = await handleTelegramWebhook({
-      secretHeader: 'secret', config: strictConfig, stateStore, claimStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, provider,
+      secretHeader: 'secret', config: strictConfig, stateStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, provider,
       body: JSON.stringify({ update_id: 32, message: { message_id: 2, text: '@whenwemeetbot another planning poll', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), now: new Date('2026-06-06T12:05:00Z')
     });
     expect(second.status).toBe(202);
@@ -541,7 +566,7 @@ describe('handleTelegramWebhook', () => {
     const provider = new FakeProvider({ timezone: 'America/Toronto' });
     const strictConfig = { ...config, aiProviderInputChars: 10 };
     await handleTelegramWebhook({
-      secretHeader: 'secret', config: strictConfig, stateStore, claimStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, provider,
+      secretHeader: 'secret', config: strictConfig, stateStore, eventContextStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, provider,
       body: JSON.stringify({ update_id: 50, message: { message_id: 1, text: '@whenwemeetbot create a vote for planning next week', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), now: new Date('2026-06-06T12:00:00Z')
     });
     expect(provider.calls).toBe(0);
@@ -553,7 +578,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config: strictConfig,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -566,7 +590,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config: strictConfig,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -585,7 +608,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -598,7 +620,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -611,7 +632,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -634,7 +654,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -654,7 +673,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -677,7 +695,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -700,7 +717,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -726,7 +742,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -745,7 +760,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -763,7 +777,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,
@@ -782,7 +795,6 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
-      claimStore,
       eventContextStore,
       dedupeStore,
       rateLimiter,

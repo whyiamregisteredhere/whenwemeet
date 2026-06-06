@@ -1,8 +1,7 @@
-import { randomBytes } from 'node:crypto';
 import type { BotConfig } from '../config.js';
 import type { BackendClientLike } from '../infra/backendClient.js';
 import type { BotStateStore } from '../infra/botStateStore.js';
-import type { ClaimStore } from '../infra/claimStore.js';
+import { decodeClaim, encodeClaim } from '../infra/claimCodec.js';
 import type { EventContextStore } from '../infra/eventContextStore.js';
 import type { WebhookDedupeStore } from '../infra/webhookDedupeStore.js';
 import { parseTelegramUpdate } from '../platforms/telegram/parseUpdate.js';
@@ -20,16 +19,11 @@ export type TelegramWebhookResult = {
   meta: Record<string, unknown>;
 };
 
-function createClaimCode(): string {
-  return randomBytes(6).toString('base64url').slice(0, 8);
-}
-
 export async function handleTelegramWebhook(input: {
   secretHeader: string;
   config: BotConfig;
   body: string;
   stateStore: BotStateStore;
-  claimStore: ClaimStore;
   eventContextStore: EventContextStore;
   dedupeStore: WebhookDedupeStore;
   rateLimiter: RequestRateLimiter;
@@ -73,15 +67,22 @@ export async function handleTelegramWebhook(input: {
   }
   const claimMatch = parsed.text.trim().match(/^\/claim\s+(\S+)$/i);
   if (claimMatch && parsed.userId) {
-    const record = await input.claimStore.consume(claimMatch[1], parsed.userId, now);
-    if (!record) {
+    const privateText = input.config.claimSecret
+      ? decodeClaim({
+          secret: input.config.claimSecret,
+          token: claimMatch[1],
+          userId: parsed.userId,
+          nowMs: now.getTime()
+        })
+      : null;
+    if (!privateText) {
       if (parsed.chatId) {
         await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: claimInvalidText(), replyToMessageId: parsed.messageId });
       }
       return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: false, private: false } }), meta: { outcome: 'claim_invalid' } };
     }
     if (parsed.chatId) {
-      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: claimSuccessText(record.privateText), replyToMessageId: parsed.messageId });
+      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: claimSuccessText(privateText), replyToMessageId: parsed.messageId });
     }
     return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: true, private: false } }), meta: { outcome: 'claim_success' } };
   }
@@ -118,23 +119,35 @@ export async function handleTelegramWebhook(input: {
     try {
       sentPrivate = await sendPrivate({ token: input.config.telegramBotToken, userId: parsed.userId, text: result.privateText });
       if (!sentPrivate && parsed.chatId && parsed.chatType !== 'private') {
-        const claimCode = createClaimCode();
-        await input.claimStore.put({ code: claimCode, userId: parsed.userId, privateText: result.privateText, createdAt: now.toISOString() });
+        const claimCode = input.config.claimSecret
+          ? encodeClaim({
+              secret: input.config.claimSecret,
+              userId: parsed.userId,
+              privateText: result.privateText,
+              expiresAtMs: now.getTime() + input.config.claimTtlMinutes * 60 * 1000
+            })
+          : '';
         await sendPublic({
           token: input.config.telegramBotToken,
           chatId: parsed.chatId,
-          text: `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}`,
+          text: claimCode ? `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}` : dmDeliveryDeferredText(),
           replyToMessageId: parsed.messageId
         });
       }
     } catch {
       if (parsed.chatId && parsed.chatType !== 'private') {
-        const claimCode = createClaimCode();
-        await input.claimStore.put({ code: claimCode, userId: parsed.userId, privateText: result.privateText, createdAt: now.toISOString() });
+        const claimCode = input.config.claimSecret
+          ? encodeClaim({
+              secret: input.config.claimSecret,
+              userId: parsed.userId,
+              privateText: result.privateText,
+              expiresAtMs: now.getTime() + input.config.claimTtlMinutes * 60 * 1000
+            })
+          : '';
         await sendPublic({
           token: input.config.telegramBotToken,
           chatId: parsed.chatId,
-          text: `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}`,
+          text: claimCode ? `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}` : dmDeliveryDeferredText(),
           replyToMessageId: parsed.messageId
         });
       }

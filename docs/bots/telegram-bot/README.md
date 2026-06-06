@@ -131,6 +131,7 @@ Phase 2 should add:
 | Stage 38 | Authenticated Telegram status-preview post path | partial | bot can post a fresh status preview back into the stored chat context through a narrow ops-only endpoint |
 | Stage 39 | Smoke coverage for Telegram ops surface | partial | smoke_bot_gateway now asserts the ops-only preview endpoint stays unauthorized by default |
 | Stage 40 | Operator script for Telegram status preview posting | partial | reproducible wrapper added for posting status or top-times previews through the ops endpoint |
+| Stage 41 | Encrypted stateless Telegram claim recovery | partial | organizer-link recovery no longer depends on local claim files and survives restarts without exposing raw organizer data in group-visible tokens |
 
 ## Owner input required
 

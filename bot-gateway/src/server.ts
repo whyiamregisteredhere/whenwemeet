@@ -7,7 +7,6 @@ import { postStatusPreview } from './routes/postStatusPreview.js';
 import { handleTelegramWebhook } from './routes/telegramWebhook.js';
 import { BotStateStore } from './infra/botStateStore.js';
 import { BackendClient } from './infra/backendClient.js';
-import { ClaimStore } from './infra/claimStore.js';
 import { EventContextStore } from './infra/eventContextStore.js';
 import { buildIntentProvider } from './providers/factory.js';
 import { WebhookDedupeStore } from './infra/webhookDedupeStore.js';
@@ -26,7 +25,6 @@ async function readBody(req: IncomingMessage): Promise<string> {
 export function buildServer() {
   const config = loadConfig();
   const stateStore = new BotStateStore(config.stateFilePath, config.draftTtlHours * 60 * 60 * 1000);
-  const claimStore = new ClaimStore(config.claimFilePath, config.claimTtlMinutes * 60 * 1000);
   const eventContextStore = new EventContextStore(config.eventContextFilePath, config.eventContextTtlDays * 24 * 60 * 60 * 1000);
   const dedupeStore = new WebhookDedupeStore(config.webhookDedupeFilePath, config.dedupeTtlMinutes * 60 * 1000);
   const rateLimiter = new RequestRateLimiter();
@@ -74,7 +72,6 @@ export function buildServer() {
           config,
           body,
           stateStore,
-          claimStore,
           eventContextStore,
           dedupeStore,
           rateLimiter,
