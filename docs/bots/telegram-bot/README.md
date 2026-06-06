@@ -95,6 +95,16 @@ Phase 2 should add:
 - [Stage 9 - Internal Backend API Contract](./stage-09-internal-api-contract.md)
 - [Stage 10 - Bot Gateway Scaffold](./stage-10-bot-gateway-scaffold.md)
 - [Stage 11 - Plan Audit](./stage-11-plan-audit.md)
+- [Stage 12 - Telegram Copy and State Inventory](./stage-12-telegram-copy-and-states.md)
+
+## Implementation progress
+
+| Stage | Purpose | Status | Readiness |
+|---|---|---|---|
+| Stage 12 | Telegram copy and state inventory | complete | ready for implementation |
+| Stage 13 | Phrase-to-meaning mapping catalog | pending | not started |
+| Stage 14 | Internal backend contract implementation | pending | not started |
+| Stage 15 | Bot-gateway scaffold implementation | pending | not started |
 
 ## Owner input required
 
