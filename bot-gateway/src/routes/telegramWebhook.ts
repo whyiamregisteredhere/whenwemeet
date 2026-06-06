@@ -6,9 +6,11 @@ import type { WebhookDedupeStore } from '../infra/webhookDedupeStore.js';
 import { parseTelegramUpdate } from '../platforms/telegram/parseUpdate.js';
 import { sendTelegramDm } from '../platforms/telegram/sendDm.js';
 import { sendTelegramMessage } from '../platforms/telegram/sendMessage.js';
-import { claimSuccessText, dmDeliveryDeferredText } from '../platforms/telegram/formatters.js';
+import { claimSuccessText, dmDeliveryDeferredText, rateLimitedText } from '../platforms/telegram/formatters.js';
 import { runConversation } from '../domain/conversationEngine.js';
 import type { IntentProvider } from '../providers/types.js';
+import type { RequestRateLimiter } from '../guardrails/rateLimits.js';
+import type { ExtractionBudgetStore } from '../guardrails/tokenBudget.js';
 
 export type TelegramWebhookResult = {
   status: number;
@@ -22,6 +24,8 @@ export async function handleTelegramWebhook(input: {
   stateStore: BotStateStore;
   claimStore: ClaimStore;
   dedupeStore: WebhookDedupeStore;
+  rateLimiter: RequestRateLimiter;
+  extractionBudget: ExtractionBudgetStore;
   backendClient: BackendClientLike;
   now?: Date;
   provider?: IntentProvider | null;
@@ -34,15 +38,28 @@ export async function handleTelegramWebhook(input: {
   const parsed = parseTelegramUpdate(JSON.parse(input.body || '{}'));
   const sendPublic = input.sendPublic ?? sendTelegramMessage;
   const sendPrivate = input.sendPrivate ?? sendTelegramDm;
+  const now = input.now ?? new Date();
+  if (parsed.chatId && !input.rateLimiter.allow(`chat:${parsed.chatId}`, input.config.chatRequestsPerMinute, 60 * 1000, now)) {
+    if (parsed.chatId) {
+      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: rateLimitedText(), replyToMessageId: parsed.messageId });
+    }
+    return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'chat' }) };
+  }
+  if (parsed.userId && !input.rateLimiter.allow(`user:${parsed.userId}`, input.config.userRequestsPerMinute, 60 * 1000, now)) {
+    if (parsed.chatId) {
+      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: rateLimitedText(), replyToMessageId: parsed.messageId });
+    }
+    return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'user' }) };
+  }
   if (parsed.updateId !== undefined) {
-    const duplicate = await input.dedupeStore.seen(String(parsed.updateId), input.now);
+    const duplicate = await input.dedupeStore.seen(String(parsed.updateId), now);
     if (duplicate) {
       return { status: 202, body: JSON.stringify({ status: 'accepted', duplicate: true }) };
     }
   }
   const claimMatch = parsed.text.trim().match(/^\/claim\s+(\S+)$/i);
   if (claimMatch && parsed.userId) {
-    const record = await input.claimStore.consume(claimMatch[1], parsed.userId, input.now);
+    const record = await input.claimStore.consume(claimMatch[1], parsed.userId, now);
     if (!record) {
       return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: false, private: false } }) };
     }
@@ -51,13 +68,17 @@ export async function handleTelegramWebhook(input: {
     }
     return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: true, private: false } }) };
   }
+  let provider = input.provider;
+  if (provider && parsed.userId && !input.extractionBudget.allow(`user:${parsed.userId}`, input.config.aiExtractionsPerHour, 60 * 60 * 1000, now)) {
+    provider = null;
+  }
   const result = await runConversation({
     update: parsed,
     stateStore: input.stateStore,
     backendClient: input.backendClient,
-    provider: input.provider,
+    provider,
     clarificationCap: input.config.clarificationCap,
-    now: input.now
+    now
   });
 
   let sentPublic = false;
@@ -75,7 +96,7 @@ export async function handleTelegramWebhook(input: {
       sentPrivate = await sendPrivate({ token: input.config.telegramBotToken, userId: parsed.userId, text: result.privateText });
       if (!sentPrivate && parsed.chatId && parsed.chatType !== 'private') {
         const claimCode = Math.random().toString(36).slice(2, 10);
-        await input.claimStore.put({ code: claimCode, userId: parsed.userId, privateText: result.privateText, createdAt: (input.now ?? new Date()).toISOString() });
+        await input.claimStore.put({ code: claimCode, userId: parsed.userId, privateText: result.privateText, createdAt: now.toISOString() });
         await sendPublic({
           token: input.config.telegramBotToken,
           chatId: parsed.chatId,
@@ -86,7 +107,7 @@ export async function handleTelegramWebhook(input: {
     } catch {
       if (parsed.chatId && parsed.chatType !== 'private') {
         const claimCode = Math.random().toString(36).slice(2, 10);
-        await input.claimStore.put({ code: claimCode, userId: parsed.userId, privateText: result.privateText, createdAt: (input.now ?? new Date()).toISOString() });
+        await input.claimStore.put({ code: claimCode, userId: parsed.userId, privateText: result.privateText, createdAt: now.toISOString() });
         await sendPublic({
           token: input.config.telegramBotToken,
           chatId: parsed.chatId,

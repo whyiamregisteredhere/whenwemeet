@@ -11,6 +11,9 @@ export type BotConfig = {
   claimTtlMinutes: number;
   dedupeTtlMinutes: number;
   clarificationCap: number;
+  userRequestsPerMinute: number;
+  chatRequestsPerMinute: number;
+  aiExtractionsPerHour: number;
   aiProvider: 'openai' | 'openrouter' | 'disabled';
   aiModel: string;
   openAIKey: string;
@@ -33,6 +36,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     claimTtlMinutes: Number(env.BOT_CLAIM_TTL_MINUTES ?? '60'),
     dedupeTtlMinutes: Number(env.BOT_DEDUPE_TTL_MINUTES ?? '15'),
     clarificationCap: Number(env.BOT_CLARIFICATION_CAP ?? '5'),
+    userRequestsPerMinute: Number(env.BOT_USER_REQUESTS_PER_MINUTE ?? '12'),
+    chatRequestsPerMinute: Number(env.BOT_CHAT_REQUESTS_PER_MINUTE ?? '30'),
+    aiExtractionsPerHour: Number(env.BOT_AI_EXTRACTIONS_PER_HOUR ?? '20'),
     aiProvider: ((env.BOT_AI_PROVIDER ?? 'disabled').trim() as BotConfig['aiProvider']),
     aiModel: (env.BOT_AI_MODEL ?? 'gpt-4.1-mini').trim(),
     openAIKey: (env.OPENAI_API_KEY ?? '').trim(),

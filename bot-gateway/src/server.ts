@@ -8,6 +8,8 @@ import { BackendClient } from './infra/backendClient.js';
 import { ClaimStore } from './infra/claimStore.js';
 import { buildIntentProvider } from './providers/factory.js';
 import { WebhookDedupeStore } from './infra/webhookDedupeStore.js';
+import { RequestRateLimiter } from './guardrails/rateLimits.js';
+import { ExtractionBudgetStore } from './guardrails/tokenBudget.js';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -22,6 +24,8 @@ export function buildServer() {
   const stateStore = new BotStateStore(config.stateFilePath, config.draftTtlHours * 60 * 60 * 1000);
   const claimStore = new ClaimStore(config.claimFilePath, config.claimTtlMinutes * 60 * 1000);
   const dedupeStore = new WebhookDedupeStore(config.webhookDedupeFilePath, config.dedupeTtlMinutes * 60 * 1000);
+  const rateLimiter = new RequestRateLimiter();
+  const extractionBudget = new ExtractionBudgetStore();
   const backendClient = new BackendClient(config);
   const provider = buildIntentProvider(config);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -39,6 +43,8 @@ export function buildServer() {
         stateStore,
         claimStore,
         dedupeStore,
+        rateLimiter,
+        extractionBudget,
         backendClient,
         provider
       });
