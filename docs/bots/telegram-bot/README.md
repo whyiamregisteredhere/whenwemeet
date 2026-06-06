@@ -133,6 +133,7 @@ Phase 2 should add:
 | Stage 40 | Operator script for Telegram status preview posting | partial | reproducible wrapper added for posting status or top-times previews through the ops endpoint |
 | Stage 41 | Encrypted stateless Telegram claim recovery | partial | organizer-link recovery no longer depends on local claim files and survives restarts without exposing raw organizer data in group-visible tokens |
 | Stage 42 | Readiness diagnostics for recovery and ops | partial | /readyz now exposes whether encrypted claim recovery and the ops token are actually configured |
+| Stage 43 | Bot env validation and deploy parity | partial | start and deploy tooling now enforce BOT_CLAIM_SECRET and BOT_OPS_TOKEN and no longer reference the removed claim file path |
 
 ## Owner input required
 

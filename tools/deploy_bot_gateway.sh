@@ -130,6 +130,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 
 reject_placeholder_secrets "$ENV_FILE"
+"$ROOT_DIR/tools/validate_bot_env.sh" --env-file "$ENV_FILE"
 
 DEPLOY_HOST="$DEPLOY_HOST_OVERRIDE"
 if [[ -z "$DEPLOY_HOST" ]]; then
@@ -191,7 +192,6 @@ Type=simple
 WorkingDirectory=$APP_ROOT/current
 EnvironmentFile=$APP_ROOT/shared/.env.bot
 Environment=BOT_STATE_FILE_PATH=$APP_ROOT/shared/data/bot-state.json
-Environment=BOT_CLAIM_FILE_PATH=$APP_ROOT/shared/data/bot-claims.json
 Environment=BOT_WEBHOOK_DEDUPE_FILE_PATH=$APP_ROOT/shared/data/bot-dedupe.json
 ExecStart=/usr/bin/env node dist/index.js
 Restart=always
