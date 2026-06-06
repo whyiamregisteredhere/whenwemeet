@@ -127,6 +127,7 @@ Phase 2 should add:
 | Stage 34 | Env-gated live provider smoke | partial | dedicated smoke script for real provider extraction added |
 | Stage 35 | Config-backed provider input ceiling | partial | aiProviderInputChars now actually controls extraction eligibility |
 | Stage 36 | Local chat event context registry | partial | bot can resolve the latest chat poll without an explicit slug and reuse the context later for proactive updates |
+| Stage 37 | Thread-aware Telegram event context | partial | latest-poll lookup now scopes correctly inside Telegram topics instead of only at whole-chat level |
 
 ## Owner input required
 

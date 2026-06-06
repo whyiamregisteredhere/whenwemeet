@@ -1,6 +1,7 @@
 export type TelegramParsedUpdate = {
   updateId?: number;
   chatId?: number;
+  threadId?: string;
   userId?: number;
   messageId?: number;
   chatType: 'private' | 'group' | 'supergroup' | 'channel' | 'unknown';
@@ -19,6 +20,9 @@ export function parseTelegramUpdate(input: unknown): TelegramParsedUpdate {
   return {
     updateId: root && typeof root.update_id === 'number' ? root.update_id as number : undefined,
     chatId: chat && typeof chat === 'object' && typeof (chat as Record<string, unknown>).id === 'number' ? (chat as Record<string, unknown>).id as number : undefined,
+    threadId: message && typeof message === 'object' && typeof (message as Record<string, unknown>).message_thread_id === 'number'
+      ? String((message as Record<string, unknown>).message_thread_id as number)
+      : undefined,
     userId: from && typeof from === 'object' && typeof (from as Record<string, unknown>).id === 'number' ? (from as Record<string, unknown>).id as number : undefined,
     messageId: message && typeof message === 'object' && typeof (message as Record<string, unknown>).message_id === 'number' ? (message as Record<string, unknown>).message_id as number : undefined,
     chatType,

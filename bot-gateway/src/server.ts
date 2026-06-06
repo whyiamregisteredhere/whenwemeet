@@ -64,7 +64,7 @@ export function buildServer() {
         try {
           return parseTelegramUpdate(JSON.parse(body || '{}'));
         } catch {
-          return { updateId: undefined, chatId: undefined, userId: undefined, messageId: undefined, chatType: 'unknown' as const, text: '', replyText: undefined };
+          return { updateId: undefined, chatId: undefined, threadId: undefined, userId: undefined, messageId: undefined, chatType: 'unknown' as const, text: '', replyText: undefined };
         }
       })();
       try {

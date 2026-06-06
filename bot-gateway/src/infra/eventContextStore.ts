@@ -14,14 +14,14 @@ export type EventContextRecord = {
 
 type EventContextFile = {
   bySlug: Record<string, EventContextRecord>;
-  latestSlugByChat: Record<string, string>;
+  latestSlugByScope: Record<string, string>;
 };
 
 export class EventContextStore {
   constructor(private readonly filePath: string, private readonly ttlMs: number) {}
 
   private emptyState(): EventContextFile {
-    return { bySlug: {}, latestSlugByChat: {} };
+    return { bySlug: {}, latestSlugByScope: {} };
   }
 
   private async loadAll(): Promise<EventContextFile> {
@@ -30,7 +30,7 @@ export class EventContextStore {
       const parsed = JSON.parse(raw) as Partial<EventContextFile>;
       return {
         bySlug: parsed.bySlug ?? {},
-        latestSlugByChat: parsed.latestSlugByChat ?? {}
+        latestSlugByScope: parsed.latestSlugByScope ?? {}
       };
     } catch (error) {
       const err = error as NodeJS.ErrnoException;
@@ -44,6 +44,10 @@ export class EventContextStore {
     await writeFile(this.filePath, JSON.stringify(state, null, 2));
   }
 
+  private scopeKey(chatId: number, threadId?: string): string {
+    return threadId ? `${chatId}:${threadId}` : String(chatId);
+  }
+
   private prune(state: EventContextFile, now: number): EventContextFile {
     const next = this.emptyState();
     for (const [slug, record] of Object.entries(state.bySlug)) {
@@ -52,9 +56,9 @@ export class EventContextStore {
         next.bySlug[slug] = record;
       }
     }
-    for (const [chatId, slug] of Object.entries(state.latestSlugByChat)) {
+    for (const [scopeKey, slug] of Object.entries(state.latestSlugByScope)) {
       if (next.bySlug[slug]) {
-        next.latestSlugByChat[chatId] = slug;
+        next.latestSlugByScope[scopeKey] = slug;
       }
     }
     return next;
@@ -66,13 +70,13 @@ export class EventContextStore {
       ...record,
       updatedAt: now.toISOString()
     };
-    all.latestSlugByChat[String(record.chatId)] = record.slug;
+    all.latestSlugByScope[this.scopeKey(record.chatId, record.threadId)] = record.slug;
     await this.saveAll(all);
   }
 
-  async getLatestForChat(chatId: number, now: Date = new Date()): Promise<EventContextRecord | null> {
+  async getLatestForChat(chatId: number, threadId?: string, now: Date = new Date()): Promise<EventContextRecord | null> {
     const all = this.prune(await this.loadAll(), now.getTime());
-    const slug = all.latestSlugByChat[String(chatId)];
+    const slug = all.latestSlugByScope[this.scopeKey(chatId, threadId)] ?? all.latestSlugByScope[String(chatId)];
     const record = slug ? (all.bySlug[slug] ?? null) : null;
     await this.saveAll(all);
     return record;

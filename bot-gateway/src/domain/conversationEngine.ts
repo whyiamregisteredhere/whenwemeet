@@ -29,7 +29,7 @@ export async function runConversation(input: {
   }
   const key = keyForConversation(update.chatId, update.userId);
   const existingState = await stateStore.get(key, input.now);
-  const latestEventContext = await eventContextStore.getLatestForChat(update.chatId, input.now);
+  const latestEventContext = await eventContextStore.getLatestForChat(update.chatId, update.threadId, input.now);
   const decision = await decideBotAction({
     text: update.text,
     replyText: update.replyText,
@@ -99,13 +99,14 @@ export async function runConversation(input: {
       const created = await backendClient.createEvent(decision.action.draft);
       await stateStore.delete(key);
       try {
-        await backendClient.registerChatContext({ slug: created.slug, chatId: update.chatId });
+        await backendClient.registerChatContext({ slug: created.slug, chatId: update.chatId, threadId: update.threadId });
       } catch {
         // Best-effort only. Chat context registration must not block poll creation.
       }
       await eventContextStore.put({
         slug: created.slug,
         chatId: update.chatId,
+        threadId: update.threadId,
         createdByUserId: update.userId,
         participantUrl: created.participantUrl,
         title: decision.action.draft.title,
