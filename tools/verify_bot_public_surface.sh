@@ -38,6 +38,8 @@ PUBLIC_URL="${PUBLIC_URL%/}"
 
 HEALTH_URL="${PUBLIC_URL}/healthz"
 READY_URL="${PUBLIC_URL}/readyz"
+WEBHOOK_URL="${PUBLIC_URL}/telegram/webhook"
+OPS_STATUS_URL="${PUBLIC_URL}/ops/telegram/events/demo/status-preview"
 
 HEALTH_BODY="$(curl -fsS "$HEALTH_URL")"
 READY_BODY="$(curl -fsS "$READY_URL")"
@@ -64,6 +66,20 @@ echo "$READY_BODY" | grep -q '"claim_recovery_ready"' || {
   exit 1
 }
 
+WEBHOOK_STATUS="$(curl -s -o /tmp/bot_public_webhook_verify.out -w "%{http_code}" -X POST "$WEBHOOK_URL" -H 'Content-Type: application/json' -d '{}')"
+if [[ "$WEBHOOK_STATUS" != "401" ]]; then
+  echo "public webhook did not reject unauthorized request with 401; got $WEBHOOK_STATUS"
+  cat /tmp/bot_public_webhook_verify.out
+  exit 1
+fi
+
+OPS_STATUS="$(curl -s -o /tmp/bot_public_ops_verify.out -w "%{http_code}" -X POST "$OPS_STATUS_URL")"
+if [[ "$OPS_STATUS" != "401" ]]; then
+  echo "public ops endpoint did not reject unauthorized request with 401; got $OPS_STATUS"
+  cat /tmp/bot_public_ops_verify.out
+  exit 1
+fi
+
 python3 - <<'PY' "$PUBLIC_URL" "$READY_BODY"
 import json, sys
 public_url = sys.argv[1]
@@ -74,6 +90,8 @@ print(json.dumps({
     "ready_status": body.get("status"),
     "config_issues": body.get("config_issues", []),
     "ops_ready": body.get("ops_ready"),
-    "claim_recovery_ready": body.get("claim_recovery_ready")
+    "claim_recovery_ready": body.get("claim_recovery_ready"),
+    "public_webhook_auth": "401",
+    "public_ops_auth": "401"
 }))
 PY

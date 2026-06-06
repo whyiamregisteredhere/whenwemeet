@@ -89,6 +89,8 @@ Expected:
 - `config_issues` is empty
 - `ops_ready` is `true`
 - `claim_recovery_ready` is `true`
+- public `/telegram/webhook` rejects unauthorized requests with `401`
+- public `/ops/telegram/events/.../status-preview` rejects unauthorized requests with `401`
 
 ### 5. Register webhook and commands
 
