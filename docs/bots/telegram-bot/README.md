@@ -1,0 +1,119 @@
+# Telegram Bot Program for whenwemeet.io
+
+Last updated: 2026-06-06
+
+## Goal
+
+Add a Telegram bot that lets users create and track scheduling polls from chat without weakening the existing web product.
+
+The bot should:
+
+1. accept a natural-language request in Telegram
+2. ask only the minimum follow-up questions needed to create a valid event
+3. create the event using the existing backend contract
+4. send the organizer link privately to the requester when possible
+5. post the participant voting link in the chat
+6. optionally post status previews and final locked time back into Telegram
+
+## Product principles
+
+- Preserve the current web hot path. The bot is an acquisition and orchestration surface, not a replacement UI.
+- End-state target: the bot must be able to express the same create-time functionality the web UI supports.
+- Rollout should still be phased. Production-safe staged delivery matters more than feature parity on day one.
+- Favor structured clarification over free-form chat magic.
+- Treat token usage, prompt abuse, and write abuse as first-class threats.
+- Build one reusable bot core first, then thin platform adapters.
+
+## Why Telegram first
+
+Telegram is the best first platform because it has:
+
+- simple bot setup
+- clean DM and group-chat patterns
+- low platform overhead compared with Slack
+- fewer installation and permission headaches than Slack
+- enough primitives for buttons, deep links, and follow-up questions
+
+Discord should reuse the same core later. Slack should come last.
+
+## Scope target
+
+Final target scope:
+
+- one-time events
+- recurring events
+- timezone selection
+- duration selection
+- any-time mode
+- specific-times mode
+- advanced create settings that exist in the web UI
+  - passcode
+  - contact requirement
+  - note/comment requirement
+  - custom slug if retained in web UI
+  - expiration if exposed in web UI
+  - anonymous mode and related create controls
+
+## Recommended phased delivery
+
+Phase 1 should support:
+
+- one-time polls only
+- explicit timezone required
+- explicit duration required
+- date range or explicit dates
+- any-time or simple specific-times selection
+- organizer link delivery
+- participant link delivery
+- status summary preview
+
+Phase 1 should not try to support:
+
+- full in-chat voting
+- reminders
+- editing every event property from chat
+- natural-language finalization actions
+
+Phase 2 should add:
+
+- recurring event creation
+- weekday-based recurring clarification
+- full create-surface advanced-setting parity
+- stronger status summaries for advanced event types
+
+## Program map
+
+- [Stage 0 - Product Contract and Non-Goals](./stage-00-product-contract.md)
+- [Stage 1 - Architecture and Data Model](./stage-01-architecture.md)
+- [Stage 2 - Guardrails and Threat Model](./stage-02-guardrails.md)
+- [Stage 3 - Telegram V1 Build Plan](./stage-03-telegram-v1.md)
+- [Stage 4 - Deployment and Operations](./stage-04-deployment-ops.md)
+- [Stage 5 - Rollout, Metrics, and Discord Reuse](./stage-05-rollout-and-discord.md)
+- [Stage 6 - Concrete Work Breakdown](./stage-06-work-breakdown.md)
+- [Stage 7 - Phase Execution Matrix](./stage-07-phase-execution-matrix.md)
+- [Stage 8 - Create Parity Matrix](./stage-08-create-parity-matrix.md)
+- [Stage 9 - Internal Backend API Contract](./stage-09-internal-api-contract.md)
+- [Stage 10 - Bot Gateway Scaffold](./stage-10-bot-gateway-scaffold.md)
+- [Stage 11 - Plan Audit](./stage-11-plan-audit.md)
+
+## Owner input required
+
+The plan is designed to need minimal owner input. The only truly required inputs before implementation are:
+
+1. Telegram bot token
+2. LLM provider keys for initial production use
+   - recommended first: OpenAI API key
+   - supported later through provider abstraction: OpenRouter or another OpenAI-compatible provider
+3. Production webhook public URL and secret values
+4. Decision on whether organizer links must always be delivered by DM or may fall back to the originating chat when the chat is private
+
+## Recommended implementation order
+
+1. Stage 0
+2. Stage 1
+3. Stage 2
+4. Stage 3
+5. Stage 4
+6. Stage 5
+
+Do not skip Stage 2. Guardrails are part of core functionality, not polish.
