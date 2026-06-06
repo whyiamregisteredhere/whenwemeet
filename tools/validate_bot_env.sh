@@ -4,9 +4,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BOT_ENV_FILE="${BOT_ENV_FILE:-${ENV_FILE:-$ROOT/deploy/.env.bot}}"
 
+require_public_url=0
+
 usage() {
   cat <<'EOF'
-Usage: ./tools/validate_bot_env.sh [--env-file PATH]
+Usage: ./tools/validate_bot_env.sh [--env-file PATH] [--require-public-url]
 
 Checks that the Telegram bot env file exists and contains the minimum
 required non-placeholder values for a safe runtime.
@@ -24,9 +26,23 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   exit 0
 fi
 
-if [[ "${1:-}" == "--env-file" ]]; then
-  BOT_ENV_FILE="${2:-}"
-fi
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env-file)
+      BOT_ENV_FILE="${2:-}"
+      shift 2
+      ;;
+    --require-public-url)
+      require_public_url=1
+      shift
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage
+      exit 2
+      ;;
+  esac
+done
 
 if [[ ! -f "$BOT_ENV_FILE" ]]; then
   echo "Bot env file not found: $BOT_ENV_FILE" >&2
@@ -61,6 +77,19 @@ for key in "${required_keys[@]}"; do
     fi
   done
 done
+
+if [[ "$require_public_url" -eq 1 ]]; then
+  public_url="$(read_env_value BOT_PUBLIC_BASE_URL "$BOT_ENV_FILE")"
+  public_url="${public_url#\"}" ; public_url="${public_url%\"}"
+  public_url="${public_url#\'}" ; public_url="${public_url%\'}"
+  if [[ -z "$public_url" ]]; then
+    echo "Missing required bot env key: BOT_PUBLIC_BASE_URL" >&2
+    errors=$((errors + 1))
+  elif [[ "$public_url" != https://* ]]; then
+    echo "BOT_PUBLIC_BASE_URL must use https" >&2
+    errors=$((errors + 1))
+  fi
+fi
 
 if [[ $errors -gt 0 ]]; then
   echo "Bot env validation failed with $errors error(s)." >&2

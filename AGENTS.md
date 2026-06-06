@@ -53,6 +53,8 @@ Bot-only:
 ./tools/validate_bot_env.sh --help
 ./tools/smoke_bot_gateway.sh
 ./tools/smoke_bot_provider.sh
+./tools/set_telegram_webhook.sh
+./tools/register_telegram_commands.sh
 ./tools/deploy_bot_gateway.sh --help
 ```
 

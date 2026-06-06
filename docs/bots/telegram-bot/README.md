@@ -135,6 +135,7 @@ Phase 2 should add:
 | Stage 42 | Readiness diagnostics for recovery and ops | partial | /readyz now exposes whether encrypted claim recovery and the ops token are actually configured |
 | Stage 43 | Bot env validation and deploy parity | partial | start and deploy tooling now enforce BOT_CLAIM_SECRET and BOT_OPS_TOKEN and no longer reference the removed claim file path |
 | Stage 44 | Runtime config validation in process | partial | /readyz now fails on missing critical bot config and startup logs surface misconfiguration even without the shell wrappers |
+| Stage 45 | Telegram operator script parity | partial | webhook and command registration now reuse bot env validation and the registered command copy matches the current bot behavior |
 
 ## Owner input required
 
