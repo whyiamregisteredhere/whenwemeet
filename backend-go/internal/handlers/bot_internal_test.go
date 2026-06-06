@@ -74,6 +74,97 @@ func TestBotInternalCreateEventReturnsLinks(t *testing.T) {
 	}
 }
 
+func TestBotInternalCreateEventRejectsInvalidJSON(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	req := httptest.NewRequest(http.MethodPost, "/internal/bot/v1/events/create", bytes.NewBufferString("{"))
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !bytes.Contains(resp.Body.Bytes(), []byte(`"code":"invalid_draft"`)) {
+		t.Fatalf("expected invalid_draft code: %s", resp.Body.String())
+	}
+}
+
+func TestBotInternalCreateEventRejectsInvalidTimezone(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	body := map[string]any{
+		"draft": map[string]any{
+			"title": "Bot poll",
+			"event_type": "one_time",
+			"event_timezone": "Mars/Olympus",
+			"slot_duration_minutes": 60,
+			"allow_if_needed": true,
+			"one_time_dates": []string{"2026-06-10"},
+			"any_time": true,
+			"daily_start_time": "18:00",
+			"daily_end_time": "21:00",
+		},
+	}
+	payload, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/internal/bot/v1/events/create", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !bytes.Contains(resp.Body.Bytes(), []byte(`"code":"invalid_timezone"`)) {
+		t.Fatalf("expected invalid_timezone code: %s", resp.Body.String())
+	}
+}
+
+func TestBotInternalCreateEventRejectsInvalidDuration(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	body := map[string]any{
+		"draft": map[string]any{
+			"title": "Bot poll",
+			"event_type": "one_time",
+			"event_timezone": "UTC",
+			"slot_duration_minutes": 5,
+			"allow_if_needed": true,
+			"one_time_dates": []string{"2026-06-10"},
+			"any_time": true,
+			"daily_start_time": "18:00",
+			"daily_end_time": "21:00",
+		},
+	}
+	payload, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/internal/bot/v1/events/create", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !bytes.Contains(resp.Body.Bytes(), []byte(`"code":"invalid_duration"`)) {
+		t.Fatalf("expected invalid_duration code: %s", resp.Body.String())
+	}
+}
+
 func TestBotInternalRegisterChatContextAccepted(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := newHandlersFakeRepo()
@@ -99,6 +190,27 @@ func TestBotInternalRegisterChatContextAccepted(t *testing.T) {
 	}
 	if !bytes.Contains(resp.Body.Bytes(), []byte(`"status":"accepted"`)) {
 		t.Fatalf("expected accepted response body: %s", resp.Body.String())
+	}
+}
+
+func TestBotInternalRegisterChatContextRejectsInvalidJSON(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	req := httptest.NewRequest(http.MethodPost, "/internal/bot/v1/events/demo/register-chat-context", bytes.NewBufferString("{"))
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !bytes.Contains(resp.Body.Bytes(), []byte(`"code":"invalid_chat_context"`)) {
+		t.Fatalf("expected invalid_chat_context code: %s", resp.Body.String())
 	}
 }
 
