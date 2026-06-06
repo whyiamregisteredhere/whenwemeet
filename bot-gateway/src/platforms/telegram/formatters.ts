@@ -90,3 +90,7 @@ export function dmDeliveryDeferredText(): string {
 export function claimSuccessText(privateText: string): string {
   return privateText;
 }
+
+export function claimInvalidText(): string {
+  return 'That claim code is invalid or expired.\nIf you still need the organizer link, create the poll again or ask the bot to resend it.';
+}

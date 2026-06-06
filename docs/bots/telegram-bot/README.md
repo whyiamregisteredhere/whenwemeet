@@ -112,6 +112,7 @@ Phase 2 should add:
 | Stage 19 | Remote bot runtime deploy | partial | isolated systemd deploy script wired for VM rollout |
 | Stage 20 | Weekly recurring poll support | partial | recurring weekday extraction and clarification wired |
 | Stage 21 | Event-to-chat context registration | partial | create path now registers Telegram chat context best-effort |
+| Stage 22 | Claim flow hardening | partial | secure claim code generation and invalid-claim feedback wired |
 
 ## Owner input required
 

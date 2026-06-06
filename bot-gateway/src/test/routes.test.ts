@@ -190,8 +190,32 @@ describe('handleTelegramWebhook', () => {
       body: JSON.stringify({ update_id: 2, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
-    const claim = await claimStore.consume(Object.keys(JSON.parse(await (await import('node:fs/promises')).readFile(join(dir, 'claims.json'), 'utf8')))[0], 200);
+    const code = Object.keys(JSON.parse(await (await import('node:fs/promises')).readFile(join(dir, 'claims.json'), 'utf8')))[0];
+    expect(code).toMatch(/^[A-Za-z0-9_-]{8}$/);
+    const claim = await claimStore.consume(code, 200);
     expect(claim?.privateText).toContain('Organizer link:');
+  });
+
+  it('returns explicit feedback for invalid claim codes', async () => {
+    let captured = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 38, message: { message_id: 1, text: '/claim BADCODE', chat: { id: 100, type: 'private' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('invalid or expired');
   });
 
   it('uses provider fallback when deterministic parsing is incomplete', async () => {
