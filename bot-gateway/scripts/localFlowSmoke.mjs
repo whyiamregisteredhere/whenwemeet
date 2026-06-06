@@ -91,7 +91,7 @@ async function main() {
     if (req.url === '/internal/bot/v1/events/create' && req.method === 'POST') {
       backendState.createCalls += 1;
       const parsed = JSON.parse(body || '{}');
-      assert(parsed?.draft?.event_timezone === 'America/Toronto', 'backend_create_missing_timezone');
+      assert(typeof parsed?.draft?.event_timezone === 'string' && parsed.draft.event_timezone.length > 0, 'backend_create_missing_timezone');
       const slug = `test-slug-${backendState.createCalls}`;
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({
@@ -409,6 +409,95 @@ async function main() {
       return true;
     }, 5_000, 'threaded_top');
 
+    const topicDraftA = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1008,
+        message: {
+          message_id: 2008,
+          message_thread_id: 30,
+          from: { id: 7300, is_bot: false, first_name: 'TopicDraftUser' },
+          chat: { id: -9200, type: 'supergroup', title: 'Draft Group' },
+          text: '/create next week evening 60 minutes'
+        }
+      })
+    });
+    assert(topicDraftA.status === 202, `topic_draft_a_status_${topicDraftA.status}`);
+
+    const topicDraftB = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1009,
+        message: {
+          message_id: 2009,
+          message_thread_id: 40,
+          from: { id: 7300, is_bot: false, first_name: 'TopicDraftUser' },
+          chat: { id: -9200, type: 'supergroup', title: 'Draft Group' },
+          text: '/create tomorrow afternoon 60 minutes'
+        }
+      })
+    });
+    assert(topicDraftB.status === 202, `topic_draft_b_status_${topicDraftB.status}`);
+
+    const topicDraftCompleteA = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1010,
+        message: {
+          message_id: 2010,
+          message_thread_id: 30,
+          from: { id: 7300, is_bot: false, first_name: 'TopicDraftUser' },
+          chat: { id: -9200, type: 'supergroup', title: 'Draft Group' },
+          text: 'America/Toronto'
+        }
+      })
+    });
+    assert(topicDraftCompleteA.status === 202, `topic_draft_complete_a_status_${topicDraftCompleteA.status}`);
+
+    const topicDraftCompleteB = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1011,
+        message: {
+          message_id: 2011,
+          message_thread_id: 40,
+          from: { id: 7300, is_bot: false, first_name: 'TopicDraftUser' },
+          chat: { id: -9200, type: 'supergroup', title: 'Draft Group' },
+          text: 'Europe/London'
+        }
+      })
+    });
+    assert(topicDraftCompleteB.status === 202, `topic_draft_complete_b_status_${topicDraftCompleteB.status}`);
+
+    await waitFor(async () => {
+      const createdA = telegramMessages.find((message) => Number(message.chat_id) === -9200 && Number(message.message_thread_id) === 30 && String(message.text).includes('Poll created.') && String(message.text).includes('Vote here:'));
+      const createdB = telegramMessages.find((message) => Number(message.chat_id) === -9200 && Number(message.message_thread_id) === 40 && String(message.text).includes('Poll created.') && String(message.text).includes('Vote here:'));
+      if (!createdA || !createdB) {
+        const relevant = telegramMessages
+          .filter((message) => Number(message.chat_id) === -9200)
+          .map((message) => ({ thread: message.message_thread_id, text: message.text }));
+        throw new Error(`topic_draft_create_missing:${JSON.stringify(relevant)}`);
+      }
+      return true;
+    }, 5_000, 'topic_draft_create');
+    assert(backendState.createCalls === 6, 'topic_draft_create_count_mismatch');
+
     console.log(JSON.stringify({
       ok: true,
       backend_create_calls: backendState.createCalls,
@@ -416,7 +505,8 @@ async function main() {
       telegram_messages: telegramMessages.length,
       claim_recovery_verified: true,
       thread_context_verified: true,
-      duplicate_delivery_verified: true
+      duplicate_delivery_verified: true,
+      topic_draft_isolation_verified: true
     }));
   } finally {
     bot.kill('SIGTERM');
