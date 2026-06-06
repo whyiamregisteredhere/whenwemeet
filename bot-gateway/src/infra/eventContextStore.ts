@@ -76,7 +76,9 @@ export class EventContextStore {
 
   async getLatestForChat(chatId: number, threadId?: string, now: Date = new Date()): Promise<EventContextRecord | null> {
     const all = this.prune(await this.loadAll(), now.getTime());
-    const slug = all.latestSlugByScope[this.scopeKey(chatId, threadId)] ?? all.latestSlugByScope[String(chatId)];
+    const slug = threadId
+      ? all.latestSlugByScope[this.scopeKey(chatId, threadId)]
+      : all.latestSlugByScope[String(chatId)];
     const record = slug ? (all.bySlug[slug] ?? null) : null;
     await this.saveAll(all);
     return record;

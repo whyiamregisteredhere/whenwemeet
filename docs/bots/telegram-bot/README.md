@@ -155,6 +155,7 @@ Phase 2 should add:
 | Stage 62 | Backend bot read-path coverage | partial | focused Go handler tests now cover `/status` and `/top-slots` against real created events, participant votes, and locked final time state |
 | Stage 63 | Backend bot missing-slug coverage | partial | focused Go handler tests now verify `/status` and `/top-slots` return clean 404 behavior for missing events |
 | Stage 64 | Backend bot error-contract coverage | partial | focused Go handler tests now verify stable bot-internal error codes for invalid create payloads and invalid chat-context payloads |
+| Stage 65 | Topic context no-root-fallback | partial | Telegram topic lookups now require topic-local context instead of silently inheriting a root-chat poll, preventing wrong-poll previews in unrelated topics |
 
 ## Owner input required
 

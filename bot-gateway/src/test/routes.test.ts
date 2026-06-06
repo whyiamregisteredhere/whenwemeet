@@ -343,6 +343,36 @@ describe('handleTelegramWebhook', () => {
     expect(captured).toContain('Current status for Demo');
   });
 
+  it('does not resolve /status from root chat context inside an unrelated topic', async () => {
+    await eventContextStore.put({
+      slug: 'demo',
+      chatId: 100,
+      createdByUserId: 200,
+      participantUrl: 'https://whenwemeet.io/e/demo',
+      title: 'Demo',
+      createdAt: '2026-06-06T12:00:00Z',
+      updatedAt: '2026-06-06T12:00:00Z'
+    }, new Date('2026-06-06T12:00:00Z'));
+    let captured = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 64, message: { message_id: 1, message_thread_id: 55, text: '/status', chat: { id: 100, type: 'supergroup' }, from: { id: 200 } } })
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('/status EVENT_SLUG');
+  });
+
   it('resolves /top slug from pasted poll URL', async () => {
     let captured = '';
     backend.status = async () => ({

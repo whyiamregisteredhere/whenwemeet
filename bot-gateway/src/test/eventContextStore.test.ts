@@ -75,4 +75,23 @@ describe('EventContextStore', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('does not fall back from a topic to the root chat context', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'event-context-'));
+    try {
+      const store = new EventContextStore(join(dir, 'contexts.json'), 24 * 60 * 60 * 1000);
+      await store.put({
+        slug: 'root-chat',
+        chatId: 100,
+        createdByUserId: 200,
+        participantUrl: 'https://whenwemeet.io/e/root-chat',
+        createdAt: '2026-06-06T12:00:00Z',
+        updatedAt: '2026-06-06T12:00:00Z'
+      }, new Date('2026-06-06T12:00:00Z'));
+      const found = await store.getLatestForChat(100, '55', new Date('2026-06-06T12:10:00Z'));
+      expect(found).toBeNull();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
