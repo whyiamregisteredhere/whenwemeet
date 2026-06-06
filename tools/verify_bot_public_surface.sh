@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_FILE="${BOT_ENV_FILE:-${ENV_FILE:-$ROOT/deploy/.env.bot}}"
+DRY_RUN=0
 
 usage() {
   cat <<'EOF'
@@ -19,9 +20,23 @@ if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   exit 0
 fi
 
-if [[ "${1:-}" == "--env-file" ]]; then
-  ENV_FILE="${2:-}"
-fi
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --env-file)
+      ENV_FILE="${2:-}"
+      shift 2
+      ;;
+    --dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage
+      exit 2
+      ;;
+  esac
+done
 
 "$ROOT/tools/validate_bot_env.sh" --env-file "$ENV_FILE" --require-public-url
 
@@ -40,6 +55,21 @@ HEALTH_URL="${PUBLIC_URL}/healthz"
 READY_URL="${PUBLIC_URL}/readyz"
 WEBHOOK_URL="${PUBLIC_URL}/telegram/webhook"
 OPS_STATUS_URL="${PUBLIC_URL}/ops/telegram/events/demo/status-preview"
+
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  python3 - <<'PY' "$PUBLIC_URL" "$HEALTH_URL" "$READY_URL" "$WEBHOOK_URL" "$OPS_STATUS_URL"
+import json, sys
+print(json.dumps({
+    "dry_run": True,
+    "public_url": sys.argv[1],
+    "health_url": sys.argv[2],
+    "ready_url": sys.argv[3],
+    "webhook_url": sys.argv[4],
+    "ops_status_url": sys.argv[5]
+}))
+PY
+  exit 0
+fi
 
 HEALTH_BODY="$(curl -fsS "$HEALTH_URL")"
 READY_BODY="$(curl -fsS "$READY_URL")"

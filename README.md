@@ -124,6 +124,7 @@ cd backend-python && python3 -m pytest -q
 ./tools/validate_bot_env.sh --help
 ./tools/verify_bot_public_surface.sh --help
 ./tools/bootstrap_telegram_bot.sh --help
+./tools/bootstrap_telegram_bot.sh --dry-run
 ./tools/bot_gateway_remote_status.sh --help
 ./tools/rollback_bot_gateway.sh --help
 ./tools/smoke_bot_gateway.sh
