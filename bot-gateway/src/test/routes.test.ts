@@ -6,10 +6,10 @@ import { healthResponse } from '../routes/health.js';
 import { handleTelegramWebhook } from '../routes/telegramWebhook.js';
 import { BotStateStore } from '../infra/botStateStore.js';
 import { ClaimStore } from '../infra/claimStore.js';
+import { WebhookDedupeStore } from '../infra/webhookDedupeStore.js';
 import type { BotConfig } from '../config.js';
 import type { BotDraft } from '../domain/types.js';
 import type { IntentProvider } from '../providers/types.js';
-
 
 class FakeProvider implements IntentProvider {
   constructor(private readonly patch: Partial<BotDraft>) {}
@@ -57,13 +57,15 @@ describe('handleTelegramWebhook', () => {
   let stateStore: BotStateStore;
   let backend: FakeBackendClient;
   let claimStore: ClaimStore;
+  let dedupeStore: WebhookDedupeStore;
   let config: BotConfig;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'bot-gateway-'));
-    stateStore = new BotStateStore(join(dir, 'state.json'));
+    stateStore = new BotStateStore(join(dir, 'state.json'), 24 * 60 * 60 * 1000);
     backend = new FakeBackendClient();
-    claimStore = new ClaimStore(join(dir, 'claims.json'));
+    claimStore = new ClaimStore(join(dir, 'claims.json'), 60 * 60 * 1000);
+    dedupeStore = new WebhookDedupeStore(join(dir, 'dedupe.json'), 15 * 60 * 1000);
     config = {
       port: 8090,
       telegramWebhookSecret: 'secret',
@@ -72,6 +74,11 @@ describe('handleTelegramWebhook', () => {
       backendToken: 'backend-secret',
       stateFilePath: join(dir, 'state.json'),
       claimFilePath: join(dir, 'claims.json'),
+      webhookDedupeFilePath: join(dir, 'dedupe.json'),
+      draftTtlHours: 24,
+      claimTtlMinutes: 60,
+      dedupeTtlMinutes: 15,
+      clarificationCap: 5,
       aiProvider: 'disabled',
       aiModel: 'gpt-4.1-mini',
       openAIKey: '',
@@ -86,8 +93,33 @@ describe('handleTelegramWebhook', () => {
   });
 
   it('rejects wrong secret', async () => {
-    const result = await handleTelegramWebhook({ secretHeader: 'wrong', config, body: '{}', stateStore, claimStore, backendClient: backend });
+    const result = await handleTelegramWebhook({ secretHeader: 'wrong', config, body: '{}', stateStore, claimStore, dedupeStore, backendClient: backend });
     expect(result.status).toBe(401);
+  });
+
+  it('dedupes repeated update id', async () => {
+    const first = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      body: JSON.stringify({ update_id: 123, message: { message_id: 1, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      stateStore,
+      claimStore,
+      dedupeStore,
+      backendClient: backend,
+      sendPublic: async () => true
+    });
+    const second = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      body: JSON.stringify({ update_id: 123, message: { message_id: 1, text: '@whenwemeetbot help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      stateStore,
+      claimStore,
+      dedupeStore,
+      backendClient: backend,
+      sendPublic: async () => true
+    });
+    expect(first.status).toBe(202);
+    expect(second.body).toContain('duplicate');
   });
 
   it('asks for timezone first when missing', async () => {
@@ -96,8 +128,9 @@ describe('handleTelegramWebhook', () => {
       config,
       stateStore,
       claimStore,
+      dedupeStore,
       backendClient: backend,
-      body: JSON.stringify({ message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      body: JSON.stringify({ update_id: 1, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
     expect(result.status).toBe(202);
@@ -113,10 +146,11 @@ describe('handleTelegramWebhook', () => {
       config: { ...config, telegramBotToken: 'token' },
       stateStore,
       claimStore,
+      dedupeStore,
       backendClient: backend,
       sendPublic: async () => true,
       sendPrivate: async () => false,
-      body: JSON.stringify({ message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      body: JSON.stringify({ update_id: 2, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
     const claim = await claimStore.consume(Object.keys(JSON.parse(await (await import('node:fs/promises')).readFile(join(dir, 'claims.json'), 'utf8')))[0], 200);
@@ -130,14 +164,42 @@ describe('handleTelegramWebhook', () => {
       config,
       stateStore,
       claimStore,
+      dedupeStore,
       backendClient: backend,
       provider,
-      body: JSON.stringify({ message: { message_id: 1, text: '@whenwemeetbot create a vote for planning', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      body: JSON.stringify({ update_id: 3, message: { message_id: 1, text: '@whenwemeetbot create a vote for planning', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
     expect(result.status).toBe(202);
     expect(backend.createdDrafts).toHaveLength(1);
     expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
+  });
+
+  it('stops after clarification cap', async () => {
+    const strictConfig = { ...config, clarificationCap: 1 };
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 4, message: { message_id: 1, text: '@whenwemeetbot create a vote next week', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    const second = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 5, message: { message_id: 2, text: 'still not enough', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:01:00Z')
+    });
+    expect(second.body).toContain('accepted');
+    const saved = await stateStore.get('100:200');
+    expect(saved).toBeNull();
   });
 
   it('progresses draft and creates when required fields are complete', async () => {
@@ -146,8 +208,9 @@ describe('handleTelegramWebhook', () => {
       config,
       stateStore,
       claimStore,
+      dedupeStore,
       backendClient: backend,
-      body: JSON.stringify({ message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      body: JSON.stringify({ update_id: 6, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
     await handleTelegramWebhook({
@@ -155,8 +218,9 @@ describe('handleTelegramWebhook', () => {
       config,
       stateStore,
       claimStore,
+      dedupeStore,
       backendClient: backend,
-      body: JSON.stringify({ message: { message_id: 2, text: 'America/Toronto', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      body: JSON.stringify({ update_id: 7, message: { message_id: 2, text: 'America/Toronto', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
     const finalResult = await handleTelegramWebhook({
@@ -164,8 +228,9 @@ describe('handleTelegramWebhook', () => {
       config,
       stateStore,
       claimStore,
+      dedupeStore,
       backendClient: backend,
-      body: JSON.stringify({ message: { message_id: 3, text: '60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      body: JSON.stringify({ update_id: 8, message: { message_id: 3, text: '60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
     expect(finalResult.status).toBe(202);

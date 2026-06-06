@@ -6,6 +6,11 @@ export type BotConfig = {
   backendToken: string;
   stateFilePath: string;
   claimFilePath: string;
+  webhookDedupeFilePath: string;
+  draftTtlHours: number;
+  claimTtlMinutes: number;
+  dedupeTtlMinutes: number;
+  clarificationCap: number;
   aiProvider: 'openai' | 'openrouter' | 'disabled';
   aiModel: string;
   openAIKey: string;
@@ -23,6 +28,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     backendToken: (env.BOT_BACKEND_TOKEN ?? '').trim(),
     stateFilePath: (env.BOT_STATE_FILE_PATH ?? 'data/bot-state.json').trim(),
     claimFilePath: (env.BOT_CLAIM_FILE_PATH ?? 'data/bot-claims.json').trim(),
+    webhookDedupeFilePath: (env.BOT_WEBHOOK_DEDUPE_FILE_PATH ?? 'data/bot-dedupe.json').trim(),
+    draftTtlHours: Number(env.BOT_DRAFT_TTL_HOURS ?? '24'),
+    claimTtlMinutes: Number(env.BOT_CLAIM_TTL_MINUTES ?? '60'),
+    dedupeTtlMinutes: Number(env.BOT_DEDUPE_TTL_MINUTES ?? '15'),
+    clarificationCap: Number(env.BOT_CLARIFICATION_CAP ?? '5'),
     aiProvider: ((env.BOT_AI_PROVIDER ?? 'disabled').trim() as BotConfig['aiProvider']),
     aiModel: (env.BOT_AI_MODEL ?? 'gpt-4.1-mini').trim(),
     openAIKey: (env.OPENAI_API_KEY ?? '').trim(),

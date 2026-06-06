@@ -7,6 +7,7 @@ import { BotStateStore } from './infra/botStateStore.js';
 import { BackendClient } from './infra/backendClient.js';
 import { ClaimStore } from './infra/claimStore.js';
 import { buildIntentProvider } from './providers/factory.js';
+import { WebhookDedupeStore } from './infra/webhookDedupeStore.js';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -18,8 +19,9 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 export function buildServer() {
   const config = loadConfig();
-  const stateStore = new BotStateStore(config.stateFilePath);
-  const claimStore = new ClaimStore(config.claimFilePath);
+  const stateStore = new BotStateStore(config.stateFilePath, config.draftTtlHours * 60 * 60 * 1000);
+  const claimStore = new ClaimStore(config.claimFilePath, config.claimTtlMinutes * 60 * 1000);
+  const dedupeStore = new WebhookDedupeStore(config.webhookDedupeFilePath, config.dedupeTtlMinutes * 60 * 1000);
   const backendClient = new BackendClient(config);
   const provider = buildIntentProvider(config);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -36,6 +38,7 @@ export function buildServer() {
         body,
         stateStore,
         claimStore,
+        dedupeStore,
         backendClient,
         provider
       });

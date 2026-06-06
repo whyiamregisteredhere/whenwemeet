@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import type { ConversationState } from '../domain/types.js';
 
 export class BotStateStore {
-  constructor(private readonly filePath: string) {}
+  constructor(private readonly filePath: string, private readonly ttlMs: number) {}
 
   private async loadAll(): Promise<Record<string, ConversationState>> {
     try {
@@ -24,9 +24,24 @@ export class BotStateStore {
     await writeFile(this.filePath, JSON.stringify(state, null, 2));
   }
 
-  async get(key: string): Promise<ConversationState | null> {
+  private prune(state: Record<string, ConversationState>, now: number): Record<string, ConversationState> {
+    const next: Record<string, ConversationState> = {};
+    for (const [key, value] of Object.entries(state)) {
+      const updatedAt = Date.parse(value.updatedAt);
+      if (Number.isFinite(updatedAt) && now - updatedAt <= this.ttlMs) {
+        next[key] = value;
+      }
+    }
+    return next;
+  }
+
+  async get(key: string, now: Date = new Date()): Promise<ConversationState | null> {
     const state = await this.loadAll();
-    return state[key] ?? null;
+    const pruned = this.prune(state, now.getTime());
+    if (Object.keys(pruned).length !== Object.keys(state).length) {
+      await this.saveAll(pruned);
+    }
+    return pruned[key] ?? null;
   }
 
   async put(entry: ConversationState): Promise<void> {

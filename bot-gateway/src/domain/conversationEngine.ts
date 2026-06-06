@@ -2,7 +2,7 @@ import type { BackendClientLike } from '../infra/backendClient.js';
 import type { BotStateStore } from '../infra/botStateStore.js';
 import type { IntentProvider } from '../providers/types.js';
 import type { TelegramParsedUpdate } from '../platforms/telegram/parseUpdate.js';
-import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, unsupportedText, canceledText, createFailureText } from '../platforms/telegram/formatters.js';
+import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, unsupportedText, canceledText, createFailureText, clarificationCapText } from '../platforms/telegram/formatters.js';
 import { decideBotAction, keyForConversation } from './commands.js';
 import type { ConversationState } from './types.js';
 
@@ -16,6 +16,7 @@ export async function runConversation(input: {
   stateStore: BotStateStore;
   backendClient: BackendClientLike;
   provider?: IntentProvider | null;
+  clarificationCap: number;
   now?: Date;
 }): Promise<ConversationOutput> {
   const { update, stateStore, backendClient } = input;
@@ -23,7 +24,7 @@ export async function runConversation(input: {
     return { publicText: unsupportedText() };
   }
   const key = keyForConversation(update.chatId, update.userId);
-  const existingState = await stateStore.get(key);
+  const existingState = await stateStore.get(key, input.now);
   const decision = await decideBotAction({ text: update.text, now: input.now, existingState, provider: input.provider });
 
   if (decision.action.type === 'cancel') {
@@ -44,13 +45,19 @@ export async function runConversation(input: {
 
   if (decision.action.type === 'reply') {
     if (decision.nextDraft) {
+      const clarificationCount = (existingState?.clarificationCount ?? 0) + 1;
+      if (clarificationCount > input.clarificationCap) {
+        await stateStore.delete(key);
+        return { publicText: clarificationCapText() };
+      }
       const next: ConversationState = {
         key,
         chatId: update.chatId,
         userId: update.userId,
         chatType: update.chatType,
         draft: decision.nextDraft,
-        updatedAt: new Date().toISOString()
+        clarificationCount,
+        updatedAt: (input.now ?? new Date()).toISOString()
       };
       await stateStore.put(next);
     }

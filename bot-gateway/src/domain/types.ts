@@ -20,6 +20,7 @@ export type ConversationState = {
   userId: number;
   chatType: 'private' | 'group' | 'supergroup' | 'channel' | 'unknown';
   draft: Partial<BotDraft>;
+  clarificationCount: number;
   updatedAt: string;
 };
 
