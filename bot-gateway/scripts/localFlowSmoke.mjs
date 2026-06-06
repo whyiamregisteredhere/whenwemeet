@@ -74,6 +74,7 @@ async function main() {
     createCalls: 0
   };
   const telegramMessages = [];
+  const dmFailures = new Set([8001]);
 
   const backend = await startJsonServer(async (req, res, body) => {
     const auth = req.headers.authorization ?? '';
@@ -91,14 +92,15 @@ async function main() {
       backendState.createCalls += 1;
       const parsed = JSON.parse(body || '{}');
       assert(parsed?.draft?.event_timezone === 'America/Toronto', 'backend_create_missing_timezone');
+      const slug = `test-slug-${backendState.createCalls}`;
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({
         links: {
-          participant_url: 'https://whenwemeet.io/e/test-slug',
-          organizer_url: 'https://whenwemeet.io/e/test-slug?organizer=1'
+          participant_url: `https://whenwemeet.io/e/${slug}`,
+          organizer_url: `https://whenwemeet.io/e/${slug}?organizer=1`
         },
         event: {
-          slug: 'test-slug',
+          slug,
           event_timezone: 'America/Toronto'
         },
         summary: {
@@ -109,7 +111,7 @@ async function main() {
       }));
       return;
     }
-    if (req.url === '/internal/bot/v1/events/test-slug/status' && req.method === 'GET') {
+    if (/^\/internal\/bot\/v1\/events\/test-slug-\d+\/status$/.test(req.url || '') && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({
         event: { title: 'Team Sync', is_locked: false },
@@ -119,11 +121,11 @@ async function main() {
           { label: 'Wed 19:00', available_count: 1, if_needed_count: 1, cannot_make_count: 0 }
         ],
         locked: { final_label: '' },
-        links: { participant_url: 'https://whenwemeet.io/e/test-slug' }
+        links: { participant_url: 'https://whenwemeet.io/e/test-slug-1' }
       }));
       return;
     }
-    if (req.url === '/internal/bot/v1/events/test-slug/register-chat-context' && req.method === 'POST') {
+    if (/^\/internal\/bot\/v1\/events\/test-slug-\d+\/register-chat-context$/.test(req.url || '') && req.method === 'POST') {
       backendState.contexts.push(JSON.parse(body || '{}'));
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -135,7 +137,14 @@ async function main() {
 
   const telegram = await startJsonServer(async (req, res, body) => {
     if (req.url === '/bot123456:SMOKETOKEN/sendMessage' && req.method === 'POST') {
-      telegramMessages.push(JSON.parse(body || '{}'));
+      const parsed = JSON.parse(body || '{}');
+      if (Number(parsed.chat_id) === 8001 && dmFailures.has(8001)) {
+        dmFailures.delete(8001);
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }));
+        return;
+      }
+      telegramMessages.push(parsed);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, result: { message_id: telegramMessages.length } }));
       return;
@@ -216,10 +225,10 @@ async function main() {
 
     assert(backendState.createCalls === 1, 'backend_create_not_called');
     assert(backendState.contexts.length === 1, 'chat_context_not_registered');
-    assert(telegramMessages.some((message) => String(message.chat_id) === '-9001' && String(message.text).includes('https://whenwemeet.io/e/test-slug')), 'missing_group_vote_link');
+    assert(telegramMessages.some((message) => String(message.chat_id) === '-9001' && String(message.text).includes('https://whenwemeet.io/e/test-slug-1')), 'missing_group_vote_link');
     assert(telegramMessages.some((message) => String(message.chat_id) === '7001' && String(message.text).includes('organizer=1')), 'missing_private_organizer_link');
 
-    const previewResponse = await fetch(`http://127.0.0.1:${botPort}/ops/telegram/events/test-slug/status-preview`, {
+    const previewResponse = await fetch(`http://127.0.0.1:${botPort}/ops/telegram/events/test-slug-1/status-preview`, {
       method: 'POST',
       headers: {
         authorization: 'Bearer smoke-ops-token',
@@ -237,11 +246,68 @@ async function main() {
 
     assert(telegramMessages.some((message) => String(message.text).includes('Tue 18:00')), 'missing_top_slot_preview');
 
+    const claimCreateResponse = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1002,
+        message: {
+          message_id: 2002,
+          from: { id: 8001, is_bot: false, first_name: 'BlockedUser' },
+          chat: { id: -9002, type: 'group', title: 'Claim Group' },
+          text: '/create for Claim Test next week evening America/Toronto 60 minutes'
+        }
+      })
+    });
+    assert(claimCreateResponse.status === 202, `claim_create_webhook_status_${claimCreateResponse.status}`);
+
+    await waitFor(async () => {
+      const claimMessage = telegramMessages.find((message) => String(message.chat_id) === '-9002' && String(message.text).includes('/claim '));
+      if (!claimMessage) {
+        throw new Error('claim_message_missing');
+      }
+      return claimMessage;
+    }, 5_000, 'claim_message');
+
+    const claimMessage = telegramMessages.find((message) => String(message.chat_id) === '-9002' && String(message.text).includes('/claim '));
+    const claimToken = String(claimMessage.text).match(/\/claim\s+(\S+)/)?.[1];
+    assert(claimToken, 'claim_token_missing');
+
+    const claimResponse = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1003,
+        message: {
+          message_id: 2003,
+          from: { id: 8001, is_bot: false, first_name: 'BlockedUser' },
+          chat: { id: 8001, type: 'private' },
+          text: `/claim ${claimToken}`
+        }
+      })
+    });
+    assert(claimResponse.status === 202, `claim_recovery_status_${claimResponse.status}`);
+
+    await waitFor(async () => {
+      const recovered = telegramMessages.find((message) => String(message.chat_id) === '8001' && String(message.text).includes('organizer=1'));
+      if (!recovered) {
+        throw new Error('claim_recovery_missing');
+      }
+      return recovered;
+    }, 5_000, 'claim_recovery');
+
     console.log(JSON.stringify({
       ok: true,
       backend_create_calls: backendState.createCalls,
       registered_contexts: backendState.contexts.length,
-      telegram_messages: telegramMessages.length
+      telegram_messages: telegramMessages.length,
+      claim_recovery_verified: true
     }));
   } finally {
     bot.kill('SIGTERM');
