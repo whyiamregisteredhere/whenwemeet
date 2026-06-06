@@ -128,6 +128,7 @@ Phase 2 should add:
 | Stage 35 | Config-backed provider input ceiling | partial | aiProviderInputChars now actually controls extraction eligibility |
 | Stage 36 | Local chat event context registry | partial | bot can resolve the latest chat poll without an explicit slug and reuse the context later for proactive updates |
 | Stage 37 | Thread-aware Telegram event context | partial | latest-poll lookup now scopes correctly inside Telegram topics instead of only at whole-chat level |
+| Stage 38 | Authenticated Telegram status-preview post path | partial | bot can post a fresh status preview back into the stored chat context through a narrow ops-only endpoint |
 
 ## Owner input required
 

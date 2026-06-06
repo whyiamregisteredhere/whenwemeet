@@ -86,6 +86,7 @@ describe('handleTelegramWebhook', () => {
       port: 8090,
       telegramWebhookSecret: 'secret',
       telegramBotToken: '',
+      opsToken: 'ops-secret',
       disableCreate: false,
       disableProviderCalls: false,
       disableGroupUsage: false,

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { loadConfig } from './config.js';
 import { log } from './logger.js';
 import { healthResponse } from './routes/health.js';
+import { postStatusPreview } from './routes/postStatusPreview.js';
 import { handleTelegramWebhook } from './routes/telegramWebhook.js';
 import { BotStateStore } from './infra/botStateStore.js';
 import { BackendClient } from './infra/backendClient.js';
@@ -103,6 +104,40 @@ export function buildServer() {
           messageId: parsed.messageId,
           updateId: parsed.updateId,
           chatType: parsed.chatType,
+          error: error instanceof Error ? error.message : 'unknown_error'
+        });
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'internal_error' }));
+      }
+      return;
+    }
+    if (req.method === 'POST' && req.url?.startsWith('/ops/telegram/events/') && req.url.endsWith('/status-preview')) {
+      const slug = decodeURIComponent(req.url.slice('/ops/telegram/events/'.length, -'/status-preview'.length)).replace(/\/+$/, '');
+      const mode = req.headers['x-bot-status-mode'] === 'top' ? 'top' : 'status';
+      try {
+        const result = await postStatusPreview({
+          authorizationHeader: String(req.headers.authorization ?? ''),
+          config,
+          slug,
+          mode,
+          eventContextStore,
+          backendClient
+        });
+        log('info', 'ops status preview handled', {
+          requestId,
+          route: '/ops/telegram/events/:slug/status-preview',
+          slug,
+          mode,
+          status: result.status,
+          ...result.meta
+        });
+        res.writeHead(result.status, { 'content-type': 'application/json' });
+        res.end(result.body);
+      } catch (error) {
+        log('error', 'ops status preview failed', {
+          requestId,
+          route: '/ops/telegram/events/:slug/status-preview',
+          slug,
           error: error instanceof Error ? error.message : 'unknown_error'
         });
         res.writeHead(500, { 'content-type': 'application/json' });

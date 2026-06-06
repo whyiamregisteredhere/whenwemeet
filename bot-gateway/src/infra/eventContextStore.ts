@@ -81,4 +81,11 @@ export class EventContextStore {
     await this.saveAll(all);
     return record;
   }
+
+  async getBySlug(slug: string, now: Date = new Date()): Promise<EventContextRecord | null> {
+    const all = this.prune(await this.loadAll(), now.getTime());
+    const record = all.bySlug[slug] ?? null;
+    await this.saveAll(all);
+    return record;
+  }
 }
