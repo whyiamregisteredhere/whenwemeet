@@ -18,8 +18,8 @@ export type IncomingMessageContext = {
   provider?: IntentProvider | null;
 };
 
-export function keyForConversation(chatId: number, userId: number): string {
-  return `${chatId}:${userId}`;
+export function keyForConversation(chatId: number, userId: number, threadId?: string): string {
+  return threadId ? `${chatId}:${threadId}:${userId}` : `${chatId}:${userId}`;
 }
 
 function extractSlugFromText(text?: string): string | undefined {

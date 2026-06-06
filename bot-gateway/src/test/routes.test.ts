@@ -827,6 +827,71 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
   });
 
+  it('keeps same-user clarification drafts isolated across different topics', async () => {
+    let firstReply = '';
+    let secondReply = '';
+
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        firstReply = text;
+        return true;
+      },
+      body: JSON.stringify({
+        update_id: 48,
+        message: {
+          message_id: 1,
+          message_thread_id: 10,
+          text: '/create next week evening',
+          chat: { id: 100, type: 'supergroup' },
+          from: { id: 200 }
+        }
+      }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        secondReply = text;
+        return true;
+      },
+      body: JSON.stringify({
+        update_id: 49,
+        message: {
+          message_id: 2,
+          message_thread_id: 20,
+          text: '/create tomorrow afternoon',
+          chat: { id: 100, type: 'supergroup' },
+          from: { id: 200 }
+        }
+      }),
+      now: new Date('2026-06-06T12:01:00Z')
+    });
+
+    const topicA = await stateStore.get('100:10:200', new Date('2026-06-06T12:05:00Z'));
+    const topicB = await stateStore.get('100:20:200', new Date('2026-06-06T12:05:00Z'));
+
+    expect(firstReply).toContain('timezone');
+    expect(secondReply).toContain('timezone');
+    expect(topicA?.draft.oneTimeDates).toEqual(['2026-06-08', '2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14']);
+    expect(topicB?.draft.oneTimeDates).toEqual(['2026-06-07']);
+  });
+
   it('asks for recurring weekdays when recurring request is vague', async () => {
     const result = await handleTelegramWebhook({
       secretHeader: 'secret',

@@ -27,7 +27,7 @@ export async function runConversation(input: {
   if (!update.chatId || !update.userId) {
     return { publicText: unsupportedText() };
   }
-  const key = keyForConversation(update.chatId, update.userId);
+  const key = keyForConversation(update.chatId, update.userId, update.threadId);
   const existingState = await stateStore.get(key, input.now);
   const latestEventContext = await eventContextStore.getLatestForChat(update.chatId, update.threadId, input.now);
   const decision = await decideBotAction({
@@ -80,6 +80,7 @@ export async function runConversation(input: {
       const next: ConversationState = {
         key,
         chatId: update.chatId,
+        threadId: update.threadId,
         userId: update.userId,
         chatType: update.chatType,
         draft: decision.nextDraft,

@@ -32,6 +32,7 @@ export type BotDraft = {
 export type ConversationState = {
   key: string;
   chatId: number;
+  threadId?: string;
   userId: number;
   chatType: 'private' | 'group' | 'supergroup' | 'channel' | 'unknown';
   draft: Partial<BotDraft>;
