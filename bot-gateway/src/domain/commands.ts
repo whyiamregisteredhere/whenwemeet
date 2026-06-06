@@ -74,5 +74,8 @@ export async function decideBotAction(input: IncomingMessageContext): Promise<{ 
     if (first === 'duration') return { action: { type: 'reply', text: missingDurationText() }, nextDraft: merged };
     return { action: { type: 'reply', text: missingTimeWindowText() }, nextDraft: merged };
   }
+  if (/^\/(create)\b/i.test(trimmed) || input.existingState) {
+    return { action: { type: 'create', draft: applyDefaults(merged) }, nextDraft: applyDefaults(merged) };
+  }
   return { action: { type: 'create', draft: applyDefaults(merged) }, nextDraft: applyDefaults(merged) };
 }

@@ -31,4 +31,5 @@ export type BotAction =
   | { type: 'create'; draft: BotDraft }
   | { type: 'status'; slug: string }
   | { type: 'cancel' }
+  | { type: 'create_blocked' }
   | { type: 'noop'; text: string };

@@ -108,6 +108,7 @@ Phase 2 should add:
 | Stage 15 | Bot-gateway scaffold implementation | partial | deterministic flow, claim recovery, guarded provider fallback, retention, and dedupe working |
 | Stage 16 | Local runtime and smoke wiring | partial | local start and health/smoke path working |
 | Stage 17 | Telegram operator API wiring | partial | webhook and command scripts ready for real token use |
+| Stage 18 | Bot kill switches and runtime narrowing | partial | create/provider/group kill switches wired and test-covered |
 
 ## Owner input required
 

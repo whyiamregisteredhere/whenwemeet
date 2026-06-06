@@ -2,7 +2,7 @@ import type { BackendClientLike } from '../infra/backendClient.js';
 import type { BotStateStore } from '../infra/botStateStore.js';
 import type { IntentProvider } from '../providers/types.js';
 import type { TelegramParsedUpdate } from '../platforms/telegram/parseUpdate.js';
-import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, unsupportedText, canceledText, createFailureText, clarificationCapText } from '../platforms/telegram/formatters.js';
+import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, unsupportedText, canceledText, createFailureText, clarificationCapText, createDisabledText } from '../platforms/telegram/formatters.js';
 import { decideBotAction, keyForConversation } from './commands.js';
 import type { ConversationState } from './types.js';
 
@@ -17,6 +17,7 @@ export async function runConversation(input: {
   backendClient: BackendClientLike;
   provider?: IntentProvider | null;
   clarificationCap: number;
+  disableCreate?: boolean;
   now?: Date;
 }): Promise<ConversationOutput> {
   const { update, stateStore, backendClient } = input;
@@ -65,6 +66,9 @@ export async function runConversation(input: {
   }
 
   if (decision.action.type === 'create') {
+    if (input.disableCreate) {
+      return { publicText: createDisabledText() };
+    }
     try {
       const created = await backendClient.createEvent(decision.action.draft);
       await stateStore.delete(key);
@@ -96,6 +100,10 @@ export async function runConversation(input: {
     } catch {
       return { publicText: createFailureText() };
     }
+  }
+
+  if (decision.action.type === 'create_blocked') {
+    return { publicText: createDisabledText() };
   }
 
   return { publicText: unsupportedText() };

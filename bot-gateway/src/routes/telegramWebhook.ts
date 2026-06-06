@@ -6,7 +6,7 @@ import type { WebhookDedupeStore } from '../infra/webhookDedupeStore.js';
 import { parseTelegramUpdate } from '../platforms/telegram/parseUpdate.js';
 import { sendTelegramDm } from '../platforms/telegram/sendDm.js';
 import { sendTelegramMessage } from '../platforms/telegram/sendMessage.js';
-import { claimSuccessText, dmDeliveryDeferredText, rateLimitedText } from '../platforms/telegram/formatters.js';
+import { claimSuccessText, dmDeliveryDeferredText, groupUsageDisabledText, rateLimitedText } from '../platforms/telegram/formatters.js';
 import { runConversation } from '../domain/conversationEngine.js';
 import type { IntentProvider } from '../providers/types.js';
 import type { RequestRateLimiter } from '../guardrails/rateLimits.js';
@@ -39,6 +39,12 @@ export async function handleTelegramWebhook(input: {
   const sendPublic = input.sendPublic ?? sendTelegramMessage;
   const sendPrivate = input.sendPrivate ?? sendTelegramDm;
   const now = input.now ?? new Date();
+  if (input.config.disableGroupUsage && parsed.chatType !== 'private') {
+    if (parsed.chatId) {
+      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: groupUsageDisabledText(), replyToMessageId: parsed.messageId });
+    }
+    return { status: 202, body: JSON.stringify({ status: 'accepted', group_disabled: true }) };
+  }
   if (parsed.chatId && !input.rateLimiter.allow(`chat:${parsed.chatId}`, input.config.chatRequestsPerMinute, 60 * 1000, now)) {
     if (parsed.chatId) {
       await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: rateLimitedText(), replyToMessageId: parsed.messageId });
@@ -69,6 +75,9 @@ export async function handleTelegramWebhook(input: {
     return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: true, private: false } }) };
   }
   let provider = input.provider;
+  if (input.config.disableProviderCalls) {
+    provider = null;
+  }
   if (provider && parsed.userId && !input.extractionBudget.allow(`user:${parsed.userId}`, input.config.aiExtractionsPerHour, 60 * 60 * 1000, now)) {
     provider = null;
   }
@@ -78,6 +87,7 @@ export async function handleTelegramWebhook(input: {
     backendClient: input.backendClient,
     provider,
     clarificationCap: input.config.clarificationCap,
+    disableCreate: input.config.disableCreate,
     now
   });
 

@@ -76,6 +76,9 @@ describe('handleTelegramWebhook', () => {
       port: 8090,
       telegramWebhookSecret: 'secret',
       telegramBotToken: '',
+      disableCreate: false,
+      disableProviderCalls: false,
+      disableGroupUsage: false,
       backendBaseUrl: 'http://127.0.0.1:8080',
       backendToken: 'backend-secret',
       stateFilePath: join(dir, 'state.json'),
@@ -204,6 +207,68 @@ describe('handleTelegramWebhook', () => {
     expect(result.status).toBe(202);
     expect(backend.createdDrafts).toHaveLength(1);
     expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
+  });
+
+  it('disables provider calls when feature flag is on', async () => {
+    const provider = new FakeProvider({ timezone: 'America/Toronto', durationMinutes: 60, oneTimeDates: ['2026-06-09'], timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '21:00' });
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: { ...config, disableProviderCalls: true },
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 33, message: { message_id: 1, text: '@whenwemeetbot create a vote for planning', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(0);
+    const saved = await stateStore.get('100:200');
+    expect(saved).not.toBeNull();
+  });
+
+  it('blocks create when create feature flag is on', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: { ...config, disableCreate: true },
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 34, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(result.body).toContain('accepted');
+    expect(backend.createdDrafts).toHaveLength(0);
+  });
+
+  it('blocks group usage when group feature flag is on', async () => {
+    let captured = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: { ...config, disableGroupUsage: true },
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 35, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.body).toContain('group_disabled');
+    expect(captured).toContain('direct message');
+    expect(backend.createdDrafts).toHaveLength(0);
   });
 
   it('caps provider fallback usage per user', async () => {

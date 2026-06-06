@@ -58,6 +58,14 @@ export function rateLimitedText(): string {
   return 'You are sending requests too quickly.\nPlease wait a moment and try again.';
 }
 
+export function createDisabledText(): string {
+  return 'Poll creation is temporarily disabled for the bot.\nPlease create the poll on whenwemeet.io for now.';
+}
+
+export function groupUsageDisabledText(): string {
+  return 'Group use is temporarily disabled for this bot.\nSend me a direct message instead.';
+}
+
 export function statusNoVotesText(participantUrl: string): string {
   return `No one has voted yet.\nShare this link with participants:\n${participantUrl}`;
 }
