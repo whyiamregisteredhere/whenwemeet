@@ -479,6 +479,47 @@ describe('handleTelegramWebhook', () => {
     expect(claimReply).toContain('Participant link:');
   });
 
+  it('rejects claim redemption by a different user', async () => {
+    let publicText = '';
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: { ...config, telegramBotToken: 'token' },
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        publicText = text;
+        return true;
+      },
+      sendPrivate: async () => false,
+      body: JSON.stringify({ update_id: 62, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    const claimToken = publicText.match(/\/claim\s+(\S+)/)?.[1] ?? '';
+    let claimReply = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        claimReply = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 63, message: { message_id: 2, text: `/claim ${claimToken}`, chat: { id: 300, type: 'private' }, from: { id: 300 } } }),
+      now: new Date('2026-06-06T12:05:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(claimReply).toContain('invalid or expired');
+  });
+
   it('returns explicit feedback for invalid claim codes', async () => {
     let captured = '';
     const result = await handleTelegramWebhook({
