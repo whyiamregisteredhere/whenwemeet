@@ -51,6 +51,7 @@ Bot-only:
 ./tools/build_bot_gateway.sh
 ./tools/start_bot_gateway.sh
 ./tools/smoke_bot_gateway.sh
+./tools/smoke_bot_provider.sh
 ./tools/deploy_bot_gateway.sh --help
 ```
 

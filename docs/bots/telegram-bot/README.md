@@ -124,6 +124,7 @@ Phase 2 should add:
 | Stage 31 | Richer readiness diagnostics | partial | /readyz now exposes provider state and kill switches |
 | Stage 32 | Smoke coverage for readiness contract | partial | smoke_bot_gateway now checks readyz metadata shape |
 | Stage 33 | Reply-aware status lookup | partial | /status and /top can resolve slug from reply or pasted poll URL |
+| Stage 34 | Env-gated live provider smoke | partial | dedicated smoke script for real provider extraction added |
 
 ## Owner input required
 
