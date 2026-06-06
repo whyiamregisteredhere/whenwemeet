@@ -55,6 +55,7 @@ Bot-only:
 ./tools/verify_bot_public_surface.sh --help
 ./tools/bootstrap_telegram_bot.sh --help
 ./tools/bootstrap_telegram_bot.sh --dry-run
+./tools/tests_bot_gateway.sh
 ./tools/smoke_bot_gateway_local_flow.sh
 ./tools/bot_gateway_remote_status.sh --help
 ./tools/rollback_bot_gateway.sh --help
