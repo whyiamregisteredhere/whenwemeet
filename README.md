@@ -62,6 +62,7 @@ Primary local secret files:
 
 - `/.env`
 - `/deploy/.env.prod`
+- `/deploy/.env.bot`
 - `/deploy/cloudflare-origin.crt`
 - `/deploy/cloudflare-origin.key`
 - `~/.ssh/when2plan_ed25519`

@@ -45,6 +45,15 @@ cd backend-go && go test ./...
 cd backend-python && python3 -m pytest -q
 ```
 
+Bot-only:
+
+```bash
+./tools/build_bot_gateway.sh
+./tools/start_bot_gateway.sh
+./tools/smoke_bot_gateway.sh
+./tools/deploy_bot_gateway.sh --help
+```
+
 ## Environment and secrets
 
 Committed examples:
@@ -56,6 +65,7 @@ Local real secrets are intentionally ignored and should exist only on the operat
 
 - `.env`
 - `deploy/.env.prod`
+- `deploy/.env.bot`
 - `deploy/cloudflare-origin.crt`
 - `deploy/cloudflare-origin.key`
 - `~/.ssh/when2plan_ed25519`
@@ -87,6 +97,12 @@ Defaults baked in:
 - project: `whenwemeet-492802`
 - env file: `deploy/.env.prod`
 - ssh key: `~/.ssh/when2plan_ed25519`
+
+Bot runtime deploy stays separate on purpose:
+
+```bash
+./tools/deploy_bot_gateway.sh --help
+```
 
 ## Development expectations
 
