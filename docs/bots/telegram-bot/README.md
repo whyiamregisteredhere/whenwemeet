@@ -130,6 +130,7 @@ Phase 2 should add:
 | Stage 37 | Thread-aware Telegram event context | partial | latest-poll lookup now scopes correctly inside Telegram topics instead of only at whole-chat level |
 | Stage 38 | Authenticated Telegram status-preview post path | partial | bot can post a fresh status preview back into the stored chat context through a narrow ops-only endpoint |
 | Stage 39 | Smoke coverage for Telegram ops surface | partial | smoke_bot_gateway now asserts the ops-only preview endpoint stays unauthorized by default |
+| Stage 40 | Operator script for Telegram status preview posting | partial | reproducible wrapper added for posting status or top-times previews through the ops endpoint |
 
 ## Owner input required
 

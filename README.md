@@ -122,6 +122,7 @@ cd backend-python && python3 -m pytest -q
 ./tools/start_bot_gateway.sh
 ./tools/smoke_bot_gateway.sh
 ./tools/smoke_bot_provider.sh
+./tools/post_bot_status_preview.sh --help
 ./tools/deploy_bot_gateway.sh --help
 ```
 
