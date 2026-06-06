@@ -71,6 +71,12 @@ Expected:
 ./tools/deploy_bot_gateway.sh --env-file deploy/.env.bot
 ```
 
+By default this now runs the full local bot confidence bundle before syncing the release:
+
+```bash
+./tools/tests_bot_gateway.sh
+```
+
 Expected:
 
 - remote loopback health passes

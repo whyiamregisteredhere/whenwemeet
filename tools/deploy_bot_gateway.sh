@@ -32,7 +32,7 @@ Options:
   --app-root PATH     Remote install root (default: /opt/whenwemeet-bot)
   --service NAME      systemd service name (default: whenwemeet-bot-gateway)
   --release-id ID     Custom release id
-  --skip-build        Skip local bot build/test step
+  --skip-build        Skip local bot confidence checks
   --skip-public-verify  Skip public BOT_PUBLIC_BASE_URL verification after deploy
   -h, --help          Show this help
 USAGE
@@ -158,8 +158,8 @@ if [[ -z "$BOT_GATEWAY_PORT_VALUE" ]]; then
 fi
 
 if [[ "$SKIP_BUILD" -ne 1 ]]; then
-  echo "==> build bot-gateway"
-  "$ROOT_DIR/tools/build_bot_gateway.sh"
+  echo "==> validate bot-gateway"
+  "$ROOT_DIR/tools/tests_bot_gateway.sh"
 fi
 
 SSH_TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
