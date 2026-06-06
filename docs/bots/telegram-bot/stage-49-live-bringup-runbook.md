@@ -162,8 +162,7 @@ Cause:
 Action:
 
 - inspect:
-  - `systemctl status whenwemeet-bot-gateway`
-  - `journalctl -u whenwemeet-bot-gateway -n 200`
+  - `./tools/bot_gateway_remote_status.sh`
 
 ### `verify_bot_public_surface.sh` fails
 
@@ -224,8 +223,7 @@ If live behavior is bad:
 Commands:
 
 ```bash
-./tools/delete_telegram_webhook.sh
-sudo systemctl stop whenwemeet-bot-gateway
+./tools/rollback_bot_gateway.sh --delete-webhook
 ```
 
 The bot runtime is intentionally isolated so rollback should not touch the main product.

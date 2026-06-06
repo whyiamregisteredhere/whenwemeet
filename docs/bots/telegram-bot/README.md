@@ -140,6 +140,7 @@ Phase 2 should add:
 | Stage 47 | Public bot surface verification | partial | deploy path can now verify BOT_PUBLIC_BASE_URL health and readiness before webhook registration |
 | Stage 48 | One-command Telegram bootstrap sequence | partial | operator wrapper now chains env validation, public verification, webhook registration, and command registration in the safe order |
 | Stage 49 | Live bring-up runbook | partial | step-by-step operator runbook added for safe first production activation and rollback |
+| Stage 50 | Remote inspect and rollback wrappers | partial | operators now have reproducible scripts for remote status/log inspection and clean bot rollback |
 
 ## Owner input required
 
