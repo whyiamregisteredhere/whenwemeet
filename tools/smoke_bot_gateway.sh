@@ -6,7 +6,17 @@ READY="http://127.0.0.1:${PORT}/readyz"
 WEBHOOK="http://127.0.0.1:${PORT}/telegram/webhook"
 
 curl -fsS "$HEALTH" >/dev/null
-curl -fsS "$READY" >/dev/null || true
+READY_BODY="$(curl -fsS "$READY" || true)"
+if [[ -n "$READY_BODY" ]]; then
+  echo "$READY_BODY" | grep -q '"provider_enabled"' || {
+    echo "readyz missing provider_enabled field"
+    exit 1
+  }
+  echo "$READY_BODY" | grep -q '"kill_switches"' || {
+    echo "readyz missing kill_switches field"
+    exit 1
+  }
+fi
 STATUS=$(curl -s -o /tmp/bot_webhook_smoke.out -w "%{http_code}" -X POST "$WEBHOOK" -H 'Content-Type: application/json' -d '{}')
 if [ "$STATUS" != "401" ]; then
   echo "expected 401 from unauthorized webhook, got $STATUS"

@@ -122,6 +122,7 @@ Phase 2 should add:
 | Stage 29 | Provider timeout and schema hardening | partial | provider calls are time-bounded and extracted intent is sanitized |
 | Stage 30 | Structured webhook observability | partial | request IDs and webhook outcome logs wired |
 | Stage 31 | Richer readiness diagnostics | partial | /readyz now exposes provider state and kill switches |
+| Stage 32 | Smoke coverage for readiness contract | partial | smoke_bot_gateway now checks readyz metadata shape |
 
 ## Owner input required
 
