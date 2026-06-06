@@ -47,6 +47,7 @@ export async function handleTelegramWebhook(input: {
         token: input.config.telegramBotToken,
         apiBaseUrl: input.config.telegramApiBaseUrl,
         chatId: parsed.chatId,
+        threadId: parsed.threadId,
         text: groupUsageDisabledText(),
         replyToMessageId: parsed.messageId
       });
@@ -59,6 +60,7 @@ export async function handleTelegramWebhook(input: {
         token: input.config.telegramBotToken,
         apiBaseUrl: input.config.telegramApiBaseUrl,
         chatId: parsed.chatId,
+        threadId: parsed.threadId,
         text: rateLimitedText(),
         replyToMessageId: parsed.messageId
       });
@@ -71,6 +73,7 @@ export async function handleTelegramWebhook(input: {
         token: input.config.telegramBotToken,
         apiBaseUrl: input.config.telegramApiBaseUrl,
         chatId: parsed.chatId,
+        threadId: parsed.threadId,
         text: rateLimitedText(),
         replyToMessageId: parsed.messageId
       });
@@ -99,6 +102,7 @@ export async function handleTelegramWebhook(input: {
           token: input.config.telegramBotToken,
           apiBaseUrl: input.config.telegramApiBaseUrl,
           chatId: parsed.chatId,
+          threadId: parsed.threadId,
           text: claimInvalidText(),
           replyToMessageId: parsed.messageId
         });
@@ -110,6 +114,7 @@ export async function handleTelegramWebhook(input: {
         token: input.config.telegramBotToken,
         apiBaseUrl: input.config.telegramApiBaseUrl,
         chatId: parsed.chatId,
+        threadId: parsed.threadId,
         text: claimSuccessText(privateText),
         replyToMessageId: parsed.messageId
       });
@@ -142,6 +147,7 @@ export async function handleTelegramWebhook(input: {
       token: input.config.telegramBotToken,
       apiBaseUrl: input.config.telegramApiBaseUrl,
       chatId: parsed.chatId,
+      threadId: parsed.threadId,
       text: result.publicText,
       replyToMessageId: parsed.messageId
     });
@@ -167,6 +173,7 @@ export async function handleTelegramWebhook(input: {
           token: input.config.telegramBotToken,
           apiBaseUrl: input.config.telegramApiBaseUrl,
           chatId: parsed.chatId,
+          threadId: parsed.threadId,
           text: claimCode ? `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}` : dmDeliveryDeferredText(),
           replyToMessageId: parsed.messageId
         });
@@ -185,6 +192,7 @@ export async function handleTelegramWebhook(input: {
           token: input.config.telegramBotToken,
           apiBaseUrl: input.config.telegramApiBaseUrl,
           chatId: parsed.chatId,
+          threadId: parsed.threadId,
           text: claimCode ? `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}` : dmDeliveryDeferredText(),
           replyToMessageId: parsed.messageId
         });

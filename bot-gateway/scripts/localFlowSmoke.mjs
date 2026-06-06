@@ -112,16 +112,18 @@ async function main() {
       return;
     }
     if (/^\/internal\/bot\/v1\/events\/test-slug-\d+\/status$/.test(req.url || '') && req.method === 'GET') {
+      const slug = String(req.url).match(/\/events\/([^/]+)\/status$/)?.[1] ?? 'test-slug-1';
+      const slugIndex = Number(slug.split('-').pop() ?? '1');
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({
         event: { title: 'Team Sync', is_locked: false },
         responses: { participant_count: 2 },
         top_slots: [
-          { label: 'Tue 18:00', available_count: 2, if_needed_count: 0, cannot_make_count: 0 },
-          { label: 'Wed 19:00', available_count: 1, if_needed_count: 1, cannot_make_count: 0 }
+          { label: `Slot ${slugIndex}A`, available_count: 2, if_needed_count: 0, cannot_make_count: 0 },
+          { label: `Slot ${slugIndex}B`, available_count: 1, if_needed_count: 1, cannot_make_count: 0 }
         ],
         locked: { final_label: '' },
-        links: { participant_url: 'https://whenwemeet.io/e/test-slug-1' }
+        links: { participant_url: `https://whenwemeet.io/e/${slug}` }
       }));
       return;
     }
@@ -244,7 +246,7 @@ async function main() {
       return true;
     }, 5_000, 'telegram_preview_message');
 
-    assert(telegramMessages.some((message) => String(message.text).includes('Tue 18:00')), 'missing_top_slot_preview');
+    assert(telegramMessages.some((message) => String(message.text).includes('Slot 1A')), 'missing_top_slot_preview');
 
     const claimCreateResponse = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
       method: 'POST',
@@ -302,12 +304,98 @@ async function main() {
       return recovered;
     }, 5_000, 'claim_recovery');
 
+    const threadedCreateA = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1004,
+        message: {
+          message_id: 2004,
+          message_thread_id: 10,
+          from: { id: 7100, is_bot: false, first_name: 'TopicA' },
+          chat: { id: -9100, type: 'supergroup', title: 'Topic Group' },
+          text: '/create for Topic A next week evening America/Toronto 60 minutes'
+        }
+      })
+    });
+    assert(threadedCreateA.status === 202, `threaded_create_a_status_${threadedCreateA.status}`);
+
+    const threadedCreateB = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1005,
+        message: {
+          message_id: 2005,
+          message_thread_id: 20,
+          from: { id: 7200, is_bot: false, first_name: 'TopicB' },
+          chat: { id: -9100, type: 'supergroup', title: 'Topic Group' },
+          text: '/create for Topic B next week evening America/Toronto 60 minutes'
+        }
+      })
+    });
+    assert(threadedCreateB.status === 202, `threaded_create_b_status_${threadedCreateB.status}`);
+
+    const topThreadA = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1006,
+        message: {
+          message_id: 2006,
+          message_thread_id: 10,
+          from: { id: 7100, is_bot: false, first_name: 'TopicA' },
+          chat: { id: -9100, type: 'supergroup', title: 'Topic Group' },
+          text: '/top'
+        }
+      })
+    });
+    assert(topThreadA.status === 202, `top_thread_a_status_${topThreadA.status}`);
+
+    const topThreadB = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1007,
+        message: {
+          message_id: 2007,
+          message_thread_id: 20,
+          from: { id: 7200, is_bot: false, first_name: 'TopicB' },
+          chat: { id: -9100, type: 'supergroup', title: 'Topic Group' },
+          text: '/top'
+        }
+      })
+    });
+    assert(topThreadB.status === 202, `top_thread_b_status_${topThreadB.status}`);
+
+    await waitFor(async () => {
+      const a = telegramMessages.find((message) => Number(message.chat_id) === -9100 && Number(message.message_thread_id) === 10 && String(message.text).includes('Slot 3A'));
+      const b = telegramMessages.find((message) => Number(message.chat_id) === -9100 && Number(message.message_thread_id) === 20 && String(message.text).includes('Slot 4A'));
+      if (!a || !b) {
+        throw new Error('threaded_top_missing');
+      }
+      return true;
+    }, 5_000, 'threaded_top');
+
     console.log(JSON.stringify({
       ok: true,
       backend_create_calls: backendState.createCalls,
       registered_contexts: backendState.contexts.length,
       telegram_messages: telegramMessages.length,
-      claim_recovery_verified: true
+      claim_recovery_verified: true,
+      thread_context_verified: true
     }));
   } finally {
     bot.kill('SIGTERM');
