@@ -138,6 +138,7 @@ Phase 2 should add:
 | Stage 45 | Telegram operator script parity | partial | webhook and command registration now reuse bot env validation and the registered command copy matches the current bot behavior |
 | Stage 46 | Webhook registration verification | partial | set_telegram_webhook now confirms Telegram stored the expected webhook URL instead of assuming success from the initial API call |
 | Stage 47 | Public bot surface verification | partial | deploy path can now verify BOT_PUBLIC_BASE_URL health and readiness before webhook registration |
+| Stage 48 | One-command Telegram bootstrap sequence | partial | operator wrapper now chains env validation, public verification, webhook registration, and command registration in the safe order |
 
 ## Owner input required
 
