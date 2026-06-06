@@ -1,0 +1,33 @@
+export type EventType = 'one_time' | 'recurring';
+export type TimeMode = 'any_time' | 'specific_slots';
+
+export type BotDraft = {
+  title?: string;
+  eventType?: EventType;
+  timezone?: string;
+  durationMinutes?: number;
+  oneTimeDates?: string[];
+  recurringWeekdays?: number[];
+  timeMode?: TimeMode;
+  dailyStartTime?: string;
+  dailyEndTime?: string;
+  allowIfNeeded: boolean;
+};
+
+export type ConversationState = {
+  key: string;
+  chatId: number;
+  userId: number;
+  chatType: 'private' | 'group' | 'supergroup' | 'channel' | 'unknown';
+  draft: Partial<BotDraft>;
+  updatedAt: string;
+};
+
+export type MissingField = 'timezone' | 'duration' | 'dates' | 'time_mode' | 'time_window';
+
+export type BotAction =
+  | { type: 'reply'; text: string }
+  | { type: 'create'; draft: BotDraft }
+  | { type: 'status'; slug: string }
+  | { type: 'cancel' }
+  | { type: 'noop'; text: string };

@@ -1,7 +1,93 @@
-import { missingRequiredFields } from './missingFields.js';
+import type { BackendClientLike } from '../infra/backendClient.js';
+import type { BotStateStore } from '../infra/botStateStore.js';
+import type { TelegramParsedUpdate } from '../platforms/telegram/parseUpdate.js';
+import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, unsupportedText, canceledText, createFailureText } from '../platforms/telegram/formatters.js';
+import { decideBotAction, keyForConversation } from './commands.js';
+import type { ConversationState } from './types.js';
 
-export function nextConversationAction(input: { timezone?: string; duration?: number }): { type: 'clarify' | 'ready'; missing?: string[] } {
-  const missing = missingRequiredFields(input);
-  if (missing.length > 0) return { type: 'clarify', missing };
-  return { type: 'ready' };
+export type ConversationOutput = {
+  publicText?: string;
+  privateText?: string;
+};
+
+export async function runConversation(input: {
+  update: TelegramParsedUpdate;
+  stateStore: BotStateStore;
+  backendClient: BackendClientLike;
+  now?: Date;
+}): Promise<ConversationOutput> {
+  const { update, stateStore, backendClient } = input;
+  if (!update.chatId || !update.userId) {
+    return { publicText: unsupportedText() };
+  }
+  const key = keyForConversation(update.chatId, update.userId);
+  const existingState = await stateStore.get(key);
+  const decision = decideBotAction({ text: update.text, now: input.now, existingState });
+
+  if (decision.action.type === 'cancel') {
+    await stateStore.delete(key);
+    return { publicText: canceledText() };
+  }
+
+  if (decision.action.type === 'status') {
+    const status = await backendClient.status(decision.action.slug);
+    if (status.isLocked) {
+      return { publicText: statusLockedText({ title: status.title, finalLabel: status.finalLabel }) };
+    }
+    if (status.participantCount === 0 && status.participantUrl) {
+      return { publicText: statusNoVotesText(status.participantUrl) };
+    }
+    return { publicText: statusOpenText({ title: status.title, participantCount: status.participantCount, slots: status.topSlots.map((slot) => slot.label) }) };
+  }
+
+  if (decision.action.type === 'reply') {
+    if (decision.nextDraft) {
+      const next: ConversationState = {
+        key,
+        chatId: update.chatId,
+        userId: update.userId,
+        chatType: update.chatType,
+        draft: decision.nextDraft,
+        updatedAt: new Date().toISOString()
+      };
+      await stateStore.put(next);
+    }
+    return { publicText: decision.action.text };
+  }
+
+  if (decision.action.type === 'create') {
+    try {
+      const created = await backendClient.createEvent(decision.action.draft);
+      await stateStore.delete(key);
+      if (update.chatType === 'private') {
+        return { publicText: createdPrivateText({
+          organizerUrl: created.organizerUrl,
+          participantUrl: created.participantUrl,
+          dateSummary: created.dateSummary,
+          timeSummary: created.timeSummary,
+          durationSummary: created.durationSummary
+        }) };
+      }
+      return {
+        publicText: createdGroupText({
+          participantUrl: created.participantUrl,
+          timezone: created.timezone,
+          dateSummary: created.dateSummary,
+          timeSummary: created.timeSummary,
+          durationSummary: created.durationSummary
+        }) + '\n\n' + organizerDmSentText(),
+        privateText: createdPrivateText({
+          organizerUrl: created.organizerUrl,
+          participantUrl: created.participantUrl,
+          dateSummary: created.dateSummary,
+          timeSummary: created.timeSummary,
+          durationSummary: created.durationSummary
+        })
+      };
+    } catch {
+      return { publicText: createFailureText() };
+    }
+  }
+
+  return { publicText: unsupportedText() };
 }

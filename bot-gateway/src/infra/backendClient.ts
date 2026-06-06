@@ -1,9 +1,101 @@
 import type { BotConfig } from '../config.js';
+import type { BotDraft } from '../domain/types.js';
 
-export class BackendClient {
+export type BotCreateResult = {
+  participantUrl: string;
+  organizerUrl: string;
+  timezone: string;
+  dateSummary: string;
+  timeSummary: string;
+  durationSummary: string;
+};
+
+export type BotStatusResult = {
+  title: string;
+  participantCount: number;
+  topSlots: Array<{ label: string }>;
+  finalLabel: string;
+  participantUrl?: string;
+  isLocked: boolean;
+};
+
+export interface BackendClientLike {
+  health(): Promise<{ ok: boolean; baseUrl: string }>;
+  createEvent(draft: BotDraft): Promise<BotCreateResult>;
+  status(slug: string): Promise<BotStatusResult>;
+}
+
+export class BackendClient implements BackendClientLike {
   constructor(private readonly config: BotConfig) {}
+
+  private headers(): Record<string, string> {
+    return {
+      'content-type': 'application/json',
+      authorization: `Bearer ${this.config.backendToken}`
+    };
+  }
 
   async health(): Promise<{ ok: boolean; baseUrl: string }> {
     return { ok: true, baseUrl: this.config.backendBaseUrl };
+  }
+
+  async createEvent(draft: BotDraft): Promise<BotCreateResult> {
+    const response = await fetch(`${this.config.backendBaseUrl}/internal/bot/v1/events/create`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify({ request_id: crypto.randomUUID(), platform: 'telegram', draft: {
+        title: draft.title ?? '',
+        event_type: draft.eventType ?? 'one_time',
+        event_timezone: draft.timezone ?? 'UTC',
+        slot_duration_minutes: draft.durationMinutes ?? 60,
+        allow_if_needed: draft.allowIfNeeded,
+        one_time_dates: draft.oneTimeDates ?? [],
+        recurring_weekdays: draft.recurringWeekdays ?? [],
+        any_time: draft.timeMode !== 'specific_slots',
+        daily_start_time: draft.dailyStartTime ?? '',
+        daily_end_time: draft.dailyEndTime ?? '',
+        proposed_slots: []
+      } })
+    });
+    if (!response.ok) {
+      throw new Error(`backend_create_failed:${response.status}`);
+    }
+    const parsed = await response.json() as {
+      links: { participant_url: string; organizer_url: string };
+      event: { event_timezone: string };
+      summary: { date_summary: string; time_summary: string; duration_summary: string };
+    };
+    return {
+      participantUrl: parsed.links.participant_url,
+      organizerUrl: parsed.links.organizer_url,
+      timezone: parsed.event.event_timezone,
+      dateSummary: parsed.summary.date_summary,
+      timeSummary: parsed.summary.time_summary,
+      durationSummary: parsed.summary.duration_summary
+    };
+  }
+
+  async status(slug: string): Promise<BotStatusResult> {
+    const response = await fetch(`${this.config.backendBaseUrl}/internal/bot/v1/events/${slug}/status`, {
+      headers: { authorization: `Bearer ${this.config.backendToken}` }
+    });
+    if (!response.ok) {
+      throw new Error(`backend_status_failed:${response.status}`);
+    }
+    const parsed = await response.json() as {
+      event: { title: string; is_locked: boolean };
+      responses: { participant_count: number };
+      top_slots: Array<{ label: string }>;
+      locked: { final_label: string };
+      links?: { participant_url?: string };
+    };
+    return {
+      title: parsed.event.title,
+      participantCount: parsed.responses.participant_count,
+      topSlots: parsed.top_slots,
+      finalLabel: parsed.locked.final_label,
+      participantUrl: parsed.links?.participant_url,
+      isLocked: parsed.event.is_locked
+    };
   }
 }

@@ -1,3 +1,5 @@
-export async function sendTelegramDm(): Promise<void> {
-  return;
+import { sendTelegramMessage } from './sendMessage.js';
+
+export async function sendTelegramDm(input: { token: string; userId: number; text: string }): Promise<void> {
+  await sendTelegramMessage({ token: input.token, chatId: input.userId, text: input.text });
 }

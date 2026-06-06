@@ -3,6 +3,8 @@ import { loadConfig } from './config.js';
 import { log } from './logger.js';
 import { healthResponse } from './routes/health.js';
 import { handleTelegramWebhook } from './routes/telegramWebhook.js';
+import { BotStateStore } from './infra/botStateStore.js';
+import { BackendClient } from './infra/backendClient.js';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -14,6 +16,8 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 export function buildServer() {
   const config = loadConfig();
+  const stateStore = new BotStateStore(config.stateFilePath);
+  const backendClient = new BackendClient(config);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     if (req.url === '/healthz' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -24,8 +28,10 @@ export function buildServer() {
       const body = await readBody(req);
       const result = await handleTelegramWebhook({
         secretHeader: String(req.headers['x-telegram-bot-api-secret-token'] ?? ''),
-        expectedSecret: config.telegramWebhookSecret,
-        body
+        config,
+        body,
+        stateStore,
+        backendClient
       });
       res.writeHead(result.status, { 'content-type': 'application/json' });
       res.end(result.body);
