@@ -16,6 +16,7 @@ import type { ExtractionBudgetStore } from '../guardrails/tokenBudget.js';
 export type TelegramWebhookResult = {
   status: number;
   body: string;
+  meta: Record<string, unknown>;
 };
 
 function createClaimCode(): string {
@@ -38,7 +39,7 @@ export async function handleTelegramWebhook(input: {
   sendPrivate?: typeof sendTelegramDm;
 }): Promise<TelegramWebhookResult> {
   if (!input.config.telegramWebhookSecret || input.secretHeader !== input.config.telegramWebhookSecret) {
-    return { status: 401, body: JSON.stringify({ error: 'unauthorized' }) };
+    return { status: 401, body: JSON.stringify({ error: 'unauthorized' }), meta: { outcome: 'unauthorized' } };
   }
   const parsed = parseTelegramUpdate(JSON.parse(input.body || '{}'));
   const sendPublic = input.sendPublic ?? sendTelegramMessage;
@@ -48,24 +49,24 @@ export async function handleTelegramWebhook(input: {
     if (parsed.chatId) {
       await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: groupUsageDisabledText(), replyToMessageId: parsed.messageId });
     }
-    return { status: 202, body: JSON.stringify({ status: 'accepted', group_disabled: true }) };
+    return { status: 202, body: JSON.stringify({ status: 'accepted', group_disabled: true }), meta: { outcome: 'group_disabled', chatType: parsed.chatType } };
   }
   if (parsed.chatId && !input.rateLimiter.allow(`chat:${parsed.chatId}`, input.config.chatRequestsPerMinute, 60 * 1000, now)) {
     if (parsed.chatId) {
       await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: rateLimitedText(), replyToMessageId: parsed.messageId });
     }
-    return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'chat' }) };
+    return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'chat' }), meta: { outcome: 'rate_limited', scope: 'chat' } };
   }
   if (parsed.userId && !input.rateLimiter.allow(`user:${parsed.userId}`, input.config.userRequestsPerMinute, 60 * 1000, now)) {
     if (parsed.chatId) {
       await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: rateLimitedText(), replyToMessageId: parsed.messageId });
     }
-    return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'user' }) };
+    return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'user' }), meta: { outcome: 'rate_limited', scope: 'user' } };
   }
   if (parsed.updateId !== undefined) {
     const duplicate = await input.dedupeStore.seen(String(parsed.updateId), now);
     if (duplicate) {
-      return { status: 202, body: JSON.stringify({ status: 'accepted', duplicate: true }) };
+      return { status: 202, body: JSON.stringify({ status: 'accepted', duplicate: true }), meta: { outcome: 'duplicate' } };
     }
   }
   const claimMatch = parsed.text.trim().match(/^\/claim\s+(\S+)$/i);
@@ -75,12 +76,12 @@ export async function handleTelegramWebhook(input: {
       if (parsed.chatId) {
         await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: claimInvalidText(), replyToMessageId: parsed.messageId });
       }
-      return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: false, private: false } }) };
+      return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: false, private: false } }), meta: { outcome: 'claim_invalid' } };
     }
     if (parsed.chatId) {
       await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: claimSuccessText(record.privateText), replyToMessageId: parsed.messageId });
     }
-    return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: true, private: false } }) };
+    return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: true, private: false } }), meta: { outcome: 'claim_success' } };
   }
   let provider = input.provider;
   if (input.config.disableProviderCalls) {
@@ -138,6 +139,12 @@ export async function handleTelegramWebhook(input: {
 
   return {
     status: 202,
-    body: JSON.stringify({ status: 'accepted', sent: { public: sentPublic, private: sentPrivate } })
+    body: JSON.stringify({ status: 'accepted', sent: { public: sentPublic, private: sentPrivate } }),
+    meta: {
+      outcome: sentPrivate ? 'sent_public_private' : sentPublic ? 'sent_public_only' : 'accepted',
+      sentPublic,
+      sentPrivate,
+      chatType: parsed.chatType
+    }
   };
 }

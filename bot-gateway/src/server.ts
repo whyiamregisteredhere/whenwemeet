@@ -1,4 +1,5 @@
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { loadConfig } from './config.js';
 import { log } from './logger.js';
 import { healthResponse } from './routes/health.js';
@@ -10,6 +11,7 @@ import { buildIntentProvider } from './providers/factory.js';
 import { WebhookDedupeStore } from './infra/webhookDedupeStore.js';
 import { RequestRateLimiter } from './guardrails/rateLimits.js';
 import { ExtractionBudgetStore } from './guardrails/tokenBudget.js';
+import { parseTelegramUpdate } from './platforms/telegram/parseUpdate.js';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -29,6 +31,7 @@ export function buildServer() {
   const backendClient = new BackendClient(config);
   const provider = buildIntentProvider(config);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    const requestId = randomUUID();
     if (req.url === '/healthz' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(healthResponse());
@@ -44,20 +47,53 @@ export function buildServer() {
     }
     if (req.url === '/telegram/webhook' && req.method === 'POST') {
       const body = await readBody(req);
-      const result = await handleTelegramWebhook({
-        secretHeader: String(req.headers['x-telegram-bot-api-secret-token'] ?? ''),
-        config,
-        body,
-        stateStore,
-        claimStore,
-        dedupeStore,
-        rateLimiter,
-        extractionBudget,
-        backendClient,
-        provider
-      });
-      res.writeHead(result.status, { 'content-type': 'application/json' });
-      res.end(result.body);
+      const parsed = (() => {
+        try {
+          return parseTelegramUpdate(JSON.parse(body || '{}'));
+        } catch {
+          return { updateId: undefined, chatId: undefined, userId: undefined, messageId: undefined, chatType: 'unknown' as const, text: '', replyText: undefined };
+        }
+      })();
+      try {
+        const result = await handleTelegramWebhook({
+          secretHeader: String(req.headers['x-telegram-bot-api-secret-token'] ?? ''),
+          config,
+          body,
+          stateStore,
+          claimStore,
+          dedupeStore,
+          rateLimiter,
+          extractionBudget,
+          backendClient,
+          provider
+        });
+        log('info', 'telegram webhook handled', {
+          requestId,
+          route: '/telegram/webhook',
+          status: result.status,
+          chatId: parsed.chatId,
+          userId: parsed.userId,
+          messageId: parsed.messageId,
+          updateId: parsed.updateId,
+          chatType: parsed.chatType,
+          ...result.meta
+        });
+        res.writeHead(result.status, { 'content-type': 'application/json' });
+        res.end(result.body);
+      } catch (error) {
+        log('error', 'telegram webhook failed', {
+          requestId,
+          route: '/telegram/webhook',
+          chatId: parsed.chatId,
+          userId: parsed.userId,
+          messageId: parsed.messageId,
+          updateId: parsed.updateId,
+          chatType: parsed.chatType,
+          error: error instanceof Error ? error.message : 'unknown_error'
+        });
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'internal_error' }));
+      }
       return;
     }
     res.writeHead(404, { 'content-type': 'application/json' });
