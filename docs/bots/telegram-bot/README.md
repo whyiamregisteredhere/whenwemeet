@@ -107,6 +107,7 @@ Phase 2 should add:
 | Stage 14 | Internal backend contract implementation | partial | create/status/top-slots wired; claim flow still pending |
 | Stage 15 | Bot-gateway scaffold implementation | partial | deterministic flow, claim recovery, guarded provider fallback, retention, and dedupe working |
 | Stage 16 | Local runtime and smoke wiring | partial | local start and health/smoke path working |
+| Stage 17 | Telegram operator API wiring | partial | webhook and command scripts ready for real token use |
 
 ## Owner input required
 
