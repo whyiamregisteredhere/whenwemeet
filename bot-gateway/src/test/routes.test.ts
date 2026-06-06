@@ -22,12 +22,14 @@ class FakeProvider implements IntentProvider {
 
 class FakeBackendClient {
   public createdDrafts: BotDraft[] = [];
+  public registeredChats: Array<{ slug: string; chatId: number; threadId?: string }> = [];
   async health() {
     return { ok: true, baseUrl: 'http://127.0.0.1:8080' };
   }
   async createEvent(draft: BotDraft) {
     this.createdDrafts.push(draft);
     return {
+      slug: 'demo',
       participantUrl: 'https://whenwemeet.io/e/demo',
       organizerUrl: 'https://whenwemeet.io/e/demo?organizer_token=secret',
       timezone: draft.timezone ?? 'UTC',
@@ -45,6 +47,9 @@ class FakeBackendClient {
       participantUrl: 'https://whenwemeet.io/e/demo',
       isLocked: false
     };
+  }
+  async registerChatContext(input: { slug: string; chatId: number; threadId?: string }) {
+    this.registeredChats.push(input);
   }
 }
 
@@ -359,6 +364,7 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts).toHaveLength(1);
     expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
     expect(backend.createdDrafts[0].durationMinutes).toBe(60);
+    expect(backend.registeredChats).toEqual([{ slug: 'demo', chatId: 100 }]);
     const saved = await stateStore.get('100:200');
     expect(saved).toBeNull();
   });

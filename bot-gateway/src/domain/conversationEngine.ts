@@ -72,6 +72,11 @@ export async function runConversation(input: {
     try {
       const created = await backendClient.createEvent(decision.action.draft);
       await stateStore.delete(key);
+      try {
+        await backendClient.registerChatContext({ slug: created.slug, chatId: update.chatId });
+      } catch {
+        // Best-effort only. Chat context registration must not block poll creation.
+      }
       if (update.chatType === 'private') {
         return { publicText: createdPrivateText({
           organizerUrl: created.organizerUrl,

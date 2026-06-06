@@ -2,6 +2,7 @@ import type { BotConfig } from '../config.js';
 import type { BotDraft } from '../domain/types.js';
 
 export type BotCreateResult = {
+  slug: string;
   participantUrl: string;
   organizerUrl: string;
   timezone: string;
@@ -23,6 +24,7 @@ export interface BackendClientLike {
   health(): Promise<{ ok: boolean; baseUrl: string }>;
   createEvent(draft: BotDraft): Promise<BotCreateResult>;
   status(slug: string): Promise<BotStatusResult>;
+  registerChatContext(input: { slug: string; chatId: number; threadId?: string }): Promise<void>;
 }
 
 export class BackendClient implements BackendClientLike {
@@ -67,10 +69,11 @@ export class BackendClient implements BackendClientLike {
     }
     const parsed = await response.json() as {
       links: { participant_url: string; organizer_url: string };
-      event: { event_timezone: string };
+      event: { slug: string; event_timezone: string };
       summary: { date_summary: string; time_summary: string; duration_summary: string };
     };
     return {
+      slug: parsed.event.slug,
       participantUrl: parsed.links.participant_url,
       organizerUrl: parsed.links.organizer_url,
       timezone: parsed.event.event_timezone,
@@ -102,5 +105,21 @@ export class BackendClient implements BackendClientLike {
       participantUrl: parsed.links?.participant_url,
       isLocked: parsed.event.is_locked
     };
+  }
+
+  async registerChatContext(input: { slug: string; chatId: number; threadId?: string }): Promise<void> {
+    const response = await fetch(`${this.config.backendBaseUrl}/internal/bot/v1/events/${input.slug}/register-chat-context`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify({
+        request_id: crypto.randomUUID(),
+        platform: 'telegram',
+        chat_id: String(input.chatId),
+        thread_id: input.threadId ?? ''
+      })
+    });
+    if (!response.ok) {
+      throw new Error(`backend_chat_context_failed:${response.status}`);
+    }
   }
 }

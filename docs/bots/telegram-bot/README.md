@@ -111,6 +111,7 @@ Phase 2 should add:
 | Stage 18 | Bot kill switches and runtime narrowing | partial | create/provider/group kill switches wired and test-covered |
 | Stage 19 | Remote bot runtime deploy | partial | isolated systemd deploy script wired for VM rollout |
 | Stage 20 | Weekly recurring poll support | partial | recurring weekday extraction and clarification wired |
+| Stage 21 | Event-to-chat context registration | partial | create path now registers Telegram chat context best-effort |
 
 ## Owner input required
 
