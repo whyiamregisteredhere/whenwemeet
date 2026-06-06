@@ -142,6 +142,7 @@ Phase 2 should add:
 | Stage 49 | Live bring-up runbook | partial | step-by-step operator runbook added for safe first production activation and rollback |
 | Stage 50 | Remote inspect and rollback wrappers | partial | operators now have reproducible scripts for remote status/log inspection and clean bot rollback |
 | Stage 51 | Public auth-surface verification | partial | public verification now confirms webhook and ops endpoints reject unauthorized requests before activation |
+| Stage 52 | Local preflight wrapper | partial | one-command local preflight now validates env and runs a reproducible bot build/test sequence |
 
 ## Owner input required
 

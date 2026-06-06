@@ -119,6 +119,7 @@ cd backend-python && python3 -m pytest -q
 
 ```bash
 ./tools/build_bot_gateway.sh
+./tools/preflight_bot_gateway.sh --help
 ./tools/start_bot_gateway.sh
 ./tools/validate_bot_env.sh --help
 ./tools/verify_bot_public_surface.sh --help
