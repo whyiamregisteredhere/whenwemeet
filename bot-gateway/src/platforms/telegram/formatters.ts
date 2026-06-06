@@ -2,6 +2,10 @@ export function helpText(): string {
   return 'I can create a scheduling poll here.\n\nTry something like:\n@whenwemeetbot create a vote for next week after 6pm';
 }
 
+export function missingSlugText(command: 'status' | 'top'): string {
+  return `Send /${command} EVENT_SLUG\nExample: /${command} team-sync`;
+}
+
 export function missingTimezoneText(): string {
   return 'What timezone should I use for this poll?\nExample: America/Toronto';
 }
@@ -81,6 +85,18 @@ export function statusNoVotesText(participantUrl: string): string {
 export function statusOpenText(input: { title: string; participantCount: number; slots: string[] }): string {
   const rows = input.slots.map((slot, index) => `${index + 1}. ${slot}`).join('\n');
   return `Current status for ${input.title}\n\nResponses: ${input.participantCount}\nTop times:\n${rows}`;
+}
+
+export function topSlotsText(input: { title: string; participantCount: number; slots: string[]; participantUrl?: string }): string {
+  const rows = input.slots.length > 0
+    ? input.slots.map((slot, index) => `${index + 1}. ${slot}`).join('\n')
+    : 'No ranked times yet.';
+  const share = input.participantUrl ? `\n\nVote link: ${input.participantUrl}` : '';
+  return `Top times for ${input.title}\n\nResponses: ${input.participantCount}\n${rows}${share}`;
+}
+
+export function statusErrorText(): string {
+  return 'I could not load that poll right now.\nCheck the slug and try again.';
 }
 
 export function statusLockedText(input: { title: string; finalLabel: string }): string {

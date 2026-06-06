@@ -14,7 +14,7 @@ export type BotCreateResult = {
 export type BotStatusResult = {
   title: string;
   participantCount: number;
-  topSlots: Array<{ label: string }>;
+  topSlots: Array<{ label: string; availableCount: number; ifNeededCount: number; cannotMakeCount: number }>;
   finalLabel: string;
   participantUrl?: string;
   isLocked: boolean;
@@ -105,14 +105,19 @@ export class BackendClient implements BackendClientLike {
     const parsed = await response.json() as {
       event: { title: string; is_locked: boolean };
       responses: { participant_count: number };
-      top_slots: Array<{ label: string }>;
+      top_slots: Array<{ label: string; available_count: number; if_needed_count: number; cannot_make_count: number }>;
       locked: { final_label: string };
       links?: { participant_url?: string };
     };
     return {
       title: parsed.event.title,
       participantCount: parsed.responses.participant_count,
-      topSlots: parsed.top_slots,
+      topSlots: parsed.top_slots.map((slot) => ({
+        label: slot.label,
+        availableCount: slot.available_count,
+        ifNeededCount: slot.if_needed_count,
+        cannotMakeCount: slot.cannot_make_count
+      })),
       finalLabel: parsed.locked.final_label,
       participantUrl: parsed.links?.participant_url,
       isLocked: parsed.event.is_locked

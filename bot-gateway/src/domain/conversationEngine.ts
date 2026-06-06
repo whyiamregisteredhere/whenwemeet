@@ -2,7 +2,7 @@ import type { BackendClientLike } from '../infra/backendClient.js';
 import type { BotStateStore } from '../infra/botStateStore.js';
 import type { IntentProvider } from '../providers/types.js';
 import type { TelegramParsedUpdate } from '../platforms/telegram/parseUpdate.js';
-import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, unsupportedText, canceledText, createFailureText, clarificationCapText, createDisabledText } from '../platforms/telegram/formatters.js';
+import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, topSlotsText, unsupportedText, canceledText, createFailureText, clarificationCapText, createDisabledText, statusErrorText } from '../platforms/telegram/formatters.js';
 import { decideBotAction, keyForConversation } from './commands.js';
 import type { ConversationState } from './types.js';
 
@@ -34,14 +34,28 @@ export async function runConversation(input: {
   }
 
   if (decision.action.type === 'status') {
-    const status = await backendClient.status(decision.action.slug);
-    if (status.isLocked) {
-      return { publicText: statusLockedText({ title: status.title, finalLabel: status.finalLabel }) };
+    try {
+      const status = await backendClient.status(decision.action.slug);
+      if (status.isLocked) {
+        return { publicText: statusLockedText({ title: status.title, finalLabel: status.finalLabel }) };
+      }
+      if (decision.action.mode === 'top') {
+        return {
+          publicText: topSlotsText({
+            title: status.title,
+            participantCount: status.participantCount,
+            participantUrl: status.participantUrl,
+            slots: status.topSlots.map((slot) => `${slot.label} (${slot.availableCount} can make, ${slot.ifNeededCount} if needed, ${slot.cannotMakeCount} can't make)`)
+          })
+        };
+      }
+      if (status.participantCount === 0 && status.participantUrl) {
+        return { publicText: statusNoVotesText(status.participantUrl) };
+      }
+      return { publicText: statusOpenText({ title: status.title, participantCount: status.participantCount, slots: status.topSlots.map((slot) => slot.label) }) };
+    } catch {
+      return { publicText: statusErrorText() };
     }
-    if (status.participantCount === 0 && status.participantUrl) {
-      return { publicText: statusNoVotesText(status.participantUrl) };
-    }
-    return { publicText: statusOpenText({ title: status.title, participantCount: status.participantCount, slots: status.topSlots.map((slot) => slot.label) }) };
   }
 
   if (decision.action.type === 'reply') {

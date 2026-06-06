@@ -1,7 +1,7 @@
 import type { BotAction, BotDraft, ConversationState } from './types.js';
 import type { IntentProvider } from '../providers/types.js';
 import { applyDefaults, listMissingFields, parsePhase1Intent } from './parsePhase1Intent.js';
-import { helpText, missingDatesText, missingDurationText, missingRecurringWeekdaysText, missingSpecificTimesText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
+import { helpText, missingDatesText, missingDurationText, missingRecurringWeekdaysText, missingSpecificTimesText, missingSlugText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
 import { clampInput, MAX_INPUT_CHARS } from '../guardrails/inputLimits.js';
 import { isSchedulingIntent } from '../guardrails/intentPolicy.js';
 import { shouldUseStructuredExtraction } from './extractionPolicy.js';
@@ -51,9 +51,10 @@ export async function decideBotAction(input: IncomingMessageContext): Promise<{ 
   if (/^\/help\b/i.test(trimmed)) return { action: { type: 'reply', text: helpText() } };
   if (/^\/cancel\b/i.test(trimmed)) return { action: { type: 'cancel' } };
   if (/^\/(status|top)\b/i.test(trimmed)) {
+    const mode = /^\/top\b/i.test(trimmed) ? 'top' : 'status';
     const slug = trimmed.split(/\s+/)[1] ?? '';
-    if (!slug) return { action: { type: 'reply', text: unsupportedText() } };
-    return { action: { type: 'status', slug } };
+    if (!slug) return { action: { type: 'reply', text: missingSlugText(mode) } };
+    return { action: { type: 'status', slug, mode } };
   }
   if (/\b(biweekly|monthly)\b/i.test(trimmed)) {
     return { action: { type: 'reply', text: unsupportedText() } };

@@ -38,7 +38,7 @@ class FakeBackendClient {
       durationSummary: `${draft.durationMinutes ?? 60} minutes`
     };
   }
-  async status() {
+  async status(): Promise<{ title: string; participantCount: number; topSlots: Array<{ label: string; availableCount: number; ifNeededCount: number; cannotMakeCount: number }>; finalLabel: string; participantUrl?: string; isLocked: boolean }> {
     return {
       title: 'Demo',
       participantCount: 0,
@@ -173,6 +173,84 @@ describe('handleTelegramWebhook', () => {
     expect(saved?.draft.oneTimeDates?.length).toBe(7);
     expect(saved?.draft.dailyStartTime).toBe('18:00');
     expect(saved?.draft.timezone).toBeUndefined();
+  });
+
+  it('returns explicit usage text when /status is missing a slug', async () => {
+    let captured = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 42, message: { message_id: 1, text: '/status', chat: { id: 100, type: 'private' }, from: { id: 200 } } })
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('/status EVENT_SLUG');
+  });
+
+  it('returns ranked slot details for /top', async () => {
+    backend.status = async () => ({
+      title: 'Demo',
+      participantCount: 3,
+      topSlots: [
+        { label: 'Tue 18:00', availableCount: 2, ifNeededCount: 1, cannotMakeCount: 0 },
+        { label: 'Thu 19:30', availableCount: 1, ifNeededCount: 1, cannotMakeCount: 1 }
+      ],
+      finalLabel: '',
+      participantUrl: 'https://whenwemeet.io/e/demo',
+      isLocked: false
+    });
+    let captured = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 43, message: { message_id: 1, text: '/top demo', chat: { id: 100, type: 'private' }, from: { id: 200 } } })
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('Top times for Demo');
+    expect(captured).toContain('2 can make, 1 if needed, 0 can\'t make');
+  });
+
+  it('returns a safe failure message when status lookup fails', async () => {
+    backend.status = async () => {
+      throw new Error('backend_status_failed:404');
+    };
+    let captured = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 44, message: { message_id: 1, text: '/status bad-slug', chat: { id: 100, type: 'private' }, from: { id: 200 } } })
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('could not load that poll');
   });
 
   it('stores claim when private delivery is unavailable', async () => {
