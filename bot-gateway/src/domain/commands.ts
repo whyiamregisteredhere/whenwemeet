@@ -1,7 +1,7 @@
 import type { BotAction, BotDraft, ConversationState } from './types.js';
 import type { IntentProvider } from '../providers/types.js';
 import { applyDefaults, listMissingFields, parsePhase1Intent } from './parsePhase1Intent.js';
-import { helpText, missingDatesText, missingDurationText, missingRecurringWeekdaysText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
+import { helpText, missingDatesText, missingDurationText, missingRecurringWeekdaysText, missingSpecificTimesText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
 import { clampInput, MAX_INPUT_CHARS } from '../guardrails/inputLimits.js';
 import { isSchedulingIntent } from '../guardrails/intentPolicy.js';
 import { shouldUseStructuredExtraction } from './extractionPolicy.js';
@@ -70,6 +70,7 @@ export async function decideBotAction(input: IncomingMessageContext): Promise<{ 
     if (first === 'dates') return { action: { type: 'reply', text: missingDatesText() }, nextDraft: merged };
     if (first === 'recurring_weekdays') return { action: { type: 'reply', text: missingRecurringWeekdaysText() }, nextDraft: merged };
     if (first === 'duration') return { action: { type: 'reply', text: missingDurationText() }, nextDraft: merged };
+    if (first === 'time_window' && merged.timeMode === 'specific_slots') return { action: { type: 'reply', text: missingSpecificTimesText() }, nextDraft: merged };
     return { action: { type: 'reply', text: missingTimeWindowText() }, nextDraft: merged };
   }
   return { action: { type: 'create', draft: applyDefaults(merged) }, nextDraft: applyDefaults(merged) };

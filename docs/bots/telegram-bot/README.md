@@ -113,6 +113,7 @@ Phase 2 should add:
 | Stage 20 | Weekly recurring poll support | partial | recurring weekday extraction and clarification wired |
 | Stage 21 | Event-to-chat context registration | partial | create path now registers Telegram chat context best-effort |
 | Stage 22 | Claim flow hardening | partial | secure claim code generation and invalid-claim feedback wired |
+| Stage 23 | Exact-slot create support | partial | explicit date-time and weekday-time specific-slots wired |
 
 ## Owner input required
 

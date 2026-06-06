@@ -22,6 +22,24 @@ describe('parsePhase1Intent', () => {
     expect(parsed.recurringWeekdays).toEqual([2]);
   });
 
+  it('extracts one-time specific slots from explicit date-time pairs', () => {
+    const parsed = parsePhase1Intent('create a vote 2026-06-10 18:00 and 2026-06-11 19:30 America/Toronto');
+    expect(parsed.timeMode).toBe('specific_slots');
+    expect(parsed.proposedSlots).toEqual([
+      { date: '2026-06-10', time: '18:00' },
+      { date: '2026-06-11', time: '19:30' }
+    ]);
+  });
+
+  it('extracts recurring specific slots from weekday-time pairs', () => {
+    const parsed = parsePhase1Intent('every Tuesday 18:00 and Thursday 19:30 America/Toronto');
+    expect(parsed.timeMode).toBe('specific_slots');
+    expect(parsed.proposedSlots).toEqual([
+      { weekday: 2, time: '18:00' },
+      { weekday: 4, time: '19:30' }
+    ]);
+  });
+
   it('lists recurring weekdays as required for recurring events', () => {
     const missing = listMissingFields({ eventType: 'recurring', timezone: 'America/Toronto', durationMinutes: 60, timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '21:00' });
     expect(missing).toEqual(['recurring_weekdays']);

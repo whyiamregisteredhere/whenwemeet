@@ -412,6 +412,50 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].recurringWeekdays).toEqual([2, 4]);
   });
 
+  it('creates one-time exact-slot event from explicit date-time pairs', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 39, message: { message_id: 1, text: '@whenwemeetbot create a vote 2026-06-10 18:00 and 2026-06-11 19:30 America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].timeMode).toBe('specific_slots');
+    expect(backend.createdDrafts[0].proposedSlots).toEqual([
+      { date: '2026-06-10', time: '18:00' },
+      { date: '2026-06-11', time: '19:30' }
+    ]);
+  });
+
+  it('creates recurring exact-slot event from weekday-time pairs', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 40, message: { message_id: 1, text: '@whenwemeetbot create a recurring vote every Tuesday 18:00 and Thursday 19:30 America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].timeMode).toBe('specific_slots');
+    expect(backend.createdDrafts[0].proposedSlots).toEqual([
+      { weekday: 2, time: '18:00' },
+      { weekday: 4, time: '19:30' }
+    ]);
+  });
+
   it('asks for recurring weekdays when recurring request is vague', async () => {
     const result = await handleTelegramWebhook({
       secretHeader: 'secret',

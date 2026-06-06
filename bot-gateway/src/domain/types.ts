@@ -1,6 +1,12 @@
 export type EventType = 'one_time' | 'recurring';
 export type TimeMode = 'any_time' | 'specific_slots';
 
+export type BotProposedSlot = {
+  date?: string;
+  weekday?: number;
+  time: string;
+};
+
 export type BotDraft = {
   title?: string;
   eventType?: EventType;
@@ -9,6 +15,7 @@ export type BotDraft = {
   oneTimeDates?: string[];
   recurringWeekdays?: number[];
   timeMode?: TimeMode;
+  proposedSlots?: BotProposedSlot[];
   dailyStartTime?: string;
   dailyEndTime?: string;
   allowIfNeeded: boolean;

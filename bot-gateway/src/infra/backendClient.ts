@@ -61,7 +61,11 @@ export class BackendClient implements BackendClientLike {
         any_time: draft.timeMode !== 'specific_slots',
         daily_start_time: draft.dailyStartTime ?? '',
         daily_end_time: draft.dailyEndTime ?? '',
-        proposed_slots: []
+        proposed_slots: (draft.proposedSlots ?? []).map((slot) => ({
+          date: slot.date,
+          weekday: slot.weekday,
+          time: slot.time
+        }))
       } })
     });
     if (!response.ok) {

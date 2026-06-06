@@ -22,6 +22,10 @@ export function missingTimeWindowText(): string {
   return 'What time window should I use?\nExample: 18:00-21:00 or evening';
 }
 
+export function missingSpecificTimesText(): string {
+  return 'Which exact times should I include?\nExample: 2026-06-10 18:00 and 2026-06-11 19:00';
+}
+
 export function createdGroupText(input: { participantUrl: string; timezone: string; dateSummary: string; timeSummary: string; durationSummary: string }): string {
   return `Poll created.\nVote here: ${input.participantUrl}\n\nTimezone: ${input.timezone}\n${input.dateSummary}\n${input.timeSummary}\nDuration: ${input.durationSummary}`;
 }

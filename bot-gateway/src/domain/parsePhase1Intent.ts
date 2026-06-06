@@ -1,5 +1,5 @@
 import { DEFAULT_DURATION_MINUTES } from './defaults.js';
-import type { BotDraft, MissingField } from './types.js';
+import type { BotDraft, BotProposedSlot, MissingField } from './types.js';
 
 const timezoneAliases: Record<string, string> = {
   utc: 'UTC',
@@ -117,6 +117,32 @@ function extractTimeWindow(text: string): { dailyStartTime?: string; dailyEndTim
   return { timeMode: 'any_time' };
 }
 
+function extractSpecificSlots(text: string, eventType: 'one_time' | 'recurring'): BotProposedSlot[] | undefined {
+  if (eventType === 'one_time') {
+    const matches = [...text.matchAll(/\b(20\d{2}-\d{2}-\d{2})\s*(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/gi)];
+    if (matches.length === 0) return undefined;
+    const out: BotProposedSlot[] = [];
+    for (const match of matches) {
+      const time = to24Hour(match[2], match[3], match[4]);
+      if (!time) continue;
+      out.push({ date: match[1], time });
+    }
+    return out.length > 0 ? out : undefined;
+  }
+
+  const out: BotProposedSlot[] = [];
+  for (const weekday of weekdayPatterns) {
+    const pattern = new RegExp(`\\b(?:every\\s+)?(?:${weekday.names.join('|')})\\b[^\\n,;]*?\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b`, 'gi');
+    for (const match of text.matchAll(pattern)) {
+      const time = to24Hour(match[1], match[2], match[3]);
+      if (!time) continue;
+      out.push({ weekday: weekday.value, time });
+    }
+  }
+  if (out.length === 0) return undefined;
+  return out.sort((a, b) => (a.weekday ?? 0) - (b.weekday ?? 0) || a.time.localeCompare(b.time));
+}
+
 function to24Hour(hourRaw: string, minuteRaw?: string, suffixRaw?: string): string | undefined {
   let hour = Number(hourRaw);
   const minute = Number(minuteRaw ?? '0');
@@ -136,7 +162,10 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
   const timezone = extractTimezone(cleaned);
   const oneTimeDates = eventType === 'one_time' ? extractOneTimeDates(cleaned, now) : undefined;
   const recurringWeekdays = eventType === 'recurring' ? extractRecurringWeekdays(cleaned) : undefined;
-  const timeWindow = extractTimeWindow(cleaned);
+  const proposedSlots = extractSpecificSlots(cleaned, eventType);
+  const timeWindow: { dailyStartTime?: string; dailyEndTime?: string; timeMode?: 'any_time' | 'specific_slots' } = proposedSlots
+    ? { timeMode: 'specific_slots' }
+    : extractTimeWindow(cleaned);
   return {
     title: cleaned.length <= 200 ? undefined : cleaned.slice(0, 200),
     eventType,
@@ -144,6 +173,7 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
     durationMinutes: duration,
     oneTimeDates,
     recurringWeekdays,
+    proposedSlots,
     timeMode: timeWindow.timeMode,
     dailyStartTime: timeWindow.dailyStartTime,
     dailyEndTime: timeWindow.dailyEndTime,
@@ -161,6 +191,7 @@ export function listMissingFields(draft: Partial<BotDraft>): MissingField[] {
   }
   if (!draft.durationMinutes) missing.push('duration');
   if (!draft.timeMode) missing.push('time_mode');
+  if (draft.timeMode === 'specific_slots' && (!draft.proposedSlots || draft.proposedSlots.length === 0)) missing.push('time_window');
   if (draft.timeMode === 'any_time' && (!draft.dailyStartTime || !draft.dailyEndTime)) missing.push('time_window');
   return missing;
 }
@@ -174,6 +205,7 @@ export function applyDefaults(draft: Partial<BotDraft>): BotDraft {
     oneTimeDates: draft.oneTimeDates ?? [],
     recurringWeekdays: draft.recurringWeekdays ?? [],
     timeMode: draft.timeMode ?? 'any_time',
+    proposedSlots: draft.proposedSlots ?? [],
     dailyStartTime: draft.dailyStartTime,
     dailyEndTime: draft.dailyEndTime,
     allowIfNeeded: true
