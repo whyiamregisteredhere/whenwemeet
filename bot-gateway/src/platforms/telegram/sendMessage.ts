@@ -1,6 +1,6 @@
-export async function sendTelegramMessage(input: { token: string; chatId: number; text: string; replyToMessageId?: number }): Promise<void> {
+export async function sendTelegramMessage(input: { token: string; chatId: number; text: string; replyToMessageId?: number }): Promise<boolean> {
   if (!input.token) {
-    return;
+    return false;
   }
   const response = await fetch(`https://api.telegram.org/bot${input.token}/sendMessage`, {
     method: 'POST',
@@ -14,4 +14,5 @@ export async function sendTelegramMessage(input: { token: string; chatId: number
   if (!response.ok) {
     throw new Error(`telegram_send_failed:${response.status}`);
   }
+  return true;
 }

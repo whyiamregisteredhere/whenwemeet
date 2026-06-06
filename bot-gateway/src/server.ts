@@ -5,6 +5,7 @@ import { healthResponse } from './routes/health.js';
 import { handleTelegramWebhook } from './routes/telegramWebhook.js';
 import { BotStateStore } from './infra/botStateStore.js';
 import { BackendClient } from './infra/backendClient.js';
+import { ClaimStore } from './infra/claimStore.js';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -17,6 +18,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
 export function buildServer() {
   const config = loadConfig();
   const stateStore = new BotStateStore(config.stateFilePath);
+  const claimStore = new ClaimStore(config.claimFilePath);
   const backendClient = new BackendClient(config);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     if (req.url === '/healthz' && req.method === 'GET') {
@@ -31,6 +33,7 @@ export function buildServer() {
         config,
         body,
         stateStore,
+        claimStore,
         backendClient
       });
       res.writeHead(result.status, { 'content-type': 'application/json' });

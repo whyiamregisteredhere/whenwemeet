@@ -74,3 +74,7 @@ export function statusLockedText(input: { title: string; finalLabel: string }): 
 export function dmDeliveryDeferredText(): string {
   return 'I could not send the organizer link privately yet. Start a private chat with me and try again.';
 }
+
+export function claimSuccessText(privateText: string): string {
+  return privateText;
+}

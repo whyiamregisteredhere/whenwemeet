@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { healthResponse } from '../routes/health.js';
 import { handleTelegramWebhook } from '../routes/telegramWebhook.js';
 import { BotStateStore } from '../infra/botStateStore.js';
+import { ClaimStore } from '../infra/claimStore.js';
 import type { BotConfig } from '../config.js';
 import type { BotDraft } from '../domain/types.js';
 
@@ -46,19 +47,22 @@ describe('handleTelegramWebhook', () => {
   let dir: string;
   let stateStore: BotStateStore;
   let backend: FakeBackendClient;
+  let claimStore: ClaimStore;
   let config: BotConfig;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'bot-gateway-'));
     stateStore = new BotStateStore(join(dir, 'state.json'));
     backend = new FakeBackendClient();
+    claimStore = new ClaimStore(join(dir, 'claims.json'));
     config = {
       port: 8090,
       telegramWebhookSecret: 'secret',
       telegramBotToken: '',
       backendBaseUrl: 'http://127.0.0.1:8080',
       backendToken: 'backend-secret',
-      stateFilePath: join(dir, 'state.json')
+      stateFilePath: join(dir, 'state.json'),
+      claimFilePath: join(dir, 'claims.json')
     };
   });
 
@@ -67,7 +71,7 @@ describe('handleTelegramWebhook', () => {
   });
 
   it('rejects wrong secret', async () => {
-    const result = await handleTelegramWebhook({ secretHeader: 'wrong', config, body: '{}', stateStore, backendClient: backend });
+    const result = await handleTelegramWebhook({ secretHeader: 'wrong', config, body: '{}', stateStore, claimStore, backendClient: backend });
     expect(result.status).toBe(401);
   });
 
@@ -76,6 +80,7 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
+      claimStore,
       backendClient: backend,
       body: JSON.stringify({ message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
@@ -87,11 +92,28 @@ describe('handleTelegramWebhook', () => {
     expect(saved?.draft.timezone).toBeUndefined();
   });
 
+  it('stores claim when private delivery is unavailable', async () => {
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: { ...config, telegramBotToken: 'token' },
+      stateStore,
+      claimStore,
+      backendClient: backend,
+      sendPublic: async () => true,
+      sendPrivate: async () => false,
+      body: JSON.stringify({ message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    const claim = await claimStore.consume(Object.keys(JSON.parse(await (await import('node:fs/promises')).readFile(join(dir, 'claims.json'), 'utf8')))[0], 200);
+    expect(claim?.privateText).toContain('Organizer link:');
+  });
+
   it('progresses draft and creates when required fields are complete', async () => {
     await handleTelegramWebhook({
       secretHeader: 'secret',
       config,
       stateStore,
+      claimStore,
       backendClient: backend,
       body: JSON.stringify({ message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
@@ -100,6 +122,7 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
+      claimStore,
       backendClient: backend,
       body: JSON.stringify({ message: { message_id: 2, text: 'America/Toronto', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
@@ -108,6 +131,7 @@ describe('handleTelegramWebhook', () => {
       secretHeader: 'secret',
       config,
       stateStore,
+      claimStore,
       backendClient: backend,
       body: JSON.stringify({ message: { message_id: 3, text: '60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
