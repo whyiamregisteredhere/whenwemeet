@@ -105,7 +105,7 @@ Phase 2 should add:
 | Stage 12 | Telegram copy and state inventory | complete | ready for implementation |
 | Stage 13 | Phrase-to-meaning mapping catalog | complete | ready for implementation |
 | Stage 14 | Internal backend contract implementation | partial | create/status/top-slots wired; claim flow still pending |
-| Stage 15 | Bot-gateway scaffold implementation | partial | deterministic Phase 1 draft flow working; AI extraction still pending |
+| Stage 15 | Bot-gateway scaffold implementation | partial | deterministic flow, claim recovery, and guarded provider fallback working |
 
 ## Owner input required
 

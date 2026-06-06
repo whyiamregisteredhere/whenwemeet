@@ -1,7 +1,7 @@
-import type { ExtractedIntent, IntentProvider } from './types.js';
+import { OpenAIIntentProvider } from './openai.js';
 
-export class OpenRouterIntentProvider implements IntentProvider {
-  async extractIntent(input: { text: string }): Promise<ExtractedIntent> {
-    return { rawText: input.text };
+export class OpenRouterIntentProvider extends OpenAIIntentProvider {
+  constructor(apiKey: string, model: string, baseUrl = 'https://openrouter.ai/api/v1') {
+    super(apiKey, model, baseUrl);
   }
 }

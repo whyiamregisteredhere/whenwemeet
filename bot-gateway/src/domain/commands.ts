@@ -1,8 +1,10 @@
 import type { BotAction, BotDraft, ConversationState } from './types.js';
+import type { IntentProvider } from '../providers/types.js';
 import { applyDefaults, listMissingFields, parsePhase1Intent } from './parsePhase1Intent.js';
-import { canceledText, helpText, missingDatesText, missingDurationText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
+import { helpText, missingDatesText, missingDurationText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
 import { clampInput, MAX_INPUT_CHARS } from '../guardrails/inputLimits.js';
 import { isSchedulingIntent } from '../guardrails/intentPolicy.js';
+import { shouldUseStructuredExtraction } from './extractionPolicy.js';
 
 export const BOT_COMMANDS = ['/create', '/status', '/top', '/cancel', '/help'] as const;
 
@@ -10,6 +12,7 @@ export type IncomingMessageContext = {
   text: string;
   now?: Date;
   existingState: ConversationState | null;
+  provider?: IntentProvider | null;
 };
 
 export function keyForConversation(chatId: number, userId: number): string {
@@ -27,26 +30,42 @@ function mergeDraft(existing: Partial<BotDraft>, patch: Partial<BotDraft>): Part
   return merged;
 }
 
-export function decideBotAction(input: IncomingMessageContext): { action: BotAction; nextDraft?: Partial<BotDraft> } {
+async function resolveDraft(input: IncomingMessageContext): Promise<Partial<BotDraft>> {
+  const trimmed = clampInput(input.text);
+  let merged = mergeDraft(input.existingState?.draft ?? {}, parsePhase1Intent(trimmed, input.now));
+  if (input.provider && shouldUseStructuredExtraction(trimmed) && listMissingFields(merged).length > 0) {
+    try {
+      const extracted = await input.provider.extractIntent({ text: trimmed, nowIso: (input.now ?? new Date()).toISOString() });
+      merged = mergeDraft(merged, extracted);
+    } catch {
+      return merged;
+    }
+  }
+  return merged;
+}
+
+export async function decideBotAction(input: IncomingMessageContext): Promise<{ action: BotAction; nextDraft?: Partial<BotDraft> }> {
   const trimmed = input.text.trim();
   if (!trimmed) return { action: { type: 'reply', text: helpText() } };
   if (trimmed.length > MAX_INPUT_CHARS) return { action: { type: 'reply', text: oversizedText() } };
   if (/^\/help\b/i.test(trimmed)) return { action: { type: 'reply', text: helpText() } };
   if (/^\/cancel\b/i.test(trimmed)) return { action: { type: 'cancel' } };
-  if (/^\/status\b/i.test(trimmed)) {
+  if (/^\/(status|top)\b/i.test(trimmed)) {
     const slug = trimmed.split(/\s+/)[1] ?? '';
     if (!slug) return { action: { type: 'reply', text: unsupportedText() } };
     return { action: { type: 'status', slug } };
   }
-  if (/\b(every|weekdays|weekends|biweekly|monthly)\b/i.test(trimmed)) {
+  if (/\b(biweekly|monthly)\b/i.test(trimmed)) {
     return { action: { type: 'reply', text: unsupportedText() } };
   }
   if (!isSchedulingIntent(trimmed) && !input.existingState) {
     return { action: { type: 'reply', text: helpText() } };
   }
 
-  const patch = parsePhase1Intent(clampInput(trimmed), input.now);
-  const merged = mergeDraft(input.existingState?.draft ?? {}, patch);
+  const merged = await resolveDraft(input);
+  if (merged.eventType === 'recurring') {
+    return { action: { type: 'reply', text: unsupportedText() }, nextDraft: merged };
+  }
   const missing = listMissingFields(merged);
   if (missing.length > 0) {
     const first = missing[0];

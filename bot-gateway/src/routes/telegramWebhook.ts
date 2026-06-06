@@ -7,6 +7,7 @@ import { sendTelegramDm } from '../platforms/telegram/sendDm.js';
 import { sendTelegramMessage } from '../platforms/telegram/sendMessage.js';
 import { claimSuccessText, dmDeliveryDeferredText } from '../platforms/telegram/formatters.js';
 import { runConversation } from '../domain/conversationEngine.js';
+import type { IntentProvider } from '../providers/types.js';
 
 export type TelegramWebhookResult = {
   status: number;
@@ -21,6 +22,7 @@ export async function handleTelegramWebhook(input: {
   claimStore: ClaimStore;
   backendClient: BackendClientLike;
   now?: Date;
+  provider?: IntentProvider | null;
   sendPublic?: typeof sendTelegramMessage;
   sendPrivate?: typeof sendTelegramDm;
 }): Promise<TelegramWebhookResult> {
@@ -45,6 +47,7 @@ export async function handleTelegramWebhook(input: {
     update: parsed,
     stateStore: input.stateStore,
     backendClient: input.backendClient,
+    provider: input.provider,
     now: input.now
   });
 

@@ -1,5 +1,6 @@
 import type { BackendClientLike } from '../infra/backendClient.js';
 import type { BotStateStore } from '../infra/botStateStore.js';
+import type { IntentProvider } from '../providers/types.js';
 import type { TelegramParsedUpdate } from '../platforms/telegram/parseUpdate.js';
 import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, unsupportedText, canceledText, createFailureText } from '../platforms/telegram/formatters.js';
 import { decideBotAction, keyForConversation } from './commands.js';
@@ -14,6 +15,7 @@ export async function runConversation(input: {
   update: TelegramParsedUpdate;
   stateStore: BotStateStore;
   backendClient: BackendClientLike;
+  provider?: IntentProvider | null;
   now?: Date;
 }): Promise<ConversationOutput> {
   const { update, stateStore, backendClient } = input;
@@ -22,7 +24,7 @@ export async function runConversation(input: {
   }
   const key = keyForConversation(update.chatId, update.userId);
   const existingState = await stateStore.get(key);
-  const decision = decideBotAction({ text: update.text, now: input.now, existingState });
+  const decision = await decideBotAction({ text: update.text, now: input.now, existingState, provider: input.provider });
 
   if (decision.action.type === 'cancel') {
     await stateStore.delete(key);

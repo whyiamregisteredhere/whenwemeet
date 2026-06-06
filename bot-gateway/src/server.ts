@@ -6,6 +6,7 @@ import { handleTelegramWebhook } from './routes/telegramWebhook.js';
 import { BotStateStore } from './infra/botStateStore.js';
 import { BackendClient } from './infra/backendClient.js';
 import { ClaimStore } from './infra/claimStore.js';
+import { buildIntentProvider } from './providers/factory.js';
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -20,6 +21,7 @@ export function buildServer() {
   const stateStore = new BotStateStore(config.stateFilePath);
   const claimStore = new ClaimStore(config.claimFilePath);
   const backendClient = new BackendClient(config);
+  const provider = buildIntentProvider(config);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     if (req.url === '/healthz' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -34,7 +36,8 @@ export function buildServer() {
         body,
         stateStore,
         claimStore,
-        backendClient
+        backendClient,
+        provider
       });
       res.writeHead(result.status, { 'content-type': 'application/json' });
       res.end(result.body);
@@ -43,6 +46,6 @@ export function buildServer() {
     res.writeHead(404, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error: 'not found' }));
   }).on('listening', () => {
-    log('info', 'bot gateway listening', { port: config.port });
+    log('info', 'bot gateway listening', { port: config.port, aiProvider: config.aiProvider });
   });
 }
