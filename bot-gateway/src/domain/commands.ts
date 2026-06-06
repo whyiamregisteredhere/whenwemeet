@@ -64,6 +64,8 @@ async function resolveDraft(input: IncomingMessageContext): Promise<Partial<BotD
 
 export async function decideBotAction(input: IncomingMessageContext): Promise<{ action: BotAction; nextDraft?: Partial<BotDraft> }> {
   const trimmed = input.text.trim();
+  const createMode = /^\/create\b/i.test(trimmed);
+  const normalizedText = createMode ? trimmed.replace(/^\/create\b\s*/i, '').trim() : trimmed;
   if (!trimmed) return { action: { type: 'reply', text: helpText() } };
   if (trimmed.length > MAX_INPUT_CHARS) return { action: { type: 'reply', text: oversizedText() } };
   if (/^\/help\b/i.test(trimmed)) return { action: { type: 'reply', text: helpText() } };
@@ -74,14 +76,17 @@ export async function decideBotAction(input: IncomingMessageContext): Promise<{ 
     if (!slug) return { action: { type: 'reply', text: missingSlugText(mode) } };
     return { action: { type: 'status', slug, mode } };
   }
-  if (/\b(biweekly|monthly)\b/i.test(trimmed)) {
+  if (createMode && !normalizedText) {
+    return { action: { type: 'reply', text: helpText() } };
+  }
+  if (/\b(biweekly|monthly)\b/i.test(normalizedText)) {
     return { action: { type: 'reply', text: unsupportedText() } };
   }
-  if (!isSchedulingIntent(trimmed) && !input.existingState) {
+  if (!createMode && !isSchedulingIntent(normalizedText) && !input.existingState) {
     return { action: { type: 'reply', text: helpText() } };
   }
 
-  const merged = await resolveDraft(input);
+  const merged = await resolveDraft({ ...input, text: normalizedText });
   const missing = listMissingFields(merged);
   if (missing.length > 0) {
     const first = missing[0];
