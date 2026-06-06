@@ -49,6 +49,8 @@ export function buildServer() {
         state_ok: stateOk,
         ai_provider: config.aiProvider,
         provider_enabled: provider !== null,
+        ops_ready: config.opsToken !== '',
+        claim_recovery_ready: config.claimSecret !== '',
         kill_switches: {
           disable_create: config.disableCreate,
           disable_provider_calls: config.disableProviderCalls,

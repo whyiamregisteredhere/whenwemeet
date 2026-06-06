@@ -132,6 +132,7 @@ Phase 2 should add:
 | Stage 39 | Smoke coverage for Telegram ops surface | partial | smoke_bot_gateway now asserts the ops-only preview endpoint stays unauthorized by default |
 | Stage 40 | Operator script for Telegram status preview posting | partial | reproducible wrapper added for posting status or top-times previews through the ops endpoint |
 | Stage 41 | Encrypted stateless Telegram claim recovery | partial | organizer-link recovery no longer depends on local claim files and survives restarts without exposing raw organizer data in group-visible tokens |
+| Stage 42 | Readiness diagnostics for recovery and ops | partial | /readyz now exposes whether encrypted claim recovery and the ops token are actually configured |
 
 ## Owner input required
 
