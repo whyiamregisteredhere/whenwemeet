@@ -149,6 +149,7 @@ Phase 2 should add:
 | Stage 56 | Deploy path uses bot confidence bundle | partial | bot deploy now runs the bot confidence runner by default instead of only compiling the package |
 | Stage 57 | Preflight includes activation rehearsal | partial | local preflight now runs the bot confidence bundle and a dry-run Telegram bootstrap sequence against the configured env |
 | Stage 58 | Topic-scoped draft isolation | partial | conversation draft state is now scoped by chat, topic, and user so same-user drafts cannot collide across Telegram topics |
+| Stage 59 | Deploy uses full preflight | partial | bot deploy now runs env validation, confidence checks, and dry-run activation rehearsal before remote sync |
 
 ## Owner input required
 

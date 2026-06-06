@@ -71,10 +71,10 @@ Expected:
 ./tools/deploy_bot_gateway.sh --env-file deploy/.env.bot
 ```
 
-By default this now runs the full local bot confidence bundle before syncing the release:
+By default this now runs the full local preflight before syncing the release:
 
 ```bash
-./tools/tests_bot_gateway.sh
+./tools/preflight_bot_gateway.sh --env-file deploy/.env.bot
 ```
 
 Expected:

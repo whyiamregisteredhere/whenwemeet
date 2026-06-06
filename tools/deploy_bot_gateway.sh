@@ -158,8 +158,8 @@ if [[ -z "$BOT_GATEWAY_PORT_VALUE" ]]; then
 fi
 
 if [[ "$SKIP_BUILD" -ne 1 ]]; then
-  echo "==> validate bot-gateway"
-  "$ROOT_DIR/tools/tests_bot_gateway.sh"
+  echo "==> preflight bot-gateway"
+  BOT_ENV_FILE="$ENV_FILE" "$ROOT_DIR/tools/preflight_bot_gateway.sh" --env-file "$ENV_FILE"
 fi
 
 SSH_TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
