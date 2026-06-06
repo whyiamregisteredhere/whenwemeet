@@ -53,6 +53,7 @@ Bot-only:
 ./tools/start_bot_gateway.sh
 ./tools/validate_bot_env.sh --help
 ./tools/verify_bot_public_surface.sh --help
+./tools/preflight_bot_gateway.sh --help
 ./tools/bootstrap_telegram_bot.sh --help
 ./tools/bootstrap_telegram_bot.sh --dry-run
 ./tools/tests_bot_gateway.sh

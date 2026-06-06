@@ -11,7 +11,8 @@ Usage: ./tools/preflight_bot_gateway.sh [options]
 
 Runs the local preflight sequence for the Telegram bot:
   1. validate env
-  2. build and test bot-gateway
+  2. run the bot confidence bundle
+  3. dry-run the Telegram activation sequence
 
 This does not deploy, register webhooks, or contact Telegram.
 
@@ -47,7 +48,9 @@ done
 BOT_ENV_FILE="$ENV_FILE" "$ROOT/tools/validate_bot_env.sh" --env-file "$ENV_FILE" --require-public-url
 
 if [[ "$SKIP_BUILD" -ne 1 ]]; then
-  "$ROOT/tools/build_bot_gateway.sh"
+  "$ROOT/tools/tests_bot_gateway.sh"
 fi
+
+BOT_ENV_FILE="$ENV_FILE" "$ROOT/tools/bootstrap_telegram_bot.sh" --env-file "$ENV_FILE" --dry-run
 
 echo "Bot gateway preflight complete."
