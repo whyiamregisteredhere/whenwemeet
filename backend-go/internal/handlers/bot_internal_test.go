@@ -72,3 +72,58 @@ func TestBotInternalCreateEventReturnsLinks(t *testing.T) {
 		t.Fatalf("expected non-empty links: %s", resp.Body.String())
 	}
 }
+
+func TestBotInternalRegisterChatContextAccepted(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	body := map[string]any{
+		"request_id": "req-1",
+		"platform":   "telegram",
+		"chat_id":    "-100123",
+		"thread_id":  "77",
+	}
+	payload, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/internal/bot/v1/events/demo/register-chat-context", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !bytes.Contains(resp.Body.Bytes(), []byte(`"status":"accepted"`)) {
+		t.Fatalf("expected accepted response body: %s", resp.Body.String())
+	}
+}
+
+func TestBotInternalClaimOrganizerLinkNotImplemented(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	body := map[string]any{
+		"request_id":  "req-2",
+		"platform":    "telegram",
+		"claim_token": "demo-token",
+	}
+	payload, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/internal/bot/v1/events/demo/claim-organizer-link", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusNotImplemented {
+		t.Fatalf("expected 501, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	if !bytes.Contains(resp.Body.Bytes(), []byte(`"code":"claim_flow_not_ready"`)) {
+		t.Fatalf("expected not implemented code: %s", resp.Body.String())
+	}
+}
