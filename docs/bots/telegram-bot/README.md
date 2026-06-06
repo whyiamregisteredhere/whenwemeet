@@ -153,6 +153,7 @@ Phase 2 should add:
 | Stage 60 | Duplicate webhook idempotence | partial | duplicate Telegram create updates are now explicitly covered so they cannot create a second poll or send duplicate public output |
 | Stage 61 | Backend bot seam handler coverage | partial | focused Go handler tests now cover bot chat-context acceptance and explicit claim-flow-not-ready behavior |
 | Stage 62 | Backend bot read-path coverage | partial | focused Go handler tests now cover `/status` and `/top-slots` against real created events, participant votes, and locked final time state |
+| Stage 63 | Backend bot missing-slug coverage | partial | focused Go handler tests now verify `/status` and `/top-slots` return clean 404 behavior for missing events |
 
 ## Owner input required
 

@@ -281,3 +281,28 @@ func TestBotInternalStatusAndTopSlotsReflectVotesAndLock(t *testing.T) {
 		t.Fatalf("unexpected top-slots counts: %s", respTop.Body.String())
 	}
 }
+
+func TestBotInternalStatusAndTopSlotsReturn404ForMissingSlug(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	reqStatus := httptest.NewRequest(http.MethodGet, "/internal/bot/v1/events/missing/status", nil)
+	reqStatus.Header.Set("Authorization", "Bearer secret-token")
+	respStatus := httptest.NewRecorder()
+	r.ServeHTTP(respStatus, reqStatus)
+	if respStatus.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 from missing status, got %d body=%s", respStatus.Code, respStatus.Body.String())
+	}
+
+	reqTop := httptest.NewRequest(http.MethodGet, "/internal/bot/v1/events/missing/top-slots", nil)
+	reqTop.Header.Set("Authorization", "Bearer secret-token")
+	respTop := httptest.NewRecorder()
+	r.ServeHTTP(respTop, reqTop)
+	if respTop.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 from missing top-slots, got %d body=%s", respTop.Code, respTop.Body.String())
+	}
+}
