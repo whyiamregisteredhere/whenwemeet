@@ -96,6 +96,7 @@ export async function handleTelegramWebhook(input: {
     backendClient: input.backendClient,
     provider,
     clarificationCap: input.config.clarificationCap,
+    extractionInputChars: input.config.aiProviderInputChars,
     disableCreate: input.config.disableCreate,
     now
   });

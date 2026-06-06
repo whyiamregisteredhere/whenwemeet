@@ -14,8 +14,10 @@ import type { BotDraft } from '../domain/types.js';
 import type { IntentProvider } from '../providers/types.js';
 
 class FakeProvider implements IntentProvider {
+  public calls = 0;
   constructor(private readonly patch: Partial<BotDraft>) {}
   async extractIntent(input: { text: string; nowIso: string }) {
+    this.calls += 1;
     return { rawText: input.text, ...this.patch };
   }
 }
@@ -452,6 +454,16 @@ describe('handleTelegramWebhook', () => {
     expect(second.status).toBe(202);
     const saved = await stateStore.get('100:200');
     expect(saved).not.toBeNull();
+  });
+
+  it('honors configured provider input char cap', async () => {
+    const provider = new FakeProvider({ timezone: 'America/Toronto' });
+    const strictConfig = { ...config, aiProviderInputChars: 10 };
+    await handleTelegramWebhook({
+      secretHeader: 'secret', config: strictConfig, stateStore, claimStore, dedupeStore, rateLimiter, extractionBudget, backendClient: backend, provider,
+      body: JSON.stringify({ update_id: 50, message: { message_id: 1, text: '@whenwemeetbot create a vote for planning next week', chat: { id: 100, type: 'group' }, from: { id: 200 } } }), now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(provider.calls).toBe(0);
   });
 
   it('stops after clarification cap', async () => {

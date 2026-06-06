@@ -1,8 +1,8 @@
 export const EXTRACTION_INPUT_CHAR_CAP = 1200;
 
-export function shouldUseStructuredExtraction(text: string): boolean {
+export function shouldUseStructuredExtraction(text: string, limit = EXTRACTION_INPUT_CHAR_CAP): boolean {
   const trimmed = text.trim();
-  return trimmed.length > 0 && trimmed.length <= EXTRACTION_INPUT_CHAR_CAP;
+  return trimmed.length > 0 && trimmed.length <= limit;
 }
 
 export function clampExtractionInput(text: string, limit = EXTRACTION_INPUT_CHAR_CAP): string {

@@ -17,6 +17,7 @@ export async function runConversation(input: {
   backendClient: BackendClientLike;
   provider?: IntentProvider | null;
   clarificationCap: number;
+  extractionInputChars?: number;
   disableCreate?: boolean;
   now?: Date;
 }): Promise<ConversationOutput> {
@@ -26,7 +27,7 @@ export async function runConversation(input: {
   }
   const key = keyForConversation(update.chatId, update.userId);
   const existingState = await stateStore.get(key, input.now);
-  const decision = await decideBotAction({ text: update.text, replyText: update.replyText, now: input.now, existingState, provider: input.provider });
+  const decision = await decideBotAction({ text: update.text, replyText: update.replyText, extractionInputChars: input.extractionInputChars, now: input.now, existingState, provider: input.provider });
 
   if (decision.action.type === 'cancel') {
     await stateStore.delete(key);

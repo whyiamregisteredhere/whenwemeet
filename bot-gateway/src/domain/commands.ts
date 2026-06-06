@@ -11,6 +11,7 @@ export const BOT_COMMANDS = ['/create', '/status', '/top', '/cancel', '/help'] a
 export type IncomingMessageContext = {
   text: string;
   replyText?: string;
+  extractionInputChars?: number;
   now?: Date;
   existingState: ConversationState | null;
   provider?: IntentProvider | null;
@@ -59,9 +60,10 @@ async function resolveDraft(input: IncomingMessageContext): Promise<Partial<BotD
       merged = mergeDraft(merged, { title: replyTitle });
     }
   }
-  if (input.provider && shouldUseStructuredExtraction(trimmed) && listMissingFields(merged).length > 0) {
+  const extractionInputChars = input.extractionInputChars;
+  if (input.provider && shouldUseStructuredExtraction(trimmed, extractionInputChars) && listMissingFields(merged).length > 0) {
     try {
-      const extracted = await input.provider.extractIntent({ text: clampExtractionInput(trimmed), nowIso: (input.now ?? new Date()).toISOString() });
+      const extracted = await input.provider.extractIntent({ text: clampExtractionInput(trimmed, extractionInputChars), nowIso: (input.now ?? new Date()).toISOString() });
       merged = mergeDraft(merged, extracted);
     } catch {
       return merged;
