@@ -121,6 +121,7 @@ Phase 2 should add:
 | Stage 28 | First-class /create command support | partial | slash-command create path now uses the same draft engine |
 | Stage 29 | Provider timeout and schema hardening | partial | provider calls are time-bounded and extracted intent is sanitized |
 | Stage 30 | Structured webhook observability | partial | request IDs and webhook outcome logs wired |
+| Stage 31 | Richer readiness diagnostics | partial | /readyz now exposes provider state and kill switches |
 
 ## Owner input required
 

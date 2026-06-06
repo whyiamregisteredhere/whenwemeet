@@ -42,7 +42,18 @@ export function buildServer() {
       const stateOk = await stateStore.ping();
       const ready = backend.ok && stateOk;
       res.writeHead(ready ? 200 : 503, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ status: ready ? 'ready' : 'not_ready', backend, state_ok: stateOk }));
+      res.end(JSON.stringify({
+        status: ready ? 'ready' : 'not_ready',
+        backend,
+        state_ok: stateOk,
+        ai_provider: config.aiProvider,
+        provider_enabled: provider !== null,
+        kill_switches: {
+          disable_create: config.disableCreate,
+          disable_provider_calls: config.disableProviderCalls,
+          disable_group_usage: config.disableGroupUsage
+        }
+      }));
       return;
     }
     if (req.url === '/telegram/webhook' && req.method === 'POST') {
