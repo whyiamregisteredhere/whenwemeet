@@ -3,6 +3,7 @@ import type { BotConfig } from '../config.js';
 import type { BackendClientLike } from '../infra/backendClient.js';
 import type { BotStateStore } from '../infra/botStateStore.js';
 import type { ClaimStore } from '../infra/claimStore.js';
+import type { EventContextStore } from '../infra/eventContextStore.js';
 import type { WebhookDedupeStore } from '../infra/webhookDedupeStore.js';
 import { parseTelegramUpdate } from '../platforms/telegram/parseUpdate.js';
 import { sendTelegramDm } from '../platforms/telegram/sendDm.js';
@@ -29,6 +30,7 @@ export async function handleTelegramWebhook(input: {
   body: string;
   stateStore: BotStateStore;
   claimStore: ClaimStore;
+  eventContextStore: EventContextStore;
   dedupeStore: WebhookDedupeStore;
   rateLimiter: RequestRateLimiter;
   extractionBudget: ExtractionBudgetStore;
@@ -93,6 +95,7 @@ export async function handleTelegramWebhook(input: {
   const result = await runConversation({
     update: parsed,
     stateStore: input.stateStore,
+    eventContextStore: input.eventContextStore,
     backendClient: input.backendClient,
     provider,
     clarificationCap: input.config.clarificationCap,

@@ -126,6 +126,7 @@ Phase 2 should add:
 | Stage 33 | Reply-aware status lookup | partial | /status and /top can resolve slug from reply or pasted poll URL |
 | Stage 34 | Env-gated live provider smoke | partial | dedicated smoke script for real provider extraction added |
 | Stage 35 | Config-backed provider input ceiling | partial | aiProviderInputChars now actually controls extraction eligibility |
+| Stage 36 | Local chat event context registry | partial | bot can resolve the latest chat poll without an explicit slug and reuse the context later for proactive updates |
 
 ## Owner input required
 

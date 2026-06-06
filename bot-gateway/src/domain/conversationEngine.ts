@@ -1,5 +1,6 @@
 import type { BackendClientLike } from '../infra/backendClient.js';
 import type { BotStateStore } from '../infra/botStateStore.js';
+import type { EventContextStore } from '../infra/eventContextStore.js';
 import type { IntentProvider } from '../providers/types.js';
 import type { TelegramParsedUpdate } from '../platforms/telegram/parseUpdate.js';
 import { createdGroupText, createdPrivateText, organizerDmSentText, statusLockedText, statusNoVotesText, statusOpenText, topSlotsText, unsupportedText, canceledText, createFailureText, clarificationCapText, createDisabledText, statusErrorText } from '../platforms/telegram/formatters.js';
@@ -14,6 +15,7 @@ export type ConversationOutput = {
 export async function runConversation(input: {
   update: TelegramParsedUpdate;
   stateStore: BotStateStore;
+  eventContextStore: EventContextStore;
   backendClient: BackendClientLike;
   provider?: IntentProvider | null;
   clarificationCap: number;
@@ -21,13 +23,22 @@ export async function runConversation(input: {
   disableCreate?: boolean;
   now?: Date;
 }): Promise<ConversationOutput> {
-  const { update, stateStore, backendClient } = input;
+  const { update, stateStore, eventContextStore, backendClient } = input;
   if (!update.chatId || !update.userId) {
     return { publicText: unsupportedText() };
   }
   const key = keyForConversation(update.chatId, update.userId);
   const existingState = await stateStore.get(key, input.now);
-  const decision = await decideBotAction({ text: update.text, replyText: update.replyText, extractionInputChars: input.extractionInputChars, now: input.now, existingState, provider: input.provider });
+  const latestEventContext = await eventContextStore.getLatestForChat(update.chatId, input.now);
+  const decision = await decideBotAction({
+    text: update.text,
+    replyText: update.replyText,
+    chatFallbackSlug: latestEventContext?.slug,
+    extractionInputChars: input.extractionInputChars,
+    now: input.now,
+    existingState,
+    provider: input.provider
+  });
 
   if (decision.action.type === 'cancel') {
     await stateStore.delete(key);
@@ -92,6 +103,15 @@ export async function runConversation(input: {
       } catch {
         // Best-effort only. Chat context registration must not block poll creation.
       }
+      await eventContextStore.put({
+        slug: created.slug,
+        chatId: update.chatId,
+        createdByUserId: update.userId,
+        participantUrl: created.participantUrl,
+        title: decision.action.draft.title,
+        createdAt: (input.now ?? new Date()).toISOString(),
+        updatedAt: (input.now ?? new Date()).toISOString()
+      }, input.now);
       if (update.chatType === 'private') {
         return { publicText: createdPrivateText({
           organizerUrl: created.organizerUrl,

@@ -11,6 +11,7 @@ export const BOT_COMMANDS = ['/create', '/status', '/top', '/cancel', '/help'] a
 export type IncomingMessageContext = {
   text: string;
   replyText?: string;
+  chatFallbackSlug?: string;
   extractionInputChars?: number;
   now?: Date;
   existingState: ConversationState | null;
@@ -83,7 +84,7 @@ export async function decideBotAction(input: IncomingMessageContext): Promise<{ 
   if (/^\/(status|top)\b/i.test(trimmed)) {
     const mode = /^\/top\b/i.test(trimmed) ? 'top' : 'status';
     const explicitArg = trimmed.split(/\s+/)[1] ?? '';
-    const slug = extractSlugFromText(explicitArg) ?? extractSlugFromText(input.replyText) ?? '';
+    const slug = extractSlugFromText(explicitArg) ?? extractSlugFromText(input.replyText) ?? input.chatFallbackSlug ?? '';
     if (!slug) return { action: { type: 'reply', text: missingSlugText(mode) } };
     return { action: { type: 'status', slug, mode } };
   }

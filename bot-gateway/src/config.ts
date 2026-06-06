@@ -9,9 +9,11 @@ export type BotConfig = {
   backendToken: string;
   stateFilePath: string;
   claimFilePath: string;
+  eventContextFilePath: string;
   webhookDedupeFilePath: string;
   draftTtlHours: number;
   claimTtlMinutes: number;
+  eventContextTtlDays: number;
   dedupeTtlMinutes: number;
   clarificationCap: number;
   userRequestsPerMinute: number;
@@ -39,9 +41,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     backendToken: (env.BOT_BACKEND_TOKEN ?? '').trim(),
     stateFilePath: (env.BOT_STATE_FILE_PATH ?? 'data/bot-state.json').trim(),
     claimFilePath: (env.BOT_CLAIM_FILE_PATH ?? 'data/bot-claims.json').trim(),
+    eventContextFilePath: (env.BOT_EVENT_CONTEXT_FILE_PATH ?? 'data/bot-event-context.json').trim(),
     webhookDedupeFilePath: (env.BOT_WEBHOOK_DEDUPE_FILE_PATH ?? 'data/bot-dedupe.json').trim(),
     draftTtlHours: Number(env.BOT_DRAFT_TTL_HOURS ?? '24'),
     claimTtlMinutes: Number(env.BOT_CLAIM_TTL_MINUTES ?? '60'),
+    eventContextTtlDays: Number(env.BOT_EVENT_CONTEXT_TTL_DAYS ?? '30'),
     dedupeTtlMinutes: Number(env.BOT_DEDUPE_TTL_MINUTES ?? '15'),
     clarificationCap: Number(env.BOT_CLARIFICATION_CAP ?? '5'),
     userRequestsPerMinute: Number(env.BOT_USER_REQUESTS_PER_MINUTE ?? '12'),
