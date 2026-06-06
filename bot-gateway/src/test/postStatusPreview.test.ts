@@ -10,6 +10,7 @@ const config: BotConfig = {
   port: 8090,
   telegramWebhookSecret: 'secret',
   telegramBotToken: 'telegram-token',
+  telegramApiBaseUrl: 'https://api.telegram.org',
   opsToken: 'ops-secret',
   claimSecret: 'claim-secret',
   disableCreate: false,

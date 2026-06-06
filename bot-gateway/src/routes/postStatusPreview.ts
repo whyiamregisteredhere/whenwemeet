@@ -44,6 +44,7 @@ export async function postStatusPreview(input: {
   const send = input.sendPublic ?? sendTelegramMessage;
   const sent = await send({
     token: input.config.telegramBotToken,
+    apiBaseUrl: input.config.telegramApiBaseUrl,
     chatId: context.chatId,
     text,
     threadId: context.threadId

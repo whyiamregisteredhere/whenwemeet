@@ -1,8 +1,9 @@
-export async function sendTelegramMessage(input: { token: string; chatId: number; text: string; replyToMessageId?: number; threadId?: string }): Promise<boolean> {
+export async function sendTelegramMessage(input: { token: string; chatId: number; text: string; replyToMessageId?: number; threadId?: string; apiBaseUrl?: string }): Promise<boolean> {
   if (!input.token) {
     return false;
   }
-  const response = await fetch(`https://api.telegram.org/bot${input.token}/sendMessage`, {
+  const apiBaseUrl = (input.apiBaseUrl ?? 'https://api.telegram.org').replace(/\/+$/, '');
+  const response = await fetch(`${apiBaseUrl}/bot${input.token}/sendMessage`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({

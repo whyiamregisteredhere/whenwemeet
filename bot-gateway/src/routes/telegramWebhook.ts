@@ -43,19 +43,37 @@ export async function handleTelegramWebhook(input: {
   const now = input.now ?? new Date();
   if (input.config.disableGroupUsage && parsed.chatType !== 'private') {
     if (parsed.chatId) {
-      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: groupUsageDisabledText(), replyToMessageId: parsed.messageId });
+      await sendPublic({
+        token: input.config.telegramBotToken,
+        apiBaseUrl: input.config.telegramApiBaseUrl,
+        chatId: parsed.chatId,
+        text: groupUsageDisabledText(),
+        replyToMessageId: parsed.messageId
+      });
     }
     return { status: 202, body: JSON.stringify({ status: 'accepted', group_disabled: true }), meta: { outcome: 'group_disabled', chatType: parsed.chatType } };
   }
   if (parsed.chatId && !input.rateLimiter.allow(`chat:${parsed.chatId}`, input.config.chatRequestsPerMinute, 60 * 1000, now)) {
     if (parsed.chatId) {
-      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: rateLimitedText(), replyToMessageId: parsed.messageId });
+      await sendPublic({
+        token: input.config.telegramBotToken,
+        apiBaseUrl: input.config.telegramApiBaseUrl,
+        chatId: parsed.chatId,
+        text: rateLimitedText(),
+        replyToMessageId: parsed.messageId
+      });
     }
     return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'chat' }), meta: { outcome: 'rate_limited', scope: 'chat' } };
   }
   if (parsed.userId && !input.rateLimiter.allow(`user:${parsed.userId}`, input.config.userRequestsPerMinute, 60 * 1000, now)) {
     if (parsed.chatId) {
-      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: rateLimitedText(), replyToMessageId: parsed.messageId });
+      await sendPublic({
+        token: input.config.telegramBotToken,
+        apiBaseUrl: input.config.telegramApiBaseUrl,
+        chatId: parsed.chatId,
+        text: rateLimitedText(),
+        replyToMessageId: parsed.messageId
+      });
     }
     return { status: 202, body: JSON.stringify({ status: 'accepted', rate_limited: 'user' }), meta: { outcome: 'rate_limited', scope: 'user' } };
   }
@@ -77,12 +95,24 @@ export async function handleTelegramWebhook(input: {
       : null;
     if (!privateText) {
       if (parsed.chatId) {
-        await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: claimInvalidText(), replyToMessageId: parsed.messageId });
+        await sendPublic({
+          token: input.config.telegramBotToken,
+          apiBaseUrl: input.config.telegramApiBaseUrl,
+          chatId: parsed.chatId,
+          text: claimInvalidText(),
+          replyToMessageId: parsed.messageId
+        });
       }
       return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: false, private: false } }), meta: { outcome: 'claim_invalid' } };
     }
     if (parsed.chatId) {
-      await sendPublic({ token: input.config.telegramBotToken, chatId: parsed.chatId, text: claimSuccessText(privateText), replyToMessageId: parsed.messageId });
+      await sendPublic({
+        token: input.config.telegramBotToken,
+        apiBaseUrl: input.config.telegramApiBaseUrl,
+        chatId: parsed.chatId,
+        text: claimSuccessText(privateText),
+        replyToMessageId: parsed.messageId
+      });
     }
     return { status: 202, body: JSON.stringify({ status: 'accepted', sent: { public: true, private: false } }), meta: { outcome: 'claim_success' } };
   }
@@ -110,6 +140,7 @@ export async function handleTelegramWebhook(input: {
   if (result.publicText && parsed.chatId) {
     sentPublic = await sendPublic({
       token: input.config.telegramBotToken,
+      apiBaseUrl: input.config.telegramApiBaseUrl,
       chatId: parsed.chatId,
       text: result.publicText,
       replyToMessageId: parsed.messageId
@@ -117,7 +148,12 @@ export async function handleTelegramWebhook(input: {
   }
   if (result.privateText && parsed.userId) {
     try {
-      sentPrivate = await sendPrivate({ token: input.config.telegramBotToken, userId: parsed.userId, text: result.privateText });
+      sentPrivate = await sendPrivate({
+        token: input.config.telegramBotToken,
+        apiBaseUrl: input.config.telegramApiBaseUrl,
+        userId: parsed.userId,
+        text: result.privateText
+      });
       if (!sentPrivate && parsed.chatId && parsed.chatType !== 'private') {
         const claimCode = input.config.claimSecret
           ? encodeClaim({
@@ -129,6 +165,7 @@ export async function handleTelegramWebhook(input: {
           : '';
         await sendPublic({
           token: input.config.telegramBotToken,
+          apiBaseUrl: input.config.telegramApiBaseUrl,
           chatId: parsed.chatId,
           text: claimCode ? `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}` : dmDeliveryDeferredText(),
           replyToMessageId: parsed.messageId
@@ -146,6 +183,7 @@ export async function handleTelegramWebhook(input: {
           : '';
         await sendPublic({
           token: input.config.telegramBotToken,
+          apiBaseUrl: input.config.telegramApiBaseUrl,
           chatId: parsed.chatId,
           text: claimCode ? `${dmDeliveryDeferredText()}\nUse /claim ${claimCode}` : dmDeliveryDeferredText(),
           replyToMessageId: parsed.messageId

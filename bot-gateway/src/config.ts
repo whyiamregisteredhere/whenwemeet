@@ -2,6 +2,7 @@ export type BotConfig = {
   port: number;
   telegramWebhookSecret: string;
   telegramBotToken: string;
+  telegramApiBaseUrl: string;
   opsToken: string;
   claimSecret: string;
   disableCreate: boolean;
@@ -35,6 +36,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     port: Number(env.BOT_GATEWAY_PORT ?? '8090'),
     telegramWebhookSecret: (env.TELEGRAM_WEBHOOK_SECRET ?? '').trim(),
     telegramBotToken: (env.TELEGRAM_BOT_TOKEN ?? '').trim(),
+    telegramApiBaseUrl: (env.TELEGRAM_API_BASE_URL ?? 'https://api.telegram.org').trim().replace(/\/+$/, ''),
     opsToken: (env.BOT_OPS_TOKEN ?? '').trim(),
     claimSecret: (env.BOT_CLAIM_SECRET ?? '').trim(),
     disableCreate: (env.BOT_DISABLE_CREATE ?? 'false').trim().toLowerCase() === 'true',
