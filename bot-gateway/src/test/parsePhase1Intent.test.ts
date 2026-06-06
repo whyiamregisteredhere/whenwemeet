@@ -40,6 +40,18 @@ describe('parsePhase1Intent', () => {
     ]);
   });
 
+  it('extracts advanced creation flags from explicit request text', () => {
+    const parsed = parsePhase1Intent('anonymous poll require email require note passcode Alpha1234 slug team-sync expire in 10 days America/Toronto');
+    expect(parsed.anonymousMode).toBe(true);
+    expect(parsed.requireContact).toBe(true);
+    expect(parsed.contactLabel).toBe('Email');
+    expect(parsed.requireComment).toBe(true);
+    expect(parsed.commentLabel).toBe('Note');
+    expect(parsed.accessPasscode).toBe('Alpha1234');
+    expect(parsed.customSlug).toBe('team-sync');
+    expect(parsed.expirationDays).toBe(10);
+  });
+
   it('lists recurring weekdays as required for recurring events', () => {
     const missing = listMissingFields({ eventType: 'recurring', timezone: 'America/Toronto', durationMinutes: 60, timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '21:00' });
     expect(missing).toEqual(['recurring_weekdays']);

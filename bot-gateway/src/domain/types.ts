@@ -12,6 +12,14 @@ export type BotDraft = {
   eventType?: EventType;
   timezone?: string;
   durationMinutes?: number;
+  anonymousMode?: boolean;
+  requireContact?: boolean;
+  contactLabel?: string;
+  requireComment?: boolean;
+  commentLabel?: string;
+  accessPasscode?: string;
+  customSlug?: string;
+  expirationDays?: number;
   oneTimeDates?: string[];
   recurringWeekdays?: number[];
   timeMode?: TimeMode;

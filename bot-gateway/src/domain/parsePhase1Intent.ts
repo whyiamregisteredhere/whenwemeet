@@ -28,6 +28,48 @@ function extractDuration(text: string): number | undefined {
   return undefined;
 }
 
+function extractAccessPasscode(text: string): string | undefined {
+  const match = text.match(/\bpasscode\s+([A-Za-z0-9!@#$%^&*._-]{4,128})\b/i);
+  return match?.[1];
+}
+
+function extractCustomSlug(text: string): string | undefined {
+  const match = text.match(/\bslug\s+([a-z0-9]+(?:-[a-z0-9]+)*)\b/i);
+  return match?.[1]?.toLowerCase();
+}
+
+function extractExpirationDays(text: string): number | undefined {
+  const match = text.match(/\bexpire(?:s|)\s+in\s+(\d{1,2})\s+days?\b/i);
+  return match ? Number(match[1]) : undefined;
+}
+
+function extractAdvancedFlags(text: string): Pick<BotDraft, 'anonymousMode' | 'requireContact' | 'contactLabel' | 'requireComment' | 'commentLabel'> {
+  const lowered = text.toLowerCase();
+  const anonymousMode = /\banonymous\b/.test(lowered) || /\bno names\b/.test(lowered);
+  let requireContact = false;
+  let contactLabel: string | undefined;
+  if (/\brequire\s+email\b/.test(lowered)) {
+    requireContact = true;
+    contactLabel = 'Email';
+  } else if (/\brequire\s+phone\b/.test(lowered)) {
+    requireContact = true;
+    contactLabel = 'Phone';
+  } else if (/\brequire\s+contact\b/.test(lowered)) {
+    requireContact = true;
+    contactLabel = 'Contact';
+  }
+  let requireComment = false;
+  let commentLabel: string | undefined;
+  if (/\brequire\s+note\b/.test(lowered)) {
+    requireComment = true;
+    commentLabel = 'Note';
+  } else if (/\brequire\s+comment\b/.test(lowered)) {
+    requireComment = true;
+    commentLabel = 'Comment';
+  }
+  return { anonymousMode, requireContact, contactLabel, requireComment, commentLabel };
+}
+
 function iso(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -160,6 +202,10 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
   const eventType = /\b(every|weekdays|weekends|recurring)\b/.test(lowered) ? 'recurring' : 'one_time';
   const duration = extractDuration(cleaned);
   const timezone = extractTimezone(cleaned);
+  const accessPasscode = extractAccessPasscode(cleaned);
+  const customSlug = extractCustomSlug(cleaned);
+  const expirationDays = extractExpirationDays(cleaned);
+  const advanced = extractAdvancedFlags(cleaned);
   const oneTimeDates = eventType === 'one_time' ? extractOneTimeDates(cleaned, now) : undefined;
   const recurringWeekdays = eventType === 'recurring' ? extractRecurringWeekdays(cleaned) : undefined;
   const proposedSlots = extractSpecificSlots(cleaned, eventType);
@@ -171,6 +217,14 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
     eventType,
     timezone,
     durationMinutes: duration,
+    anonymousMode: advanced.anonymousMode,
+    requireContact: advanced.requireContact,
+    contactLabel: advanced.contactLabel,
+    requireComment: advanced.requireComment,
+    commentLabel: advanced.commentLabel,
+    accessPasscode,
+    customSlug,
+    expirationDays,
     oneTimeDates,
     recurringWeekdays,
     proposedSlots,
@@ -202,6 +256,14 @@ export function applyDefaults(draft: Partial<BotDraft>): BotDraft {
     eventType: draft.eventType ?? 'one_time',
     timezone: draft.timezone,
     durationMinutes: draft.durationMinutes ?? DEFAULT_DURATION_MINUTES,
+    anonymousMode: draft.anonymousMode ?? false,
+    requireContact: draft.requireContact ?? false,
+    contactLabel: draft.contactLabel,
+    requireComment: draft.requireComment ?? false,
+    commentLabel: draft.commentLabel,
+    accessPasscode: draft.accessPasscode,
+    customSlug: draft.customSlug,
+    expirationDays: draft.expirationDays,
     oneTimeDates: draft.oneTimeDates ?? [],
     recurringWeekdays: draft.recurringWeekdays ?? [],
     timeMode: draft.timeMode ?? 'any_time',

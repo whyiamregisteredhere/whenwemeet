@@ -456,6 +456,31 @@ describe('handleTelegramWebhook', () => {
     ]);
   });
 
+  it('creates event with explicit advanced fields', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 41, message: { message_id: 1, text: '@whenwemeetbot create anonymous poll require email require note passcode Alpha1234 slug team-sync expire in 10 days next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].anonymousMode).toBe(true);
+    expect(backend.createdDrafts[0].requireContact).toBe(true);
+    expect(backend.createdDrafts[0].contactLabel).toBe('Email');
+    expect(backend.createdDrafts[0].requireComment).toBe(true);
+    expect(backend.createdDrafts[0].commentLabel).toBe('Note');
+    expect(backend.createdDrafts[0].accessPasscode).toBe('Alpha1234');
+    expect(backend.createdDrafts[0].customSlug).toBe('team-sync');
+    expect(backend.createdDrafts[0].expirationDays).toBe(10);
+  });
+
   it('asks for recurring weekdays when recurring request is vague', async () => {
     const result = await handleTelegramWebhook({
       secretHeader: 'secret',
