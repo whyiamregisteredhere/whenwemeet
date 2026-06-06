@@ -121,6 +121,7 @@ cd backend-python && python3 -m pytest -q
 ./tools/build_bot_gateway.sh
 ./tools/start_bot_gateway.sh
 ./tools/validate_bot_env.sh --help
+./tools/verify_bot_public_surface.sh --help
 ./tools/smoke_bot_gateway.sh
 ./tools/smoke_bot_provider.sh
 ./tools/set_telegram_webhook.sh

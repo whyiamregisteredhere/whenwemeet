@@ -12,6 +12,7 @@ SERVICE_NAME="${BOT_SERVICE_NAME:-whenwemeet-bot-gateway}"
 DEPLOY_HOST_OVERRIDE=""
 SKIP_BUILD=0
 RELEASE_ID="${RELEASE_ID:-$(date -u +%Y%m%d%H%M%S)-$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo manual)}"
+VERIFY_PUBLIC=1
 
 usage() {
   cat <<'USAGE'
@@ -32,6 +33,7 @@ Options:
   --service NAME      systemd service name (default: whenwemeet-bot-gateway)
   --release-id ID     Custom release id
   --skip-build        Skip local bot build/test step
+  --skip-public-verify  Skip public BOT_PUBLIC_BASE_URL verification after deploy
   -h, --help          Show this help
 USAGE
 }
@@ -105,6 +107,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-build)
       SKIP_BUILD=1
+      shift
+      ;;
+    --skip-public-verify)
+      VERIFY_PUBLIC=0
       shift
       ;;
     -h|--help)
@@ -211,7 +217,10 @@ REMOTE
 
 echo "Bot gateway deployed to $SSH_TARGET"
 echo "Health verified on remote loopback port $BOT_GATEWAY_PORT_VALUE"
+if [[ "$VERIFY_PUBLIC" -eq 1 ]]; then
+  echo "==> verify public bot surface"
+  BOT_ENV_FILE="$ENV_FILE" "$ROOT_DIR/tools/verify_bot_public_surface.sh"
+fi
 echo "Next operator steps:"
-echo "  1. Ensure BOT_PUBLIC_BASE_URL host routes HTTPS traffic to this service"
-echo "  2. Run ./tools/set_telegram_webhook.sh with BOT_ENV_FILE=$ENV_FILE"
-echo "  3. Run ./tools/register_telegram_commands.sh with BOT_ENV_FILE=$ENV_FILE"
+echo "  1. Run ./tools/set_telegram_webhook.sh with BOT_ENV_FILE=$ENV_FILE"
+echo "  2. Run ./tools/register_telegram_commands.sh with BOT_ENV_FILE=$ENV_FILE"
