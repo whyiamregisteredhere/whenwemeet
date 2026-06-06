@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -125,5 +126,158 @@ func TestBotInternalClaimOrganizerLinkNotImplemented(t *testing.T) {
 	}
 	if !bytes.Contains(resp.Body.Bytes(), []byte(`"code":"claim_flow_not_ready"`)) {
 		t.Fatalf("expected not implemented code: %s", resp.Body.String())
+	}
+}
+
+func TestBotInternalStatusAndTopSlotsReflectVotesAndLock(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newHandlersFakeRepo()
+	svc := service.New(repo)
+	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
+	r := gin.New()
+	h.registerBotInternal(r)
+
+	created, err := svc.CreateEvent(context.Background(), service.CreateEventInput{
+		Title:               "Bot status poll",
+		EventType:           "one_time",
+		EventTimezone:       "UTC",
+		SlotDurationMinutes: 60,
+		AllowIfNeeded:       true,
+		AnyTime:             false,
+		ProposedSlots: []service.ProposedSlotInput{
+			{Date: "2026-06-10", Time: "18:00"},
+			{Date: "2026-06-10", Time: "19:00"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create event: %v", err)
+	}
+	view, err := svc.GetEvent(context.Background(), created.Slug, "", "", "", "compact")
+	if err != nil {
+		t.Fatalf("get event: %v", err)
+	}
+	if len(view.EventSlots) < 2 {
+		t.Fatalf("expected at least 2 slots, got %d", len(view.EventSlots))
+	}
+	firstSlot := view.EventSlots[0].SlotStartUTC
+	secondSlot := view.EventSlots[1].SlotStartUTC
+
+	alice, err := svc.CreateParticipant(context.Background(), created.Slug, service.CreateParticipantInput{
+		Name:     "Alice",
+		Timezone: "UTC",
+	})
+	if err != nil {
+		t.Fatalf("create participant alice: %v", err)
+	}
+	bob, err := svc.CreateParticipant(context.Background(), created.Slug, service.CreateParticipantInput{
+		Name:     "Bob",
+		Timezone: "UTC",
+	})
+	if err != nil {
+		t.Fatalf("create participant bob: %v", err)
+	}
+	if _, err := svc.ReplaceAvailability(context.Background(), created.Slug, alice.Participant.ID, service.ReplaceAvailabilityInput{
+		Timezone:      "UTC",
+		EditToken:     alice.EditToken,
+		SlotStartsUTC: []string{firstSlot},
+	}); err != nil {
+		t.Fatalf("replace availability alice: %v", err)
+	}
+	if _, err := svc.ReplaceAvailability(context.Background(), created.Slug, bob.Participant.ID, service.ReplaceAvailabilityInput{
+		Timezone:              "UTC",
+		EditToken:             bob.EditToken,
+		IfNeededSlotStartsUTC: []string{firstSlot},
+		CannotMakeSlotStartsUTC: []string{secondSlot},
+	}); err != nil {
+		t.Fatalf("replace availability bob: %v", err)
+	}
+	if _, err := svc.LockEvent(context.Background(), created.Slug, service.LockEventInput{
+		OrganizerToken: created.OrganizerToken,
+		SlotStartsUTC:  []string{firstSlot},
+	}); err != nil {
+		t.Fatalf("lock event: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/internal/bot/v1/events/"+created.Slug+"/status", nil)
+	req.Header.Set("Authorization", "Bearer secret-token")
+	req.Host = "whenwemeet.io"
+	resp := httptest.NewRecorder()
+	r.ServeHTTP(resp, req)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 from status, got %d body=%s", resp.Code, resp.Body.String())
+	}
+	var statusBody struct {
+		Event struct {
+			Slug     string `json:"slug"`
+			IsLocked bool   `json:"is_locked"`
+		} `json:"event"`
+		Responses struct {
+			ParticipantCount int `json:"participant_count"`
+		} `json:"responses"`
+		TopSlots []struct {
+			Label           string `json:"label"`
+			AvailableCount  int    `json:"available_count"`
+			IfNeededCount   int    `json:"if_needed_count"`
+			CannotMakeCount int    `json:"cannot_make_count"`
+		} `json:"top_slots"`
+		Locked struct {
+			FinalLabel string `json:"final_label"`
+		} `json:"locked"`
+		Links struct {
+			ParticipantURL string `json:"participant_url"`
+		} `json:"links"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &statusBody); err != nil {
+		t.Fatalf("unmarshal status: %v", err)
+	}
+	if statusBody.Event.Slug != created.Slug || !statusBody.Event.IsLocked {
+		t.Fatalf("unexpected status event body: %s", resp.Body.String())
+	}
+	if statusBody.Responses.ParticipantCount != 2 {
+		t.Fatalf("expected participant_count 2, got %d body=%s", statusBody.Responses.ParticipantCount, resp.Body.String())
+	}
+	if len(statusBody.TopSlots) == 0 {
+		t.Fatalf("expected top slots in status: %s", resp.Body.String())
+	}
+	if statusBody.TopSlots[0].AvailableCount != 1 || statusBody.TopSlots[0].IfNeededCount != 1 {
+		t.Fatalf("unexpected top slot counts: %s", resp.Body.String())
+	}
+	if statusBody.Locked.FinalLabel == "" {
+		t.Fatalf("expected final label in locked body: %s", resp.Body.String())
+	}
+	if statusBody.Links.ParticipantURL == "" {
+		t.Fatalf("expected participant url in status body: %s", resp.Body.String())
+	}
+
+	reqTop := httptest.NewRequest(http.MethodGet, "/internal/bot/v1/events/"+created.Slug+"/top-slots", nil)
+	reqTop.Header.Set("Authorization", "Bearer secret-token")
+	respTop := httptest.NewRecorder()
+	r.ServeHTTP(respTop, reqTop)
+	if respTop.Code != http.StatusOK {
+		t.Fatalf("expected 200 from top-slots, got %d body=%s", respTop.Code, respTop.Body.String())
+	}
+	var topBody struct {
+		Event struct {
+			Slug     string `json:"slug"`
+			IsLocked bool   `json:"is_locked"`
+		} `json:"event"`
+		TopSlots []struct {
+			Label           string `json:"label"`
+			AvailableCount  int    `json:"available_count"`
+			IfNeededCount   int    `json:"if_needed_count"`
+			CannotMakeCount int    `json:"cannot_make_count"`
+		} `json:"top_slots"`
+	}
+	if err := json.Unmarshal(respTop.Body.Bytes(), &topBody); err != nil {
+		t.Fatalf("unmarshal top-slots: %v", err)
+	}
+	if topBody.Event.Slug != created.Slug || !topBody.Event.IsLocked {
+		t.Fatalf("unexpected top-slots event body: %s", respTop.Body.String())
+	}
+	if len(topBody.TopSlots) == 0 {
+		t.Fatalf("expected top-slots rows: %s", respTop.Body.String())
+	}
+	if topBody.TopSlots[0].AvailableCount != 1 || topBody.TopSlots[0].IfNeededCount != 1 {
+		t.Fatalf("unexpected top-slots counts: %s", respTop.Body.String())
 	}
 }

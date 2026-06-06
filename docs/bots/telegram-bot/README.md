@@ -152,6 +152,7 @@ Phase 2 should add:
 | Stage 59 | Deploy uses full preflight | partial | bot deploy now runs env validation, confidence checks, and dry-run activation rehearsal before remote sync |
 | Stage 60 | Duplicate webhook idempotence | partial | duplicate Telegram create updates are now explicitly covered so they cannot create a second poll or send duplicate public output |
 | Stage 61 | Backend bot seam handler coverage | partial | focused Go handler tests now cover bot chat-context acceptance and explicit claim-flow-not-ready behavior |
+| Stage 62 | Backend bot read-path coverage | partial | focused Go handler tests now cover `/status` and `/top-slots` against real created events, participant votes, and locked final time state |
 
 ## Owner input required
 
