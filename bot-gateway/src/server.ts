@@ -1,6 +1,6 @@
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { loadConfig } from './config.js';
+import { loadConfig, runtimeConfigIssues } from './config.js';
 import { log } from './logger.js';
 import { healthResponse } from './routes/health.js';
 import { postStatusPreview } from './routes/postStatusPreview.js';
@@ -31,6 +31,7 @@ export function buildServer() {
   const extractionBudget = new ExtractionBudgetStore();
   const backendClient = new BackendClient(config);
   const provider = buildIntentProvider(config);
+  const configIssues = runtimeConfigIssues(config);
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const requestId = randomUUID();
     if (req.url === '/healthz' && req.method === 'GET') {
@@ -41,12 +42,13 @@ export function buildServer() {
     if (req.url === '/readyz' && req.method === 'GET') {
       const backend = await backendClient.health();
       const stateOk = await stateStore.ping();
-      const ready = backend.ok && stateOk;
+      const ready = backend.ok && stateOk && configIssues.length === 0;
       res.writeHead(ready ? 200 : 503, { 'content-type': 'application/json' });
       res.end(JSON.stringify({
         status: ready ? 'ready' : 'not_ready',
         backend,
         state_ok: stateOk,
+        config_issues: configIssues,
         ai_provider: config.aiProvider,
         provider_enabled: provider !== null,
         ops_ready: config.opsToken !== '',

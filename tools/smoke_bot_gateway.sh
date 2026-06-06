@@ -13,6 +13,10 @@ if [[ -n "$READY_BODY" ]]; then
     echo "readyz missing provider_enabled field"
     exit 1
   }
+  echo "$READY_BODY" | grep -q '"config_issues"' || {
+    echo "readyz missing config_issues field"
+    exit 1
+  }
   echo "$READY_BODY" | grep -q '"ops_ready"' || {
     echo "readyz missing ops_ready field"
     exit 1

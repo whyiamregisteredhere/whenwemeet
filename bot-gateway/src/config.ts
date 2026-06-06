@@ -63,3 +63,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     openRouterBaseUrl: (env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1').trim()
   };
 }
+
+export function runtimeConfigIssues(config: BotConfig): string[] {
+  const issues: string[] = [];
+  if (!config.telegramWebhookSecret) issues.push('missing_telegram_webhook_secret');
+  if (!config.telegramBotToken) issues.push('missing_telegram_bot_token');
+  if (!config.backendBaseUrl) issues.push('missing_backend_base_url');
+  if (!config.backendToken) issues.push('missing_backend_token');
+  if (!config.opsToken) issues.push('missing_ops_token');
+  if (!config.claimSecret) issues.push('missing_claim_secret');
+  if (config.aiProvider === 'openai' && !config.openAIKey) issues.push('missing_openai_api_key');
+  if (config.aiProvider === 'openrouter' && !config.openRouterKey) issues.push('missing_openrouter_api_key');
+  return issues;
+}
