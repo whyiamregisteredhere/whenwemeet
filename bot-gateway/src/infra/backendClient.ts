@@ -36,7 +36,12 @@ export class BackendClient implements BackendClientLike {
   }
 
   async health(): Promise<{ ok: boolean; baseUrl: string }> {
-    return { ok: true, baseUrl: this.config.backendBaseUrl };
+    try {
+      const response = await fetch(`${this.config.backendBaseUrl}/healthz`);
+      return { ok: response.ok, baseUrl: this.config.backendBaseUrl };
+    } catch {
+      return { ok: false, baseUrl: this.config.backendBaseUrl };
+    }
   }
 
   async createEvent(draft: BotDraft): Promise<BotCreateResult> {

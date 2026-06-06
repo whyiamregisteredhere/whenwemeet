@@ -106,6 +106,7 @@ Phase 2 should add:
 | Stage 13 | Phrase-to-meaning mapping catalog | complete | ready for implementation |
 | Stage 14 | Internal backend contract implementation | partial | create/status/top-slots wired; claim flow still pending |
 | Stage 15 | Bot-gateway scaffold implementation | partial | deterministic flow, claim recovery, guarded provider fallback, retention, and dedupe working |
+| Stage 16 | Local runtime and smoke wiring | partial | local start and health/smoke path working |
 
 ## Owner input required
 

@@ -34,6 +34,14 @@ export function buildServer() {
       res.end(healthResponse());
       return;
     }
+    if (req.url === '/readyz' && req.method === 'GET') {
+      const backend = await backendClient.health();
+      const stateOk = await stateStore.ping();
+      const ready = backend.ok && stateOk;
+      res.writeHead(ready ? 200 : 503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ status: ready ? 'ready' : 'not_ready', backend, state_ok: stateOk }));
+      return;
+    }
     if (req.url === '/telegram/webhook' && req.method === 'POST') {
       const body = await readBody(req);
       const result = await handleTelegramWebhook({
