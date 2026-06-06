@@ -163,6 +163,57 @@ describe('handleTelegramWebhook', () => {
     expect(second.body).toContain('duplicate');
   });
 
+  it('does not create a second poll or send a second message for duplicate create updates', async () => {
+    let publicSends = 0;
+    const payload = JSON.stringify({
+      update_id: 224,
+      message: {
+        message_id: 1,
+        text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes',
+        chat: { id: 100, type: 'group' },
+        from: { id: 200 }
+      }
+    });
+    const first = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      body: payload,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async () => {
+        publicSends += 1;
+        return true;
+      },
+      sendPrivate: async () => true,
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    const second = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      body: payload,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async () => {
+        publicSends += 1;
+        return true;
+      },
+      sendPrivate: async () => true,
+      now: new Date('2026-06-06T12:00:05Z')
+    });
+    expect(first.status).toBe(202);
+    expect(second.body).toContain('duplicate');
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(publicSends).toBe(1);
+  });
+
   it('asks for timezone first when missing', async () => {
     const result = await handleTelegramWebhook({
       secretHeader: 'secret',
