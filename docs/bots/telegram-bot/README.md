@@ -117,6 +117,7 @@ Phase 2 should add:
 | Stage 24 | Deterministic advanced create flags | partial | anonymous/contact/note/passcode/slug/expiration parsing wired |
 | Stage 25 | Richer Telegram status and top summaries | partial | distinct /status and /top flows with safer errors wired |
 | Stage 26 | Deterministic title extraction | partial | quoted and named title extraction wired into create flow |
+| Stage 27 | Reply-context title hints | partial | replied message text can seed poll title safely |
 
 ## Owner input required
 

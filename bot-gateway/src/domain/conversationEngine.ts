@@ -26,7 +26,7 @@ export async function runConversation(input: {
   }
   const key = keyForConversation(update.chatId, update.userId);
   const existingState = await stateStore.get(key, input.now);
-  const decision = await decideBotAction({ text: update.text, now: input.now, existingState, provider: input.provider });
+  const decision = await decideBotAction({ text: update.text, replyText: update.replyText, now: input.now, existingState, provider: input.provider });
 
   if (decision.action.type === 'cancel') {
     await stateStore.delete(key);

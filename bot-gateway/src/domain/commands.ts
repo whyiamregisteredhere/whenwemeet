@@ -10,6 +10,7 @@ export const BOT_COMMANDS = ['/create', '/status', '/top', '/cancel', '/help'] a
 
 export type IncomingMessageContext = {
   text: string;
+  replyText?: string;
   now?: Date;
   existingState: ConversationState | null;
   provider?: IntentProvider | null;
@@ -30,9 +31,26 @@ function mergeDraft(existing: Partial<BotDraft>, patch: Partial<BotDraft>): Part
   return merged;
 }
 
+
+function inferReplyTitle(replyText?: string): string | undefined {
+  if (!replyText) return undefined;
+  const cleaned = replyText.trim().replace(/\s+/g, ' ');
+  if (cleaned.length < 3 || cleaned.length > 80) return undefined;
+  if (/\b(https?:\/\/|@\w+|\/status|\/top|\/create|next week|today|tomorrow|this weekend|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2})\b/i.test(cleaned)) {
+    return undefined;
+  }
+  return cleaned.replace(/[?!.,;:]+$/, '');
+}
+
 async function resolveDraft(input: IncomingMessageContext): Promise<Partial<BotDraft>> {
   const trimmed = clampInput(input.text);
   let merged = mergeDraft(input.existingState?.draft ?? {}, parsePhase1Intent(trimmed, input.now));
+  if (!merged.title) {
+    const replyTitle = inferReplyTitle(input.replyText);
+    if (replyTitle) {
+      merged = mergeDraft(merged, { title: replyTitle });
+    }
+  }
   if (input.provider && shouldUseStructuredExtraction(trimmed) && listMissingFields(merged).length > 0) {
     try {
       const extracted = await input.provider.extractIntent({ text: trimmed, nowIso: (input.now ?? new Date()).toISOString() });

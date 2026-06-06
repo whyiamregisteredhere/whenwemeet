@@ -576,6 +576,24 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].title).toBe('Team sync');
   });
 
+
+  it('uses replied message text as a safe title hint when current command has none', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 46, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening America/Toronto 60 minutes', reply_to_message: { text: 'Design review' }, chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts[0].title).toBe('Design review');
+  });
+
   it('asks for recurring weekdays when recurring request is vague', async () => {
     const result = await handleTelegramWebhook({
       secretHeader: 'secret',
