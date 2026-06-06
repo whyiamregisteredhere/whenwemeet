@@ -45,6 +45,30 @@ function nextWeekday(base: Date, weekday: number): Date {
   return startOfDay(out);
 }
 
+const weekdayPatterns = [
+  { names: ['monday', 'mon'], value: 1 },
+  { names: ['tuesday', 'tue', 'tues'], value: 2 },
+  { names: ['wednesday', 'wed'], value: 3 },
+  { names: ['thursday', 'thu', 'thurs'], value: 4 },
+  { names: ['friday', 'fri'], value: 5 },
+  { names: ['saturday', 'sat'], value: 6 },
+  { names: ['sunday', 'sun'], value: 0 }
+] as const;
+
+function extractRecurringWeekdays(text: string): number[] | undefined {
+  const lowered = text.toLowerCase();
+  if (lowered.includes('weekdays')) return [1, 2, 3, 4, 5];
+  if (lowered.includes('weekends')) return [0, 6];
+  const found: number[] = [];
+  for (const weekday of weekdayPatterns) {
+    if (weekday.names.some((name) => new RegExp(`\\b${name}\\b`, 'i').test(text))) {
+      found.push(weekday.value);
+    }
+  }
+  if (found.length === 0) return undefined;
+  return [...new Set(found)].sort((a, b) => a - b);
+}
+
 function extractOneTimeDates(text: string, now: Date): string[] | undefined {
   const lowered = text.toLowerCase();
   const today = startOfDay(now);
@@ -67,17 +91,8 @@ function extractOneTimeDates(text: string, now: Date): string[] | undefined {
   }
   const explicit = [...text.matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map((m) => m[1]);
   if (explicit.length > 0) return [...new Set(explicit)].sort();
-  const weekdays = [
-    { names: ['monday', 'mon'], value: 1 },
-    { names: ['tuesday', 'tue', 'tues'], value: 2 },
-    { names: ['wednesday', 'wed'], value: 3 },
-    { names: ['thursday', 'thu', 'thurs'], value: 4 },
-    { names: ['friday', 'fri'], value: 5 },
-    { names: ['saturday', 'sat'], value: 6 },
-    { names: ['sunday', 'sun'], value: 0 }
-  ];
   const found: number[] = [];
-  for (const weekday of weekdays) {
+  for (const weekday of weekdayPatterns) {
     if (weekday.names.some((name) => new RegExp(`\\b${name}\\b`, 'i').test(text))) {
       found.push(weekday.value);
     }
@@ -120,6 +135,7 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
   const duration = extractDuration(cleaned);
   const timezone = extractTimezone(cleaned);
   const oneTimeDates = eventType === 'one_time' ? extractOneTimeDates(cleaned, now) : undefined;
+  const recurringWeekdays = eventType === 'recurring' ? extractRecurringWeekdays(cleaned) : undefined;
   const timeWindow = extractTimeWindow(cleaned);
   return {
     title: cleaned.length <= 200 ? undefined : cleaned.slice(0, 200),
@@ -127,6 +143,7 @@ export function parsePhase1Intent(text: string, now: Date = new Date()): Partial
     timezone,
     durationMinutes: duration,
     oneTimeDates,
+    recurringWeekdays,
     timeMode: timeWindow.timeMode,
     dailyStartTime: timeWindow.dailyStartTime,
     dailyEndTime: timeWindow.dailyEndTime,
@@ -139,6 +156,8 @@ export function listMissingFields(draft: Partial<BotDraft>): MissingField[] {
   if (!draft.timezone) missing.push('timezone');
   if (!draft.eventType || draft.eventType === 'one_time') {
     if (!draft.oneTimeDates || draft.oneTimeDates.length === 0) missing.push('dates');
+  } else if (!draft.recurringWeekdays || draft.recurringWeekdays.length === 0) {
+    missing.push('recurring_weekdays');
   }
   if (!draft.durationMinutes) missing.push('duration');
   if (!draft.timeMode) missing.push('time_mode');

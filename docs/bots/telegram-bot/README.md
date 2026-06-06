@@ -110,6 +110,7 @@ Phase 2 should add:
 | Stage 17 | Telegram operator API wiring | partial | webhook and command scripts ready for real token use |
 | Stage 18 | Bot kill switches and runtime narrowing | partial | create/provider/group kill switches wired and test-covered |
 | Stage 19 | Remote bot runtime deploy | partial | isolated systemd deploy script wired for VM rollout |
+| Stage 20 | Weekly recurring poll support | partial | recurring weekday extraction and clarification wired |
 
 ## Owner input required
 

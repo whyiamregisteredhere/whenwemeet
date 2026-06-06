@@ -14,6 +14,10 @@ export function missingDatesText(): string {
   return 'Which days should I include?\nExample: Jun 10 and Jun 12';
 }
 
+export function missingRecurringWeekdaysText(): string {
+  return 'Which weekdays should repeat each week?\nExample: every Tuesday and Thursday';
+}
+
 export function missingTimeWindowText(): string {
   return 'What time window should I use?\nExample: 18:00-21:00 or evening';
 }

@@ -24,7 +24,7 @@ export type ConversationState = {
   updatedAt: string;
 };
 
-export type MissingField = 'timezone' | 'duration' | 'dates' | 'time_mode' | 'time_window';
+export type MissingField = 'timezone' | 'duration' | 'dates' | 'recurring_weekdays' | 'time_mode' | 'time_window';
 
 export type BotAction =
   | { type: 'reply'; text: string }

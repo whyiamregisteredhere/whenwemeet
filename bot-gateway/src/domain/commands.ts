@@ -1,7 +1,7 @@
 import type { BotAction, BotDraft, ConversationState } from './types.js';
 import type { IntentProvider } from '../providers/types.js';
 import { applyDefaults, listMissingFields, parsePhase1Intent } from './parsePhase1Intent.js';
-import { helpText, missingDatesText, missingDurationText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
+import { helpText, missingDatesText, missingDurationText, missingRecurringWeekdaysText, missingTimeWindowText, missingTimezoneText, oversizedText, unsupportedText } from '../platforms/telegram/formatters.js';
 import { clampInput, MAX_INPUT_CHARS } from '../guardrails/inputLimits.js';
 import { isSchedulingIntent } from '../guardrails/intentPolicy.js';
 import { shouldUseStructuredExtraction } from './extractionPolicy.js';
@@ -63,19 +63,14 @@ export async function decideBotAction(input: IncomingMessageContext): Promise<{ 
   }
 
   const merged = await resolveDraft(input);
-  if (merged.eventType === 'recurring') {
-    return { action: { type: 'reply', text: unsupportedText() }, nextDraft: merged };
-  }
   const missing = listMissingFields(merged);
   if (missing.length > 0) {
     const first = missing[0];
     if (first === 'timezone') return { action: { type: 'reply', text: missingTimezoneText() }, nextDraft: merged };
     if (first === 'dates') return { action: { type: 'reply', text: missingDatesText() }, nextDraft: merged };
+    if (first === 'recurring_weekdays') return { action: { type: 'reply', text: missingRecurringWeekdaysText() }, nextDraft: merged };
     if (first === 'duration') return { action: { type: 'reply', text: missingDurationText() }, nextDraft: merged };
     return { action: { type: 'reply', text: missingTimeWindowText() }, nextDraft: merged };
-  }
-  if (/^\/(create)\b/i.test(trimmed) || input.existingState) {
-    return { action: { type: 'create', draft: applyDefaults(merged) }, nextDraft: applyDefaults(merged) };
   }
   return { action: { type: 'create', draft: applyDefaults(merged) }, nextDraft: applyDefaults(merged) };
 }

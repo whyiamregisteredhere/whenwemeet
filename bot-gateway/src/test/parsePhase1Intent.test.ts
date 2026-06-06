@@ -16,9 +16,15 @@ describe('parsePhase1Intent', () => {
     expect(parsed.durationMinutes).toBe(90);
   });
 
-  it('keeps ambiguous recurring unsupported for later clarification', () => {
+  it('extracts recurring weekdays', () => {
     const parsed = parsePhase1Intent('every Tuesday evening');
     expect(parsed.eventType).toBe('recurring');
+    expect(parsed.recurringWeekdays).toEqual([2]);
+  });
+
+  it('lists recurring weekdays as required for recurring events', () => {
+    const missing = listMissingFields({ eventType: 'recurring', timezone: 'America/Toronto', durationMinutes: 60, timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '21:00' });
+    expect(missing).toEqual(['recurring_weekdays']);
   });
 
   it('lists missing fields in strict order', () => {

@@ -362,4 +362,42 @@ describe('handleTelegramWebhook', () => {
     const saved = await stateStore.get('100:200');
     expect(saved).toBeNull();
   });
+
+  it('creates recurring event when weekdays are explicit', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 36, message: { message_id: 1, text: '@whenwemeetbot create a recurring vote every Tuesday and Thursday evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].eventType).toBe('recurring');
+    expect(backend.createdDrafts[0].recurringWeekdays).toEqual([2, 4]);
+  });
+
+  it('asks for recurring weekdays when recurring request is vague', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      claimStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 37, message: { message_id: 1, text: '@whenwemeetbot create a recurring vote evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    const saved = await stateStore.get('100:200');
+    expect(saved?.draft.eventType).toBe('recurring');
+    expect(saved?.draft.recurringWeekdays).toBeUndefined();
+  });
 });
