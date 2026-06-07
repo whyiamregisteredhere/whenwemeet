@@ -97,6 +97,7 @@ Phase 2 should add:
 - [Stage 11 - Plan Audit](./stage-11-plan-audit.md)
 - [Stage 12 - Telegram Copy and State Inventory](./stage-12-telegram-copy-and-states.md)
 - [Stage 13 - Phrase-to-Meaning Mapping Catalog](./stage-13-phrase-mapping-catalog.md)
+- [Stage 74 - Multilingual Normalization Design](./stage-74-multilingual-normalization.md)
 
 ## Implementation progress
 
@@ -164,6 +165,7 @@ Phase 2 should add:
 | Stage 71 | Provider key-shape validation | partial | Bot env validation and provider smoke now reject wrong-shaped OpenAI/OpenRouter keys before network use, catching copy/paste mistakes such as non-`sk-` OpenAI keys |
 | Stage 72 | Clarification and provider-budget guardrails | partial | Wrong clarification answers now stay bounded by the clarification cap, and AI extraction budget is only spent when provider extraction is actually attempted |
 | Stage 73 | Multilingual intent reachability guardrails | partial | Non-English scheduling phrases covered by the live provider smoke now reach provider extraction without `/create`, while multilingual spam remains capped by the extraction budget |
+| Stage 74 | Multilingual normalization design | partial | Multilingual support now has an explicit canonical-schema design: provider translates intent internally into normalized fields instead of producing translated prose or adding a separate translation step |
 
 ## Owner input required
 
