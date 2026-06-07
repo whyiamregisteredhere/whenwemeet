@@ -76,20 +76,21 @@ async function resolveDraft(input: IncomingMessageContext): Promise<Partial<BotD
 
 export async function decideBotAction(input: IncomingMessageContext): Promise<{ action: BotAction; nextDraft?: Partial<BotDraft> }> {
   const trimmed = input.text.trim();
+  const commandText = trimmed.replace(/^@[A-Za-z0-9_]{1,64}\s+(?=\/(?:create|status|top|cancel|help)(?:@|\b))/i, '');
   const createCommand = new RegExp(`^/create${commandSuffix}\\b`, 'i');
   const helpCommand = new RegExp(`^/help${commandSuffix}\\b`, 'i');
   const cancelCommand = new RegExp(`^/cancel${commandSuffix}\\b`, 'i');
   const statusCommand = new RegExp(`^/(status|top)${commandSuffix}\\b`, 'i');
   const topCommand = new RegExp(`^/top${commandSuffix}\\b`, 'i');
-  const createMode = createCommand.test(trimmed);
-  const normalizedText = createMode ? trimmed.replace(createCommand, '').trim() : trimmed;
+  const createMode = createCommand.test(commandText);
+  const normalizedText = createMode ? commandText.replace(createCommand, '').trim() : trimmed;
   if (!trimmed) return { action: { type: 'reply', text: helpText() } };
   if (trimmed.length > MAX_INPUT_CHARS) return { action: { type: 'reply', text: oversizedText() } };
-  if (helpCommand.test(trimmed)) return { action: { type: 'reply', text: helpText() } };
-  if (cancelCommand.test(trimmed)) return { action: { type: 'cancel' } };
-  if (statusCommand.test(trimmed)) {
-    const mode = topCommand.test(trimmed) ? 'top' : 'status';
-    const explicitArg = trimmed.split(/\s+/)[1] ?? '';
+  if (helpCommand.test(commandText)) return { action: { type: 'reply', text: helpText() } };
+  if (cancelCommand.test(commandText)) return { action: { type: 'cancel' } };
+  if (statusCommand.test(commandText)) {
+    const mode = topCommand.test(commandText) ? 'top' : 'status';
+    const explicitArg = commandText.split(/\s+/)[1] ?? '';
     const slug = extractSlugFromText(explicitArg) ?? extractSlugFromText(input.replyText) ?? input.chatFallbackSlug ?? '';
     if (!slug) return { action: { type: 'reply', text: missingSlugText(mode) } };
     return { action: { type: 'status', slug, mode } };

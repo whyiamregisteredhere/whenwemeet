@@ -1004,6 +1004,54 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
   });
 
+  it('supports leading bot mentions before slash create commands', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 67, message: { message_id: 1, text: '@whenwemeetbot /create next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
+  });
+
+  it('supports leading bot mentions before slash status commands', async () => {
+    let captured = '';
+    backend.status = async () => ({
+      title: 'Demo',
+      participantCount: 1,
+      topSlots: [{ label: 'Tue 18:00', availableCount: 1, ifNeededCount: 0, cannotMakeCount: 0 }],
+      finalLabel: '',
+      participantUrl: 'https://whenwemeet.io/e/demo',
+      isLocked: false
+    });
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 68, message: { message_id: 1, text: '@whenwemeetbot /status demo', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(captured).toContain('Current status for Demo');
+  });
+
   it('shows help for an empty /create command with a Telegram bot-username suffix', async () => {
     let captured = '';
     const result = await handleTelegramWebhook({
