@@ -157,6 +157,7 @@ Phase 2 should add:
 | Stage 64 | Backend bot error-contract coverage | partial | focused Go handler tests now verify stable bot-internal error codes for invalid create payloads and invalid chat-context payloads |
 | Stage 65 | Topic context no-root-fallback | partial | Telegram topic lookups now require topic-local context instead of silently inheriting a root-chat poll, preventing wrong-poll previews in unrelated topics and proving that path in the local smoke |
 | Stage 66 | Malformed webhook body contract | partial | Telegram webhook handling now rejects invalid JSON with a stable 400 response after secret verification instead of falling into a generic internal-error path |
+| Stage 67 | Telegram command username normalization | partial | Slash commands with Telegram bot suffixes, such as `/create@whenwemeetbot`, now behave like their plain command equivalents and keep empty create commands on the help path |
 
 ## Owner input required
 

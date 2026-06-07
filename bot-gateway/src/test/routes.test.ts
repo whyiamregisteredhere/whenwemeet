@@ -986,6 +986,49 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
   });
 
+  it('supports Telegram bot-username suffixes on /create commands', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 65, message: { message_id: 1, text: '/create@whenwemeetbot next week evening America/Toronto 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
+  });
+
+  it('shows help for an empty /create command with a Telegram bot-username suffix', async () => {
+    let captured = '';
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
+      body: JSON.stringify({ update_id: 66, message: { message_id: 1, text: '/create@whenwemeetbot', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    const saved = await stateStore.get('100:200');
+    expect(result.status).toBe(202);
+    expect(captured).toContain('I can create a scheduling poll here.');
+    expect(saved).toBeNull();
+    expect(backend.createdDrafts).toHaveLength(0);
+  });
+
   it('keeps same-user clarification drafts isolated across different topics', async () => {
     let firstReply = '';
     let secondReply = '';
