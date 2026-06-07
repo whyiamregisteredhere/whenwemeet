@@ -167,6 +167,7 @@ Phase 2 should add:
 | Stage 73 | Multilingual intent reachability guardrails | partial | Non-English scheduling phrases covered by the live provider smoke now reach provider extraction without `/create`, while multilingual spam remains capped by the extraction budget |
 | Stage 74 | Multilingual normalization design | partial | Multilingual support now has an explicit canonical-schema design and rollout checklist: provider translates intent internally into normalized fields instead of producing translated prose or adding a separate translation step |
 | Stage 75 | Direct and indirect create-intent coverage | partial | Bot tests now cover direct and indirect create asks for one or more dates, recurring weekdays, durations, time windows, and provider fallback, including a parser fix for date hyphens versus time ranges |
+| Stage 76 | Advanced create-surface coverage | partial | Bot tests now cover the full advanced create surface from one request, including title, duration, start/end window, password/passcode, custom slug, expiration, anonymous mode, required contact, and required comment labels |
 
 ## Owner input required
 

@@ -73,6 +73,22 @@ describe('parsePhase1Intent', () => {
     expect(parsed.expirationDays).toBe(10);
   });
 
+  it('extracts advanced aliases and custom required-field labels', () => {
+    const parsed = parsePhase1Intent('anonymous poll require Slack handle require agenda password Secret123 slug planning-sync expire in 14 days 2026-06-10 start 18:00 end 20:00 America/Toronto for 90 minutes');
+    expect(parsed.anonymousMode).toBe(true);
+    expect(parsed.requireContact).toBe(true);
+    expect(parsed.contactLabel).toBe('Slack handle');
+    expect(parsed.requireComment).toBe(true);
+    expect(parsed.commentLabel).toBe('Agenda');
+    expect(parsed.accessPasscode).toBe('Secret123');
+    expect(parsed.customSlug).toBe('planning-sync');
+    expect(parsed.expirationDays).toBe(14);
+    expect(parsed.oneTimeDates).toEqual(['2026-06-10']);
+    expect(parsed.dailyStartTime).toBe('18:00');
+    expect(parsed.dailyEndTime).toBe('20:00');
+    expect(parsed.durationMinutes).toBe(90);
+  });
+
   it('extracts quoted titles deterministically', () => {
     const parsed = parsePhase1Intent('create a vote called "Team sync" next week evening America/Toronto');
     expect(parsed.title).toBe('Team sync');

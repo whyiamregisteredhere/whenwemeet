@@ -1155,6 +1155,42 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].expirationDays).toBe(10);
   });
 
+  it('creates event with the full advanced create surface from one request', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 79, message: { message_id: 1, text: '@whenwemeetbot create anonymous poll called "Planning sync" require Slack handle require agenda password Secret123 slug planning-sync expire in 14 days 2026-06-10 and 2026-06-12 start 18:00 end 20:00 America/Toronto for 90 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(result.status).toBe(202);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0]).toMatchObject({
+      title: 'Planning sync',
+      eventType: 'one_time',
+      timezone: 'America/Toronto',
+      durationMinutes: 90,
+      anonymousMode: true,
+      requireContact: true,
+      contactLabel: 'Slack handle',
+      requireComment: true,
+      commentLabel: 'Agenda',
+      accessPasscode: 'Secret123',
+      customSlug: 'planning-sync',
+      expirationDays: 14,
+      oneTimeDates: ['2026-06-10', '2026-06-12'],
+      timeMode: 'any_time',
+      dailyStartTime: '18:00',
+      dailyEndTime: '20:00',
+      allowIfNeeded: true
+    });
+  });
+
   it('creates event with extracted title from quoted text', async () => {
     const result = await handleTelegramWebhook({
       secretHeader: 'secret',

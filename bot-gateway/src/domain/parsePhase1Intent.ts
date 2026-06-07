@@ -44,7 +44,7 @@ function extractDuration(text: string): number | undefined {
 }
 
 function extractAccessPasscode(text: string): string | undefined {
-  const match = text.match(/\bpasscode\s+([A-Za-z0-9!@#$%^&*._-]{4,128})\b/i);
+  const match = text.match(/\b(?:passcode|password)\s+([A-Za-z0-9!@#$%^&*._-]{4,128})\b/i);
   return match?.[1];
 }
 
@@ -66,6 +66,9 @@ function extractAdvancedFlags(text: string): Pick<BotDraft, 'anonymousMode' | 'r
   if (/\brequire\s+email\b/.test(lowered)) {
     requireContact = true;
     contactLabel = 'Email';
+  } else if (/\brequire\s+slack\b/.test(lowered)) {
+    requireContact = true;
+    contactLabel = 'Slack handle';
   } else if (/\brequire\s+phone\b/.test(lowered)) {
     requireContact = true;
     contactLabel = 'Phone';
@@ -78,6 +81,9 @@ function extractAdvancedFlags(text: string): Pick<BotDraft, 'anonymousMode' | 'r
   if (/\brequire\s+note\b/.test(lowered)) {
     requireComment = true;
     commentLabel = 'Note';
+  } else if (/\brequire\s+agenda\b/.test(lowered)) {
+    requireComment = true;
+    commentLabel = 'Agenda';
   } else if (/\brequire\s+comment\b/.test(lowered)) {
     requireComment = true;
     commentLabel = 'Comment';
@@ -166,6 +172,7 @@ function extractTimeWindow(text: string): { dailyStartTime?: string; dailyEndTim
   if (lowered.includes('afternoon')) return { dailyStartTime: '12:00', dailyEndTime: '17:00', timeMode: 'any_time' };
   if (lowered.includes('evening') || lowered.includes('after work')) return { dailyStartTime: '18:00', dailyEndTime: '21:00', timeMode: 'any_time' };
   const explicitWindow = lowered.match(/\bfrom\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+(?:to|until|through)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i)
+    ?? lowered.match(/\bstart(?:s|ing)?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+end(?:s|ing)?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i)
     ?? lowered.match(/\b(\d{1,2})(?::(\d{2}))\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
   if (explicitWindow) {
     const start = to24Hour(explicitWindow[1], explicitWindow[2], explicitWindow[3]);
