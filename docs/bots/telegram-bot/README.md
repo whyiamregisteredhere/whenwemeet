@@ -144,7 +144,7 @@ Phase 2 should add:
 | Stage 51 | Public auth-surface verification | partial | public verification now confirms webhook and ops endpoints reject unauthorized requests before activation |
 | Stage 52 | Local preflight wrapper | partial | one-command local preflight now validates env and runs a reproducible bot build/test sequence |
 | Stage 53 | Dry-run Telegram activation path | partial | webhook verification and bootstrap scripts can now print the exact activation sequence without hitting Telegram or the public host |
-| Stage 54 | Local end-to-end bot smoke | partial | a fake-backend and fake-Telegram smoke now exercises create, duplicate-delivery idempotence, same-user cross-topic draft isolation, DM delivery, claim recovery, thread-scoped context resolution, chat-context registration, and status preview without external services |
+| Stage 54 | Local end-to-end bot smoke | partial | a fake-backend and fake-Telegram smoke now exercises create, duplicate-delivery idempotence, same-user cross-topic draft isolation, DM delivery, claim recovery, thread-scoped context resolution, topic no-root-fallback, chat-context registration, and status preview without external services |
 | Stage 55 | Bot confidence bundle | partial | one command now runs bot unit tests, TypeScript build, and the local end-to-end smoke together |
 | Stage 56 | Deploy path uses bot confidence bundle | partial | bot deploy now runs the bot confidence runner by default instead of only compiling the package |
 | Stage 57 | Preflight includes activation rehearsal | partial | local preflight now runs the bot confidence bundle and a dry-run Telegram bootstrap sequence against the configured env |
@@ -155,7 +155,7 @@ Phase 2 should add:
 | Stage 62 | Backend bot read-path coverage | partial | focused Go handler tests now cover `/status` and `/top-slots` against real created events, participant votes, and locked final time state |
 | Stage 63 | Backend bot missing-slug coverage | partial | focused Go handler tests now verify `/status` and `/top-slots` return clean 404 behavior for missing events |
 | Stage 64 | Backend bot error-contract coverage | partial | focused Go handler tests now verify stable bot-internal error codes for invalid create payloads and invalid chat-context payloads |
-| Stage 65 | Topic context no-root-fallback | partial | Telegram topic lookups now require topic-local context instead of silently inheriting a root-chat poll, preventing wrong-poll previews in unrelated topics |
+| Stage 65 | Topic context no-root-fallback | partial | Telegram topic lookups now require topic-local context instead of silently inheriting a root-chat poll, preventing wrong-poll previews in unrelated topics and proving that path in the local smoke |
 
 ## Owner input required
 

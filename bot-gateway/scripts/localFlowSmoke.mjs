@@ -250,6 +250,39 @@ async function main() {
     assert(backendState.createCalls === 1, 'duplicate_create_triggered_backend');
     assert(telegramMessages.length === 2, 'duplicate_create_sent_extra_message');
 
+    const topicStatusWithoutContext = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-telegram-bot-api-secret-token': 'smoke-webhook-secret'
+      },
+      body: JSON.stringify({
+        update_id: 1012,
+        message: {
+          message_id: 2012,
+          message_thread_id: 99,
+          from: { id: 7000, is_bot: false, first_name: 'RootUser' },
+          chat: { id: -9001, type: 'supergroup', title: 'Smoke Group' },
+          text: '/status'
+        }
+      })
+    });
+    assert(topicStatusWithoutContext.status === 202, `topic_status_without_context_status_${topicStatusWithoutContext.status}`);
+
+    await waitFor(async () => {
+      const missingContext = telegramMessages.find((message) => (
+        Number(message.chat_id) === -9001
+        && Number(message.message_thread_id) === 99
+        && String(message.text).includes('/status EVENT_SLUG')
+      ));
+      if (!missingContext) {
+        throw new Error('topic_status_missing_slug_message_missing');
+      }
+      assert(!String(missingContext.text).includes('Current status'), 'topic_status_leaked_root_context_status');
+      assert(!String(missingContext.text).includes('Slot 1A'), 'topic_status_leaked_root_context_slot');
+      return true;
+    }, 5_000, 'topic_status_without_context');
+
     const previewResponse = await fetch(`http://127.0.0.1:${botPort}/ops/telegram/events/test-slug-1/status-preview`, {
       method: 'POST',
       headers: {
@@ -260,13 +293,12 @@ async function main() {
     assert(previewResponse.status === 200, `ops_preview_status_${previewResponse.status}`);
 
     await waitFor(async () => {
-      if (telegramMessages.length < 3) {
-        throw new Error(`telegram_messages_${telegramMessages.length}`);
+      const preview = telegramMessages.find((message) => String(message.text).includes('Slot 1A'));
+      if (!preview) {
+        throw new Error('missing_top_slot_preview');
       }
       return true;
     }, 5_000, 'telegram_preview_message');
-
-    assert(telegramMessages.some((message) => String(message.text).includes('Slot 1A')), 'missing_top_slot_preview');
 
     const claimCreateResponse = await fetch(`http://127.0.0.1:${botPort}/telegram/webhook`, {
       method: 'POST',
@@ -506,7 +538,8 @@ async function main() {
       claim_recovery_verified: true,
       thread_context_verified: true,
       duplicate_delivery_verified: true,
-      topic_draft_isolation_verified: true
+      topic_draft_isolation_verified: true,
+      topic_no_root_fallback_verified: true
     }));
   } finally {
     bot.kill('SIGTERM');
