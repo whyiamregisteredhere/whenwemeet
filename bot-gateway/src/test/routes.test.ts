@@ -791,6 +791,45 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts).toHaveLength(1);
   });
 
+  it('creates from indirect scheduling asks when enough fields are present', async () => {
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      body: JSON.stringify({ update_id: 77, message: { message_id: 1, text: '@whenwemeetbot help me find a time for team meeting on 2026-06-10 from 18:00 to 20:00 America/Toronto for 60 minutes', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].oneTimeDates).toEqual(['2026-06-10']);
+    expect(backend.createdDrafts[0].dailyStartTime).toBe('18:00');
+    expect(backend.createdDrafts[0].dailyEndTime).toBe('20:00');
+  });
+
+  it('uses provider extraction for indirect asks when deterministic fields are missing', async () => {
+    const provider = new FakeProvider({ timezone: 'America/Toronto', durationMinutes: 60, oneTimeDates: ['2026-06-10'], timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '20:00' });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 78, message: { message_id: 1, text: '@whenwemeetbot when works for team meeting next Wednesday evening?', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(provider.calls).toBe(1);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].timezone).toBe('America/Toronto');
+  });
+
   it('uses provider extraction for multilingual scheduling intent without a slash command', async () => {
     const provider = new FakeProvider({ timezone: 'Europe/Kyiv', durationMinutes: 60, oneTimeDates: ['2026-06-10'], timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '20:00' });
     await handleTelegramWebhook({

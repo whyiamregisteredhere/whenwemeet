@@ -4,6 +4,8 @@ import { isSchedulingIntent } from '../guardrails/intentPolicy.js';
 describe('isSchedulingIntent', () => {
   it('recognizes scheduling words in supported provider-smoke languages', () => {
     expect(isSchedulingIntent('create a poll for next week')).toBe(true);
+    expect(isSchedulingIntent('help me find a time for team meeting')).toBe(true);
+    expect(isSchedulingIntent('when works for design sync')).toBe(true);
     expect(isSchedulingIntent('створи голосування для зустрічі')).toBe(true);
     expect(isSchedulingIntent('создай опрос для встречи')).toBe(true);
     expect(isSchedulingIntent('टीम मीटिंग के लिए वोट बनाओ')).toBe(true);

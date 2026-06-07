@@ -166,6 +166,7 @@ Phase 2 should add:
 | Stage 72 | Clarification and provider-budget guardrails | partial | Wrong clarification answers now stay bounded by the clarification cap, and AI extraction budget is only spent when provider extraction is actually attempted |
 | Stage 73 | Multilingual intent reachability guardrails | partial | Non-English scheduling phrases covered by the live provider smoke now reach provider extraction without `/create`, while multilingual spam remains capped by the extraction budget |
 | Stage 74 | Multilingual normalization design | partial | Multilingual support now has an explicit canonical-schema design and rollout checklist: provider translates intent internally into normalized fields instead of producing translated prose or adding a separate translation step |
+| Stage 75 | Direct and indirect create-intent coverage | partial | Bot tests now cover direct and indirect create asks for one or more dates, recurring weekdays, durations, time windows, and provider fallback, including a parser fix for date hyphens versus time ranges |
 
 ## Owner input required
 

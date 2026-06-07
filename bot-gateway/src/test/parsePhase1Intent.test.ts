@@ -16,10 +16,31 @@ describe('parsePhase1Intent', () => {
     expect(parsed.durationMinutes).toBe(90);
   });
 
+  it('extracts one or more explicit dates for direct create asks', () => {
+    const oneDate = parsePhase1Intent('create a poll on 2026-06-10 from 18:00 to 20:00 America/Toronto for 60 minutes');
+    const multipleDates = parsePhase1Intent('create a poll on 2026-06-10 and 2026-06-12 from 18:00 to 20:00 America/Toronto for 60 minutes');
+
+    expect(oneDate.oneTimeDates).toEqual(['2026-06-10']);
+    expect(oneDate.dailyStartTime).toBe('18:00');
+    expect(oneDate.dailyEndTime).toBe('20:00');
+    expect(oneDate.durationMinutes).toBe(60);
+    expect(multipleDates.oneTimeDates).toEqual(['2026-06-10', '2026-06-12']);
+  });
+
   it('extracts recurring weekdays', () => {
     const parsed = parsePhase1Intent('every Tuesday evening');
     expect(parsed.eventType).toBe('recurring');
     expect(parsed.recurringWeekdays).toEqual([2]);
+  });
+
+  it('extracts recurring weekdays and duration from direct weekday asks', () => {
+    const parsed = parsePhase1Intent('schedule recurring team sync every Monday and Wednesday 09:00-11:00 Europe/London for 45 minutes');
+    expect(parsed.eventType).toBe('recurring');
+    expect(parsed.recurringWeekdays).toEqual([1, 3]);
+    expect(parsed.dailyStartTime).toBe('09:00');
+    expect(parsed.dailyEndTime).toBe('11:00');
+    expect(parsed.durationMinutes).toBe(45);
+    expect(parsed.timezone).toBe('Europe/London');
   });
 
   it('extracts one-time specific slots from explicit date-time pairs', () => {

@@ -165,7 +165,8 @@ function extractTimeWindow(text: string): { dailyStartTime?: string; dailyEndTim
   if (lowered.includes('morning')) return { dailyStartTime: '09:00', dailyEndTime: '12:00', timeMode: 'any_time' };
   if (lowered.includes('afternoon')) return { dailyStartTime: '12:00', dailyEndTime: '17:00', timeMode: 'any_time' };
   if (lowered.includes('evening') || lowered.includes('after work')) return { dailyStartTime: '18:00', dailyEndTime: '21:00', timeMode: 'any_time' };
-  const explicitWindow = lowered.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*[-–to]{1,3}\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
+  const explicitWindow = lowered.match(/\bfrom\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s+(?:to|until|through)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i)
+    ?? lowered.match(/\b(\d{1,2})(?::(\d{2}))\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
   if (explicitWindow) {
     const start = to24Hour(explicitWindow[1], explicitWindow[2], explicitWindow[3]);
     const end = to24Hour(explicitWindow[4], explicitWindow[5], explicitWindow[6] || explicitWindow[3]);
@@ -191,6 +192,8 @@ function extractSpecificSlots(text: string, eventType: 'one_time' | 'recurring')
   for (const weekday of weekdayPatterns) {
     const pattern = new RegExp(`\\b(?:every\\s+)?(?:${weekday.names.join('|')})\\b[^\\n,;]*?\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b`, 'gi');
     for (const match of text.matchAll(pattern)) {
+      const afterTime = text.slice((match.index ?? 0) + match[0].length).trimStart();
+      if (/^(?:-|–|to\b|until\b|through\b)/i.test(afterTime)) continue;
       const time = to24Hour(match[1], match[2], match[3]);
       if (!time) continue;
       out.push({ weekday: weekday.value, time });
