@@ -20,17 +20,36 @@ TIMEOUT_MS="${BOT_AI_PROVIDER_TIMEOUT_MS:-8000}"
 INPUT="${BOT_PROVIDER_SMOKE_INPUT:-create a vote next week evening America/Toronto 60 minutes}"
 NOW_ISO="${BOT_PROVIDER_SMOKE_NOW_ISO:-2026-06-06T12:00:00Z}"
 
+is_placeholder() {
+  case "$1" in
+    *change-me*|*replace-me*|*replace-with*|*your-*|*example.com*)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
 case "$PROVIDER" in
   openai)
     if [[ -z "${OPENAI_API_KEY:-}" ]]; then
       echo "skip: BOT_AI_PROVIDER=openai but OPENAI_API_KEY is not set"
       exit 0
     fi
+    if is_placeholder "$OPENAI_API_KEY"; then
+      echo "error: BOT_AI_PROVIDER=openai but OPENAI_API_KEY is a placeholder" >&2
+      exit 1
+    fi
     ;;
   openrouter)
     if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
       echo "skip: BOT_AI_PROVIDER=openrouter but OPENROUTER_API_KEY is not set"
       exit 0
+    fi
+    if is_placeholder "$OPENROUTER_API_KEY"; then
+      echo "error: BOT_AI_PROVIDER=openrouter but OPENROUTER_API_KEY is a placeholder" >&2
+      exit 1
     fi
     ;;
   disabled|"")

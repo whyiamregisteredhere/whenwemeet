@@ -159,6 +159,7 @@ Phase 2 should add:
 | Stage 66 | Malformed webhook body contract | partial | Telegram webhook handling now rejects invalid JSON with a stable 400 response after secret verification instead of falling into a generic internal-error path |
 | Stage 67 | Telegram command username normalization | partial | Slash commands with Telegram bot suffixes, such as `/create@whenwemeetbot`, now behave like their plain command equivalents and keep empty create commands on the help path |
 | Stage 68 | Tagged slash-command normalization | partial | Messages that tag the bot before a slash command, such as `@whenwemeetbot /status demo`, now route through the same command handling path as direct slash commands |
+| Stage 69 | Provider smoke placeholder guard | partial | The live provider smoke now rejects placeholder OpenAI/OpenRouter keys before attempting any provider request, matching the stricter env validator |
 
 ## Owner input required
 
