@@ -161,11 +161,11 @@ Phase 2 should add:
 | Stage 67 | Telegram command username normalization | partial | Slash commands with Telegram bot suffixes, such as `/create@whenwemeetbot`, now behave like their plain command equivalents and keep empty create commands on the help path |
 | Stage 68 | Tagged slash-command normalization | partial | Messages that tag the bot before a slash command, such as `@whenwemeetbot /status demo`, now route through the same command handling path as direct slash commands |
 | Stage 69 | Provider smoke placeholder guard | partial | The live provider smoke now rejects placeholder OpenAI/OpenRouter keys before attempting any provider request, matching the stricter env validator |
-| Stage 70 | Multilingual provider smoke matrix | partial | The live provider smoke can now run explicit scheduling prompts in English, Ukrainian, Hindi, Spanish, French, and Japanese and assert key extracted fields |
+| Stage 70 | Multilingual provider smoke matrix | partial | The live provider smoke can now run explicit scheduling prompts in English, Ukrainian, Russian, Hindi, Spanish, French, and Japanese and assert key extracted fields |
 | Stage 71 | Provider key-shape validation | partial | Bot env validation and provider smoke now reject wrong-shaped OpenAI/OpenRouter keys before network use, catching copy/paste mistakes such as non-`sk-` OpenAI keys |
 | Stage 72 | Clarification and provider-budget guardrails | partial | Wrong clarification answers now stay bounded by the clarification cap, and AI extraction budget is only spent when provider extraction is actually attempted |
 | Stage 73 | Multilingual intent reachability guardrails | partial | Non-English scheduling phrases covered by the live provider smoke now reach provider extraction without `/create`, while multilingual spam remains capped by the extraction budget |
-| Stage 74 | Multilingual normalization design | partial | Multilingual support now has an explicit canonical-schema design: provider translates intent internally into normalized fields instead of producing translated prose or adding a separate translation step |
+| Stage 74 | Multilingual normalization design | partial | Multilingual support now has an explicit canonical-schema design and rollout checklist: provider translates intent internally into normalized fields instead of producing translated prose or adding a separate translation step |
 
 ## Owner input required
 

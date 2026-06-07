@@ -99,6 +99,11 @@ const matrix = [
     expect: { timezone: 'Europe/Kyiv', durationMinutes: 60, date: '2026-06-10' }
   },
   {
+    name: 'russian_explicit_date',
+    text: 'Создай опрос для встречи команды 2026-06-13 с 18:00 до 20:00 Europe/Moscow, длительность 60 минут.',
+    expect: { timezone: 'Europe/Moscow', durationMinutes: 60, date: '2026-06-13' }
+  },
+  {
     name: 'hindi_explicit_date',
     text: 'टीम मीटिंग के लिए 2026-06-12 को 18:00 से 20:00 Asia/Kolkata में 30 मिनट का वोट बनाओ।',
     expect: { timezone: 'Asia/Kolkata', durationMinutes: 30, date: '2026-06-12' }

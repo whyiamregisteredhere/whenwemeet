@@ -6,6 +6,7 @@ describe('buildExtractionSystemPrompt', () => {
     const prompt = buildExtractionSystemPrompt();
 
     expect(prompt).toContain('multilingual');
+    expect(prompt).toContain('Russian');
     expect(prompt).toContain('canonical schema');
     expect(prompt).toContain('Normalize dates, times, weekdays');
     expect(prompt).toContain('Preserve user-facing title');

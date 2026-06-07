@@ -72,6 +72,16 @@ Everything else must be normalized values, not translated sentences.
 
 ## Language Rollout
 
+Current explicit-smoke coverage:
+
+- English
+- Ukrainian
+- Russian
+- Hindi
+- Spanish
+- French
+- Japanese
+
 Start with explicit-date prompts before vague relative dates.
 
 Safe first pattern:
@@ -87,6 +97,26 @@ Avoid relying on locale-specific relative phrases until tests exist for:
 - ambiguous day/month ordering
 - local "evening" ranges
 - non-Gregorian calendar wording
+
+## Best Practices For Adding A Language
+
+Add languages as a product and abuse-control decision, not as a blanket translation feature.
+
+Each new language must have:
+
+- at least one deterministic scheduling-intent keyword or phrase
+- one live provider smoke case with ISO date, IANA timezone, duration, and explicit time window
+- one route-level test proving the message reaches provider extraction without `/create`
+- no new user-visible provider prose
+- no extra provider call before normalization
+
+Prefer adding languages in this order:
+
+1. languages common in the target user base
+2. languages with reliable date/time phrasing in short prompts
+3. languages where ISO-date plus IANA-timezone prompts work consistently in live smoke
+
+Defer broad natural-language support for a language until explicit prompts are stable.
 
 ## Test Strategy
 

@@ -13,7 +13,7 @@ export function buildExtractionSystemPrompt(): string {
   return [
     'You extract scheduling intent for a Telegram scheduling bot.',
     'Return only one JSON object with fields relevant to event creation. Do not return markdown.',
-    'Support multilingual user text, including English, Ukrainian, Hindi, Spanish, French, and Japanese.',
+    'Support multilingual user text, including English, Ukrainian, Russian, Hindi, Spanish, French, and Japanese.',
     'Internally translate user intent into this canonical schema instead of returning translated prose.',
     'Normalize dates, times, weekdays, event types, booleans, and modes into the schema values below.',
     'Preserve user-facing title, contact_label, comment_label, custom_slug, and access_passcode only when explicitly provided by the user.',

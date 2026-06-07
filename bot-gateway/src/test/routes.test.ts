@@ -811,6 +811,26 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts[0].timezone).toBe('Europe/Kyiv');
   });
 
+  it('uses provider extraction for Russian scheduling intent without a slash command', async () => {
+    const provider = new FakeProvider({ timezone: 'Europe/Moscow', durationMinutes: 60, oneTimeDates: ['2026-06-13'], timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '20:00' });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 76, message: { message_id: 1, text: '@whenwemeetbot создай опрос для встречи команды 2026-06-13 с 18:00 до 20:00 Europe/Moscow, длительность 60 минут', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(provider.calls).toBe(1);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].timezone).toBe('Europe/Moscow');
+  });
+
   it('caps provider extraction for multilingual scheduling spam', async () => {
     const provider = new FakeProvider({ timezone: 'Europe/Kyiv' });
     const strictConfig = { ...config, aiExtractionsPerHour: 1 };
