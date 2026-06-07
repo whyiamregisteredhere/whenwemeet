@@ -19,6 +19,7 @@ backend-go/bin/
 # Env
 .env
 deploy/.env.prod
+deploy/.env.bot
 deploy/cloudflare-origin.crt
 deploy/cloudflare-origin.key
 backend-go/.env
