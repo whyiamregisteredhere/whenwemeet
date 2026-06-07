@@ -122,6 +122,43 @@ describe('handleTelegramWebhook', () => {
     expect(result.status).toBe(401);
   });
 
+  it('rejects invalid json after webhook secret verification', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      body: '{not-json',
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic: async () => {
+        throw new Error('should_not_send');
+      }
+    });
+    expect(result.status).toBe(400);
+    expect(result.body).toContain('invalid_json');
+    expect(result.meta.outcome).toBe('invalid_json');
+    expect(backend.createdDrafts).toHaveLength(0);
+  });
+
+  it('keeps wrong-secret invalid json on the unauthorized path', async () => {
+    const result = await handleTelegramWebhook({
+      secretHeader: 'wrong',
+      config,
+      body: '{not-json',
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend
+    });
+    expect(result.status).toBe(401);
+    expect(result.body).toContain('unauthorized');
+  });
+
   it('rate limits repeated user requests', async () => {
     const strictConfig = { ...config, userRequestsPerMinute: 1 };
     const first = await handleTelegramWebhook({

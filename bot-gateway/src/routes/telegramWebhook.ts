@@ -37,7 +37,13 @@ export async function handleTelegramWebhook(input: {
   if (!input.config.telegramWebhookSecret || input.secretHeader !== input.config.telegramWebhookSecret) {
     return { status: 401, body: JSON.stringify({ error: 'unauthorized' }), meta: { outcome: 'unauthorized' } };
   }
-  const parsed = parseTelegramUpdate(JSON.parse(input.body || '{}'));
+  let parsedInput: unknown;
+  try {
+    parsedInput = JSON.parse(input.body || '{}');
+  } catch {
+    return { status: 400, body: JSON.stringify({ error: 'invalid_json' }), meta: { outcome: 'invalid_json' } };
+  }
+  const parsed = parseTelegramUpdate(parsedInput);
   const sendPublic = input.sendPublic ?? sendTelegramMessage;
   const sendPrivate = input.sendPrivate ?? sendTelegramDm;
   const now = input.now ?? new Date();
