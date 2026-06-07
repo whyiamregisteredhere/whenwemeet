@@ -791,6 +791,59 @@ describe('handleTelegramWebhook', () => {
     expect(backend.createdDrafts).toHaveLength(1);
   });
 
+  it('uses provider extraction for multilingual scheduling intent without a slash command', async () => {
+    const provider = new FakeProvider({ timezone: 'Europe/Kyiv', durationMinutes: 60, oneTimeDates: ['2026-06-10'], timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '20:00' });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 73, message: { message_id: 1, text: '@whenwemeetbot створи голосування для зустрічі команди 2026-06-10 з 18:00 до 20:00 Europe/Kyiv, тривалість 60 хвилин', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    expect(provider.calls).toBe(1);
+    expect(backend.createdDrafts).toHaveLength(1);
+    expect(backend.createdDrafts[0].timezone).toBe('Europe/Kyiv');
+  });
+
+  it('caps provider extraction for multilingual scheduling spam', async () => {
+    const provider = new FakeProvider({ timezone: 'Europe/Kyiv' });
+    const strictConfig = { ...config, aiExtractionsPerHour: 1 };
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 74, message: { message_id: 1, text: '@whenwemeetbot створи голосування для зустрічі', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 75, message: { message_id: 2, text: '@whenwemeetbot ще одне голосування для зустрічі', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:01:00Z')
+    });
+    expect(provider.calls).toBe(1);
+    expect(backend.createdDrafts).toHaveLength(0);
+  });
+
   it('honors configured provider input char cap', async () => {
     const provider = new FakeProvider({ timezone: 'America/Toronto' });
     const strictConfig = { ...config, aiProviderInputChars: 10 };

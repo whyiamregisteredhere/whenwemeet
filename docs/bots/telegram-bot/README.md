@@ -163,6 +163,7 @@ Phase 2 should add:
 | Stage 70 | Multilingual provider smoke matrix | partial | The live provider smoke can now run explicit scheduling prompts in English, Ukrainian, Hindi, Spanish, French, and Japanese and assert key extracted fields |
 | Stage 71 | Provider key-shape validation | partial | Bot env validation and provider smoke now reject wrong-shaped OpenAI/OpenRouter keys before network use, catching copy/paste mistakes such as non-`sk-` OpenAI keys |
 | Stage 72 | Clarification and provider-budget guardrails | partial | Wrong clarification answers now stay bounded by the clarification cap, and AI extraction budget is only spent when provider extraction is actually attempted |
+| Stage 73 | Multilingual intent reachability guardrails | partial | Non-English scheduling phrases covered by the live provider smoke now reach provider extraction without `/create`, while multilingual spam remains capped by the extraction budget |
 
 ## Owner input required
 

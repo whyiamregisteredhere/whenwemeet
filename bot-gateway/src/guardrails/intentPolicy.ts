@@ -1,4 +1,20 @@
 export function isSchedulingIntent(text: string): boolean {
   const value = text.toLowerCase();
-  return value.includes('vote') || value.includes('poll') || value.includes('schedule');
+  return [
+    'vote',
+    'poll',
+    'schedule',
+    'голосування',
+    'зустріч',
+    'वोट',
+    'मतदान',
+    'मीटिंग',
+    'votación',
+    'encuesta',
+    'reunión',
+    'sondage',
+    'réunion',
+    '投票',
+    '会議'
+  ].some((keyword) => value.includes(keyword));
 }
