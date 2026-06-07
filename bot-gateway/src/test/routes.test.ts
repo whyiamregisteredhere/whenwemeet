@@ -758,6 +758,39 @@ describe('handleTelegramWebhook', () => {
     expect(saved).not.toBeNull();
   });
 
+  it('does not spend provider budget on commands that do not need extraction', async () => {
+    const provider = new FakeProvider({ timezone: 'America/Toronto', durationMinutes: 60, oneTimeDates: ['2026-06-09'], timeMode: 'any_time', dailyStartTime: '18:00', dailyEndTime: '21:00' });
+    const strictConfig = { ...config, aiExtractionsPerHour: 1 };
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 67, message: { message_id: 1, text: '/help', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      provider,
+      body: JSON.stringify({ update_id: 68, message: { message_id: 2, text: '@whenwemeetbot create a vote for planning', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:01:00Z')
+    });
+    expect(provider.calls).toBe(1);
+    expect(backend.createdDrafts).toHaveLength(1);
+  });
+
   it('honors configured provider input char cap', async () => {
     const provider = new FakeProvider({ timezone: 'America/Toronto' });
     const strictConfig = { ...config, aiProviderInputChars: 10 };
@@ -770,6 +803,7 @@ describe('handleTelegramWebhook', () => {
 
   it('stops after clarification cap', async () => {
     const strictConfig = { ...config, clarificationCap: 1 };
+    let captured = '';
     await handleTelegramWebhook({
       secretHeader: 'secret',
       config: strictConfig,
@@ -779,9 +813,14 @@ describe('handleTelegramWebhook', () => {
       rateLimiter,
       extractionBudget,
       backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
       body: JSON.stringify({ update_id: 4, message: { message_id: 1, text: '@whenwemeetbot create a vote next week', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:00:00Z')
     });
+    expect(captured).toContain('timezone');
     const second = await handleTelegramWebhook({
       secretHeader: 'secret',
       config: strictConfig,
@@ -791,12 +830,83 @@ describe('handleTelegramWebhook', () => {
       rateLimiter,
       extractionBudget,
       backendClient: backend,
+      sendPublic: async ({ text }) => {
+        captured = text;
+        return true;
+      },
       body: JSON.stringify({ update_id: 5, message: { message_id: 2, text: 'still not enough', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
       now: new Date('2026-06-06T12:01:00Z')
     });
     expect(second.body).toContain('accepted');
+    expect(captured).toContain('enough clear information');
     const saved = await stateStore.get('100:200');
     expect(saved).toBeNull();
+  });
+
+  it('repeats the next required question for incorrect clarification answers until the cap', async () => {
+    const strictConfig = { ...config, clarificationCap: 3 };
+    const replies: string[] = [];
+    const sendPublic = async ({ text }: { text: string }) => {
+      replies.push(text);
+      return true;
+    };
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic,
+      body: JSON.stringify({ update_id: 69, message: { message_id: 1, text: '@whenwemeetbot create a vote next week evening', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:00:00Z')
+    });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic,
+      body: JSON.stringify({ update_id: 70, message: { message_id: 2, text: 'banana', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:01:00Z')
+    });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic,
+      body: JSON.stringify({ update_id: 71, message: { message_id: 3, text: 'still wrong', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:02:00Z')
+    });
+    await handleTelegramWebhook({
+      secretHeader: 'secret',
+      config: strictConfig,
+      stateStore,
+      eventContextStore,
+      dedupeStore,
+      rateLimiter,
+      extractionBudget,
+      backendClient: backend,
+      sendPublic,
+      body: JSON.stringify({ update_id: 72, message: { message_id: 4, text: 'wrong again', chat: { id: 100, type: 'group' }, from: { id: 200 } } }),
+      now: new Date('2026-06-06T12:03:00Z')
+    });
+
+    expect(replies.slice(0, 3).every((reply) => reply.includes('timezone'))).toBe(true);
+    expect(replies[3]).toContain('enough clear information');
+    expect(await stateStore.get('100:200')).toBeNull();
+    expect(backend.createdDrafts).toHaveLength(0);
   });
 
   it('progresses draft and creates when required fields are complete', async () => {

@@ -131,8 +131,17 @@ export async function handleTelegramWebhook(input: {
   if (input.config.disableProviderCalls) {
     provider = null;
   }
-  if (provider && parsed.userId && !input.extractionBudget.allow(`user:${parsed.userId}`, input.config.aiExtractionsPerHour, 60 * 60 * 1000, now)) {
-    provider = null;
+  if (provider && parsed.userId) {
+    const rawProvider = provider;
+    const budgetKey = `user:${parsed.userId}`;
+    provider = {
+      async extractIntent(request: Parameters<IntentProvider['extractIntent']>[0]) {
+        if (!input.extractionBudget.allow(budgetKey, input.config.aiExtractionsPerHour, 60 * 60 * 1000, now)) {
+          throw new Error('provider_budget_exhausted');
+        }
+        return rawProvider.extractIntent(request);
+      }
+    };
   }
   const result = await runConversation({
     update: parsed,
