@@ -160,6 +160,8 @@ Phase 2 should add:
 | Stage 67 | Telegram command username normalization | partial | Slash commands with Telegram bot suffixes, such as `/create@whenwemeetbot`, now behave like their plain command equivalents and keep empty create commands on the help path |
 | Stage 68 | Tagged slash-command normalization | partial | Messages that tag the bot before a slash command, such as `@whenwemeetbot /status demo`, now route through the same command handling path as direct slash commands |
 | Stage 69 | Provider smoke placeholder guard | partial | The live provider smoke now rejects placeholder OpenAI/OpenRouter keys before attempting any provider request, matching the stricter env validator |
+| Stage 70 | Multilingual provider smoke matrix | partial | The live provider smoke can now run explicit scheduling prompts in English, Ukrainian, Hindi, Spanish, French, and Japanese and assert key extracted fields |
+| Stage 71 | Provider key-shape validation | partial | Bot env validation and provider smoke now reject wrong-shaped OpenAI/OpenRouter keys before network use, catching copy/paste mistakes such as non-`sk-` OpenAI keys |
 
 ## Owner input required
 

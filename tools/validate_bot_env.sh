@@ -104,6 +104,9 @@ case "$ai_provider" in
     elif is_placeholder "$openai_key"; then
       echo "Placeholder value detected for OPENAI_API_KEY because BOT_AI_PROVIDER=openai" >&2
       errors=$((errors + 1))
+    elif [[ "$openai_key" != sk-* ]]; then
+      echo "OPENAI_API_KEY should start with sk- because BOT_AI_PROVIDER=openai" >&2
+      errors=$((errors + 1))
     fi
     ;;
   openrouter)
@@ -115,6 +118,9 @@ case "$ai_provider" in
       errors=$((errors + 1))
     elif is_placeholder "$openrouter_key"; then
       echo "Placeholder value detected for OPENROUTER_API_KEY because BOT_AI_PROVIDER=openrouter" >&2
+      errors=$((errors + 1))
+    elif [[ "$openrouter_key" != sk-or-* ]]; then
+      echo "OPENROUTER_API_KEY should start with sk-or- because BOT_AI_PROVIDER=openrouter" >&2
       errors=$((errors + 1))
     fi
     ;;

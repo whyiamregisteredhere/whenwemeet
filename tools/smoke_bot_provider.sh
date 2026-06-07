@@ -41,6 +41,10 @@ case "$PROVIDER" in
       echo "error: BOT_AI_PROVIDER=openai but OPENAI_API_KEY is a placeholder" >&2
       exit 1
     fi
+    if [[ "$OPENAI_API_KEY" != sk-* ]]; then
+      echo "error: BOT_AI_PROVIDER=openai but OPENAI_API_KEY does not start with sk-" >&2
+      exit 1
+    fi
     ;;
   openrouter)
     if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
@@ -49,6 +53,10 @@ case "$PROVIDER" in
     fi
     if is_placeholder "$OPENROUTER_API_KEY"; then
       echo "error: BOT_AI_PROVIDER=openrouter but OPENROUTER_API_KEY is a placeholder" >&2
+      exit 1
+    fi
+    if [[ "$OPENROUTER_API_KEY" != sk-or-* ]]; then
+      echo "error: BOT_AI_PROVIDER=openrouter but OPENROUTER_API_KEY does not start with sk-or-" >&2
       exit 1
     fi
     ;;
@@ -78,14 +86,89 @@ if (!provider) {
 
 const input = process.env.BOT_PROVIDER_SMOKE_INPUT ?? 'create a vote next week evening America/Toronto 60 minutes';
 const nowIso = process.env.BOT_PROVIDER_SMOKE_NOW_ISO ?? '2026-06-06T12:00:00Z';
-const extracted = await provider.extractIntent({ text: input, nowIso });
-console.log(JSON.stringify(extracted, null, 2));
-if (typeof extracted !== 'object' || extracted === null) {
-  console.error('provider returned non-object');
-  process.exit(1);
+
+const matrix = [
+  {
+    name: 'english_explicit_dates',
+    text: 'Create a vote for design review on 2026-06-10 and 2026-06-11 from 18:00 to 21:00 America/Toronto, 60 minutes.',
+    expect: { timezone: 'America/Toronto', durationMinutes: 60, date: '2026-06-10' }
+  },
+  {
+    name: 'ukrainian_explicit_date',
+    text: 'Створи голосування для зустрічі команди 2026-06-10 з 18:00 до 20:00 Europe/Kyiv, тривалість 60 хвилин.',
+    expect: { timezone: 'Europe/Kyiv', durationMinutes: 60, date: '2026-06-10' }
+  },
+  {
+    name: 'hindi_explicit_date',
+    text: 'टीम मीटिंग के लिए 2026-06-12 को 18:00 से 20:00 Asia/Kolkata में 30 मिनट का वोट बनाओ।',
+    expect: { timezone: 'Asia/Kolkata', durationMinutes: 30, date: '2026-06-12' }
+  },
+  {
+    name: 'spanish_explicit_date',
+    text: 'Crea una votación para demo el 2026-06-15 de 09:00 a 11:00 Europe/Madrid, duración 45 minutos.',
+    expect: { timezone: 'Europe/Madrid', durationMinutes: 45, date: '2026-06-15' }
+  },
+  {
+    name: 'french_explicit_date',
+    text: 'Crée un sondage pour la revue produit le 2026-06-18 de 14:00 à 16:00 Europe/Paris, durée 60 minutes.',
+    expect: { timezone: 'Europe/Paris', durationMinutes: 60, date: '2026-06-18' }
+  },
+  {
+    name: 'japanese_explicit_date',
+    text: '2026-06-20 の 10:00 から 12:00 Asia/Tokyo で 30分のチーム会議投票を作成して。',
+    expect: { timezone: 'Asia/Tokyo', durationMinutes: 30, date: '2026-06-20' }
+  }
+];
+
+function assertExtracted(name, extracted, expect) {
+  if (typeof extracted !== 'object' || extracted === null) {
+    throw new Error(`${name}: provider returned non-object`);
+  }
+  if (!('rawText' in extracted)) {
+    throw new Error(`${name}: provider result missing rawText`);
+  }
+  if (extracted.timezone !== expect.timezone) {
+    throw new Error(`${name}: expected timezone ${expect.timezone}, got ${extracted.timezone ?? 'missing'}`);
+  }
+  if (extracted.durationMinutes !== expect.durationMinutes) {
+    throw new Error(`${name}: expected duration ${expect.durationMinutes}, got ${extracted.durationMinutes ?? 'missing'}`);
+  }
+  if (!Array.isArray(extracted.oneTimeDates) || !extracted.oneTimeDates.includes(expect.date)) {
+    throw new Error(`${name}: expected date ${expect.date}, got ${JSON.stringify(extracted.oneTimeDates ?? null)}`);
+  }
 }
-if (!('rawText' in extracted)) {
-  console.error('provider result missing rawText');
+
+try {
+  if (process.env.BOT_PROVIDER_SMOKE_MATRIX === '1') {
+    const results = [];
+    for (const item of matrix) {
+      const extracted = await provider.extractIntent({ text: item.text, nowIso });
+      assertExtracted(item.name, extracted, item.expect);
+      results.push({
+        name: item.name,
+        timezone: extracted.timezone,
+        durationMinutes: extracted.durationMinutes,
+        oneTimeDates: extracted.oneTimeDates,
+        dailyStartTime: extracted.dailyStartTime,
+        dailyEndTime: extracted.dailyEndTime,
+        proposedSlots: extracted.proposedSlots
+      });
+    }
+    console.log(JSON.stringify({ ok: true, cases: results }, null, 2));
+  } else {
+    const extracted = await provider.extractIntent({ text: input, nowIso });
+    console.log(JSON.stringify(extracted, null, 2));
+    if (typeof extracted !== 'object' || extracted === null) {
+      console.error('provider returned non-object');
+      process.exit(1);
+    }
+    if (!('rawText' in extracted)) {
+      console.error('provider result missing rawText');
+      process.exit(1);
+    }
+  }
+} catch (error) {
+  console.error(`provider smoke failed: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 }
 NODE
