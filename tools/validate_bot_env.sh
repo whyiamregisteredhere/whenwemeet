@@ -60,6 +60,17 @@ required_keys=(
 placeholder_patterns=("change-me" "replace-me" "replace-with" "your-" "example.com")
 errors=0
 
+is_placeholder() {
+  local value="$1"
+  local pattern
+  for pattern in "${placeholder_patterns[@]}"; do
+    if [[ "$value" == *"$pattern"* ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 for key in "${required_keys[@]}"; do
   value="$(read_env_value "$key" "$BOT_ENV_FILE")"
   value="${value#\"}" ; value="${value%\"}"
@@ -69,14 +80,49 @@ for key in "${required_keys[@]}"; do
     errors=$((errors + 1))
     continue
   fi
-  for pattern in "${placeholder_patterns[@]}"; do
-    if [[ "$value" == *"$pattern"* ]]; then
-      echo "Placeholder value detected for $key" >&2
-      errors=$((errors + 1))
-      break
-    fi
-  done
+  if is_placeholder "$value"; then
+    echo "Placeholder value detected for $key" >&2
+    errors=$((errors + 1))
+  fi
 done
+
+ai_provider="$(read_env_value BOT_AI_PROVIDER "$BOT_ENV_FILE")"
+ai_provider="${ai_provider#\"}" ; ai_provider="${ai_provider%\"}"
+ai_provider="${ai_provider#\'}" ; ai_provider="${ai_provider%\'}"
+ai_provider="${ai_provider:-disabled}"
+
+case "$ai_provider" in
+  disabled)
+    ;;
+  openai)
+    openai_key="$(read_env_value OPENAI_API_KEY "$BOT_ENV_FILE")"
+    openai_key="${openai_key#\"}" ; openai_key="${openai_key%\"}"
+    openai_key="${openai_key#\'}" ; openai_key="${openai_key%\'}"
+    if [[ -z "$openai_key" ]]; then
+      echo "Missing required bot env key: OPENAI_API_KEY because BOT_AI_PROVIDER=openai" >&2
+      errors=$((errors + 1))
+    elif is_placeholder "$openai_key"; then
+      echo "Placeholder value detected for OPENAI_API_KEY because BOT_AI_PROVIDER=openai" >&2
+      errors=$((errors + 1))
+    fi
+    ;;
+  openrouter)
+    openrouter_key="$(read_env_value OPENROUTER_API_KEY "$BOT_ENV_FILE")"
+    openrouter_key="${openrouter_key#\"}" ; openrouter_key="${openrouter_key%\"}"
+    openrouter_key="${openrouter_key#\'}" ; openrouter_key="${openrouter_key%\'}"
+    if [[ -z "$openrouter_key" ]]; then
+      echo "Missing required bot env key: OPENROUTER_API_KEY because BOT_AI_PROVIDER=openrouter" >&2
+      errors=$((errors + 1))
+    elif is_placeholder "$openrouter_key"; then
+      echo "Placeholder value detected for OPENROUTER_API_KEY because BOT_AI_PROVIDER=openrouter" >&2
+      errors=$((errors + 1))
+    fi
+    ;;
+  *)
+    echo "Unsupported BOT_AI_PROVIDER: $ai_provider" >&2
+    errors=$((errors + 1))
+    ;;
+esac
 
 if [[ "$require_public_url" -eq 1 ]]; then
   public_url="$(read_env_value BOT_PUBLIC_BASE_URL "$BOT_ENV_FILE")"
