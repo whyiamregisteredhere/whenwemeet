@@ -26,6 +26,13 @@ async function createSession(browser: Browser, api: MockApiServer, options: Brow
   return { context, page };
 }
 
+async function openMobileSpecificTimes(page: Page): Promise<void> {
+  const button = page.getByRole('button', { name: /Pick specific times instead/i });
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.locator('button[title^="Start slot"]').first()).toBeVisible();
+}
+
 test.describe('Create validation and layout edge cases', () => {
   test('one-time mode requires at least one date before create @feature-a', async ({ browser }) => {
     const api = new MockApiServer();
@@ -115,6 +122,8 @@ test.describe('Create validation and layout edge cases', () => {
         .fill(
           'Very long title for mobile create action visibility and reliability validation across the current one-screen flow'
         );
+
+      await openMobileSpecificTimes(session.page);
 
       const createEvent = session.page.getByRole('button', { name: 'Create event' });
       await expect(createEvent).toBeVisible();

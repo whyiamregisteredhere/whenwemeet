@@ -26,6 +26,13 @@ async function createSession(browser: Browser, api: MockApiServer, options: Brow
   return { context, page };
 }
 
+async function openMobileSpecificTimes(page: Page): Promise<void> {
+  const button = page.getByRole('button', { name: /Pick specific times instead/i });
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.locator('button[title^="Start slot"]').first()).toBeVisible();
+}
+
 test.describe('Slot selection reliability', () => {
   test('desktop fast drag keeps every slot in the dragged range @desktop', async ({ browser }) => {
     const api = new MockApiServer();
@@ -135,6 +142,7 @@ test.describe('Slot selection reliability', () => {
 
     try {
       await session.page.goto('/');
+      await openMobileSpecificTimes(session.page);
       const selectedStarts = session.page.locator('[data-selected="true"]');
       await expect(selectedStarts).toHaveCount(0);
 

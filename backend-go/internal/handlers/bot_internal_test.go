@@ -7,11 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"commontime-go/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
+
+func futureDate(daysAhead int) string {
+	return time.Now().UTC().AddDate(0, 0, daysAhead).Format("2006-01-02")
+}
 
 func TestBotInternalAuthRejectsMissingBearer(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -36,6 +41,7 @@ func TestBotInternalCreateEventReturnsLinks(t *testing.T) {
 	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
 	r := gin.New()
 	h.registerBotInternal(r)
+	day := futureDate(14)
 
 	body := map[string]any{
 		"draft": map[string]any{
@@ -44,7 +50,7 @@ func TestBotInternalCreateEventReturnsLinks(t *testing.T) {
 			"event_timezone": "UTC",
 			"slot_duration_minutes": 60,
 			"allow_if_needed": true,
-			"one_time_dates": []string{"2026-06-10"},
+			"one_time_dates": []string{day},
 			"any_time": true,
 			"daily_start_time": "18:00",
 			"daily_end_time": "21:00",
@@ -102,6 +108,7 @@ func TestBotInternalCreateEventRejectsInvalidTimezone(t *testing.T) {
 	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
 	r := gin.New()
 	h.registerBotInternal(r)
+	day := futureDate(14)
 
 	body := map[string]any{
 		"draft": map[string]any{
@@ -110,7 +117,7 @@ func TestBotInternalCreateEventRejectsInvalidTimezone(t *testing.T) {
 			"event_timezone": "Mars/Olympus",
 			"slot_duration_minutes": 60,
 			"allow_if_needed": true,
-			"one_time_dates": []string{"2026-06-10"},
+			"one_time_dates": []string{day},
 			"any_time": true,
 			"daily_start_time": "18:00",
 			"daily_end_time": "21:00",
@@ -137,6 +144,7 @@ func TestBotInternalCreateEventRejectsInvalidDuration(t *testing.T) {
 	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
 	r := gin.New()
 	h.registerBotInternal(r)
+	day := futureDate(14)
 
 	body := map[string]any{
 		"draft": map[string]any{
@@ -145,7 +153,7 @@ func TestBotInternalCreateEventRejectsInvalidDuration(t *testing.T) {
 			"event_timezone": "UTC",
 			"slot_duration_minutes": 5,
 			"allow_if_needed": true,
-			"one_time_dates": []string{"2026-06-10"},
+			"one_time_dates": []string{day},
 			"any_time": true,
 			"daily_start_time": "18:00",
 			"daily_end_time": "21:00",
@@ -248,6 +256,7 @@ func TestBotInternalStatusAndTopSlotsReflectVotesAndLock(t *testing.T) {
 	h := NewWithOptions(svc, HandlerOptions{BotInternalAPIToken: "secret-token"})
 	r := gin.New()
 	h.registerBotInternal(r)
+	day := futureDate(14)
 
 	created, err := svc.CreateEvent(context.Background(), service.CreateEventInput{
 		Title:               "Bot status poll",
@@ -257,8 +266,8 @@ func TestBotInternalStatusAndTopSlotsReflectVotesAndLock(t *testing.T) {
 		AllowIfNeeded:       true,
 		AnyTime:             false,
 		ProposedSlots: []service.ProposedSlotInput{
-			{Date: "2026-06-10", Time: "18:00"},
-			{Date: "2026-06-10", Time: "19:00"},
+			{Date: day, Time: "18:00"},
+			{Date: day, Time: "19:00"},
 		},
 	})
 	if err != nil {

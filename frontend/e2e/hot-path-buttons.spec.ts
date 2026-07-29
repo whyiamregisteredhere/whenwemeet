@@ -89,6 +89,13 @@ async function createEventAndOpenOrganizer(page: Page, title: string): Promise<s
   return page.url();
 }
 
+async function openMobileSpecificTimes(page: Page): Promise<void> {
+  const button = page.getByRole('button', { name: /Pick specific times instead/i });
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.locator('button[title^="Start slot"]').first()).toBeVisible();
+}
+
 async function slotButtonByIndex(page: Page, index = 0) {
   const buttons = page.locator('[data-testid="availability-grid-surface"] button[aria-label]');
   const count = await buttons.count();
@@ -115,6 +122,7 @@ test.describe('Hot-path button reliability @hot-path', () => {
       await session.page.goto('/');
 
       await session.page.getByLabel('Title').fill('Hot path mobile create');
+      await openMobileSpecificTimes(session.page);
       const firstSlot = session.page.locator('button[title^="Start slot"]').first();
       await expect(firstSlot).toBeVisible();
       await expect(firstSlot).toHaveAttribute('data-selected', 'false');
@@ -180,10 +188,10 @@ test.describe('Hot-path button reliability @hot-path', () => {
       await participant.page.getByTestId('availability-grid-surface').scrollIntoViewIfNeeded();
       const firstSlot = await slotButtonByIndex(participant.page, 0);
       await expect(firstSlot).toBeVisible();
-      await firstSlot.click();
-      await expect(participant.page.getByText('Name is required before selecting a time.')).toBeVisible();
+      await expect(firstSlot).toBeDisabled();
 
       await participant.page.getByPlaceholder('Your name').fill('Yuki');
+      await expect(firstSlot).toBeEnabled();
       await firstSlot.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
 
