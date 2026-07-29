@@ -84,6 +84,14 @@ git push origin main
 ./tools/deploy_prod_gcp.sh --project whenwemeet-492802 --env-file deploy/.env.prod --ssh-key ~/.ssh/when2plan_ed25519
 ```
 
+## First public release
+
+For the first public release, keep the release notes short and conservative:
+
+- include only the OSS setup, safety, and contributor docs that are already ready
+- avoid promising unsupported workflows or unreviewed follow-up features
+- keep the release tagged and announced only after the public repo review passes
+
 ## Secret files
 
 Examples are committed. Real values are local only:

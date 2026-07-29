@@ -9,6 +9,16 @@ WhenWeMeet is a lightweight group scheduling tool:
 
 This repo contains the web app, API, infra, and production deploy scripts for [whenwemeet.io](https://whenwemeet.io).
 
+## Open source
+
+- License: [LICENSE](LICENSE)
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Security: [SECURITY.md](SECURITY.md)
+- Code of Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+
+Contributions are welcome through pull requests, but all merges require maintainer review.
+Bug reports are welcome too; use the issue template so reports stay consistent.
+
 ## Product and architecture
 
 - `frontend/` - React + Vite + Tailwind UI, Vitest, Playwright, marketing pages
@@ -49,7 +59,7 @@ Start with these files on a new machine:
 
 ### Environment
 
-Committed examples:
+Copy the committed examples, then keep the real values local only:
 
 ```bash
 cp .env.example .env
@@ -58,16 +68,15 @@ cp deploy/.env.prod.example deploy/.env.prod
 
 Real local values are intentionally ignored by git.
 
-Primary local secret files:
+Local-only files:
 
-- `/.env`
-- `/deploy/.env.prod`
-- `/deploy/.env.bot`
-- `/deploy/cloudflare-origin.crt`
-- `/deploy/cloudflare-origin.key`
-- `~/.ssh/when2plan_ed25519`
+- `.env`
+- `deploy/.env.prod`
+- `deploy/.env.bot`
+- `deploy/cloudflare-origin.crt`
+- `deploy/cloudflare-origin.key`
 
-Machine-specific notes live in `/.local/SECRET_LOCATIONS.md` and are ignored.
+Use your own local SSH deploy key and keep any machine-specific notes in `.local/`, which is ignored.
 
 ### Build and run
 
@@ -163,7 +172,7 @@ Defaults baked into the script:
 
 - GCP project: `whenwemeet-492802`
 - prod env file: `deploy/.env.prod`
-- SSH key: `~/.ssh/when2plan_ed25519`
+- use your local SSH deploy key
 
 Useful options:
 
