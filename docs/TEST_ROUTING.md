@@ -189,8 +189,8 @@ For targeted UI bug triage across desktop + mobile + tablet:
 
 Use when editing:
 
-- [frontend/src/pages/CreateEventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/CreateEventPage.tsx)
-- [frontend/src/components/ProposedSlotsPicker.tsx](/Users/yube/git/when2plan/frontend/src/components/ProposedSlotsPicker.tsx)
+- [frontend/src/pages/CreateEventPage.tsx](/frontend/src/pages/CreateEventPage.tsx)
+- [frontend/src/components/ProposedSlotsPicker.tsx](/frontend/src/components/ProposedSlotsPicker.tsx)
 - create-flow copy, controls, validation, advanced settings, grid selection
 
 Run first:
@@ -224,7 +224,7 @@ npm run build
 
 Use when editing:
 
-- [frontend/src/pages/EventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/EventPage.tsx)
+- [frontend/src/pages/EventPage.tsx](/frontend/src/pages/EventPage.tsx)
 - organizer/participant open state
 - locked/finalized state
 - reminders, sharing, ranking, join flow, live refresh
@@ -339,8 +339,8 @@ npx playwright test e2e/third-party-abuse-resilience.spec.ts
 
 Use when editing:
 
-- [frontend/src/pages/WhyWhenWeMeetPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/WhyWhenWeMeetPage.tsx)
-- [frontend/src/pages/SeoContentPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/SeoContentPage.tsx)
+- [frontend/src/pages/WhyWhenWeMeetPage.tsx](/frontend/src/pages/WhyWhenWeMeetPage.tsx)
+- [frontend/src/pages/SeoContentPage.tsx](/frontend/src/pages/SeoContentPage.tsx)
 - redirects involving `/about`, `/why-whenwemeet`, `/alternatives/*`, `/guides/*`
 
 Run:
@@ -386,7 +386,7 @@ npx playwright test e2e/share-actions.spec.ts e2e/share-link-routing.spec.ts e2e
 
 Use when editing:
 
-- [frontend/src/pages/GroupPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/GroupPage.tsx)
+- [frontend/src/pages/GroupPage.tsx](/frontend/src/pages/GroupPage.tsx)
 - group history
 - group lifecycle
 - group empty state
@@ -409,7 +409,7 @@ npx playwright test e2e/groups-empty-state.spec.ts e2e/groups-lifecycle.spec.ts
 
 Use when editing:
 
-- [frontend/src/api/client.ts](/Users/yube/git/when2plan/frontend/src/api/client.ts)
+- [frontend/src/api/client.ts](/frontend/src/api/client.ts)
 - request/response shapes
 - idempotency headers
 - transport error handling
@@ -425,8 +425,8 @@ npm test -- --run src/test/client-api.test.ts
 
 Use when editing:
 
-- [backend-go/internal/service/service.go](/Users/yube/git/when2plan/backend-go/internal/service/service.go)
-- [backend-go/internal/handlers/handlers.go](/Users/yube/git/when2plan/backend-go/internal/handlers/handlers.go)
+- [backend-go/internal/service/service.go](/backend-go/internal/service/service.go)
+- [backend-go/internal/handlers/handlers.go](/backend-go/internal/handlers/handlers.go)
 - repository logic, migrations, event creation, participant creation, availability replacement, lock/finalize rules
 
 Run:
@@ -484,7 +484,7 @@ Use when:
 
 - multiple frontend surfaces changed
 - a narrow test result looks suspicious
-- preparing to update [docs/KNOWN_ISSUES.md](/Users/yube/git/when2plan/docs/KNOWN_ISSUES.md)
+- preparing to update [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
 
 Run:
 
@@ -501,4 +501,4 @@ Preferred publish path:
 ./tools/publish_prod.sh
 ```
 
-That script is the operator-facing release gate. If you cannot use it exactly, document why in [docs/KNOWN_ISSUES.md](/Users/yube/git/when2plan/docs/KNOWN_ISSUES.md).
+That script is the operator-facing release gate. If you cannot use it exactly, document why in [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md).

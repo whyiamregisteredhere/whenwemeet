@@ -45,8 +45,6 @@ Start here:
 **For project context**:
 - [docs/REPO_RULES.md](/docs/REPO_RULES.md)
 - [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
-- [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md)
-- [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md)
 - [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
 - [docs/PRODUCTION_QUALITY_CHECKLIST.md](/docs/PRODUCTION_QUALITY_CHECKLIST.md)
@@ -83,7 +81,6 @@ Local-only files:
 
 - `.env`
 - `deploy/.env.prod`
-- `deploy/.env.bot`
 - `deploy/cloudflare-origin.crt`
 - `deploy/cloudflare-origin.key`
 
@@ -133,29 +130,6 @@ npm run test:e2e
 ```bash
 cd backend-go && go test ./...
 cd backend-python && python3 -m pytest -q
-```
-
-### Bot-only
-
-```bash
-./tools/build_bot_gateway.sh
-./tools/preflight_bot_gateway.sh --help
-./tools/start_bot_gateway.sh
-./tools/validate_bot_env.sh --help
-./tools/verify_bot_public_surface.sh --help
-./tools/preflight_bot_gateway.sh --help
-./tools/bootstrap_telegram_bot.sh --help
-./tools/bootstrap_telegram_bot.sh --dry-run
-./tools/tests_bot_gateway.sh
-./tools/smoke_bot_gateway_local_flow.sh
-./tools/bot_gateway_remote_status.sh --help
-./tools/rollback_bot_gateway.sh --help
-./tools/smoke_bot_gateway.sh
-./tools/smoke_bot_provider.sh
-./tools/set_telegram_webhook.sh
-./tools/register_telegram_commands.sh
-./tools/post_bot_status_preview.sh --help
-./tools/deploy_bot_gateway.sh --help
 ```
 
 ## Production publish
@@ -220,4 +194,4 @@ Lower-level production commands still exist:
 
 ## Screenshots and catalogs
 
-Fresh UI screenshot catalogs live under `frontend/uiux-catalog/`.
+Generated UI screenshot catalogs are local artifacts. They are ignored under `frontend/uiux-catalog/` and `.cache/uiux-catalog/`.

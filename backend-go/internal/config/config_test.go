@@ -231,17 +231,3 @@ func TestLoad_CORSAcceptsHTTPS(t *testing.T) {
 		t.Fatalf("expected no error for https CORS origin, got %v", err)
 	}
 }
-
-func TestLoad_BotInternalAPITokenLoads(t *testing.T) {
-	t.Setenv("STORAGE_BACKEND", "file")
-	t.Setenv("FILE_REPO_PATH", "data/events-store.json")
-	t.Setenv("BOT_INTERNAL_API_TOKEN", "bot-secret")
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if cfg.BotInternalAPIToken != "bot-secret" {
-		t.Fatalf("unexpected bot token: %q", cfg.BotInternalAPIToken)
-	}
-}

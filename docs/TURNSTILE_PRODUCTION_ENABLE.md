@@ -36,7 +36,7 @@ At the time of writing, real production env values show Turnstile is disabled:
 
 ## Required production env changes
 
-Update [deploy/.env.prod](/Users/yube/git/when2plan/deploy/.env.prod):
+Update [deploy/.env.prod](/deploy/.env.prod):
 
 ```dotenv
 TURNSTILE_ENABLED=true

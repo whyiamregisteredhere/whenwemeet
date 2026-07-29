@@ -56,7 +56,6 @@ type Config struct {
 	RuntimeStreamShedRetry     time.Duration
 	LockIdempotencyTTL         time.Duration
 	HealthRuntimeToken         string
-	BotInternalAPIToken        string
 }
 
 func Load() (Config, error) {
@@ -109,7 +108,6 @@ func Load() (Config, error) {
 		RuntimeStreamShedRetry:     getEnvDuration("RUNTIME_STREAM_SHED_RETRY", 5*time.Second),
 		LockIdempotencyTTL:         getEnvDuration("LOCK_IDEMPOTENCY_TTL", 10*time.Minute),
 		HealthRuntimeToken:         strings.TrimSpace(os.Getenv("HEALTH_RUNTIME_TOKEN")),
-		BotInternalAPIToken:        strings.TrimSpace(os.Getenv("BOT_INTERNAL_API_TOKEN")),
 	}
 
 	switch cfg.StorageBackend {

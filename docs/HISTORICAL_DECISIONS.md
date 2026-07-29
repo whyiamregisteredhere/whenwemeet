@@ -135,7 +135,7 @@ Reason:
 
 Decision:
 
-- secret paths are documented in `.local/SECRET_LOCATIONS.md`
+- local secret paths should stay in ignored `.local/` files
 
 Reason:
 

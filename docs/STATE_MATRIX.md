@@ -40,13 +40,13 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/CreateEventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/CreateEventPage.tsx)
-- [frontend/src/components/ProposedSlotsPicker.tsx](/Users/yube/git/when2plan/frontend/src/components/ProposedSlotsPicker.tsx)
+- [frontend/src/pages/CreateEventPage.tsx](/frontend/src/pages/CreateEventPage.tsx)
+- [frontend/src/components/ProposedSlotsPicker.tsx](/frontend/src/components/ProposedSlotsPicker.tsx)
 
 Key tests:
 
-- [frontend/src/test/create-event-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/create-event-ui.test.tsx)
-- [frontend/src/test/proposed-slots-picker-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/proposed-slots-picker-ui.test.tsx)
+- [frontend/src/test/create-event-ui.test.tsx](/frontend/src/test/create-event-ui.test.tsx)
+- [frontend/src/test/proposed-slots-picker-ui.test.tsx](/frontend/src/test/proposed-slots-picker-ui.test.tsx)
 - `frontend/e2e/create-validation-edge.spec.ts`
 
 ## Create: recurring
@@ -78,11 +78,11 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/CreateEventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/CreateEventPage.tsx)
+- [frontend/src/pages/CreateEventPage.tsx](/frontend/src/pages/CreateEventPage.tsx)
 
 Key tests:
 
-- [frontend/src/test/create-event-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/create-event-ui.test.tsx)
+- [frontend/src/test/create-event-ui.test.tsx](/frontend/src/test/create-event-ui.test.tsx)
 - `frontend/e2e/hot-path-buttons.spec.ts`
 
 ## Participant: open event desktop
@@ -116,11 +116,11 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/EventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/EventPage.tsx)
+- [frontend/src/pages/EventPage.tsx](/frontend/src/pages/EventPage.tsx)
 
 Key tests:
 
-- [frontend/src/test/event-page-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/event-page-ui.test.tsx)
+- [frontend/src/test/event-page-ui.test.tsx](/frontend/src/test/event-page-ui.test.tsx)
 - `frontend/e2e/event-state-visibility.spec.ts`
 - `frontend/e2e/multi-user-voting.spec.ts`
 
@@ -154,12 +154,12 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/EventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/EventPage.tsx)
-- [frontend/src/components/MobileActionBar.tsx](/Users/yube/git/when2plan/frontend/src/components/MobileActionBar.tsx)
+- [frontend/src/pages/EventPage.tsx](/frontend/src/pages/EventPage.tsx)
+- [frontend/src/components/MobileActionBar.tsx](/frontend/src/components/MobileActionBar.tsx)
 
 Key tests:
 
-- [frontend/src/test/event-page-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/event-page-ui.test.tsx)
+- [frontend/src/test/event-page-ui.test.tsx](/frontend/src/test/event-page-ui.test.tsx)
 - `frontend/e2e/mobile-reliability.spec.ts`
 - `frontend/e2e/event-state-visibility.spec.ts`
 
@@ -195,12 +195,12 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/EventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/EventPage.tsx)
-- [frontend/src/api/client.ts](/Users/yube/git/when2plan/frontend/src/api/client.ts)
+- [frontend/src/pages/EventPage.tsx](/frontend/src/pages/EventPage.tsx)
+- [frontend/src/api/client.ts](/frontend/src/api/client.ts)
 
 Key tests:
 
-- [frontend/src/test/event-page-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/event-page-ui.test.tsx)
+- [frontend/src/test/event-page-ui.test.tsx](/frontend/src/test/event-page-ui.test.tsx)
 - `frontend/e2e/organizer-voter-controls-matrix.spec.ts`
 - `frontend/e2e/share-actions.spec.ts`
 
@@ -234,11 +234,11 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/EventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/EventPage.tsx)
+- [frontend/src/pages/EventPage.tsx](/frontend/src/pages/EventPage.tsx)
 
 Key tests:
 
-- [frontend/src/test/event-page-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/event-page-ui.test.tsx)
+- [frontend/src/test/event-page-ui.test.tsx](/frontend/src/test/event-page-ui.test.tsx)
 - `frontend/e2e/event-state-visibility.spec.ts`
 - `frontend/e2e/results-export.spec.ts`
 
@@ -271,11 +271,11 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/EventPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/EventPage.tsx)
+- [frontend/src/pages/EventPage.tsx](/frontend/src/pages/EventPage.tsx)
 
 Key tests:
 
-- [frontend/src/test/event-page-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/event-page-ui.test.tsx)
+- [frontend/src/test/event-page-ui.test.tsx](/frontend/src/test/event-page-ui.test.tsx)
 - `frontend/e2e/event-state-visibility.spec.ts`
 
 ## Marketing: why page
@@ -307,11 +307,11 @@ Primary CTA:
 
 Key files:
 
-- [frontend/src/pages/WhyWhenWeMeetPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/WhyWhenWeMeetPage.tsx)
-- [frontend/src/pages/SeoContentPage.tsx](/Users/yube/git/when2plan/frontend/src/pages/SeoContentPage.tsx)
+- [frontend/src/pages/WhyWhenWeMeetPage.tsx](/frontend/src/pages/WhyWhenWeMeetPage.tsx)
+- [frontend/src/pages/SeoContentPage.tsx](/frontend/src/pages/SeoContentPage.tsx)
 
 Key tests:
 
-- [frontend/src/test/why-whenwemeet-page-ui.test.tsx](/Users/yube/git/when2plan/frontend/src/test/why-whenwemeet-page-ui.test.tsx)
-- [frontend/src/test/seo-content-page.test.tsx](/Users/yube/git/when2plan/frontend/src/test/seo-content-page.test.tsx)
-- [frontend/src/test/about-route-redirect.test.tsx](/Users/yube/git/when2plan/frontend/src/test/about-route-redirect.test.tsx)
+- [frontend/src/test/why-whenwemeet-page-ui.test.tsx](/frontend/src/test/why-whenwemeet-page-ui.test.tsx)
+- [frontend/src/test/seo-content-page.test.tsx](/frontend/src/test/seo-content-page.test.tsx)
+- [frontend/src/test/about-route-redirect.test.tsx](/frontend/src/test/about-route-redirect.test.tsx)

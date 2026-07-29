@@ -9,7 +9,6 @@ Before making product-shape changes, read:
 - [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
 - [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
-- [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md)
 
 
 - Frontend: React 18, Vite, Tailwind, Vitest, Playwright
@@ -102,4 +101,4 @@ Examples are committed. Real values are local only:
 - `deploy/cloudflare-origin.key`
 - `~/.ssh/when2plan_ed25519`
 
-See `.local/SECRET_LOCATIONS.md` on the current machine for local-path notes.
+Keep machine-specific notes in ignored `.local/` files when needed.

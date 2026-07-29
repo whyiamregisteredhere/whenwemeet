@@ -45,28 +45,6 @@ cd backend-go && go test ./...
 cd backend-python && python3 -m pytest -q
 ```
 
-Bot-only:
-
-```bash
-./tools/build_bot_gateway.sh
-./tools/preflight_bot_gateway.sh --help
-./tools/start_bot_gateway.sh
-./tools/validate_bot_env.sh --help
-./tools/verify_bot_public_surface.sh --help
-./tools/preflight_bot_gateway.sh --help
-./tools/bootstrap_telegram_bot.sh --help
-./tools/bootstrap_telegram_bot.sh --dry-run
-./tools/tests_bot_gateway.sh
-./tools/smoke_bot_gateway_local_flow.sh
-./tools/bot_gateway_remote_status.sh --help
-./tools/rollback_bot_gateway.sh --help
-./tools/smoke_bot_gateway.sh
-./tools/smoke_bot_provider.sh
-./tools/set_telegram_webhook.sh
-./tools/register_telegram_commands.sh
-./tools/deploy_bot_gateway.sh --help
-```
-
 ## Environment and secrets
 
 Committed examples:
@@ -78,12 +56,11 @@ Local real secrets are intentionally ignored and should exist only on the operat
 
 - `.env`
 - `deploy/.env.prod`
-- `deploy/.env.bot`
 - `deploy/cloudflare-origin.crt`
 - `deploy/cloudflare-origin.key`
 - `~/.ssh/when2plan_ed25519`
 
-Machine-specific path notes live in `.local/SECRET_LOCATIONS.md` and are not committed.
+Machine-specific notes can live under ignored `.local/` files when needed.
 
 ## Production deploy
 
@@ -111,20 +88,12 @@ Defaults baked in:
 - env file: `deploy/.env.prod`
 - ssh key: `~/.ssh/when2plan_ed25519`
 
-Bot runtime deploy stays separate on purpose:
-
-```bash
-./tools/deploy_bot_gateway.sh --help
-```
-
 ## Development expectations
 
 Repository policy lives in [docs/REPO_RULES.md](/docs/REPO_RULES.md). Historical context and major product decisions live in [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md).
-Local-model preparation and repo reasoning bottlenecks live in [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md).
 UI state ownership lives in [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md). Task-to-test mapping lives in [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md). Current baseline status and warnings live in [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md).
 Release ship criteria live in [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md).
 Cloudflare free-tier request budgeting and routing notes live in [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md).
-Low-token workflow rules live in [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md). Repo-local skill guidance lives in [docs/skills/whenwemeet-low-token.md](/docs/skills/whenwemeet-low-token.md). Prompt templates live in [docs/PROMPT_TEMPLATES.md](/docs/PROMPT_TEMPLATES.md).
 
 
 - Keep the main path simple before clever.

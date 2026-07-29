@@ -13,7 +13,6 @@ Read in this order:
 4. $ROOT_DIR/docs/STATE_MATRIX.md
 5. $ROOT_DIR/docs/TEST_ROUTING.md
 6. $ROOT_DIR/docs/KNOWN_ISSUES.md
-7. $ROOT_DIR/docs/LOW_TOKEN_WORKFLOW.md
 
 Current branch:
 CTX
@@ -30,7 +29,3 @@ printf '  %s\n' \
   "$ROOT_DIR/tools/smoke_create_event.sh" \
   "$ROOT_DIR/tools/smoke_event_page.sh" \
   "$ROOT_DIR/tools/capture_core_views.sh"
-
-echo
-printf 'Prompt templates:\n'
-find "$ROOT_DIR/docs/prompts" -maxdepth 1 -type f | sort
