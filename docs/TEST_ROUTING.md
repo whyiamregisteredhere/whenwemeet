@@ -2,7 +2,7 @@
 
 This file tells contributors and coding agents which commands to run for which surface.
 
-For a quick refactor-oriented summary, see [docs/REFACTOR_CHECKLIST.md](docs/REFACTOR_CHECKLIST.md).
+For a quick test-oriented summary, see [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md).
 
 The goal is to avoid two bad defaults:
 
