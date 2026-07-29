@@ -194,8 +194,8 @@ if [[ "$CADDY_TLS_MODE_VALUE" != "auto" && "$CADDY_TLS_MODE_VALUE" != "cloudflar
   exit 1
 fi
 
-LOCAL_CLOUDFLARE_ORIGIN_CERT="${LOCAL_CLOUDFLARE_ORIGIN_CERT:-$ROOT_DIR/deploy/cloudflare-origin.crt}"
-LOCAL_CLOUDFLARE_ORIGIN_KEY="${LOCAL_CLOUDFLARE_ORIGIN_KEY:-$ROOT_DIR/deploy/cloudflare-origin.key}"
+LOCAL_ORIGIN_CERT="${LOCAL_ORIGIN_CERT:-$ROOT_DIR/deploy/origin.crt}"
+LOCAL_ORIGIN_KEY="${LOCAL_ORIGIN_KEY:-$ROOT_DIR/deploy/origin.key}"
 
 REMOTE_COMPOSE_PROFILE_ENV=""
 if [[ ${#COMPOSE_PROFILES[@]} -gt 0 ]]; then
@@ -231,17 +231,17 @@ rsync -az --delete -e "$RSYNC_RSH" \
 scp "${SCP_OPTS[@]}" "$ENV_FILE" "$SSH_TARGET:$APP_ROOT/shared/.env"
 
 if [[ "$CADDY_TLS_MODE_VALUE" == "cloudflare_origin" ]]; then
-  if [[ ! -f "$LOCAL_CLOUDFLARE_ORIGIN_CERT" ]]; then
-    echo "Cloudflare origin cert not found: $LOCAL_CLOUDFLARE_ORIGIN_CERT" >&2
+  if [[ ! -f "$LOCAL_ORIGIN_CERT" ]]; then
+    echo "Origin certificate not found: $LOCAL_ORIGIN_CERT" >&2
     exit 1
   fi
-  if [[ ! -f "$LOCAL_CLOUDFLARE_ORIGIN_KEY" ]]; then
-    echo "Cloudflare origin key not found: $LOCAL_CLOUDFLARE_ORIGIN_KEY" >&2
+  if [[ ! -f "$LOCAL_ORIGIN_KEY" ]]; then
+    echo "Origin private key not found: $LOCAL_ORIGIN_KEY" >&2
     exit 1
   fi
   ssh "${SSH_OPTS[@]}" "$SSH_TARGET" "mkdir -p '$APP_ROOT/shared/certs'"
-  scp "${SCP_OPTS[@]}" "$LOCAL_CLOUDFLARE_ORIGIN_CERT" "$SSH_TARGET:$APP_ROOT/shared/certs/cloudflare-origin.crt"
-  scp "${SCP_OPTS[@]}" "$LOCAL_CLOUDFLARE_ORIGIN_KEY" "$SSH_TARGET:$APP_ROOT/shared/certs/cloudflare-origin.key"
+  scp "${SCP_OPTS[@]}" "$LOCAL_ORIGIN_CERT" "$SSH_TARGET:$APP_ROOT/shared/certs/origin.crt"
+  scp "${SCP_OPTS[@]}" "$LOCAL_ORIGIN_KEY" "$SSH_TARGET:$APP_ROOT/shared/certs/origin.key"
 fi
 
 ssh "${SSH_OPTS[@]}" "$SSH_TARGET" \
@@ -264,7 +264,7 @@ if [[ "$CADDY_TLS_MODE_VALUE" == "cloudflare_origin" ]]; then
 }
 
 ${APP_DOMAIN_VALUE}, www.${APP_DOMAIN_VALUE} {
-  tls /etc/caddy/certs/cloudflare-origin.crt /etc/caddy/certs/cloudflare-origin.key
+  tls /etc/caddy/certs/origin.crt /etc/caddy/certs/origin.key
   encode gzip zstd
 
   @about path /about /about/

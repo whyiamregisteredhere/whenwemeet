@@ -6,25 +6,25 @@ WhenWeMeet is a lightweight group scheduling tool with a simple, scalable archit
 
 ```
 ┌─────────────────────────────────────────┐
-│      Cloudflare Pages (Frontend)        │
+│      Static Frontend Hosting            │
 │  React + Vite + Tailwind                │
-│  └─ /api/* routed to Workers            │
+│  └─ /api/* routed to the API            │
 └──────────────┬──────────────────────────┘
                │ HTTPS
 ┌──────────────┴──────────────────────────┐
-│   Cloudflare Workers (Edge Logic)       │
-│  Rate limiting, filtering, analytics    │
+│   Optional Edge Layer                   │
+│  Rate limiting and request filtering    │
 │  └─ /api/... -> backend API             │
 └──────────────┬──────────────────────────┘
                │ HTTPS
 ┌──────────────┴──────────────────────────┐
-│   GCP Compute Engine (Go API)           │
+│   Go API Runtime                        │
 │  REST API, event logic, voting          │
 │  └─ PostgreSQL driver                   │
 └──────────────┬──────────────────────────┘
                │ TCP/5432
 ┌──────────────┴──────────────────────────┐
-│  GCP Cloud SQL (PostgreSQL)             │
+│  PostgreSQL                             │
 │  Events, participants, votes, slots     │
 └─────────────────────────────────────────┘
 ```
@@ -182,9 +182,9 @@ groups (
 
 **Rate Limiting**:
 
-- Edge (Cloudflare): 10 requests/minute per IP for POST `/events`
-- Backend: 100 requests/minute per participant token
-- Database: Connection pool size 20, idle timeout 5min
+- Edge layer can enforce IP-level throttles before traffic reaches the API.
+- Backend enforces request-size limits and participant/organizer authorization.
+- Database connection limits are configured by environment.
 
 ## Secondary Backend (Python)
 
@@ -206,21 +206,20 @@ groups (
 
 **Auth**: Admin API key in header (not for production auth; Go API is primary).
 
-## Cloudflare Edge Workers
+## Optional Edge Layer
 
-**Purpose**: Rate limiting, request filtering, analytics collection before hitting origin.
+**Purpose**: Rate limiting and request filtering before hitting the API.
 
 **Handlers**:
 
-- `rate-limit.js`: Per-IP throttle for POST requests
-- `filter.js`: Block malformed requests, hostile strings
-- `analytics.js`: Collect request metadata, forward to observability
+- rate-limit handlers: per-IP throttles for write-heavy endpoints
+- filter handlers: block malformed requests and obvious hostile strings
 
 **Rate Limits**:
 
-- Create event: 10/min per IP
-- Vote: 30/min per IP
-- Other GET: 100/min per IP
+- Create event: low per-IP write budget
+- Vote: moderate per-IP write budget
+- Read endpoints: higher per-IP read budget
 
 Responses over limit get 429 (Too Many Requests).
 
@@ -296,21 +295,21 @@ All participants see finalized time in their event view
 - Docker Compose: frontend, api, db, redis all in containers
 
 **Production**:
-- Cloudflare Pages: Frontend static assets + Workers
-- GCP Compute Engine e2-micro: Go API (auto-restart on crash)
-- GCP Cloud SQL: PostgreSQL (automated backups, high availability)
-- No load balancer (single VM; stateless design allows easy scaling)
+- Static frontend hosting for built assets
+- Go API runtime behind HTTPS
+- PostgreSQL database
+- Optional edge layer for request filtering and rate limiting
 
 **Scaling Path** (when needed):
-1. GCP Compute Engine → managed instance group (multi-VM)
-2. Cloud Load Balancer in front
-3. Cloud SQL remains single replica for simplicity (or HA Postgres)
+1. Run more than one API instance behind a load balancer.
+2. Keep API instances stateless.
+3. Move PostgreSQL to managed or highly available hosting as traffic requires.
 
 ## Security Model
 
 **Frontend to API**:
-- HTTPS only (Cloudflare enforces TLS)
-- CORS: Only whenwemeet.io origin
+- HTTPS only in production
+- CORS restricted to configured application origins
 - No cookies; auth via URL params and headers
 
 **API Authentication**:
@@ -321,7 +320,7 @@ All participants see finalized time in their event view
 **Secrets**:
 - Database password: environment variable, never in code
 - TLS certificates: loaded at startup, not in code
-- API keys: Cloudflare token, stored locally only
+- API keys: stored locally or in the operator's secret manager, never in git
 
 **Input Validation**:
 - Frontend: HTML5 validation, Zod schema checks
@@ -348,10 +347,9 @@ See [docs/PRODUCTION_QUALITY_CHECKLIST.md](/docs/PRODUCTION_QUALITY_CHECKLIST.md
 
 **Throughput**:
 
-- ~1000 events/day (current volume)
-- ~100 participants/event average
-- ~300 votes/event average
-- Cloudflare free tier: 100k worker requests/day
+- App logic is stateless outside PostgreSQL.
+- Read/update endpoints are designed for many participants per event.
+- Edge and backend rate limits should be tuned to the operator's hosting plan.
 
 **Storage**:
 
@@ -363,8 +361,8 @@ See [docs/PRODUCTION_QUALITY_CHECKLIST.md](/docs/PRODUCTION_QUALITY_CHECKLIST.md
 **Logging**:
 
 - Frontend: window.onerror captures React crashes
-- API: stdout to systemd journal (ERROR, WARN, INFO)
-- Edge: Cloudflare Analytics
+- API: structured stdout logs
+- Edge: provider-specific request logs when enabled
 
 **Metrics**:
 

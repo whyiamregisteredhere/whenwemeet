@@ -31,15 +31,15 @@
 - `./tools/smoke_group_realism.sh`
   - run the larger-group realism suite for 3, 10, 20, and 50 participants across organizer, desktop, mobile, and tablet surfaces
 - `./tools/smoke_rate_limits.sh`
-  - run direct worker integration tests for rate-limit thresholds, Cloudflare KV TTL floors, dedupe behavior, and legit-vs-spam abuse patterns
+  - run direct worker integration tests for rate-limit thresholds, dedupe behavior, and legit-vs-spam abuse patterns
 - `./tools/smoke_performance.sh`
   - run the small local perceived-speed smoke for create shell, event shell, create success, and vote feedback budgets
 - `./tools/smoke_third_party_abuse.sh`
   - run the outsider-abuse suite for hostile strings, unauthorized actions, bad passcodes, and malformed create requests
 - `./tools/smoke_live_prod_edge.sh`
-  - run a real production create/get/delete smoke against `https://whenwemeet.io`
+  - run a live create/get/delete smoke against the configured public base URL
 - `./tools/estimate_cloudflare_free_tier.sh`
-  - estimate Pages Function request burn for a typical create/join/vote/watch session before public traffic
+  - estimate edge request burn for a typical create/join/vote/watch session before public traffic
 - `./tools/capture_core_views.sh`
   - print the standard screenshot list for audits
 
@@ -48,9 +48,9 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
 ## Deploy
 
 - `./tools/publish_prod.sh`
-  - recommended one-command production publish, including Pages deploy and live edge smoke
+  - maintainer/operator publish wrapper; requires local credentials and project-specific values
 - `./tools/deploy_prod_gcp.sh`
-  - wait for Cloud SQL, then deploy app to GCP VM
+  - optional backend deploy helper; requires an operator-provided project and SSH key
 - `./tools/deploy_app.sh`
   - lower-level app deploy wrapper
 - `./tools/release.sh`
@@ -63,7 +63,7 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
 - `./tools/deploy_edge.sh`
   - edge wrapper
 - `./tools/cloudflare_ips.sh`
-  - fetch Cloudflare IP ranges in helper formats
+  - fetch edge proxy IP ranges in helper formats
 
 ## Observability and support
 

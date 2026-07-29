@@ -10,7 +10,7 @@
   tls {
     client_auth {
       mode          require_and_verify
-      trusted_ca_cert_file /etc/caddy/cloudflare-origin-pull-ca.pem
+      trusted_ca_cert_file /etc/caddy/edge-origin-pull-ca.pem
     }
   }
 

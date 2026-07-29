@@ -19,7 +19,7 @@ All notable changes to this project are documented in this file.
 - Pre-compressed `.gz`/`.br` assets via vite-plugin-compression2
 - `gzip_static on` in nginx for serving pre-compressed bundles
 - `structlog` JSON logging in backend-python
-- Caddy mTLS client auth with Cloudflare origin-pull CA
+- Optional reverse-proxy origin verification
 - Admin IP restriction in Caddyfile via `ADMIN_ALLOWED_IPS` env
 - Deploy script guards: CI gate, placeholder rejection
 - Privacy policy server-logs section
@@ -30,4 +30,4 @@ All notable changes to this project are documented in this file.
 - Dependency bumps: npm audit fixes, Go module updates
 
 ### Fixed
-- Hardcoded `/Users/yube/` paths stripped from all markdown docs
+- Hardcoded local-machine paths stripped from markdown docs

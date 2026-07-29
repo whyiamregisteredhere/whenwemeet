@@ -7,7 +7,7 @@ WhenWeMeet is a lightweight group scheduling tool:
 - let people vote availability
 - make the best time obvious
 
-This repo contains the web app, API, infra, and production deploy scripts for [whenwemeet.io](https://whenwemeet.io).
+This repo contains the web app, API, tests, and supporting scripts for [whenwemeet.io](https://whenwemeet.io).
 
 ## Open source
 
@@ -24,9 +24,9 @@ Bug reports are welcome too; use the issue template so reports stay consistent.
 - `frontend/` - React + Vite + Tailwind UI, Vitest, Playwright, marketing pages
 - `backend-go/` - primary API, event storage, organizer and participant flows
 - `backend-python/` - secondary backend/admin surface
-- `infra/` - Terraform for GCP and Cloudflare
+- `infra/` - optional infrastructure templates
 - `tools/` - local build, start, test, and deploy wrappers
-- `deploy/` - production env files, certificates, edge config
+- `deploy/` - deploy examples and runtime config templates
 - `docs/` - onboarding, workflows, security, UX, and ops notes
 
 Start here:
@@ -40,7 +40,7 @@ Start here:
 **For product and architecture**:
 - [docs/ARCHITECTURE.md](/docs/ARCHITECTURE.md) - System design and components
 - [docs/API_REFERENCE.md](/docs/API_REFERENCE.md) - REST API endpoints and auth
-- [docs/DEPLOYMENT.md](/docs/DEPLOYMENT.md) - Local and production deploy
+- [docs/DEVELOPMENT.md](/docs/DEVELOPMENT.md) - Local development workflow
 
 **For project context**:
 - [docs/REPO_RULES.md](/docs/REPO_RULES.md)
@@ -50,7 +50,6 @@ Start here:
 - [docs/PRODUCTION_QUALITY_CHECKLIST.md](/docs/PRODUCTION_QUALITY_CHECKLIST.md)
 - [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
 - [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md)
-- [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md)
 
 **For tooling**:
 - [docs/TOOLS.md](/docs/TOOLS.md) - CLI commands and scripts
@@ -72,7 +71,6 @@ Copy the committed examples, then keep the real values local only:
 
 ```bash
 cp .env.example .env
-cp deploy/.env.prod.example deploy/.env.prod
 ```
 
 Real local values are intentionally ignored by git.
@@ -80,11 +78,7 @@ Real local values are intentionally ignored by git.
 Local-only files:
 
 - `.env`
-- `deploy/.env.prod`
-- `deploy/cloudflare-origin.crt`
-- `deploy/cloudflare-origin.key`
-
-Use your own local SSH deploy key and keep any machine-specific notes in `.local/`, which is ignored.
+Keep production env files, certificates, deploy keys, and machine-specific notes local only.
 
 ### Build and run
 
@@ -101,7 +95,7 @@ Open:
 
 ## Common commands
 
-### Low-token focused helpers
+### Focused helpers
 
 ```bash
 ./tools/context_pack.sh
@@ -132,50 +126,10 @@ cd backend-go && go test ./...
 cd backend-python && python3 -m pytest -q
 ```
 
-## Production publish
+## Deployment
 
-Preferred one-command path:
-
-```bash
-./tools/publish_prod.sh
-```
-
-What it does:
-
-1. requires branch `main`
-2. requires a clean working tree unless `--allow-dirty`
-3. runs frontend unit tests
-4. runs frontend production build
-5. runs the worker rate-limit smoke when the release changes edge rate-limit code
-   it uses the pre-push diff, or `HEAD` if `origin/main` is already current
-6. pushes `origin main`
-7. deploys Cloudflare Pages from `frontend/dist`
-8. runs a live production edge smoke against `https://whenwemeet.io/api/events`
-9. deploys to GCP using `tools/deploy_prod_gcp.sh`
-
-Defaults baked into the script:
-
-- GCP project: `whenwemeet-492802`
-- prod env file: `deploy/.env.prod`
-- use your local SSH deploy key
-
-Useful options:
-
-```bash
-./tools/publish_prod.sh --help
-./tools/publish_prod.sh --skip-tests
-./tools/publish_prod.sh --skip-pages
-./tools/publish_prod.sh --allow-dirty
-```
-
-Lower-level production commands still exist:
-
-```bash
-./tools/deploy_prod_gcp.sh --help
-./tools/deploy_app.sh --help
-./tools/deploy_infra.sh --help
-./tools/deploy_edge.sh --help
-```
+Deployment scripts are provided as maintainer/operator tooling, not as a required contributor path.
+Use `./tools/publish_prod.sh --help` and provide your own project IDs, credentials, env file, and SSH key locally.
 
 ## Product constraints
 
@@ -185,12 +139,9 @@ Lower-level production commands still exist:
 - prefer removing UI over explaining confusing UI
 - keep the hot path fast and obvious
 
-## Security and ops references
+## Security References
 
 - [docs/SECURITY_NOTES.md](/docs/SECURITY_NOTES.md)
-- [docs/CLOUDFLARE_HARDENING_CHECKLIST.md](/docs/CLOUDFLARE_HARDENING_CHECKLIST.md)
-- [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md)
-- [docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md](/docs/GOOGLE_SAFE_PRODUCTION_CHECKLIST.md)
 
 ## Screenshots and catalogs
 

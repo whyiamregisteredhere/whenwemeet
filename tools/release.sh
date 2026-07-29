@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEFAULT_SSH_KEY="$HOME/.ssh/when2plan_ed25519"
+DEFAULT_SSH_KEY="${DEPLOY_SSH_KEY:-}"
 
 ALLOW_DIRTY=0
 SKIP_CONFIRM=0
@@ -16,7 +16,7 @@ Usage: ./tools/release.sh [options]
 Legacy wrapper for app deployment. Prefer ./tools/deploy_app.sh directly.
 
 Defaults:
-  SSH key: ~/.ssh/when2plan_ed25519 (override with DEPLOY_SSH_KEY env var)
+  SSH key: DEPLOY_SSH_KEY env var
 
 Options:
   --allow-dirty  Allow deploying with uncommitted local changes
@@ -84,6 +84,11 @@ fi
 
 DEPLOY_SSH_KEY="${DEPLOY_SSH_KEY:-$DEFAULT_SSH_KEY}"
 DEPLOY_USER="${DEPLOY_USER:-ubuntu}"
+
+if [[ -z "$DEPLOY_SSH_KEY" ]]; then
+  echo "DEPLOY_SSH_KEY is required." >&2
+  exit 1
+fi
 
 COMMIT_SHA="$(git -C "$ROOT_DIR" rev-parse --short HEAD)"
 COMMIT_SUBJECT="$(git -C "$ROOT_DIR" log -1 --pretty=%s)"

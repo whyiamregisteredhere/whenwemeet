@@ -14,8 +14,8 @@ Before making product-shape changes, read:
 - Frontend: React 18, Vite, Tailwind, Vitest, Playwright
 - Main API: Go
 - Secondary backend/admin surface: Python
-- Infra: Terraform for GCP and Cloudflare
-- Runtime: Docker Compose locally, VM + Cloud SQL in production
+- Infra: optional templates under `infra/`
+- Runtime: Docker Compose locally
 
 ## Local setup
 
@@ -70,17 +70,10 @@ For broader verification:
 
 ## Release workflow
 
-Preferred:
+Maintainer/operator deploy scripts exist, but they require local credentials and project-specific values:
 
 ```bash
 ./tools/publish_prod.sh
-```
-
-Manual path:
-
-```bash
-git push origin main
-./tools/deploy_prod_gcp.sh --project whenwemeet-492802 --env-file deploy/.env.prod --ssh-key ~/.ssh/when2plan_ed25519
 ```
 
 ## First public release
@@ -96,9 +89,8 @@ For the first public release, keep the release notes short and conservative:
 Examples are committed. Real values are local only:
 
 - `.env`
-- `deploy/.env.prod`
-- `deploy/cloudflare-origin.crt`
-- `deploy/cloudflare-origin.key`
-- `~/.ssh/when2plan_ed25519`
+- production env files
+- TLS certificates
+- deploy keys
 
 Keep machine-specific notes in ignored `.local/` files when needed.

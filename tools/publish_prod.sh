@@ -2,9 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT_ID="${PROJECT_ID:-whenwemeet-492802}"
+PROJECT_ID="${PROJECT_ID:-}"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/deploy/.env.prod}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/when2plan_ed25519}"
+SSH_KEY="${SSH_KEY:-${DEPLOY_SSH_KEY:-}}"
 PAGES_DEPLOY=1
 SKIP_TESTS=0
 SKIP_PUSH=0
@@ -21,10 +21,12 @@ also run the worker rate-limit smoke before deploy. If origin/main already
 matches HEAD, this check falls back to the current HEAD commit instead of an
 empty remote diff.
 
+Required for backend deploy:
+  PROJECT_ID or --project through deploy_prod_gcp.sh-compatible env
+  SSH_KEY or DEPLOY_SSH_KEY
+
 Defaults:
-  project:   whenwemeet-492802
   env file:  deploy/.env.prod
-  ssh key:   ~/.ssh/when2plan_ed25519
 
 Options:
   --skip-tests     Skip frontend test + build validation
@@ -192,6 +194,14 @@ fi
 
 echo
 echo "==> deploy to production"
+if [[ -z "$PROJECT_ID" ]]; then
+  echo "PROJECT_ID is required for backend deploy." >&2
+  exit 1
+fi
+if [[ -z "$SSH_KEY" ]]; then
+  echo "SSH_KEY or DEPLOY_SSH_KEY is required for backend deploy." >&2
+  exit 1
+fi
 "$ROOT_DIR/tools/deploy_prod_gcp.sh" \
   --project "$PROJECT_ID" \
   --env-file "$ENV_FILE" \

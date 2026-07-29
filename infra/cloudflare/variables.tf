@@ -28,7 +28,7 @@ variable "enable_bot_management" {
 }
 
 variable "enable_bot_fight_mode" {
-  description = "Enable Bot Fight Mode / Super Bot Fight Mode when supported by the plan."
+  description = "Enable provider-managed bot protection when supported by the plan."
   type        = bool
   default     = true
 }

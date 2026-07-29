@@ -27,6 +27,8 @@ deploy/.env.prod
 deploy/.env.bot
 deploy/cloudflare-origin.crt
 deploy/cloudflare-origin.key
+deploy/origin.crt
+deploy/origin.key
 backend-go/.env
 backend-python/.env
 

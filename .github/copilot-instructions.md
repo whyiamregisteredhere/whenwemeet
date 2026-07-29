@@ -35,7 +35,7 @@ Current baseline status and warnings: [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.
 - `backend-go/`: primary API
 - `backend-python/`: secondary backend/admin surface
 - `tools/`: build, start, test, deploy wrappers
-- `deploy/`: production config and certificates
+- `deploy/`: deploy examples and runtime config templates
 - `docs/`: operator and development documentation
 
 ## Expected commands
@@ -82,9 +82,9 @@ Examples are committed here:
 Real local values live in ignored files:
 
 - `.env`
-- `deploy/.env.prod`
-- `deploy/cloudflare-origin.crt`
-- `deploy/cloudflare-origin.key`
+- production env files
+- TLS certificates
+- deploy keys
 
 ## UI guidance
 

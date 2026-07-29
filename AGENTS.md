@@ -13,10 +13,10 @@ This repository is optimized for fast iteration on a simple group scheduling pro
 - `frontend/` - Vite + React + Tailwind UI, Vitest, Playwright, SEO pages
 - `backend-go/` - primary API, event storage, organizer/participant flows
 - `backend-python/` - admin / supporting backend surface
-- `deploy/` - production env files, edge config, certificates
+- `deploy/` - deploy examples and runtime config templates
 - `tools/` - operator-facing scripts for build, start, tests, infra, deploy
-- `infra/` - Terraform for GCP / Cloudflare / legacy AWS experiments
-- `docs/` - onboarding, workflows, security, growth, UX notes
+- `infra/` - optional infrastructure templates
+- `docs/` - onboarding, workflows, security, and UX notes
 
 ## Core commands
 
@@ -55,10 +55,9 @@ Committed examples:
 Local real secrets are intentionally ignored and should exist only on the operator machine:
 
 - `.env`
-- `deploy/.env.prod`
-- `deploy/cloudflare-origin.crt`
-- `deploy/cloudflare-origin.key`
-- `~/.ssh/when2plan_ed25519`
+- production env files
+- TLS certificates
+- deploy keys
 
 Machine-specific notes can live under ignored `.local/` files when needed.
 
@@ -70,7 +69,7 @@ Preferred production command:
 ./tools/publish_prod.sh
 ```
 
-That script:
+That script is maintainer/operator tooling and requires local credentials. It:
 
 1. verifies you are on `main`
 2. verifies the worktree is clean
@@ -78,22 +77,15 @@ That script:
 4. runs the worker rate-limit smoke when the release changes edge rate-limit code
    using the pre-push diff, or `HEAD` if `origin/main` is already current
 5. pushes `main`
-6. deploys Cloudflare Pages from `frontend/dist`
-7. runs a live production edge smoke against `https://whenwemeet.io/api/events`
-8. deploys to GCP using `tools/deploy_prod_gcp.sh`
-
-Defaults baked in:
-
-- project: `whenwemeet-492802`
-- env file: `deploy/.env.prod`
-- ssh key: `~/.ssh/when2plan_ed25519`
+6. deploys the frontend
+7. runs a live production smoke
+8. deploys the backend using operator-provided project and SSH settings
 
 ## Development expectations
 
 Repository policy lives in [docs/REPO_RULES.md](/docs/REPO_RULES.md). Historical context and major product decisions live in [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md).
 UI state ownership lives in [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md). Task-to-test mapping lives in [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md). Current baseline status and warnings live in [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md).
 Release ship criteria live in [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md).
-Cloudflare free-tier request budgeting and routing notes live in [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md).
 
 
 - Keep the main path simple before clever.

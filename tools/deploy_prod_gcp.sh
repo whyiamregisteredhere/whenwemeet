@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TF_DIR="${TF_DIR:-$ROOT_DIR/infra/gcp-free-tier}"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/deploy/.env.prod}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/when2plan_ed25519}"
+SSH_KEY="${SSH_KEY:-${DEPLOY_SSH_KEY:-}}"
 PROJECT_ID="${PROJECT_ID:-${GOOGLE_CLOUD_PROJECT:-}}"
 WAIT_TIMEOUT_SECONDS="${WAIT_TIMEOUT_SECONDS:-1800}"
 WAIT_INTERVAL_SECONDS="${WAIT_INTERVAL_SECONDS:-10}"
@@ -19,7 +19,7 @@ Waits for managed Cloud SQL to become RUNNABLE, then deploys the app to the GCP 
 Options:
   --project PROJECT_ID     GCP project id (default: PROJECT_ID / GOOGLE_CLOUD_PROJECT / gcloud config)
   --env-file PATH          Production env file (default: deploy/.env.prod)
-  --ssh-key PATH           SSH private key for VM access (default: ~/.ssh/when2plan_ed25519)
+  --ssh-key PATH           SSH private key for VM access (default: SSH_KEY / DEPLOY_SSH_KEY)
   --tf-dir PATH            Terraform directory (default: infra/gcp-free-tier)
   --timeout-seconds N      Max wait for Cloud SQL readiness (default: 1800)
   --interval-seconds N     Poll interval while waiting (default: 10)
@@ -77,6 +77,11 @@ fi
 
 if ! command -v gcloud >/dev/null 2>&1; then
   echo "gcloud is required" >&2
+  exit 1
+fi
+
+if [[ -z "$SSH_KEY" ]]; then
+  echo "SSH key is required. Pass --ssh-key or set SSH_KEY / DEPLOY_SSH_KEY." >&2
   exit 1
 fi
 
