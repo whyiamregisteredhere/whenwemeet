@@ -29,8 +29,20 @@ Bug reports are welcome too; use the issue template so reports stay consistent.
 - `deploy/` - production env files, certificates, edge config
 - `docs/` - onboarding, workflows, security, UX, and ops notes
 
-Start with these files on a new machine:
+Start here:
 
+**For contributors**:
+- [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md) - Verify your machine is ready
+- [docs/DEVELOPMENT.md](/docs/DEVELOPMENT.md) - Local development workflow
+- [CONTRIBUTING.md](CONTRIBUTING.md) - How to contribute
+- [TROUBLESHOOTING.md](TROUBLESHOOTING.md) - Common issues and fixes
+
+**For product and architecture**:
+- [docs/ARCHITECTURE.md](/docs/ARCHITECTURE.md) - System design and components
+- [docs/API_REFERENCE.md](/docs/API_REFERENCE.md) - REST API endpoints and auth
+- [docs/DEPLOYMENT.md](/docs/DEPLOYMENT.md) - Local and production deploy
+
+**For project context**:
 - [docs/REPO_RULES.md](/docs/REPO_RULES.md)
 - [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
 - [docs/LOCAL_MODEL_READINESS.md](/docs/LOCAL_MODEL_READINESS.md)
@@ -41,13 +53,11 @@ Start with these files on a new machine:
 - [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
 - [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md)
 - [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md)
-- [docs/PROMPT_TEMPLATES.md](/docs/PROMPT_TEMPLATES.md)
-- [docs/skills/whenwemeet-low-token.md](/docs/skills/whenwemeet-low-token.md)
 
-- [AGENTS.md](/AGENTS.md)
+**For tooling**:
+- [docs/TOOLS.md](/docs/TOOLS.md) - CLI commands and scripts
+- [AGENTS.md](/AGENTS.md) - Repository orientation
 - [.github/copilot-instructions.md](/.github/copilot-instructions.md)
-- [docs/DEVELOPMENT.md](/docs/DEVELOPMENT.md)
-- [docs/TOOLS.md](/docs/TOOLS.md)
 
 ## Local development
 
