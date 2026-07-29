@@ -15,6 +15,9 @@ backend-python/.mypy_cache/
 
 # Go
 backend-go/bin/
+backend-go/data/*.json
+backend-go/data/*.json.wal
+backend-go/data/*.jsonl
 
 # Env
 .env
@@ -39,10 +42,17 @@ logs/
 
 # Local runtime and generated artifacts
 .cache/
+.codex/
+.wrangler/
 .wrangler-home/
+test-results/
+bot-gateway/
 
 # Local machine-only notes and secret bundles
 .local/
+
+# Load test results (ephemeral benchmark data)
+load-tests/results-*.json
 
 # Deploy audit log
 deploy/audit.log
