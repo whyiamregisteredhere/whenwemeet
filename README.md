@@ -37,7 +37,7 @@ Start with these files on a new machine:
 - [docs/LOW_TOKEN_WORKFLOW.md](/docs/LOW_TOKEN_WORKFLOW.md)
 - [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
-- [docs/TEST_CHECKLIST.md](/docs/TEST_CHECKLIST.md)
+- [docs/PRODUCTION_QUALITY_CHECKLIST.md](/docs/PRODUCTION_QUALITY_CHECKLIST.md)
 - [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
 - [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md)
 - [docs/CLOUDFLARE_FREE_TIER_LOAD.md](/docs/CLOUDFLARE_FREE_TIER_LOAD.md)

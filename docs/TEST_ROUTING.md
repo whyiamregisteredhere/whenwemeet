@@ -2,7 +2,7 @@
 
 This file tells contributors and coding agents which commands to run for which surface.
 
-For a quick test-oriented summary, see [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md).
+For a quick production-quality summary, see [docs/PRODUCTION_QUALITY_CHECKLIST.md](docs/PRODUCTION_QUALITY_CHECKLIST.md).
 
 The goal is to avoid two bad defaults:
 
