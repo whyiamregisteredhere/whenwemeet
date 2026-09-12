@@ -156,4 +156,53 @@ describe('buildGridModelFromSlots', () => {
     const chinese = buildGridModelFromSlots(slots, 'America/Toronto', 'zh-CN');
     expect(chinese.days[0]?.label).not.toBe(english.days[0]?.label);
   });
+
+  it('shows recurring slots as weekdays instead of concrete reference dates', () => {
+    const model = buildGridModelFromSlots(
+      [
+        {
+          slot_start_utc: '2026-01-05T14:00:00Z',
+          slot_end_utc: '2026-01-05T14:30:00Z',
+          day_key: '1',
+          day_label: 'Monday',
+          day_sort: 1,
+          time_key: '09:00',
+          time_label: '09:00',
+          time_sort: 540
+        }
+      ],
+      'America/Toronto',
+      'en-US',
+      'recurring'
+    );
+
+    expect(model.days[0]?.key).toBe('1');
+    expect(model.days[0]?.label).toBe('Monday');
+    expect(model.days[0]?.label).not.toContain('Jan');
+    expect(model.days[0]?.label).not.toContain('5');
+  });
+
+  it('shifts recurring weekday labels for participant timezone without exposing dates', () => {
+    const model = buildGridModelFromSlots(
+      [
+        {
+          slot_start_utc: '2026-01-06T04:30:00Z',
+          slot_end_utc: '2026-01-06T05:00:00Z',
+          day_key: '1',
+          day_label: 'Monday',
+          day_sort: 1,
+          time_key: '23:30',
+          time_label: '23:30',
+          time_sort: 1410
+        }
+      ],
+      'Asia/Tokyo',
+      'en-US',
+      'recurring'
+    );
+
+    expect(model.days[0]?.label).toBe('Tuesday');
+    expect(model.days[0]?.label).not.toContain('Jan');
+    expect(model.rowTimes[0]?.key).toBe('13:30');
+  });
 });

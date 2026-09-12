@@ -13,6 +13,9 @@ export type EventRecord = {
   require_comment?: boolean;
   comment_label?: string;
   access_passcode_required?: boolean;
+  any_time?: boolean;
+  one_time_dates?: string[];
+  recurring_weekdays?: number[];
   start_date: string;
   end_date: string;
   daily_start_time: string;

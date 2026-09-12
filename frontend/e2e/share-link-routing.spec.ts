@@ -45,6 +45,30 @@ async function createEvent(page: import('@playwright/test').Page, title: string)
   return shareText.trim();
 }
 
+async function createRecurringEvent(page: import('@playwright/test').Page, title: string): Promise<string> {
+  await page.goto('/');
+  await page.getByLabel('Title').fill(title);
+  await page.getByTestId('event-type-recurring-btn').click();
+
+  const weekdays = page.getByTestId('recurring-weekday-main-group');
+  await expect(weekdays).toBeVisible();
+  await expect(weekdays.getByRole('button', { name: 'Mon', exact: true })).toBeVisible();
+  await expect(weekdays.getByRole('button', { name: 'Wed', exact: true })).toBeVisible();
+
+  await page.locator('[data-slot-key^="1__"][title^="Start slot"]').first().click();
+  await page.locator('[data-slot-key^="3__"][title^="Start slot"]').first().click();
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByText('Event created')).toBeVisible();
+
+  const shareText = await page.evaluate(() => {
+    const bodyText = document.body?.innerText || '';
+    const match = bodyText.match(/https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/s\/[A-Za-z0-9_-]+/);
+    return match?.[0] || '';
+  });
+  expect(shareText).toContain('/s/');
+  return shareText.trim();
+}
+
 test.describe('Share links @feature-4', () => {
   test('create flow exposes /s share URL and route resolves to event page', async ({ browser }) => {
     const api = new MockApiServer();
@@ -78,6 +102,30 @@ test.describe('Share links @feature-4', () => {
 
       await guest.page.goto(shareUrl.toString());
       await expect(guest.page).toHaveURL(new RegExp(`/e/${slug}$`));
+    } finally {
+      await guest.context.close().catch(() => undefined);
+      await organizer.context.close().catch(() => undefined);
+    }
+  });
+
+  test('recurring share link shows weekdays, not backend reference dates, to voters', async ({ browser }) => {
+    const api = new MockApiServer();
+    const organizer = await createSession(browser, api, 'America/Toronto');
+    const guest = await createSession(browser, api, 'America/Toronto');
+
+    try {
+      const shareText = await createRecurringEvent(organizer.page, 'Recurring weekday vote');
+
+      await guest.page.goto(shareText);
+      await expect(guest.page).toHaveURL(/\/e\/.+/);
+      await expect(guest.page.getByRole('heading', { name: 'Recurring weekday vote' })).toBeVisible();
+
+      const grid = guest.page.getByTestId('availability-grid-surface');
+      await expect(grid).toBeVisible();
+      await expect(grid.getByText('Monday')).toBeVisible();
+      await expect(grid.getByText('Wednesday')).toBeVisible();
+      await expect(grid.getByText(/Jan/i)).toHaveCount(0);
+      await expect(grid.getByText(/2026/)).toHaveCount(0);
     } finally {
       await guest.context.close().catch(() => undefined);
       await organizer.context.close().catch(() => undefined);

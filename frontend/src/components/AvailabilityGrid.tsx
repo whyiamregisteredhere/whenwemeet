@@ -89,8 +89,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const eventLengthDisplay = eventLengthLabel || `${slotLengthMinutes} ${pick('min', 'хв')}`;
   const eventTimezoneMatchesParticipant = event.event_timezone === participantTimezone;
   const grid = useMemo(
-    () => buildGridModelFromSlots(eventSlots, participantTimezone, getIntlLocale(locale)),
-    [eventSlots, participantTimezone, locale]
+    () => buildGridModelFromSlots(eventSlots, participantTimezone, getIntlLocale(locale), event.event_type),
+    [eventSlots, participantTimezone, locale, event.event_type]
   );
   const heatmapBySlot = useMemo(() => new Map(heatmap.map((slot) => [slot.slot_start_utc, slot])), [heatmap]);
   const scoreBounds = useMemo(() => {

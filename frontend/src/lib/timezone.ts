@@ -18,7 +18,12 @@ function parseHmToMinutes(value: string): number {
   return (Number.isNaN(hours) ? 0 : hours) * 60 + (Number.isNaN(minutes) ? 0 : minutes);
 }
 
-export function buildGridModelFromSlots(eventSlots: EventSlot[], displayTimezone: string, displayLocale = 'en-US'): GridModel {
+export function buildGridModelFromSlots(
+  eventSlots: EventSlot[],
+  displayTimezone: string,
+  displayLocale = 'en-US',
+  eventType: 'one_time' | 'recurring' = 'one_time'
+): GridModel {
   const dayMap = new Map<string, { key: string; label: string; sort: number }>();
   const timeMap = new Map<string, { key: string; label: string; sort: number }>();
   const cells: GridCell[] = [];
@@ -28,24 +33,36 @@ export function buildGridModelFromSlots(eventSlots: EventSlot[], displayTimezone
     month: 'short',
     day: 'numeric'
   });
+  const localizedWeekdayFormatter = new Intl.DateTimeFormat(displayLocale, {
+    timeZone: displayTimezone,
+    weekday: 'long'
+  });
 
   for (const slot of eventSlots) {
     const date = new Date(slot.slot_start_utc);
-    const localDayKey = formatInTimeZone(date, displayTimezone, 'yyyy-MM-dd');
-    let localDayLabel = formatInTimeZone(date, displayTimezone, 'EEE MMM d');
+    const isRecurring = eventType === 'recurring';
+    const localDayKey = isRecurring
+      ? String(Number.parseInt(formatInTimeZone(date, displayTimezone, 'i'), 10) % 7)
+      : formatInTimeZone(date, displayTimezone, 'yyyy-MM-dd');
+    let localDayLabel = isRecurring
+      ? formatInTimeZone(date, displayTimezone, 'EEEE')
+      : formatInTimeZone(date, displayTimezone, 'EEE MMM d');
     try {
-      localDayLabel = localizedDayFormatter.format(date);
+      localDayLabel = isRecurring ? localizedWeekdayFormatter.format(date) : localizedDayFormatter.format(date);
     } catch {
       // keep the formatInTimeZone fallback label
     }
     const localTimeKey = formatInTimeZone(date, displayTimezone, 'HH:mm');
     const localTimeLabel = localTimeKey;
     const localTimeSort = parseHmToMinutes(localTimeKey);
+    const localDaySort = isRecurring
+      ? Number.parseInt(localDayKey, 10)
+      : Number.parseInt(localDayKey.replace(/-/g, ''), 10);
 
     dayMap.set(localDayKey, {
       key: localDayKey,
       label: localDayLabel,
-      sort: Number.parseInt(localDayKey.replace(/-/g, ''), 10)
+      sort: localDaySort
     });
     timeMap.set(localTimeKey, {
       key: localTimeKey,

@@ -172,6 +172,7 @@ function makeEventView(params?: {
     contactLabel?: string;
     commentLabel?: string;
     expiresAt?: string;
+    eventType?: 'one_time' | 'recurring';
 	}): EventView {
   const heatmapCount = params?.heatmapCount ?? 1;
   const ifNeededCount = params?.ifNeededCount ?? 0;
@@ -204,7 +205,7 @@ function makeEventView(params?: {
       id: 'e1',
       slug: 'abc',
       title: params?.eventTitle ?? 'Sprint Planning',
-      event_type: 'one_time',
+      event_type: params?.eventType ?? 'one_time',
       event_timezone: params?.eventTimezone ?? 'UTC',
 	      slot_duration_minutes: params?.slotDurationMinutes ?? 30,
 	      allow_if_needed: params?.allowIfNeeded ?? false,
@@ -746,6 +747,47 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: 'Show options' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change timezone' })).toBeInTheDocument();
     expect(screen.getByText(/My votes/)).toBeInTheDocument();
+  });
+
+  it('renders shared recurring vote links as weekdays without concrete reference dates', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({
+      eventType: 'recurring',
+      eventTimezone: 'America/Toronto',
+      participantTimezone: 'America/Toronto',
+      participantCount: 1,
+      eventSlots: [
+        {
+          slot_start_utc: '2026-01-05T14:00:00Z',
+          slot_end_utc: '2026-01-05T14:30:00Z',
+          day_key: '1',
+          day_label: 'Monday',
+          day_sort: 1,
+          time_key: '09:00',
+          time_label: '09:00',
+          time_sort: 540
+        },
+        {
+          slot_start_utc: '2026-01-07T15:00:00Z',
+          slot_end_utc: '2026-01-07T15:30:00Z',
+          day_key: '3',
+          day_label: 'Wednesday',
+          day_sort: 3,
+          time_key: '10:00',
+          time_label: '10:00',
+          time_sort: 600
+        }
+      ]
+    }));
+
+    renderEventPage('/e/abc');
+    await waitForLoad();
+
+    const grid = await screen.findByTestId('availability-grid-surface');
+    expect(within(grid).getByText('Monday')).toBeInTheDocument();
+    expect(within(grid).getByText('Wednesday')).toBeInTheDocument();
+    expect(within(grid).queryByText(/Jan/i)).not.toBeInTheDocument();
+    expect(within(grid).queryByText(/2026/)).not.toBeInTheDocument();
   });
 
   it('keeps participant mobile focused until more options are opened', async () => {
