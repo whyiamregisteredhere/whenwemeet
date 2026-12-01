@@ -181,37 +181,47 @@ export function generateAnyTimeSlots(oneTimeDates, recurringWeekdays, dailyStart
 // Internal helpers
 // ============================================================
 
-function buildDateTimeUTC(dateStr, minutesFromMidnight, timezone) {
+// Offset (minutes) of `timezone` from UTC at the instant `date`, using the full local
+// date and time so offsets beyond +/-12h (e.g. Pacific/Auckland +13, Pacific/Kiritimati +14)
+// are correct.
+function timezoneOffsetMinutes(date, timezone) {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(date).map((p) => [p.type, p.value]));
+  const asUTC = Date.UTC(
+    Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+    Number(parts.hour) % 24, Number(parts.minute), Number(parts.second),
+  );
+  return Math.round((asUTC - date.getTime()) / 60000);
+}
+
+export function buildDateTimeUTC(dateStr, minutesFromMidnight, timezone) {
+  const [year, month, day] = dateStr.split('-').map(Number);
   const h = Math.floor(minutesFromMidnight / 60);
   const m = minutesFromMidnight % 60;
-  const localStr = `${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
+  const wallClockAsUTC = Date.UTC(year, month - 1, day, h, m, 0);
 
-  // Convert local time in the given timezone to UTC.
-  // Use the actual target time as the reference point to handle DST correctly.
   try {
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-      hour12: false,
-    });
-    // Use the actual target time as reference to get the correct offset during DST transitions
-    const refDate = new Date(localStr + 'Z');
-    const parts = Object.fromEntries(
-      formatter.formatToParts(refDate).map(p => [p.type, p.value])
-    );
-    const refUTCMinutes = refDate.getUTCHours() * 60 + refDate.getUTCMinutes();
-    const localMinutes = parseInt(parts.hour, 10) * 60 + parseInt(parts.minute, 10);
-    let offsetMinutes = localMinutes - refUTCMinutes;
-    // Handle day boundary wraparound
-    if (offsetMinutes > 720) offsetMinutes -= 1440;
-    if (offsetMinutes < -720) offsetMinutes += 1440;
-    const utcDate = new Date(localStr + 'Z');
-    utcDate.setMinutes(utcDate.getMinutes() - offsetMinutes);
-    return utcDate.toISOString();
+    // Two passes so the offset is the one in effect at the target instant (DST changes).
+    const firstOffset = timezoneOffsetMinutes(new Date(wallClockAsUTC), timezone);
+    const firstGuess = wallClockAsUTC - firstOffset * 60000;
+    const settledOffset = timezoneOffsetMinutes(new Date(firstGuess), timezone);
+    if (settledOffset === firstOffset) return new Date(firstGuess).toISOString();
+    const secondGuess = wallClockAsUTC - settledOffset * 60000;
+    if (timezoneOffsetMinutes(new Date(secondGuess), timezone) === settledOffset) {
+      return new Date(secondGuess).toISOString();
+    }
+    // The wall-clock time does not exist (spring-forward gap). Use the pre-transition
+    // offset, which lands just after the gap (02:30 -> 03:30), like common calendar apps.
+    const preTransitionOffset = Math.min(firstOffset, settledOffset);
+    return new Date(wallClockAsUTC - preTransitionOffset * 60000).toISOString();
   } catch {
-    // Fallback: treat as UTC
-    return new Date(localStr + 'Z').toISOString();
+    // Unknown timezone: treat as UTC.
+    return new Date(wallClockAsUTC).toISOString();
   }
 }
 
