@@ -17,7 +17,8 @@ merge to main ─► same CI ─► deploy job (.github/workflows/ci.yml)
                               5. wait until the edge serves the new commit, then live smoke
                               6. smoke fails → roll back to the previous deployment
 hourly ────────► Live monitor (monitor.yml): read-only checks of production and redirects
-nightly ───────► Device matrix (matrix.yml): full 17-profile suite on a local stack
+nightly ───────► Device matrix (matrix.yml): full 17-profile suite on a local stack,
+                 only when the app or API changed that day
 ```
 
 The deploy job is skipped until it is configured, so forks and fresh clones never try to
@@ -30,8 +31,25 @@ deploy.
 2. In that environment, add the secret `CLOUDFLARE_API_TOKEN`: an account-owned token with
    *Cloudflare Pages: Edit* and *D1: Edit* only.
 3. **Settings → Secrets and variables → Actions → Variables**: add `CLOUDFLARE_ACCOUNT_ID`.
-4. **Settings → Branches**: protect `main` and require the CI checks *Frontend Unit Tests*,
-   *Frontend Build*, *E2E Tests* and *E2E on real stack* before merging.
+4. **Settings → Rules → Rulesets**: protect `main`, require a pull request, and require the
+   single status check **CI passed**.
+
+## Only what a change needs
+
+CI first lists the changed files and runs only the affected jobs; *CI passed* succeeds when
+every job that ran passed, so skipped jobs never block a merge.
+
+| Changed | Jobs that run |
+| --- | --- |
+| `frontend/**` | unit + typecheck, build, mocked E2E, real-stack E2E, deploy |
+| `functions/**`, `db/**`, `wrangler.toml`, root `package.json` | Functions tests, build, real-stack E2E, deploy |
+| any `package.json` / lockfile | also the security scan |
+| `.github/workflows/**`, `tools/**`, manual run | everything |
+| anything else (docs, Markdown) | nothing but the change check |
+
+Superseded pull request runs are cancelled. Playwright browsers are cached. The nightly matrix
+skips days without app or API changes, and Dependabot sends one grouped pull request per
+ecosystem a month (majors separately).
 
 `./tools/publish_prod.sh` remains the manual fallback and follows the same steps.
 
