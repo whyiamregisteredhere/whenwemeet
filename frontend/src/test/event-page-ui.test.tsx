@@ -1318,11 +1318,23 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByTestId('availability-grid-surface')).toHaveClass('defer-render');
   });
 
+  it('does not open an SSE connection unless VITE_ENABLE_SSE is set', async () => {
+    MockEventSource.instances = [];
+    vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+
+    renderEventPage('/e/abc');
+
+    await waitFor(() => expect(mockedGetEvent).toHaveBeenCalled());
+    expect(MockEventSource.instances.length).toBe(0);
+  });
+
   it('skips live refresh while edits are dirty and avoids an extra post-save full refresh', async () => {
     saveParticipantCredentials('abc', {
       participantId: 'p1',
       editToken: 'edit-1'
     });
+    vi.stubEnv('VITE_ENABLE_SSE', 'true');
     vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
 
     mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2, participantID: 'p1' }));

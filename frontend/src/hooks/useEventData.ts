@@ -252,7 +252,9 @@ export function useEventData(deps: EventDataDeps) {
       setLiveTransport('long_poll');
       return;
     }
-    if (typeof window.EventSource === 'undefined') {
+    // The production Cloudflare Pages API has no SSE stream; only the self-hosted Go
+    // backend does. Opt in explicitly so production never opens a doomed connection.
+    if (import.meta.env.VITE_ENABLE_SSE !== 'true' || typeof window.EventSource === 'undefined') {
       setLiveTransport('long_poll');
       return;
     }
@@ -440,7 +442,9 @@ export function useEventData(deps: EventDataDeps) {
           if (response.client_hint_retry_ms && response.client_hint_retry_ms > 0) {
             retryDelayMs = clampPollDelay(response.client_hint_retry_ms, LONG_POLL_RETRY_BASE_DELAY_MS);
           }
-          if (Number.isFinite(response.revision) && response.revision > longPollRevisionRef.current) {
+          // Revisions are opaque: the Go backend counts up, the Cloudflare API returns a
+          // content fingerprint. Always adopt the server's latest value.
+          if (Number.isFinite(response.revision) && response.revision > 0) {
             longPollRevisionRef.current = response.revision;
           }
           if (response.updated) {

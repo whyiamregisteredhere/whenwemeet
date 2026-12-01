@@ -86,6 +86,13 @@ async function getEvent(env, request, slug) {
     'SELECT * FROM event_locked_slots WHERE event_id = ?'
   ).bind(event.id).all();
 
+  // The current voter's own selections, split by vote type (the client restores the
+  // grid from these after a reload).
+  const mine = currentParticipantId
+    ? allAvailability.filter(a => a.participant_id === currentParticipantId)
+    : [];
+  const mySlots = (type) => mine.filter(a => (a.vote_type || 'available') === type).map(a => a.slot_start_utc);
+
   // Build response (strip sensitive fields)
   const response = {
     id: event.id,
@@ -118,6 +125,9 @@ async function getEvent(env, request, slug) {
 
     is_organizer: isOrganizer,
     current_participant_id: currentParticipantId,
+    my_availability: mySlots('available'),
+    my_if_needed_availability: mySlots('if_needed'),
+    my_cannot_make_availability: mySlots('cannot_make'),
     slots,
     participants: participantsWithVotes,
     heatmap,
