@@ -5,6 +5,7 @@ import {
   parseJSON, now, corsHeaders,
 } from './_helpers.js';
 import { retentionDeadline, schedulePurge } from './_retention.js';
+import { validateCreateEvent, checkGeneratedSlots } from './_validate.js';
 import { newSlug, generateSlots, generateAnyTimeSlots, proposedSlotsToDbSlots, isValidCustomSlug } from './_utils.js';
 
 const MAX_PARTICIPANTS = 100;
@@ -34,68 +35,33 @@ export async function onRequest(context) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid or oversized request body', 400, request); }
 
-  // Title is optional in the product UI. Only timezone is required here.
-  const { event_timezone } = body;
-  if (!event_timezone)
-    return errorResponse('Missing required fields', 400, request);
-  const normalizedTitle = typeof body.title === 'string' && body.title.trim()
-    ? body.title.trim()
-    : 'Untitled event';
+  const checked = validateCreateEvent(body);
+  if (checked.error) return errorResponse(checked.error, 400, request);
+  const {
+    eventType, timezone: event_timezone, title: normalizedTitle, slotDuration, bgImage, anyTime, hasProposed,
+    oneTimeDates: cleanDates, weekdays, startDate: start_date, endDate: end_date,
+    dailyStart: daily_start_time, dailyEnd: daily_end_time,
+  } = checked.value;
 
-  // Determine mode: proposed_slots (user picked specific cells) or any_time (full grid)
-  const hasProposedSlots = Array.isArray(body.proposed_slots) && body.proposed_slots.length > 0;
-  const anyTime = !!body.any_time;
-
-  // Derive start_date, end_date, daily_start_time, daily_end_time
-  let start_date, end_date, daily_start_time, daily_end_time;
-
-  if (hasProposedSlots && !anyTime) {
-    // Derive from proposed slots
-    const dates = body.proposed_slots.filter(s => s.date).map(s => s.date).sort();
-    const times = body.proposed_slots.map(s => s.time).sort();
-    start_date = dates[0] || '2000-01-01';
-    end_date = dates[dates.length - 1] || start_date;
-    daily_start_time = times[0] || '00:00';
-    // End time = last slot start + duration
-    const lastTime = times[times.length - 1] || '23:30';
-    const [lh, lm] = lastTime.split(':').map(Number);
-    const endMin = lh * 60 + lm + (body.slot_duration_minutes || 30);
-    daily_end_time = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
-  } else if (anyTime) {
-    // any_time mode: frontend sends daily_start_time/daily_end_time
-    daily_start_time = body.daily_start_time;
-    daily_end_time = body.daily_end_time;
-    if (!daily_start_time || !daily_end_time)
-      return errorResponse('Missing daily time range for any-time mode', 400, request);
-    // Derive dates from one_time_dates or recurring range
-    const otd = body.one_time_dates || [];
-    if (otd.length > 0) {
-      const sorted = [...otd].sort();
-      start_date = sorted[0];
-      end_date = sorted[sorted.length - 1];
+  // Generate slots before writing anything, so a poll with no usable slots is never stored.
+  let generated;
+  try {
+    if (hasProposed && !anyTime) {
+      generated = proposedSlotsToDbSlots(body.proposed_slots, event_timezone, slotDuration, eventType);
+    } else if (anyTime) {
+      generated = generateAnyTimeSlots(
+        eventType === 'one_time' ? cleanDates : [], eventType === 'recurring' ? weekdays : [],
+        daily_start_time, daily_end_time, event_timezone, slotDuration,
+      );
     } else {
-      const today = new Date().toISOString().slice(0, 10);
-      start_date = today;
-      const fourWeeks = new Date();
-      fourWeeks.setDate(fourWeeks.getDate() + 27);
-      end_date = fourWeeks.toISOString().slice(0, 10);
+      generated = generateSlots(start_date, end_date, daily_start_time, daily_end_time, event_timezone, slotDuration);
     }
-  } else {
-    // Legacy: explicit start_date/end_date (backward compat)
-    start_date = body.start_date;
-    end_date = body.end_date;
-    daily_start_time = body.daily_start_time;
-    daily_end_time = body.daily_end_time;
-    if (!start_date || !end_date || !daily_start_time || !daily_end_time)
-      return errorResponse('Missing required fields', 400, request);
+  } catch {
+    return errorResponse('Invalid time slots', 400, request);
   }
-
-  if (normalizedTitle.length > 200) return errorResponse('Title too long', 400, request);
-
-  // Slot duration
-  const slotDuration = body.slot_duration_minutes || 30;
-  if (slotDuration < 15 || slotDuration > 1440 || slotDuration % 15 !== 0)
-    return errorResponse('Invalid slot duration', 400, request);
+  const slotCheck = checkGeneratedSlots(generated);
+  if (slotCheck.error) return errorResponse(slotCheck.error, 400, request);
+  const slots = slotCheck.value;
 
   // Custom slug
   let slug;
@@ -109,15 +75,13 @@ export async function onRequest(context) {
     slug = newSlug();
   }
 
-  // Background image validation
-  const bgImage = body.background_image_data_url || '';
   if (bgImage.length > MAX_BG_IMAGE_BYTES)
     return errorResponse('Background image too large', 400, request);
 
   // Access passcode
   let passcodeHash = '';
   if (body.access_passcode) {
-    if (body.access_passcode.length < 8 || body.access_passcode.length > 128)
+    if (typeof body.access_passcode !== 'string' || body.access_passcode.length < 8 || body.access_passcode.length > 128)
       return errorResponse('Passcode must be 8-128 characters', 400, request);
     passcodeHash = await sha256(body.access_passcode);
   }
@@ -132,12 +96,12 @@ export async function onRequest(context) {
   // Deletion date follows the retention policy (functions/api/_retention.js); the
   // per-event expiration_days choice is no longer offered or honoured.
   const eventExpiresAt = retentionDeadline({
-    event_type: body.event_type || 'one_time', end_date, created_at: createdAt, last_accessed_at: createdAt,
+    event_type: eventType, end_date, created_at: createdAt, last_accessed_at: createdAt,
   });
 
   // Arrays → JSON strings for D1
-  const oneTimeDates = JSON.stringify(body.one_time_dates || []);
-  const recurringWeekdays = JSON.stringify(body.recurring_weekdays || []);
+  const oneTimeDates = JSON.stringify(eventType === 'one_time' ? cleanDates : []);
+  const recurringWeekdays = JSON.stringify(eventType === 'recurring' ? weekdays : []);
 
   // Insert event
   await env.DB.prepare(`
@@ -151,7 +115,7 @@ export async function onRequest(context) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
   `).bind(
     eventId, slug, normalizedTitle, bgImage,
-    body.event_type || 'one_time', event_timezone,
+    eventType, event_timezone,
     slotDuration,
     body.allow_if_needed ? 1 : 0,
     body.anonymous_mode ? 1 : 0,
@@ -159,25 +123,11 @@ export async function onRequest(context) {
     body.contact_label || '',
     body.require_comment ? 1 : 0,
     body.comment_label || '',
-    body.any_time ? 1 : 0,
+    anyTime ? 1 : 0,
     oneTimeDates, recurringWeekdays,
     passcodeHash, start_date, end_date, daily_start_time, daily_end_time,
     organizerTokenHash, createdAt, eventExpiresAt, createdAt,
   ).run();
-
-  // Generate and insert slots
-  let slots;
-  if (hasProposedSlots && !anyTime) {
-    // Convert frontend proposed_slots to DB slot format
-    slots = proposedSlotsToDbSlots(body.proposed_slots, event_timezone, slotDuration, body.event_type || 'one_time');
-  } else if (anyTime) {
-    slots = generateAnyTimeSlots(
-      body.one_time_dates || [], body.recurring_weekdays || [],
-      daily_start_time, daily_end_time, event_timezone, slotDuration,
-    );
-  } else {
-    slots = generateSlots(start_date, end_date, daily_start_time, daily_end_time, event_timezone, slotDuration);
-  }
 
   if (slots.length > 0) {
     const statements = slots.map(s =>
@@ -208,7 +158,7 @@ export async function onRequest(context) {
       id: eventId,
       slug,
       title: normalizedTitle,
-      event_type: body.event_type || 'one_time',
+      event_type: eventType,
       event_timezone,
       created_at: createdAt,
     },

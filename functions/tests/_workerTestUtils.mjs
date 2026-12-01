@@ -92,6 +92,11 @@ export class FakeDB {
       return this._findEventBySlug(args[0]);
     }
 
+    if (sql.includes('SELECT id, is_locked, allow_if_needed FROM events WHERE slug = ?')) {
+      const event = this._findEventBySlug(args[0]);
+      return event ? { id: event.id, is_locked: event.is_locked, allow_if_needed: event.allow_if_needed } : null;
+    }
+
     if (sql.includes('SELECT id, is_locked FROM events WHERE slug = ?')) {
       const event = this._findEventBySlug(args[0]);
       return event ? { id: event.id, is_locked: event.is_locked } : null;
@@ -117,6 +122,10 @@ export class FakeDB {
           .filter((participant) => participant.event_id === args[0])
           .map((participant) => ({ id: participant.id })),
       };
+    }
+
+    if (sql.includes('SELECT slot_start_utc FROM event_slots WHERE event_id = ?')) {
+      return { results: this.eventSlots.filter((slot) => slot.event_id === args[0]).map((slot) => ({ slot_start_utc: slot.slot_start_utc })) };
     }
 
     if (sql.includes('SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?')) {
@@ -281,16 +290,18 @@ export async function readJson(response) {
   return JSON.parse(await response.text());
 }
 
-export async function createEventThroughHandler(onRequest, env, { ip = '203.0.113.10', title = 'Rate test' } = {}) {
+export async function createEventThroughHandler(onRequest, env, { ip = '203.0.113.10', title = 'Rate test', narrow = false } = {}) {
   const request = createJsonRequest('https://whenwemeet.io/api/events', 'POST', {
     title,
     event_type: 'one_time',
     event_timezone: 'UTC',
     slot_duration_minutes: 30,
-    proposed_slots: [
-      { date: '2027-06-15', time: '09:00' },
-      { date: '2027-06-15', time: '09:30' },
-    ],
+    allow_if_needed: true,
+    ...(narrow
+      // Two slots: for tests that compare the whole heatmap.
+      ? { proposed_slots: [{ date: '2027-06-15', time: '09:00' }, { date: '2027-06-15', time: '09:30' }] }
+      // Covers every time the rate-limit tests vote on (votes must be real slots of the event).
+      : { any_time: true, one_time_dates: ['2027-06-15', '2027-06-16'], daily_start_time: '00:00', daily_end_time: '24:00' }),
   }, { headers: { 'CF-Connecting-IP': ip } });
   return onRequest({ request, env, params: {} });
 }

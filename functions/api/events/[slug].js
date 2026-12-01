@@ -166,12 +166,16 @@ async function updateEvent(env, request, slug) {
   const values = [];
 
   if (body.title !== undefined) {
-    if (!body.title || body.title.length > 200) return errorResponse('Invalid title', 400, request);
+    if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 200)
+      return errorResponse('Invalid title', 400, request);
     updates.push('title = ?');
     values.push(body.title.trim());
   }
   if (body.background_image_data_url !== undefined) {
-    if (body.background_image_data_url.length > 450 * 1024) return errorResponse('Image too large', 400, request);
+    const image = body.background_image_data_url;
+    if (image !== '' && (typeof image !== 'string' || !/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(image)))
+      return errorResponse('Background image must be a PNG, JPEG, WebP or GIF data URL', 400, request);
+    if (image.length > 450 * 1024) return errorResponse('Image too large', 400, request);
     updates.push('background_image_data_url = ?');
     values.push(body.background_image_data_url);
   }

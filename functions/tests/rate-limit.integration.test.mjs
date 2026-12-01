@@ -187,6 +187,7 @@ test('availability dedupe returns deduped=true without duplicating state', async
     const createResponse = await createEventThroughHandler(createEventHandler, env, {
       ip: '198.51.100.40',
       title: 'Dedupe event',
+      narrow: true,
     });
     slug = (await readJson(createResponse)).slug;
 
@@ -313,6 +314,7 @@ test('availability handler accepts legacy empty slot-list payloads for clear-all
     const createResponse = await createEventThroughHandler(createEventHandler, env, {
       ip: '198.51.100.61',
       title: 'Legacy clear-all payload event',
+      narrow: true,
     });
     slug = (await readJson(createResponse)).slug;
 
@@ -397,6 +399,7 @@ test('duplicate availability retries do not consume participant rate-limit budge
     const createResponse = await createEventThroughHandler(createEventHandler, env, {
       ip: '198.51.100.43',
       title: 'Duplicate retry budget event',
+      narrow: true,
     });
     slug = (await readJson(createResponse)).slug;
 
@@ -463,8 +466,8 @@ test('duplicate availability retries do not consume participant rate-limit budge
       participantId,
       editToken,
       [{
-        slot_start_utc: '2027-06-15T10:00:00Z',
-        slot_end_utc: '2027-06-15T10:30:00Z',
+        slot_start_utc: '2027-06-15T09:30:00Z',
+        slot_end_utc: '2027-06-15T10:00:00Z',
         vote_type: 'if_needed',
       }],
       { ip: '198.51.100.45' },

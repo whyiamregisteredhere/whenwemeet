@@ -79,7 +79,7 @@ export async function onRequest(context) {
     return errorResponse('Unauthorized', 401, request);
 
   // Check event exists and not locked
-  const event = await env.DB.prepare('SELECT id, is_locked FROM events WHERE slug = ?').bind(slug).first();
+  const event = await env.DB.prepare('SELECT id, is_locked, allow_if_needed FROM events WHERE slug = ?').bind(slug).first();
   if (!event) return errorResponse('Event not found', 404, request);
   if (event.is_locked) return errorResponse('Event is locked', 400, request);
 
@@ -120,6 +120,22 @@ export async function onRequest(context) {
     if (!v.slot_start_utc || !v.slot_end_utc) return errorResponse('Each vote needs slot_start_utc and slot_end_utc', 400, request);
     if (!VALID_VOTE_TYPES.includes(v.vote_type || 'available'))
       return errorResponse(`Invalid vote_type: ${v.vote_type}`, 400, request);
+  }
+
+  // Every vote must be one of this event's slots, once, with an allowed answer.
+  const { results: knownSlots } = await env.DB.prepare(
+    'SELECT slot_start_utc FROM event_slots WHERE event_id = ?'
+  ).bind(event.id).all();
+  const knownStarts = new Set((knownSlots || []).map((slot) => canonicalizeTimestamp(slot.slot_start_utc)));
+  const seenStarts = new Set();
+  for (const v of votes) {
+    const start = canonicalizeTimestamp(v.slot_start_utc);
+    if (!knownStarts.has(start)) return errorResponse('Vote for a time that is not part of this event', 400, request);
+    if (seenStarts.has(start)) return errorResponse('Each time can have only one answer', 400, request);
+    seenStarts.add(start);
+    if ((v.vote_type || 'available') === 'if_needed' && !event.allow_if_needed) {
+      return errorResponse('This event does not use "If needed"', 400, request);
+    }
   }
 
   const normalizedVotes = votes

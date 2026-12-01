@@ -4,6 +4,7 @@ import {
   generateToken, setParticipantCookie, checkRateLimits, verifyTurnstile,
   verifyAccessPasscode, parseJSON, now, corsHeaders, getOrganizerToken, verifyOrganizerToken,
 } from '../../_helpers.js';
+import { isValidTimezone } from '../../_validate.js';
 
 const JOIN_RATE_LIMIT_WINDOWS = [
   { maxRequests: 5, windowMs: 30_000 },
@@ -50,6 +51,7 @@ export async function onRequest(context) {
   if (!name || name.length > 100) return errorResponse('Name is required (max 100 chars)', 400, request);
 
   const timezone = body.timezone || event.event_timezone;
+  if (!isValidTimezone(timezone)) return errorResponse('Unknown timezone', 400, request);
 
   // Check participant limit
   const { results: existing } = await env.DB.prepare(
