@@ -161,7 +161,8 @@ test('results are exact: counts per slot match the votes cast', async ({ browser
     for (const [i, [name, taps]] of plan.entries()) {
       const { page } = voters[i];
       await joinAsVoter(page, url, name);
-      const desktopPaint = !testInfo.project.use.isMobile;
+      // The layout decides the input model (iPad landscape gets the desktop paint layout), not the device.
+      const desktopPaint = await page.getByText('Paint vote type').first().isVisible().catch(() => false);
       for (const [index, times] of taps) {
         const slot = slotButtons(page).nth(index);
         await slot.scrollIntoViewIfNeeded();

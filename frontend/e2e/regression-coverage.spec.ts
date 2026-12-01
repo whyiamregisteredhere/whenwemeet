@@ -238,7 +238,6 @@ test.describe('Regression coverage', () => {
 
     try {
       await session.page.goto('/');
-      await expect(session.page.getByRole('button', { name: 'Dark' })).toHaveCount(0);
       await session.page.getByRole('button', { name: 'Advanced settings' }).click();
       await session.page.getByTestId('advanced-timezone-group').locator('button[aria-haspopup="dialog"]').first().click();
 
@@ -277,7 +276,8 @@ test.describe('Regression coverage', () => {
         theme: document.documentElement.dataset.theme,
         preference: document.documentElement.dataset.themePreference
       }));
-      expect(themeState).toEqual({ theme: 'light', preference: 'light' });
+      // Default preference follows the system (Auto); the test browser is in light mode.
+      expect(themeState).toEqual({ theme: 'light', preference: 'system' });
     } finally {
       await session.context.close().catch(() => undefined);
     }

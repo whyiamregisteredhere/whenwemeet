@@ -68,7 +68,8 @@ test('past dates cannot be selected', async ({ browser }, testInfo) => {
       .getByRole('grid', { name: 'Date picker' })
       .locator('button[role="gridcell"]')
       .filter({ hasText: new RegExp(`^${Number(yesterday.slice(-2))}$`) });
-    await cell.click({ force: true });
+    await cell.scrollIntoViewIfNeeded();
+    await cell.dispatchEvent('click');
     await expect(cell).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByText('Choose a future date.')).toBeVisible();
     expectNoErrors(organizer);
