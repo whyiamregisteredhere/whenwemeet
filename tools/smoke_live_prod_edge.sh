@@ -29,6 +29,9 @@ delete_response="$(mktemp)"
 get_response="$(mktemp)"
 cleanup_files+=("$create_payload" "$create_response" "$delete_response" "$get_response")
 
+# A date one week ahead: past dates are deleted by the retention policy on first read.
+smoke_date="$("$PYTHON_BIN" -c 'import datetime; print((datetime.date.today() + datetime.timedelta(days=7)).isoformat())')"
+
 cat >"$create_payload" <<JSON
 {
   "title": "$title",
@@ -38,9 +41,9 @@ cat >"$create_payload" <<JSON
   "allow_if_needed": true,
   "anonymous_mode": false,
   "any_time": true,
-  "start_date": "2026-05-21",
-  "end_date": "2026-05-21",
-  "one_time_dates": ["2026-05-21"],
+  "start_date": "$smoke_date",
+  "end_date": "$smoke_date",
+  "one_time_dates": ["$smoke_date"],
   "daily_start_time": "09:00",
   "daily_end_time": "10:00",
   "proposed_slots": []
