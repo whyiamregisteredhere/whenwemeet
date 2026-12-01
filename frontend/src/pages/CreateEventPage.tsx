@@ -2595,6 +2595,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
         {!created && isMobileWizard && (
           <MobileActionBar
+            // isMobileWizard (max-width 768px) already decides; without this, 640–768px showed no Create button.
+            showOnAllWidths
             primaryLabel={loading ? pick('Creating...', 'Створення...') : pick('Create event', 'Створити подію')}
             primaryDisabled={loading}
             primaryFormId="create-event-form"

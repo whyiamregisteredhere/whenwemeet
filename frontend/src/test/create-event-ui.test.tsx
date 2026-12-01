@@ -1133,4 +1133,18 @@ describe('CreateEventPage UI behavior', () => {
       });
     }
   });
+  it('keeps the Create button visible on 640-768px screens (tablet portrait, phone landscape)', () => {
+    stubMatchMedia(true);
+    renderCreatePage();
+    const createButtons = screen.getAllByRole('button', { name: 'Create event' });
+    expect(createButtons.length).toBeGreaterThan(0);
+    for (const button of createButtons) {
+      // No ancestor may hide it from the small breakpoint up: JS already limits this bar to <= 768px.
+      let node: HTMLElement | null = button;
+      while (node) {
+        expect(node.className || '').not.toMatch(/(^|\s)sm:hidden(\s|$)/);
+        node = node.parentElement;
+      }
+    }
+  });
 });
