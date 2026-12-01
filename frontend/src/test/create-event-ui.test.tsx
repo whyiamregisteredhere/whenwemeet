@@ -1118,4 +1118,35 @@ describe('CreateEventPage UI behavior', () => {
     }
   });
 
+  describe('calendar dates use the device local date, not UTC', () => {
+    const originalTz = process.env.TZ;
+    afterEach(() => {
+      vi.useRealTimers();
+      process.env.TZ = originalTz;
+    });
+
+    for (const { tz, utcNow, expectedMonth, expectedToday } of [
+      // 08:30 on Dec 1 in Tokyo is still Nov 30 in UTC.
+      { tz: 'Asia/Tokyo', utcNow: '2026-11-30T23:30:00Z', expectedMonth: 'December 2026', expectedToday: '1' },
+      // 20:00 on Nov 30 in Toronto is already Dec 1 in UTC.
+      { tz: 'America/Toronto', utcNow: '2026-12-01T01:00:00Z', expectedMonth: 'November 2026', expectedToday: '30' },
+      { tz: 'Europe/Berlin', utcNow: '2026-12-10T12:00:00Z', expectedMonth: 'December 2026', expectedToday: '10' },
+    ]) {
+      it(`selects local today and labels days correctly in ${tz}`, async () => {
+        process.env.TZ = tz;
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(utcNow));
+        renderCreatePage();
+
+        fireEvent.click(screen.getByRole('button', { name: 'One-time' }));
+        expect(screen.getByText(expectedMonth)).toBeInTheDocument();
+
+        const grid = screen.getByRole('grid', { name: 'Date picker' });
+        const dayButtons = within(grid).getAllByRole('gridcell').filter((cell) => cell.tagName === 'BUTTON');
+        expect(dayButtons[0]).toHaveTextContent(/^1$/);
+        const pressed = dayButtons.filter((button) => button.getAttribute('aria-pressed') === 'true');
+        expect(pressed.map((button) => button.textContent)).toEqual([expectedToday]);
+      });
+    }
+  });
 });

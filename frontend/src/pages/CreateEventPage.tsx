@@ -35,8 +35,17 @@ import { useDialogA11y } from '../lib/useDialogA11y';
 import { useStoredEvents } from '../hooks/useStoredEvents';
 import type { TemplateSummary } from '../types/api';
 
+// Local calendar date (YYYY-MM-DD) on the user's device. Never derive date keys from
+// toISOString(): that is UTC and shifts the day for everyone not at UTC+0.
+function toLocalISODate(value: Date): string {
+  const y = value.getFullYear();
+  const m = String(value.getMonth() + 1).padStart(2, '0');
+  const d = String(value.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toLocalISODate(new Date());
 }
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
@@ -139,7 +148,7 @@ function addMonths(value: Date, offset: number): Date {
 }
 
 function toISODate(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  return toLocalISODate(value);
 }
 
 function computeRecurringReferenceDateRange(weekdays: number[]): { startDate: string; endDate: string } | null {
