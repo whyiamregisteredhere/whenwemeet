@@ -13,6 +13,7 @@
     "test:e2e:contracts": "playwright test e2e/about-and-edge-recovery.spec.ts e2e/core-lifecycle-smoke.spec.ts e2e/create-validation-edge.spec.ts e2e/desktop-density.spec.ts e2e/groups-empty-state.spec.ts e2e/groups-lifecycle.spec.ts e2e/hot-path-buttons.spec.ts e2e/mobile-recovery-smoke.spec.ts e2e/mobile-reliability.spec.ts e2e/monkey-random-walk.spec.ts e2e/multi-user-voting.spec.ts e2e/slot-selection-reliability.spec.ts",
     "test:e2e:inventory": "playwright test",
     "test:e2e:smoke": "playwright test e2e/core-lifecycle-smoke.spec.ts",
+    "test:e2e:edge": "playwright test -c playwright.edge.config.ts",
     "test:e2e:mobile-recovery": "playwright test e2e/mobile-recovery-smoke.spec.ts",
     "test:e2e:group-realism": "playwright test e2e/group-participation-realism.spec.ts",
     "test:e2e:after-gate": "playwright test e2e/real-behavior-smoke.spec.ts e2e/group-participation-realism.spec.ts",

@@ -24,6 +24,18 @@ Default comparison:
 
 Add tablet/iPad when the surface is layout- or interaction-sensitive.
 
+## Real-stack E2E (production code path)
+
+The default Playwright suite uses a mocked API. For anything touching create, voting,
+results, auth, timezones or `functions/`, also run the real-stack suite (Pages Functions +
+local D1, iPhone/Android/iPad/desktop):
+
+```bash
+cd frontend && npm run test:e2e:edge
+```
+
+See [docs/UI_TEST_STRATEGY.md](docs/UI_TEST_STRATEGY.md).
+
 ## Release confidence
 
 Use this when you need confidence in the real product lifecycle instead of full browser inventory:

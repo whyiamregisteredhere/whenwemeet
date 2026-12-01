@@ -3,6 +3,7 @@ set -u
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_E2E=1
+RUN_EDGE=1
 INSTALL_BROWSERS=1
 RUN_INVENTORY=0
 FAILURES=0
@@ -14,8 +15,11 @@ Usage: ./tools/tests.sh [options]
 Runs the reliable default test gate:
   1) backend-go (go test ./...)
   2) backend-python (pytest -q)
-  3) frontend unit tests (vitest)
-  4) frontend E2E contracts (Playwright)
+  3) Cloudflare Pages Functions tests (node --test functions/tests)
+  4) frontend unit tests (vitest)
+  5) frontend E2E contracts (Playwright, mocked API)
+  6) frontend E2E on the real stack (Playwright + Pages Functions + local D1,
+     iPhone/Android/iPad/desktop; see docs/UI_TEST_STRATEGY.md)
 
 For a sharper ship/no-ship gate that follows the real user lifecycle, use:
   ./tools/tests_release.sh
@@ -24,7 +28,8 @@ For the full browser inventory/drift discovery surface, use:
   ./tools/tests_inventory.sh
 
 Options:
-  --skip-e2e            Skip Playwright E2E tests
+  --skip-e2e            Skip Playwright E2E tests (mocked and real stack)
+  --skip-edge           Skip only the real-stack Playwright suite
   --inventory           Run full Playwright inventory instead of the curated contract suite
   --no-browser-install  Do not auto-install Playwright Chromium
   -h, --help            Show this help
@@ -33,6 +38,9 @@ USAGE
 
 for arg in "$@"; do
   case "$arg" in
+    --skip-edge)
+      RUN_EDGE=0
+      ;;
     --skip-e2e)
       RUN_E2E=0
       ;;
@@ -91,16 +99,20 @@ fi
 
 run_step "backend-go tests" "cd \"$ROOT_DIR/backend-go\" && go test ./..."
 run_step "backend-python tests" "cd \"$ROOT_DIR/backend-python\" && \"$PYTHON_BIN\" -m pytest -q"
+run_step "Pages Functions tests" "cd \"$ROOT_DIR\" && node --test functions/tests/*.test.mjs"
 run_step "frontend unit tests" "cd \"$ROOT_DIR/frontend\" && npm test -- --run"
 
 if [[ "$RUN_E2E" -eq 1 ]]; then
   if [[ "$INSTALL_BROWSERS" -eq 1 ]]; then
-    run_step "frontend E2E browser install" "cd \"$ROOT_DIR/frontend\" && npx playwright install chromium"
+    run_step "frontend E2E browser install" "cd \"$ROOT_DIR/frontend\" && npx playwright install chromium webkit"
   fi
   if [[ "$RUN_INVENTORY" -eq 1 ]]; then
     run_step "frontend E2E inventory" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e:inventory"
   else
     run_step "frontend E2E contracts" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e:contracts"
+  fi
+  if [[ "$RUN_EDGE" -eq 1 ]]; then
+    run_step "frontend E2E real stack" "cd \"$ROOT_DIR/frontend\" && npm run test:e2e:edge"
   fi
 fi
 
