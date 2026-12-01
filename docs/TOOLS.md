@@ -48,9 +48,9 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
 ## Deploy
 
 - `./tools/publish_prod.sh`
-  - maintainer/operator publish wrapper; requires local credentials and project-specific values
+  - maintainer/operator publish wrapper; deploys Cloudflare Pages and needs a local `CLOUDFLARE_API_TOKEN`
 - `./tools/deploy_prod_gcp.sh`
-  - optional backend deploy helper; requires an operator-provided project and SSH key
+  - optional self-hosted backend deploy helper for GCP; not used by production or `publish_prod.sh`
 - `./tools/deploy_app.sh`
   - lower-level app deploy wrapper
 - `./tools/release.sh`

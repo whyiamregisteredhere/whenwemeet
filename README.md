@@ -129,7 +129,8 @@ cd backend-python && python3 -m pytest -q
 ## Deployment
 
 Deployment scripts are provided as maintainer/operator tooling, not as a required contributor path.
-Use `./tools/publish_prod.sh --help` and provide your own project IDs, credentials, env file, and SSH key locally.
+Production runs entirely on Cloudflare Pages (static frontend, Pages Functions API, D1, KV).
+Use `./tools/publish_prod.sh --help`; it needs a `CLOUDFLARE_API_TOKEN` provided locally via env var or `deploy/.env.prod`.
 
 ## Product constraints
 

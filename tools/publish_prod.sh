@@ -2,9 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT_ID="${PROJECT_ID:-}"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/deploy/.env.prod}"
-SSH_KEY="${SSH_KEY:-${DEPLOY_SSH_KEY:-}}"
 PAGES_DEPLOY=1
 SKIP_TESTS=0
 SKIP_PUSH=0
@@ -15,15 +13,16 @@ usage() {
   cat <<'EOF'
 Usage: ./tools/publish_prod.sh [options]
 
-Push current main to origin, deploy Cloudflare Pages, verify the live edge create path,
-then deploy to production GCP. When the release changes edge rate-limit code,
-also run the worker rate-limit smoke before deploy. If origin/main already
-matches HEAD, this check falls back to the current HEAD commit instead of an
-empty remote diff.
+Push current main to origin, deploy Cloudflare Pages (frontend, Pages Functions
+API, D1 and KV bindings), then verify the live edge create path. When the release
+changes edge rate-limit code, also run the worker rate-limit smoke before deploy.
+If origin/main already matches HEAD, this check falls back to the current HEAD
+commit instead of an empty remote diff.
 
-Required for backend deploy:
-  PROJECT_ID or --project through deploy_prod_gcp.sh-compatible env
-  SSH_KEY or DEPLOY_SSH_KEY
+Production runs entirely on Cloudflare Pages; there is no separate backend deploy.
+
+Required:
+  CLOUDFLARE_API_TOKEN (env var or line in the env file)
 
 Defaults:
   env file:  deploy/.env.prod
@@ -31,7 +30,7 @@ Defaults:
 Options:
   --skip-tests     Skip frontend test + build validation
   --skip-push      Skip git push before deploy
-  --skip-pages     Skip Cloudflare Pages deploy + live edge smoke verification
+  --skip-pages     Skip Cloudflare Pages deploy + live edge smoke (push only)
   --allow-dirty    Allow deploy with local uncommitted changes
   --skip-ci-check  Skip CI status verification (requires confirmation, logged)
   -h, --help       Show this help
@@ -192,17 +191,3 @@ if [[ "$PAGES_DEPLOY" -eq 1 ]]; then
   (cd "$ROOT_DIR" && ./tools/smoke_live_prod_edge.sh)
 fi
 
-echo
-echo "==> deploy to production"
-if [[ -z "$PROJECT_ID" ]]; then
-  echo "PROJECT_ID is required for backend deploy." >&2
-  exit 1
-fi
-if [[ -z "$SSH_KEY" ]]; then
-  echo "SSH_KEY or DEPLOY_SSH_KEY is required for backend deploy." >&2
-  exit 1
-fi
-"$ROOT_DIR/tools/deploy_prod_gcp.sh" \
-  --project "$PROJECT_ID" \
-  --env-file "$ENV_FILE" \
-  --ssh-key "$SSH_KEY"

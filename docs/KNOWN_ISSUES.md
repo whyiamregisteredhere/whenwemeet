@@ -299,6 +299,7 @@ Notes:
 
 - requires branch `main`
 - requires clean worktree unless `--allow-dirty`
-- requires local production credentials and GCP access
+- requires a local `CLOUDFLARE_API_TOKEN` (Pages, D1, KV edit on the account)
+- deploys only Cloudflare Pages; production has no GCP backend
 
 If deploys must bypass the default path for a narrow reason, document that exception here until removed.

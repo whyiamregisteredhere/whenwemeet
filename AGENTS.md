@@ -77,9 +77,8 @@ That script is maintainer/operator tooling and requires local credentials. It:
 4. runs the worker rate-limit smoke when the release changes edge rate-limit code
    using the pre-push diff, or `HEAD` if `origin/main` is already current
 5. pushes `main`
-6. deploys the frontend
+6. deploys Cloudflare Pages (frontend + Pages Functions API; D1 and KV bindings)
 7. runs a live production smoke
-8. deploys the backend using operator-provided project and SSH settings
 
 ## Development expectations
 
