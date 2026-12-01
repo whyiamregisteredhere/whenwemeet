@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS participants (
   edit_token_hash TEXT NOT NULL,
   contact_value TEXT NOT NULL DEFAULT '',
   organizer_note TEXT NOT NULL DEFAULT '',
+  -- notification_email / notify_on_finalize: unused (no email is sent); always '' / 0.
   notification_email TEXT NOT NULL DEFAULT '',
   notify_on_finalize INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL

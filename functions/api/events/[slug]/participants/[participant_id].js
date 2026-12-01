@@ -46,14 +46,8 @@ export async function onRequest(context) {
     }
   }
 
-  if (body.notification_email !== undefined) {
-    updates.push('notification_email = ?');
-    values.push(body.notification_email || '');
-  }
-  if (body.notify_on_finalize !== undefined) {
-    updates.push('notify_on_finalize = ?');
-    values.push(body.notify_on_finalize ? 1 : 0);
-  }
+  // notification_email / notify_on_finalize are no longer accepted: nothing sends email,
+  // so storing an address would imply a notification that never comes.
 
   if (updates.length === 0) return errorResponse('No updates', 400, request);
 
