@@ -2,8 +2,9 @@
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
   generateToken, setOrganizerCookie, checkRateLimits, verifyTurnstile,
-  parseJSON, now, expiresAt, corsHeaders,
+  parseJSON, now, corsHeaders,
 } from './_helpers.js';
+import { retentionDeadline, schedulePurge } from './_retention.js';
 import { newSlug, generateSlots, generateAnyTimeSlots, proposedSlotsToDbSlots, isValidCustomSlug } from './_utils.js';
 
 const MAX_PARTICIPANTS = 100;
@@ -121,8 +122,6 @@ export async function onRequest(context) {
     passcodeHash = await sha256(body.access_passcode);
   }
 
-  // Expiration
-  const expirationDays = Math.min(30, Math.max(1, body.expiration_days || 14));
 
   // Organizer token
   const organizerToken = generateToken();
@@ -130,7 +129,11 @@ export async function onRequest(context) {
 
   const eventId = uuid();
   const createdAt = now();
-  const eventExpiresAt = expiresAt(expirationDays);
+  // Deletion date follows the retention policy (functions/api/_retention.js); the
+  // per-event expiration_days choice is no longer offered or honoured.
+  const eventExpiresAt = retentionDeadline({
+    event_type: body.event_type || 'one_time', end_date, created_at: createdAt, last_accessed_at: createdAt,
+  });
 
   // Arrays → JSON strings for D1
   const oneTimeDates = JSON.stringify(body.one_time_dates || []);
@@ -193,6 +196,9 @@ export async function onRequest(context) {
     'Set-Cookie': setOrganizerCookie(slug, organizerToken),
   };
 
+  // Opportunistic retention cleanup; runs after the response is sent.
+  schedulePurge(context);
+
   return new Response(JSON.stringify({
     id: eventId,
     slug,
@@ -207,4 +213,5 @@ export async function onRequest(context) {
       created_at: createdAt,
     },
   }), { status: 201, headers });
+
 }

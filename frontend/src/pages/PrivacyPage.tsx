@@ -92,8 +92,8 @@ export function PrivacyPage() {
               <li>{pick('organizers can delete events', 'організатори можуть видаляти події')}</li>
               <li>
                 {pick(
-                  'expired events, votes, and associated participant data are intended to be permanently deleted',
-                  'події, голоси та повʼязані дані учасників після завершення терміну дії мають бути остаточно видалені'
+                  'events, their votes and names are permanently deleted 14 days after the last date; weekly events after 60 days without visits',
+                  'події, їхні голоси та імена остаточно видаляються через 14 днів після останньої дати; щотижневі події — після 60 днів без відвідувань'
                 )}
               </li>
               <li>

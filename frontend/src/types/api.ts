@@ -168,7 +168,6 @@ export type CreateEventPayload = {
   custom_slug?: string;
   access_passcode?: string;
   turnstile_token?: string;
-  expiration_days?: number;
   background_image_data_url?: string;
   event_type: 'one_time' | 'recurring';
   event_timezone: string;

@@ -151,6 +151,10 @@ export class FakeDB {
   }
 
   async _run(sql, args) {
+    if (sql.startsWith('DELETE FROM events WHERE id IN (SELECT id FROM events WHERE')) {
+      // Retention purge: covered against real SQLite in retention.test.mjs.
+      return { meta: { changes: 0 } };
+    }
     if (sql.startsWith('INSERT INTO events')) {
       const [
         id,

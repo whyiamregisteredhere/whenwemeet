@@ -4,6 +4,7 @@ import {
   getOrganizerToken, verifyOrganizerToken, getParticipantAuth,
   verifyParticipantToken, parseJSON, now, corsHeaders,
 } from '../_helpers.js';
+import { isPastRetention, retentionDeadline, schedulePurge } from '../_retention.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -12,7 +13,10 @@ export async function onRequest(context) {
   const slug = params.slug;
   if (!slug) return errorResponse('Missing slug', 400, request);
 
-  if (request.method === 'GET') return getEvent(env, request, slug);
+  if (request.method === 'GET') {
+    schedulePurge(context, 0.05);
+    return getEvent(env, request, slug);
+  }
   if (request.method === 'PATCH') return updateEvent(env, request, slug);
   if (request.method === 'DELETE') return deleteEvent(env, request, slug);
   return errorResponse('Method not allowed', 405, request);
@@ -25,8 +29,17 @@ async function getEvent(env, request, slug) {
   const event = await env.DB.prepare('SELECT * FROM events WHERE slug = ?').bind(slug).first();
   if (!event) return errorResponse('Event not found', 404, request);
 
-  // Touch last_accessed_at
-  await env.DB.prepare('UPDATE events SET last_accessed_at = ? WHERE id = ?').bind(now(), event.id).run();
+  // Past retention: delete now (cascades to votes and voters) and answer as if it never existed.
+  if (isPastRetention(event)) {
+    await env.DB.prepare('DELETE FROM events WHERE id = ?').bind(event.id).run();
+    return errorResponse('Event not found', 404, request);
+  }
+
+  // Touch last_accessed_at; for recurring events this also moves the deletion date.
+  const touchedAt = now();
+  const deletionAt = retentionDeadline({ ...event, last_accessed_at: touchedAt });
+  await env.DB.prepare('UPDATE events SET last_accessed_at = ?, expires_at = ? WHERE id = ?')
+    .bind(touchedAt, deletionAt, event.id).run();
 
   // Check organizer auth
   const orgToken = getOrganizerToken(request, slug);
@@ -121,7 +134,7 @@ async function getEvent(env, request, slug) {
     locked_slot_end_utc: event.locked_slot_end_utc,
     locked_slot_start_utc_list: lockedSlots.map(s => s.slot_start_utc),
     created_at: event.created_at,
-    expires_at: event.expires_at,
+    expires_at: deletionAt,
 
     is_organizer: isOrganizer,
     current_participant_id: currentParticipantId,

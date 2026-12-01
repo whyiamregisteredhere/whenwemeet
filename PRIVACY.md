@@ -35,8 +35,12 @@ The service stores only what is needed to:
 
 ## Deletion and expiration
 
-- organizers can delete events
-- expired events, votes, and associated participant data are intended to be permanently deleted
+- organizers can delete an event at any time
+- one-time events are permanently deleted 14 days after their last proposed date
+- recurring (weekly) events are permanently deleted after 60 days without anyone opening them
+- deleting an event also deletes its time slots, participant names, contact details, notes and votes
+- deletion runs automatically on the server; an expired link shows "Event not found"
+- no email addresses are collected for notifications
 - browser-local state may also be stored on the participant or organizer device to preserve session continuity
 
 ## Security and abuse contact

@@ -66,6 +66,8 @@ Incorrect flows (`invalid-flows` spec):
 - Wrong passcode → clear error, nothing saved; the right passcode then saves the kept draft.
 - Bad create input (slug, duration, missing timezone) → 400 with a message.
 - Server/edge failure (HTML 502) → plain-language message.
+- Event past retention (one-time: 14 days after its last date) → deleted on open, link shows "Event not found"
+  (`retention` spec; cascade of votes and names is covered in `functions/tests/retention.test.mjs`).
 
 ## Adding a test
 

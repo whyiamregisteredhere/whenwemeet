@@ -54,8 +54,6 @@ const DURATION_MINUTE_OPTIONS = [0, 15, 30, 45];
 const DEFAULT_SLOT_DURATION_MINUTES = 30;
 const DEFAULT_SLOT_GRANULARITY_MINUTES = 30;
 const SLOT_GRANULARITY_OPTIONS = [15, 30, 60] as const;
-const DEFAULT_EXPIRATION_DAYS = 14;
-const EXPIRATION_DAY_OPTIONS = [1, 7, 14, 30] as const;
 const MIN_SLOT_DURATION_MINUTES = 15;
 const MAX_SLOT_DURATION_MINUTES = 1440;
 const MAX_RANGE_END_MINUTES = 24 * 60;
@@ -335,7 +333,6 @@ export function CreateEventPage() {
   const [allDayDuration, setAllDayDuration] = useState(false);
   const [slotRangeStart, setSlotRangeStart] = useState(DEFAULT_VISIBLE_START);
   const [slotRangeEnd, setSlotRangeEnd] = useState(DEFAULT_VISIBLE_END);
-  const [expirationDays, setExpirationDays] = useState<number>(DEFAULT_EXPIRATION_DAYS);
   const [eventTimezone, setEventTimezone] = useState(initialTimezoneDetection.timezone);
   const isMobileWizard = useMediaQuery('(max-width: 768px)');
   const [oneTimeDays, setOneTimeDays] = useState<string[]>([todayISO()]);
@@ -387,7 +384,6 @@ export function CreateEventPage() {
     customSlugInput.trim() ||
     accessPasscodeInput.trim() ||
     anonymousMode ||
-    expirationDays !== DEFAULT_EXPIRATION_DAYS ||
     slotGranularityMinutes !== DEFAULT_SLOT_GRANULARITY_MINUTES ||
     allDayDuration
       ? 'advanced'
@@ -1126,7 +1122,6 @@ export function CreateEventPage() {
         custom_slug: customSlug,
         access_passcode: accessPasscode,
         turnstile_token: turnstileToken,
-        expiration_days: expirationDays,
         event_type: eventType,
         event_timezone: eventTimezone,
         slot_duration_minutes: effectiveSlotDurationMinutes,
@@ -1563,33 +1558,15 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   {pick('Voters must enter this passcode before they can vote.', 'Учасники мають ввести цей код доступу перед голосуванням.')}
                 </p>
               </label>
-              <label className="grid gap-1">
-                <span className="font-medium">{pick('Event expiration', 'Термін дії події')}</span>
-                <select
-                  value={String(expirationDays)}
-                  onChange={(eventInput) => setExpirationDays(Number.parseInt(eventInput.target.value, 10))}
-                  className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-accent"
-                  aria-label={pick('Event expiration', 'Термін дії події')}
-                >
-                  {EXPIRATION_DAY_OPTIONS.map((days) => (
-                    <option key={days} value={days}>
-                      {days === 1
-                        ? pick('1 day', '1 день')
-                        : days === 7
-                          ? pick('1 week', '1 тиждень')
-                          : days === 14
-                            ? pick('2 weeks', '2 тижні')
-                            : pick('1 month', '1 місяць')}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid gap-1" data-testid="create-retention-policy">
+                <span className="font-medium">{pick('Automatic deletion', 'Автоматичне видалення')}</span>
                 <p className="text-xs text-slate-600">
                   {pick(
-                    'After expiration, this event, votes, and participant data are permanently deleted.',
-                    'Після завершення терміну дії цю подію, голоси та дані учасників буде безповоротно видалено.'
+                    'This event, its votes and names are deleted 14 days after the last date. Weekly events are deleted after 60 days without visits.',
+                    'Подію, голоси та імена буде видалено через 14 днів після останньої дати. Щотижневі події видаляються після 60 днів без відвідувань.'
                   )}
                 </p>
-              </label>
+              </div>
             </section>
 
             <section

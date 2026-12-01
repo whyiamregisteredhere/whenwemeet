@@ -387,7 +387,7 @@ describe('CreateEventPage UI behavior', () => {
 
     await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
     expect(lastCreateEventPayload?.anonymous_mode).toBe(false);
-    expect(lastCreateEventPayload?.expiration_days).toBe(14);
+    expect(lastCreateEventPayload).not.toHaveProperty('expiration_days');
   });
 
   it('keeps the primary create flow english-first without a language selector', () => {
@@ -796,17 +796,6 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.getByText(/Voters must enter this passcode before/i)).toBeInTheDocument();
   });
 
-  it('shows event expiration in advanced settings with default 2 weeks and permanent-delete note', async () => {
-    const user = userEvent.setup();
-    renderCreatePage();
-
-    expect(screen.queryByLabelText('Event expiration')).not.toBeInTheDocument();
-    await switchPlanningMode(user, 'Advanced');
-    const expirationSelect = screen.getByLabelText('Event expiration') as HTMLSelectElement;
-    expect(expirationSelect.value).toBe('14');
-    expect(screen.getByText(/permanently deleted/i)).toBeInTheDocument();
-  });
-
   it('keeps the advanced custom url group flat instead of nesting another rounded card', async () => {
     const user = userEvent.setup();
     renderCreatePage();
@@ -835,20 +824,15 @@ describe('CreateEventPage UI behavior', () => {
     expect(lengthGroup.className).toContain('border-t');
   });
 
-  it('submits configured advanced expiration window', async () => {
+  it('states the automatic deletion policy instead of offering an expiration choice', async () => {
     const user = userEvent.setup();
     renderCreatePage();
 
     await switchPlanningMode(user, 'Advanced');
-    await user.selectOptions(screen.getByLabelText('Event expiration'), '30');
-    await user.type(screen.getByLabelText(/Title/), 'Thirty day event');
-    const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
-    await user.click(firstStartSlot);
-    await user.click(screen.getByRole('button', { name: 'Create event' }));
-
-    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
-    expect(lastCreateEventPayload?.expiration_days).toBe(30);
-  }, 10000);
+    expect(screen.queryByLabelText('Event expiration')).not.toBeInTheDocument();
+    expect(screen.getByTestId('create-retention-policy')).toHaveTextContent('deleted 14 days after the last date');
+    expect(screen.getByTestId('create-retention-policy')).toHaveTextContent('60 days without visits');
+  });
 
   it('does not submit create payload when short advanced voting passcode is entered', async () => {
     const user = userEvent.setup();

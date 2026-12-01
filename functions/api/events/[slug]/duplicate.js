@@ -1,8 +1,9 @@
 // POST /api/events/:slug/duplicate — Clone event (organizer only)
+import { retentionDeadline } from '../../_retention.js';
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
   generateToken, getOrganizerToken, verifyOrganizerToken,
-  setOrganizerCookie, parseJSON, now, expiresAt, corsHeaders,
+  setOrganizerCookie, parseJSON, now, corsHeaders,
 } from '../../_helpers.js';
 import { newSlug, generateSlots, generateAnyTimeSlots } from '../../_utils.js';
 
@@ -42,7 +43,7 @@ export async function onRequest(context) {
     event.any_time, event.one_time_dates, event.recurring_weekdays,
     event.access_passcode_hash, event.start_date, event.end_date,
     event.daily_start_time, event.daily_end_time,
-    organizerTokenHash, createdAt, expiresAt(14), createdAt,
+    organizerTokenHash, createdAt, retentionDeadline({ event_type: event.event_type, end_date: event.end_date, created_at: createdAt, last_accessed_at: createdAt }), createdAt,
   ).run();
 
   // Copy slots

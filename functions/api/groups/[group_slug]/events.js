@@ -1,7 +1,8 @@
 // POST /api/groups/:group_slug/events — Create event in a group
+import { retentionDeadline } from '../../_retention.js';
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
-  generateToken, setOrganizerCookie, parseJSON, now, expiresAt, corsHeaders,
+  generateToken, setOrganizerCookie, parseJSON, now, corsHeaders,
 } from '../../_helpers.js';
 import { newSlug, generateSlots, generateAnyTimeSlots } from '../../_utils.js';
 
@@ -45,7 +46,7 @@ export async function onRequest(context) {
     body.require_contact ? 1 : 0, body.require_comment ? 1 : 0,
     body.any_time ? 1 : 0,
     start_date, end_date, daily_start_time, daily_end_time,
-    organizerTokenHash, createdAt, expiresAt(14), createdAt,
+    organizerTokenHash, createdAt, retentionDeadline({ event_type: body.event_type || 'one_time', end_date: end_date, created_at: createdAt, last_accessed_at: createdAt }), createdAt,
   ).run();
 
   // Generate slots
