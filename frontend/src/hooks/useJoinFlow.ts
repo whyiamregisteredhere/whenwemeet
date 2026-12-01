@@ -191,7 +191,8 @@ export function useJoinFlow(deps: JoinFlowDeps) {
         err instanceof Error && 'status' in err && Number((err as { status?: unknown }).status) === 429
           ? pick('Too many attempts. Wait a moment and try again.', 'Забагато спроб. Зачекайте трохи і спробуйте ще раз.')
           : rawMessage || pick('Failed to join event', 'Не вдалося приєднатися до події');
-      if (eventPasscodeRequired && lowerMessage.includes('access_passcode')) {
+      // Go backend says "access_passcode ...", the Cloudflare API says "Invalid access passcode".
+      if (eventPasscodeRequired && /access[_ ]passcode/.test(lowerMessage)) {
         setJoinPasscodeError(pick('Incorrect voting passcode.', 'Неправильний код доступу для голосування.'));
       } else {
         setJoinPasscodeError(null);

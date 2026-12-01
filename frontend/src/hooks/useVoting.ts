@@ -145,7 +145,16 @@ export function useVoting(deps: VotingDeps) {
     };
 
     const savePromise = (async () => {
-      const activeCredentials = await joinAndSave();
+      let activeCredentials: Credentials | null = null;
+      try {
+        activeCredentials = await joinAndSave();
+      } finally {
+        if (!activeCredentials) {
+          // Joining failed (wrong passcode, rate limit, offline). Release the in-flight slot,
+          // or every later save would reuse this settled promise and never reach the server.
+          saveInFlightRef.current = null;
+        }
+      }
       if (!activeCredentials) {
         return;
       }
