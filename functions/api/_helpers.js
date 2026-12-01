@@ -147,12 +147,18 @@ export async function checkRateLimit(env, key, maxRequests, windowMs) {
   if (!env.RATE_LIMIT_KV) return true; // skip if KV not bound
   const now = Date.now();
   const windowKey = `rl:${key}:${windowMs}:${Math.floor(now / windowMs)}`;
-  const current = parseInt(await env.RATE_LIMIT_KV.get(windowKey) || '0', 10);
-  if (current >= maxRequests) return false;
-  await env.RATE_LIMIT_KV.put(windowKey, String(current + 1), {
-    // Cloudflare KV rejects TTLs below 60 seconds.
-    expirationTtl: Math.max(60, Math.ceil(windowMs / 1000) + 10)
-  });
+  try {
+    const current = parseInt(await env.RATE_LIMIT_KV.get(windowKey) || '0', 10);
+    if (current >= maxRequests) return false;
+    await env.RATE_LIMIT_KV.put(windowKey, String(current + 1), {
+      // Cloudflare KV rejects TTLs below 60 seconds.
+      expirationTtl: Math.max(60, Math.ceil(windowMs / 1000) + 10)
+    });
+  } catch (err) {
+    // Fail open: KV errors (including the free plan's 1,000 writes/day cap) must not block
+    // people from creating polls or voting. Rate limiting is abuse protection, not correctness.
+    console.warn('rate limit KV unavailable; allowing request', err?.message || err);
+  }
   return true;
 }
 
@@ -168,11 +174,12 @@ export async function checkRateLimits(env, key, windows) {
 export async function markShortLivedDedup(env, key, ttlSeconds = 5) {
   if (!env.RATE_LIMIT_KV) return false;
   const namespacedKey = `dedupe:${key}`;
-  const existing = await env.RATE_LIMIT_KV.get(namespacedKey);
-  if (existing) {
-    return true;
+  try {
+    if (await env.RATE_LIMIT_KV.get(namespacedKey)) return true;
+    await env.RATE_LIMIT_KV.put(namespacedKey, '1', { expirationTtl: Math.max(60, ttlSeconds) });
+  } catch (err) {
+    console.warn('dedupe KV unavailable; treating request as new', err?.message || err);
   }
-  await env.RATE_LIMIT_KV.put(namespacedKey, '1', { expirationTtl: Math.max(60, ttlSeconds) });
   return false;
 }
 

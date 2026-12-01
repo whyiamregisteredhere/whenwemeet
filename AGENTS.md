@@ -64,13 +64,17 @@ Machine-specific notes can live under ignored `.local/` files when needed.
 
 ## Production deploy
 
-Preferred production command:
+Every push to `main` that passes CI is deployed by the `deploy` job in `.github/workflows/ci.yml`
+(pipeline, setup, rollback and free-tier budget: [docs/CONTINUOUS_DELIVERY.md](docs/CONTINUOUS_DELIVERY.md)).
+Everything must stay within the GitHub Actions and Cloudflare Workers Free tiers.
+
+Manual fallback, maintainer/operator tooling that requires local credentials:
 
 ```bash
 ./tools/publish_prod.sh
 ```
 
-That script is maintainer/operator tooling and requires local credentials. It:
+It:
 
 1. verifies you are on `main`
 2. verifies the worktree is clean
@@ -78,8 +82,10 @@ That script is maintainer/operator tooling and requires local credentials. It:
 4. runs the worker rate-limit smoke when the release changes edge rate-limit code
    using the pre-push diff, or `HEAD` if `origin/main` is already current
 5. pushes `main`
-6. deploys Cloudflare Pages (frontend + Pages Functions API; D1 and KV bindings)
-7. runs a live production smoke
+6. stamps `version.json`, records the live deployment, and deploys Cloudflare Pages
+   (frontend + Pages Functions API; D1 and KV bindings)
+7. waits for the edge to serve the new commit, runs a live production smoke, and rolls
+   back to the previous deployment if it fails
 
 ## Development expectations
 

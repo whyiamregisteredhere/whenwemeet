@@ -22,6 +22,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# With EXPECT_SHA set, wait until the edge serves that release (version.json) before testing,
+# so the smoke never passes or fails against the previous deployment.
+if [[ -n "${EXPECT_SHA:-}" ]]; then
+  echo "==> waiting for $BASE_URL to serve release $EXPECT_SHA"
+  deadline=$(( $(date +%s) + ${EXPECT_SHA_TIMEOUT:-180} ))
+  until curl -fsS -H 'cache-control: no-cache' "$BASE_URL/version.json?t=$(date +%s)" 2>/dev/null | grep -q "\"$EXPECT_SHA\""; do
+    if (( $(date +%s) >= deadline )); then
+      echo "Edge did not serve release $EXPECT_SHA within ${EXPECT_SHA_TIMEOUT:-180}s" >&2
+      exit 1
+    fi
+    sleep 5
+  done
+  echo "Edge serves $EXPECT_SHA"
+fi
+
 title="prod-smoke-$(date -u +%Y%m%dT%H%M%SZ)"
 create_payload="$(mktemp)"
 create_response="$(mktemp)"

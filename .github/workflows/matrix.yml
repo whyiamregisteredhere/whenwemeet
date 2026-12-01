@@ -1,0 +1,49 @@
+name: Nightly device matrix
+
+# The full 17-profile real-stack suite (phones, tablets, desktops; Chromium, WebKit, Firefox).
+# Runs against a local Pages Functions + D1 stack on the runner: no Cloudflare usage at all.
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install wrangler (repo root)
+        run: npm install --no-audit --no-fund
+
+      - name: Install frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright browsers
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium webkit firefox
+
+      - name: Run the full device matrix
+        working-directory: frontend
+        run: npm run test:e2e:edge:matrix
+        env:
+          CI: true
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-matrix
+          path: frontend/playwright-report-edge
+          retention-days: 7

@@ -1,0 +1,21 @@
+name: Live monitor
+
+# Hourly read-only check of production. Creates nothing, so it costs no KV or D1 writes.
+# A failed run emails whoever last edited this schedule (GitHub's default notifications).
+# GitHub pauses schedules in public repos after 60 days without commits; re-enable in Actions.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check production
+        run: ./tools/monitor_live.sh

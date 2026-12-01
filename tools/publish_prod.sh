@@ -20,6 +20,10 @@ If origin/main already matches HEAD, this check falls back to the current HEAD
 commit instead of an empty remote diff.
 
 Production runs entirely on Cloudflare Pages; there is no separate backend deploy.
+Normally GitHub Actions deploys every green push to main (see docs/CONTINUOUS_DELIVERY.md);
+this script is the manual fallback and follows the same steps: stamp version.json, note
+the live deployment, deploy, wait for the edge to serve the new commit, smoke, and roll
+back automatically if the smoke fails.
 
 Required:
   CLOUDFLARE_API_TOKEN (env var or line in the env file)
@@ -190,11 +194,22 @@ if [[ "$PAGES_DEPLOY" -eq 1 ]]; then
     [[ -n "$CLOUDFLARE_ACCOUNT_ID" ]] && export CLOUDFLARE_ACCOUNT_ID
     export HOME="$ROOT_DIR/.wrangler-home"
     mkdir -p "$HOME"
-    npm run deploy
-  )
+    release_sha="$(git rev-parse HEAD)"
+    ./tools/write_version.sh "$release_sha"
+    previous_deployment="$(./tools/pages_rollback.sh --current || true)"
+    echo "Previous production deployment: ${previous_deployment:-unknown}"
+    node_modules/.bin/wrangler d1 time-travel info whenwemeet-db || true
+    npm run deploy -- --branch main --commit-hash "$release_sha"
 
-  echo
-  echo "==> live edge smoke"
-  (cd "$ROOT_DIR" && ./tools/smoke_live_prod_edge.sh)
+    echo
+    echo "==> live edge smoke"
+    if ! EXPECT_SHA="$release_sha" ./tools/smoke_live_prod_edge.sh; then
+      echo "Live smoke failed." >&2
+      if [[ -n "$previous_deployment" ]]; then
+        ./tools/pages_rollback.sh "$previous_deployment"
+      fi
+      exit 1
+    fi
+  )
 fi
 

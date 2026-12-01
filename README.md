@@ -69,7 +69,8 @@ cd frontend && npm run test:e2e:edge   # real stack on iPhone, Android, iPad, de
 
 Deployment scripts are provided as maintainer/operator tooling, not as a required contributor path.
 Production runs entirely on Cloudflare Pages (static frontend, Pages Functions API, D1, KV).
-Use `./tools/publish_prod.sh --help`; it needs `CLOUDFLARE_API_TOKEN` (and, for account-owned tokens, `CLOUDFLARE_ACCOUNT_ID`) locally via env vars or `deploy/.env.prod`.
+Every push to `main` that passes CI is deployed by GitHub Actions, verified with a live smoke and rolled back automatically if the smoke fails; see [docs/CONTINUOUS_DELIVERY.md](docs/CONTINUOUS_DELIVERY.md) for the pipeline, setup and free-tier budget.
+The manual fallback is `./tools/publish_prod.sh --help`; it needs `CLOUDFLARE_API_TOKEN` (and, for account-owned tokens, `CLOUDFLARE_ACCOUNT_ID`) locally via env vars or `deploy/.env.prod`.
 
 ## Product constraints
 

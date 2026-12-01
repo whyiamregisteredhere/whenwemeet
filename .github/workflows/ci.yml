@@ -166,3 +166,56 @@ jobs:
           scan-ref: .
           severity: HIGH,CRITICAL
           exit-code: 1
+
+  # Deploys every green push to main. Runs only once the repository variable
+  # CLOUDFLARE_ACCOUNT_ID and the "production" environment secret CLOUDFLARE_API_TOKEN exist.
+  # Free-tier cost per release: one Pages deployment and one live smoke (a few KV/D1 writes).
+  deploy:
+    name: Deploy to production
+    needs: [frontend-unit, frontend-build, e2e, e2e-edge]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://whenwemeet.io
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install wrangler (repo root)
+        run: npm install --no-audit --no-fund
+
+      - name: Download the tested build
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Stamp release version
+        run: ./tools/write_version.sh "$GITHUB_SHA"
+
+      - name: Record rollback points
+        id: before
+        run: |
+          echo "deployment=$(./tools/pages_rollback.sh --current)" >> "$GITHUB_OUTPUT"
+          ./tools/pages_rollback.sh --current | sed 's/^/Previous production deployment: /'
+          npx wrangler d1 time-travel info whenwemeet-db
+
+      - name: Deploy Cloudflare Pages
+        run: npx wrangler pages deploy frontend/dist --branch main --commit-hash "$GITHUB_SHA" --commit-message "${GITHUB_SHA::7}"
+
+      - name: Live smoke (waits for this release on the edge)
+        run: EXPECT_SHA="$GITHUB_SHA" ./tools/smoke_live_prod_edge.sh
+
+      - name: Roll back on failure
+        if: failure() && steps.before.outputs.deployment != ''
+        run: ./tools/pages_rollback.sh "${{ steps.before.outputs.deployment }}"
