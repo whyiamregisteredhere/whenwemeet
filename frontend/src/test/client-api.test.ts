@@ -737,3 +737,54 @@ describe('api client reminders contract', () => {
     expect(response.sent_count).toBe(1);
   });
 });
+
+describe('api client error messages', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('never surfaces a raw HTML error page as the error message', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<!DOCTYPE html><html><head><title>An error has occurred</title></head></html>', {
+        status: 500,
+        headers: { 'Content-Type': 'text/html' },
+      })
+    );
+    await expect(getEvent('abc')).rejects.toMatchObject({
+      status: 500,
+      message: 'Something went wrong on our side. Please try again.',
+    });
+  });
+
+  it('keeps the API error text from JSON bodies', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Missing required fields' }), { status: 400 })
+    );
+    await expect(getEvent('abc')).rejects.toMatchObject({ status: 400, message: 'Missing required fields' });
+  });
+
+  it('uses a friendly message for empty or non-JSON 4xx bodies', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 429 }));
+    await expect(getEvent('abc')).rejects.toMatchObject({
+      status: 429,
+      message: 'Too many requests. Please wait a moment and try again.',
+    });
+  });
+});
+
+describe('api client vote save credentials', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends participant credentials as headers so saves work without cookies', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ updated_slots: 1, heatmap: [] }), { status: 200 })
+    );
+    await replaceAvailability('abc', 'p-1', { timezone: 'UTC', edit_token: 'tok-1', slot_start_utc: ['2026-12-01T10:00:00.000Z'] });
+    const headers = (fetchMock.mock.calls[0]?.[1]?.headers || {}) as Record<string, string>;
+    expect(headers['X-Participant-Id']).toBe('p-1');
+    expect(headers['X-Edit-Token']).toBe('tok-1');
+    expect(headers['Content-Type']).toBe('application/json');
+  });
+});

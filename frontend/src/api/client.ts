@@ -73,6 +73,19 @@ export class ApiError extends Error {
   }
 }
 
+// The Cloudflare API reads organizer credentials from this header (or an HttpOnly cookie that
+// some browsers drop); the body field is kept for the self-hosted Go backend.
+function organizerHeaders(organizerToken?: string): Record<string, string> {
+  return organizerToken ? { 'X-Organizer-Token': organizerToken } : {};
+}
+
+export function fallbackErrorMessage(status: number): string {
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (status >= 500) return 'Something went wrong on our side. Please try again.';
+  if (status === 404) return 'Not found.';
+  return `Request failed (HTTP ${status}). Please try again.`;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -93,16 +106,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         retryAfterMs = Math.round(retryAfterSeconds * 1000);
       }
     }
-    let message = body || `HTTP ${res.status}`;
+    // Never show a raw response body: an edge/worker failure returns a full HTML error page.
+    let message = fallbackErrorMessage(res.status);
     let details: Record<string, unknown> | undefined;
     try {
       const parsed = JSON.parse(body);
-      message = parsed.error || parsed.detail || message;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const apiMessage = parsed.error || parsed.detail;
+        if (typeof apiMessage === 'string' && apiMessage.trim()) {
+          message = apiMessage;
+        }
         details = parsed as Record<string, unknown>;
       }
     } catch {
-      // Leave message as raw response text.
+      // Non-JSON body (HTML error page, proxy error): keep the generic message.
     }
     throw new ApiError(message, res.status, retryAfterMs, details);
   }
@@ -322,9 +339,17 @@ export function replaceAvailability(
   payload: ReplaceAvailabilityPayload,
   init?: RequestInit
 ): Promise<ReplaceAvailabilityResponse> {
+  // Send credentials as headers too: the Cloudflare API does not read the body token, and
+  // the HttpOnly cookie can be missing (in-app browsers, blocked cookies, plain-http hosts).
+  const headers: Record<string, string> = { ...((init?.headers as Record<string, string>) || {}) };
+  if (payload.edit_token) {
+    headers['X-Participant-Id'] = participantId;
+    headers['X-Edit-Token'] = payload.edit_token;
+  }
   return request(`/api/events/${slug}/participants/${participantId}/availability`, {
     ...init,
     method: 'PUT',
+    headers,
     body: JSON.stringify(payload)
   });
 }
@@ -336,6 +361,7 @@ export function hideParticipantEvent(
 ): Promise<{ status: string }> {
   return request(`/api/events/${slug}/participants/${participantId}/hide`, {
     method: 'POST',
+    headers: editToken ? { 'X-Participant-Id': participantId, 'X-Edit-Token': editToken } : undefined,
     body: JSON.stringify(editToken ? { edit_token: editToken } : {})
   });
 }
@@ -346,7 +372,7 @@ export function lockEvent(
   slotStartsUTC: string[],
   options?: { idempotencyKey?: string }
 ): Promise<{ event: { locked_slot_start_utc: string | null; locked_slot_end_utc: string | null; locked_slot_start_utc_list?: string[]; is_locked: boolean } }> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = organizerHeaders(organizerToken);
   const idempotencyKey = options?.idempotencyKey?.trim();
   if (idempotencyKey) {
     headers['X-Idempotency-Key'] = idempotencyKey;
@@ -367,7 +393,7 @@ export function updateLockedEvent(
   slotStartsUTC: string[],
   options?: { idempotencyKey?: string }
 ): Promise<{ event: { locked_slot_start_utc: string | null; locked_slot_end_utc: string | null; locked_slot_start_utc_list?: string[]; is_locked: boolean } }> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = organizerHeaders(organizerToken);
   const idempotencyKey = options?.idempotencyKey?.trim();
   if (idempotencyKey) {
     headers['X-Idempotency-Key'] = idempotencyKey;
@@ -396,6 +422,7 @@ export function updateEvent(
 ): Promise<UpdateEventResponse> {
   return request(`/api/events/${slug}`, {
     method: 'PATCH',
+    headers: organizerHeaders(organizerToken),
     body: JSON.stringify({
       ...payload,
       ...(organizerToken ? { organizer_token: organizerToken } : {})
@@ -430,6 +457,7 @@ export function getReminderStatus(slug: string, organizerToken?: string): Promis
 export function deleteEvent(slug: string, organizerToken?: string): Promise<void> {
   return request(`/api/events/${slug}`, {
     method: 'DELETE',
+    headers: organizerHeaders(organizerToken),
     body: JSON.stringify(organizerToken ? { organizer_token: organizerToken } : {})
   });
 }
