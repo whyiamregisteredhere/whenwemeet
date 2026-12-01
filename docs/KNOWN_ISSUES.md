@@ -64,7 +64,7 @@ Current status:
 Release-confidence verification:
 
 ```bash
-./tools/tests_release.sh
+./tools/tests.sh
 ```
 
 Current status:
@@ -117,7 +117,7 @@ Current blocking issues:
 
 Historical note from `2026-05-20`:
 
-- `./tools/tests_release.sh` was green while production create-event was broken
+- `./tools/tests.sh` was green while production create-event was broken
 - cause: Cloudflare KV rejected `expiration_ttl < 60` in the live Pages worker
 - outcome: release process now requires a Pages deploy plus `./tools/smoke_live_prod_edge.sh`
 
@@ -173,7 +173,7 @@ Latest cleanup on `2026-05-18`:
 Interpretation:
 
 - broad Playwright remains useful, but should still be treated as a contract-maintenance surface, not an unquestioned release gate
-- `./tools/tests_release.sh` remains the preferred ship/no-ship command
+- `./tools/tests.sh` remains the preferred ship/no-ship command
 - `./tools/tests.sh` is now the curated browser contract gate
 - `./tools/tests_inventory.sh` remains the broader drift-discovery surface
 

@@ -5,7 +5,7 @@
   "license": "MIT",
   "description": "WhenWeMeet - Group scheduling made easy",
   "scripts": {
-    "dev": "wrangler pages dev frontend/dist --d1=DB --port 8788",
+    "dev": "wrangler pages dev frontend/dist --port 8788",
     "deploy": "wrangler pages deploy frontend/dist",
     "db:init": "wrangler d1 execute whenwemeet-db --file=db/schema_d1.sql",
     "db:migrate": "wrangler d1 execute whenwemeet-db --file=db/schema_d1.sql --remote"

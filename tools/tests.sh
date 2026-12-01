@@ -13,16 +13,12 @@ usage() {
 Usage: ./tools/tests.sh [options]
 
 Runs the reliable default test gate:
-  1) backend-go (go test ./...)
-  2) backend-python (pytest -q)
-  3) Cloudflare Pages Functions tests (node --test functions/tests)
-  4) frontend unit tests (vitest)
-  5) frontend E2E contracts (Playwright, mocked API)
-  6) frontend E2E on the real stack (Playwright + Pages Functions + local D1,
+  1) Cloudflare Pages Functions tests (node --test functions/tests)
+  2) frontend unit tests (vitest)
+  3) frontend production build
+  4) frontend E2E contracts (Playwright, mocked API)
+  5) frontend E2E on the real stack (Playwright + Pages Functions + local D1,
      iPhone/Android/iPad/desktop; see docs/UI_TEST_STRATEGY.md)
-
-For a sharper ship/no-ship gate that follows the real user lifecycle, use:
-  ./tools/tests_release.sh
 
 For the full browser inventory/drift discovery surface, use:
   ./tools/tests_inventory.sh
@@ -77,30 +73,14 @@ run_step() {
   fi
 }
 
-if ! command -v go >/dev/null 2>&1; then
-  echo "Missing required tool: go" >&2
-  exit 2
-fi
-
 if ! command -v npm >/dev/null 2>&1; then
   echo "Missing required tool: npm" >&2
   exit 2
 fi
 
-PYTHON_BIN="${PYTHON_BIN:-python3.11}"
-if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
-  if command -v python3 >/dev/null 2>&1; then
-    PYTHON_BIN="python3"
-  else
-    echo "Missing required tool: python3.11 or python3" >&2
-    exit 2
-  fi
-fi
-
-run_step "backend-go tests" "cd \"$ROOT_DIR/backend-go\" && go test ./..."
-run_step "backend-python tests" "cd \"$ROOT_DIR/backend-python\" && \"$PYTHON_BIN\" -m pytest -q"
 run_step "Pages Functions tests" "cd \"$ROOT_DIR\" && node --test functions/tests/*.test.mjs"
 run_step "frontend unit tests" "cd \"$ROOT_DIR/frontend\" && npm test -- --run"
+run_step "frontend production build" "cd \"$ROOT_DIR/frontend\" && npm run build"
 
 if [[ "$RUN_E2E" -eq 1 ]]; then
   if [[ "$INSTALL_BROWSERS" -eq 1 ]]; then

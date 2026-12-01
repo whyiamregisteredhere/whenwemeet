@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ApiError,
-  eventUpdatesUrl,
   getEventView,
   waitForEventUpdate,
 } from '../api/client';
@@ -245,69 +244,6 @@ export function useEventData(deps: EventDataDeps) {
     });
   }, [liveTransport]);
 
-  // SSE connection
-  useEffect(() => {
-    const { slug } = d.current;
-    if (!slug) {
-      setLiveTransport('long_poll');
-      return;
-    }
-    // The production Cloudflare Pages API has no SSE stream; only the self-hosted Go
-    // backend does. Opt in explicitly so production never opens a doomed connection.
-    if (import.meta.env.VITE_ENABLE_SSE !== 'true' || typeof window.EventSource === 'undefined') {
-      setLiveTransport('long_poll');
-      return;
-    }
-
-    const source = new EventSource(eventUpdatesUrl(slug));
-    let disposed = false;
-
-    source.onopen = () => {
-      if (!disposed) {
-        setLiveTransport('sse');
-      }
-    };
-
-    source.addEventListener('ready', () => {
-      if (!disposed) {
-        setLiveTransport('sse');
-      }
-    });
-
-    source.addEventListener('event_updated', (event) => {
-      const rawRevision = Number.parseInt((event as MessageEvent).data ?? '0', 10);
-      if (Number.isFinite(rawRevision) && rawRevision > longPollRevisionRef.current) {
-        longPollRevisionRef.current = rawRevision;
-      }
-      if (document.visibilityState !== 'visible') {
-        return;
-      }
-      const { dirty: isDirty, saving: isSaving, locking: isLocking } = interactionRef.current;
-      if (isDirty || isSaving || isLocking) {
-        return;
-      }
-      const activeCreds = credentialsRef.current;
-      refreshRef
-        .current(activeCreds, {
-          setBusy: false,
-          syncMine: Boolean(activeCreds),
-          suppressErrors: true
-        })
-        .catch(() => undefined);
-    });
-
-    source.onerror = () => {
-      if (!disposed) {
-        setLiveTransport('long_poll');
-        source.close();
-      }
-    };
-
-    return () => {
-      disposed = true;
-      source.close();
-    };
-  }, [deps.slug]);
 
   // Initial fetch with retry on transient failures
   useEffect(() => {

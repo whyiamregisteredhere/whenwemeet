@@ -12,31 +12,28 @@ Before making product-shape changes, read:
 
 
 - Frontend: React 18, Vite, Tailwind, Vitest, Playwright
-- Main API: Go
-- Secondary backend/admin surface: Python
-- Infra: optional templates under `infra/`
-- Runtime: Docker Compose locally
+- API: Cloudflare Pages Functions (`functions/api/*`), Node tests in `functions/tests/`
+- Database: Cloudflare D1 (SQLite), schema in `db/schema_d1.sql`
+- Rate limiting: Cloudflare KV
+- Runtime locally: `wrangler pages dev` (same code and database engine as production)
 
 ## Local setup
 
-1. Copy example envs if needed:
+1. Install dependencies:
 
 ```bash
-cp .env.example .env
-cp deploy/.env.prod.example deploy/.env.prod
+npm install
+(cd frontend && npm install)
+cp .env.example .env   # optional
 ```
 
-2. Build and start:
+2. Start the API (port 8788, local D1) and the app (port 5173, hot reload):
 
 ```bash
-./tools/build.sh
 ./tools/start.sh
 ```
 
-3. Open:
-
-- frontend: `http://localhost:5173`
-- go health: `http://localhost:8080/healthz`
+3. Open `http://127.0.0.1:5173`. Vite proxies `/api` to the local Pages Functions.
 
 ## Fast iteration workflow
 
@@ -59,7 +56,8 @@ npm run build
 For API work:
 
 ```bash
-cd backend-go && go test ./...
+node --test functions/tests/*.test.mjs
+cd frontend && npm run test:e2e:edge
 ```
 
 For broader verification:

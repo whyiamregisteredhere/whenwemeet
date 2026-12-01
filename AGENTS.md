@@ -10,13 +10,14 @@ This repository is optimized for fast iteration on a simple group scheduling pro
 
 ## Repository map
 
-- `frontend/` - Vite + React + Tailwind UI, Vitest, Playwright, SEO pages
-- `backend-go/` - primary API, event storage, organizer/participant flows
-- `backend-python/` - admin / supporting backend surface
-- `deploy/` - deploy examples and runtime config templates
-- `tools/` - operator-facing scripts for build, start, tests, infra, deploy
-- `infra/` - optional infrastructure templates
-- `docs/` - onboarding, workflows, security, and UX notes
+Production is Cloudflare Pages only; the repo holds only what production uses.
+
+- `frontend/` - Vite + React + Tailwind UI, Vitest, Playwright (mocked `e2e/`, real-stack `e2e-edge/`), SEO pages
+- `functions/` - the API as Cloudflare Pages Functions, plus Node tests in `functions/tests/`
+- `db/schema_d1.sql` - D1 schema; `wrangler.toml` - Pages, D1 and KV bindings
+- `deploy/` - operator env example for `tools/publish_prod.sh`
+- `tools/` - scripts for start, build, tests and deploy
+- `docs/` - workflows, testing, security, and UX notes
 
 ## Core commands
 
@@ -38,11 +39,11 @@ npm run build
 npm run test:e2e
 ```
 
-Backend-only:
+API (Pages Functions):
 
 ```bash
-cd backend-go && go test ./...
-cd backend-python && python3 -m pytest -q
+node --test functions/tests/*.test.mjs
+cd frontend && npm run test:e2e:edge   # real stack, four devices
 ```
 
 ## Environment and secrets

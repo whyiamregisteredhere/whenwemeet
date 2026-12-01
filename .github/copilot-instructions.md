@@ -32,8 +32,8 @@ Current baseline status and warnings: [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.
 ## Repo layout
 
 - `frontend/`: React/Vite/Tailwind app and tests
-- `backend-go/`: primary API
-- `backend-python/`: secondary backend/admin surface
+- `functions/`: the API (Cloudflare Pages Functions) and its tests
+- `db/schema_d1.sql`: D1 database schema
 - `tools/`: build, start, test, deploy wrappers
 - `deploy/`: deploy examples and runtime config templates
 - `docs/`: operator and development documentation

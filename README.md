@@ -21,116 +21,55 @@ Bug reports are welcome too; use the issue template so reports stay consistent.
 
 ## Product and architecture
 
-- `frontend/` - React + Vite + Tailwind UI, Vitest, Playwright, marketing pages
-- `backend-go/` - primary API, event storage, organizer and participant flows
-- `backend-python/` - secondary backend/admin surface
-- `infra/` - optional infrastructure templates
-- `tools/` - local build, start, test, and deploy wrappers
-- `deploy/` - deploy examples and runtime config templates
-- `docs/` - onboarding, workflows, security, UX, and ops notes
+Production runs entirely on Cloudflare Pages: the static app, the API as Pages Functions,
+a D1 (SQLite) database and a KV namespace for rate limiting. This repo contains exactly that:
+
+- `frontend/` - React + Vite + Tailwind app, Vitest unit tests, Playwright E2E tests
+- `functions/` - the API (Cloudflare Pages Functions) and its Node tests
+- `db/schema_d1.sql` - the D1 database schema
+- `wrangler.toml` - Pages project, D1 and KV bindings
+- `tools/` - start, build, test and deploy wrappers
+- `deploy/` - operator env example for `tools/publish_prod.sh`
+- `docs/` - workflows, testing, security and product notes
 
 Start here:
 
-**For contributors**:
-- [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md) - Verify your machine is ready
-- [docs/DEVELOPMENT.md](/docs/DEVELOPMENT.md) - Local development workflow
-- [CONTRIBUTING.md](CONTRIBUTING.md) - How to contribute
-- [TROUBLESHOOTING.md](TROUBLESHOOTING.md) - Common issues and fixes
-
-**For product and architecture**:
-- [docs/ARCHITECTURE.md](/docs/ARCHITECTURE.md) - System design and components
-- [docs/API_REFERENCE.md](/docs/API_REFERENCE.md) - REST API endpoints and auth
-- [docs/DEVELOPMENT.md](/docs/DEVELOPMENT.md) - Local development workflow
-
-**For project context**:
-- [docs/REPO_RULES.md](/docs/REPO_RULES.md)
-- [docs/HISTORICAL_DECISIONS.md](/docs/HISTORICAL_DECISIONS.md)
-- [docs/STATE_MATRIX.md](/docs/STATE_MATRIX.md)
-- [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md)
-- [docs/PRODUCTION_QUALITY_CHECKLIST.md](/docs/PRODUCTION_QUALITY_CHECKLIST.md)
-- [docs/KNOWN_ISSUES.md](/docs/KNOWN_ISSUES.md)
-- [docs/RELEASE_QUALITY_BAR.md](/docs/RELEASE_QUALITY_BAR.md)
-
-**For tooling**:
-- [docs/TOOLS.md](/docs/TOOLS.md) - CLI commands and scripts
-- [AGENTS.md](/AGENTS.md) - Repository orientation
-- [.github/copilot-instructions.md](/.github/copilot-instructions.md)
+- [docs/DEVELOPMENT.md](/docs/DEVELOPMENT.md) - local development workflow
+- [CONTRIBUTING.md](CONTRIBUTING.md) - how to contribute
+- [docs/ARCHITECTURE.md](/docs/ARCHITECTURE.md) - how the pieces fit
+- [docs/API_REFERENCE.md](/docs/API_REFERENCE.md) - API endpoints and auth
+- [docs/UI_TEST_STRATEGY.md](/docs/UI_TEST_STRATEGY.md) - how the product is tested
+- [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md) - which tests to run for which change
+- [docs/TOOLS.md](/docs/TOOLS.md) - scripts in `tools/`
+- [AGENTS.md](/AGENTS.md) - orientation for coding agents
 
 ## Local development
 
-### Prerequisites
-
-- Node.js / npm
-- Go
-- Python 3
-- Docker / Docker Compose
-
-### Environment
-
-Copy the committed examples, then keep the real values local only:
+Prerequisites: Node.js 20+ and npm.
 
 ```bash
-cp .env.example .env
-```
-
-Real local values are intentionally ignored by git.
-
-Local-only files:
-
-- `.env`
-Keep production env files, certificates, deploy keys, and machine-specific notes local only.
-
-### Build and run
-
-```bash
-./tools/build.sh
+npm install                 # wrangler (repo root)
+(cd frontend && npm install)
+cp .env.example .env        # optional; real values stay local
 ./tools/start.sh
 ```
 
-Open:
+`start.sh` runs the API (Pages Functions + a local D1 created from `db/schema_d1.sql`) on
+port 8788 and the app with hot reload on http://127.0.0.1:5173.
 
-- frontend: `http://localhost:5173`
-- API health: `http://localhost:8080/healthz`
-- runtime health: `http://localhost:8080/healthz/runtime` with `X-Health-Token: $HEALTH_RUNTIME_TOKEN`
-
-## Common commands
-
-### Focused helpers
+## Tests
 
 ```bash
-./tools/context_pack.sh
-./tools/smoke_create_event.sh
-./tools/smoke_event_page.sh
-./tools/capture_core_views.sh
-```
-
-### All-up verification
-
-```bash
-./tools/tests.sh --skip-e2e
-```
-
-### Frontend-only
-
-```bash
-cd frontend
-npm test -- --run
-npm run build
-npm run test:e2e
-```
-
-### Backend-only
-
-```bash
-cd backend-go && go test ./...
-cd backend-python && python3 -m pytest -q
+./tools/tests.sh              # everything: Functions, unit, build, mocked E2E, real-stack E2E
+./tools/tests.sh --skip-e2e   # fast: Functions, unit, build
+cd frontend && npm run test:e2e:edge   # real stack on iPhone, Android, iPad, desktop
 ```
 
 ## Deployment
 
 Deployment scripts are provided as maintainer/operator tooling, not as a required contributor path.
 Production runs entirely on Cloudflare Pages (static frontend, Pages Functions API, D1, KV).
-Use `./tools/publish_prod.sh --help`; it needs a `CLOUDFLARE_API_TOKEN` provided locally via env var or `deploy/.env.prod`.
+Use `./tools/publish_prod.sh --help`; it needs `CLOUDFLARE_API_TOKEN` (and, for account-owned tokens, `CLOUDFLARE_ACCOUNT_ID`) locally via env vars or `deploy/.env.prod`.
 
 ## Product constraints
 
@@ -143,7 +82,3 @@ Use `./tools/publish_prod.sh --help`; it needs a `CLOUDFLARE_API_TOKEN` provided
 ## Security References
 
 - [docs/SECURITY_NOTES.md](/docs/SECURITY_NOTES.md)
-
-## Screenshots and catalogs
-
-Generated UI screenshot catalogs are local artifacts. They are ignored under `frontend/uiux-catalog/` and `.cache/uiux-catalog/`.

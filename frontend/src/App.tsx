@@ -11,7 +11,6 @@ const WhyWhenWeMeetPage = lazy(() => import('./pages/WhyWhenWeMeetPage').then((m
 const OrganizerRestorePage = lazy(() => import('./pages/OrganizerRestorePage').then((module) => ({ default: module.OrganizerRestorePage })));
 const ShareRedirectPage = lazy(() => import('./pages/ShareRedirectPage').then((module) => ({ default: module.ShareRedirectPage })));
 const SeoContentPage = lazy(() => import('./pages/SeoContentPage').then((module) => ({ default: module.SeoContentPage })));
-const GroupPage = lazy(() => import('./pages/GroupPage').then((module) => ({ default: module.GroupPage })));
 
 function scheduleIdleWork(task: () => void): () => void {
   const browserWindow = typeof window === 'undefined' ? null : window;
@@ -77,7 +76,6 @@ function AppRoutes() {
           <Route path="/s/:slug" element={<ShareRedirectPage />} />
           <Route path="/restore/:slug" element={<OrganizerRestorePage />} />
           <Route path="/e/:slug" element={<EventPage />} />
-          <Route path="/g/:group_slug" element={<GroupPage />} />
         </Routes>
       </Suspense>
     </>

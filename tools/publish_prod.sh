@@ -23,6 +23,7 @@ Production runs entirely on Cloudflare Pages; there is no separate backend deplo
 
 Required:
   CLOUDFLARE_API_TOKEN (env var or line in the env file)
+  CLOUDFLARE_ACCOUNT_ID for account-owned tokens (env var or line in the env file)
 
 Defaults:
   env file:  deploy/.env.prod
@@ -178,9 +179,15 @@ if [[ "$PAGES_DEPLOY" -eq 1 ]]; then
     echo "Missing CLOUDFLARE_API_TOKEN. Refusing publish because Pages is part of production." >&2
     exit 1
   fi
+  CLOUDFLARE_ACCOUNT_ID="${CLOUDFLARE_ACCOUNT_ID:-}"
+  if [[ -z "$CLOUDFLARE_ACCOUNT_ID" ]] && [[ -f "$ENV_FILE" ]]; then
+    CLOUDFLARE_ACCOUNT_ID="$(grep '^CLOUDFLARE_ACCOUNT_ID=' "$ENV_FILE" | cut -d= -f2- || true)"
+  fi
   (
     cd "$ROOT_DIR"
     export CLOUDFLARE_API_TOKEN
+    # Account-owned tokens cannot list memberships; wrangler needs the account id.
+    [[ -n "$CLOUDFLARE_ACCOUNT_ID" ]] && export CLOUDFLARE_ACCOUNT_ID
     export HOME="$ROOT_DIR/.wrangler-home"
     mkdir -p "$HOME"
     npm run deploy

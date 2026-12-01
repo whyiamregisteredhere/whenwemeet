@@ -44,7 +44,7 @@ Then run:
 If the change touches lifecycle, release, or edge behavior, escalate to:
 
 ```bash
-./tools/tests_release.sh
+./tools/tests.sh
 ```
 
 ### Full-stack or flow changes
@@ -52,7 +52,7 @@ If the change touches lifecycle, release, or edge behavior, escalate to:
 Run:
 
 ```bash
-./tools/tests_release.sh
+./tools/tests.sh
 ```
 
 If the change affects edge/runtime behavior, also run:

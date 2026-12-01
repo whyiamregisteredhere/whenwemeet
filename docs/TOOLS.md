@@ -3,17 +3,15 @@
 ## Daily use
 
 - `./tools/build.sh`
-  - rebuild local Docker images
+  - build the production frontend into `frontend/dist`
 - `./tools/start.sh`
-  - start local app stack
+  - run locally on the production stack: Pages Functions + local D1 (port 8788) and the Vite app (port 5173)
 - `./tools/tests.sh`
-  - run backend + frontend tests plus the curated Playwright contract suite
+  - run Functions tests, frontend unit tests, the production build, the mocked Playwright contracts and the real-stack suite
 - `./tools/tests_inventory.sh`
   - run only the broad Playwright inventory when you want drift discovery instead of release confidence
-- `./tools/tests_release.sh`
-  - run the sharper release-confidence gate: backend tests, frontend unit/build, and the real lifecycle smoke
 - `./tools/tests_full_after_gate.sh`
-  - run the trusted release gate first, then the worker rate-limit smoke, broader real-behavior smoke, and large-group realism suite
+  - run `tools/tests.sh` first, then the worker rate-limit smoke, broader real-behavior smoke, and large-group realism suite
 - `./tools/triage_device_matrix.sh`
   - run a targeted Playwright triage pass across desktop, narrow-phone/common-phone, and tablet-class viewports
 - `./tools/context_pack.sh`
@@ -48,26 +46,14 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
 ## Deploy
 
 - `./tools/publish_prod.sh`
-  - maintainer/operator publish wrapper; deploys Cloudflare Pages and needs a local `CLOUDFLARE_API_TOKEN`
-- `./tools/deploy_prod_gcp.sh`
-  - optional self-hosted backend deploy helper for GCP; not used by production or `publish_prod.sh`
-- `./tools/deploy_app.sh`
-  - lower-level app deploy wrapper
-- `./tools/release.sh`
-  - legacy compatibility wrapper
-
-## Infra and edge
-
-- `./tools/deploy_infra.sh`
-  - infra wrapper
-- `./tools/deploy_edge.sh`
-  - edge wrapper
-- `./tools/cloudflare_ips.sh`
-  - fetch edge proxy IP ranges in helper formats
+  - maintainer/operator publish: tests, push `main`, deploy Cloudflare Pages, live smoke; needs `CLOUDFLARE_API_TOKEN` (and `CLOUDFLARE_ACCOUNT_ID` for account-owned tokens) locally
+- `./tools/smoke_live_prod_edge.sh`
+  - create, read and delete a throwaway poll on the live site
+- `./tools/e2e_edge_server.sh`
+  - serve the production Functions + a fresh local D1 for the real-stack Playwright suite
+- `./tools/estimate_cloudflare_free_tier.sh`
+  - estimate Pages Functions request usage per event
 
 ## Observability and support
-
-- `./tools/monitor_live_sync.sh`
-  - live sync monitoring helper
 
 Each script supports `--help`. Prefer wrapper scripts in `tools/` over retyping long Terraform or SSH commands.

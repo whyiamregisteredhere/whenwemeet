@@ -41,17 +41,16 @@ See [docs/UI_TEST_STRATEGY.md](docs/UI_TEST_STRATEGY.md).
 Use this when you need confidence in the real product lifecycle instead of full browser inventory:
 
 ```bash
-./tools/tests_release.sh
+./tools/tests.sh
 ```
 
 It covers:
 
-- backend-go tests
-- backend-python tests
+- Pages Functions tests
 - frontend unit tests
 - frontend production build
-- browser-backed core lifecycle smoke
-- browser-backed mobile recovery smoke
+- curated Playwright contracts (mocked API)
+- the real-stack suite (Pages Functions + local D1) on iPhone, Android, iPad and desktop
 
 This gate is necessary but not sufficient for Cloudflare Pages changes.
 If you touch the edge worker or release path, also run the live production edge smoke.
@@ -433,39 +432,25 @@ cd frontend
 npm test -- --run src/test/client-api.test.ts
 ```
 
-## Backend event lifecycle
+## API (Pages Functions) event lifecycle
 
 Use when editing:
 
-- [backend-go/internal/service/service.go](/backend-go/internal/service/service.go)
-- [backend-go/internal/handlers/handlers.go](/backend-go/internal/handlers/handlers.go)
-- repository logic, migrations, event creation, participant creation, availability replacement, lock/finalize rules
+- `functions/api/**` (event creation, participants, availability, lock, long-poll, retention)
+- `db/schema_d1.sql`
 
 Run:
 
 ```bash
-cd backend-go
-go test ./...
+node --test functions/tests/*.test.mjs
+cd frontend && npm run test:e2e:edge
 ```
 
-When frontend contract changed too, also run:
+When the frontend contract changed too, also run:
 
 ```bash
 cd frontend
 npm test -- --run src/test/client-api.test.ts src/test/create-event-ui.test.tsx src/test/event-page-ui.test.tsx
-```
-
-## Python admin / secondary backend surface
-
-Use when editing:
-
-- `backend-python/`
-
-Run:
-
-```bash
-cd backend-python
-python3 -m pytest -q
 ```
 
 ## Docs, scripts, and deploy workflow

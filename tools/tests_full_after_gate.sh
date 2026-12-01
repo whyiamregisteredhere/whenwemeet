@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "==> trusted release gate"
-(cd "$ROOT_DIR" && bash ./tools/tests_release.sh)
+(cd "$ROOT_DIR" && bash ./tools/tests.sh --no-browser-install)
 
 echo
 echo "==> real behavior smoke"

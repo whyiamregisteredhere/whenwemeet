@@ -18,7 +18,7 @@ export function ShareRedirectPage() {
     ),
     robots: 'noindex,nofollow,noarchive',
     path: `/s/${slug}`,
-    image: `/og/events/${slug}.png`
+    image: undefined
   });
 
   useEffect(() => {

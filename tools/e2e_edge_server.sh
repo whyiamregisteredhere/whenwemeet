@@ -48,9 +48,8 @@ mkdir -p "$SITE_DIR"
 # (publish_prod.sh --skip-tests deploys it as is).
 BUILD_DIR="${PW_EDGE_BUILD_DIR:-${TMPDIR:-/tmp}/whenwemeet-e2e-edge-dist}"
 if [[ "$BUILD" -eq 1 || ! -f "$BUILD_DIR/index.html" ]]; then
-  echo "==> building frontend for same-origin API at http://127.0.0.1:$PORT"
-  (cd "$ROOT_DIR/frontend" && VITE_API_BASE_URL="http://127.0.0.1:$PORT" \
-    npx vite build --outDir "$BUILD_DIR" --emptyOutDir >/dev/null)
+  echo "==> building the production frontend bundle"
+  (cd "$ROOT_DIR/frontend" && npx vite build --outDir "$BUILD_DIR" --emptyOutDir >/dev/null)
 fi
 
 # A throwaway Pages project: same Functions and build output, test-only bindings.

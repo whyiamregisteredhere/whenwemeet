@@ -13,7 +13,7 @@ A release is shippable only when all relevant bars below are green.
 Required command:
 
 ```bash
-./tools/tests_release.sh
+./tools/tests.sh
 ```
 
 This must stay green.

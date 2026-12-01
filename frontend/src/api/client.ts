@@ -1,9 +1,5 @@
 import type {
   CompactEventView,
-  CreateGroupEventRequest,
-  CreateGroupEventResponse,
-  CreateGroupRequest,
-  CreateGroupResponse,
   CreateEventPayload,
   CreateEventResponse,
   SlugAvailabilityResponse,
@@ -16,11 +12,7 @@ import type {
   FinalAnswerCardModel,
   FeedbackSubmissionRequest,
   FeedbackSubmissionResponse,
-  GroupHistoryEvent,
-  GroupSummary,
   OrganizerEventView,
-  ReminderConfig,
-  ReminderStatus,
   ShareMessageRequest,
   ShareMessageResponse,
   TopSlotsResponse,
@@ -33,32 +25,9 @@ import type {
   UpdateParticipantResponse
 } from '../types/api';
 
-function detectLocalDevApiBase(): string {
-  if (typeof window === 'undefined') {
-    return '';
-  }
-  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
-    return '';
-  }
-
-  const { protocol, hostname, port } = window.location;
-  const isLocalhost = hostname === '127.0.0.1' || hostname === 'localhost';
-  if (!isLocalhost || !protocol.startsWith('http')) {
-    return '';
-  }
-
-  if (!port || port === '8080') {
-    return '';
-  }
-
-  return `${protocol}//${hostname}:8080`;
-}
-
-const API_BASE = ((import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '') || detectLocalDevApiBase()).replace(/\/$/, '');
-
-export const __testing = {
-  detectLocalDevApiBase
-};
+// The API is served from the same origin as the app (Cloudflare Pages Functions). In local
+// development, Vite proxies /api to `wrangler pages dev` (see vite.config.ts).
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 export class ApiError extends Error {
   status: number;
@@ -262,29 +231,6 @@ export function getTemplates(): Promise<{ templates: TemplateSummary[] }> {
   return request('/api/templates');
 }
 
-export function createGroup(payload: CreateGroupRequest): Promise<CreateGroupResponse> {
-  return request('/api/groups', {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function getGroup(groupSlug: string): Promise<{ group: GroupSummary; recent_events: GroupHistoryEvent[] }> {
-  return request(`/api/groups/${groupSlug}`);
-}
-
-export function createGroupEvent(groupSlug: string, payload: CreateGroupEventRequest = {}): Promise<CreateGroupEventResponse> {
-  return request(`/api/groups/${groupSlug}/events`, {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function getGroupHistory(groupSlug: string, eventType?: 'one_time' | 'recurring'): Promise<{ group: GroupSummary; events: GroupHistoryEvent[] }> {
-  const suffix = eventType ? `?event_type=${eventType}` : '';
-  return request(`/api/groups/${groupSlug}/history${suffix}`);
-}
-
 export function createParticipant(
   slug: string,
   payload: CreateParticipantPayload,
@@ -430,30 +376,6 @@ export function updateEvent(
   });
 }
 
-export function updateReminderConfig(slug: string, payload: ReminderConfig): Promise<ReminderStatus> {
-  return request(`/api/events/${slug}/reminders`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function sendReminderNudge(slug: string, organizerToken?: string): Promise<{ status: string; sent_count: number; non_respondents_notified: number }> {
-  return request(`/api/events/${slug}/reminders/send`, {
-    method: 'POST',
-    body: JSON.stringify(organizerToken ? { organizer_token: organizerToken } : {})
-  });
-}
-
-export function getReminderStatus(slug: string, organizerToken?: string): Promise<ReminderStatus> {
-  return request(`/api/events/${slug}/reminders/status`, {
-    headers: organizerToken
-      ? {
-          'X-Organizer-Token': organizerToken
-        }
-      : undefined
-  });
-}
-
 export function deleteEvent(slug: string, organizerToken?: string): Promise<void> {
   return request(`/api/events/${slug}`, {
     method: 'DELETE',
@@ -469,34 +391,7 @@ export function restoreOrganizerAccess(slug: string, token: string): Promise<{ s
   });
 }
 
-export function resultsImageUrl(slug: string): string {
-  return `${API_BASE}/api/events/${slug}/results.png`;
-}
-
-export async function fetchResultsImage(slug: string): Promise<Blob> {
-  const res = await fetch(resultsImageUrl(slug), {
-    headers: {
-      Accept: 'image/png'
-    }
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    try {
-      const parsed = JSON.parse(body);
-      const message = parsed.error || parsed.detail || `HTTP ${res.status}`;
-      throw new Error(message);
-    } catch {
-      throw new Error(body || `HTTP ${res.status}`);
-    }
-  }
-  return res.blob();
-}
-
 export function icsUrl(slug: string): string {
   return `${API_BASE}/api/events/${slug}/ics`;
 }
 
-export function eventUpdatesUrl(slug: string): string {
-  const encodedSlug = encodeURIComponent(slug);
-  return `${API_BASE}/api/events/${encodedSlug}/stream`;
-}

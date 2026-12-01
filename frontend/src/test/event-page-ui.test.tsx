@@ -27,18 +27,13 @@ import {
   ApiError,
   createParticipant,
   duplicateEvent,
-  eventUpdatesUrl,
-  fetchResultsImage,
   getEvent,
   getEventView,
   waitForEventUpdate,
-  getReminderStatus,
   lockEvent,
   updateLockedEvent,
   replaceAvailability,
-  sendReminderNudge,
   updateEvent,
-  updateReminderConfig
 } from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -56,19 +51,14 @@ vi.mock('../api/client', () => ({
   },
   createParticipant: vi.fn(),
   duplicateEvent: vi.fn(),
-  eventUpdatesUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/stream`),
   waitForEventUpdate: vi.fn(),
-  fetchResultsImage: vi.fn(),
   getEvent: vi.fn(),
   getEventView: vi.fn(),
-  getReminderStatus: vi.fn(),
   icsUrl: vi.fn((slug: string) => `http://test.local/api/events/${slug}/ics`),
   lockEvent: vi.fn(),
   updateLockedEvent: vi.fn(),
-  sendReminderNudge: vi.fn(),
   updateEvent: vi.fn(),
   replaceAvailability: vi.fn(),
-  updateReminderConfig: vi.fn(),
 }));
 
 const mockedGetEvent = vi.mocked(getEvent);
@@ -77,13 +67,8 @@ const mockedReplaceAvailability = vi.mocked(replaceAvailability);
 const mockedCreateParticipant = vi.mocked(createParticipant);
 const mockedLockEvent = vi.mocked(lockEvent);
 const mockedUpdateLockedEvent = vi.mocked(updateLockedEvent);
-const mockedEventUpdatesURL = vi.mocked(eventUpdatesUrl);
-const mockedFetchResultsImage = vi.mocked(fetchResultsImage);
 const mockedDuplicateEvent = vi.mocked(duplicateEvent);
 const mockedGetEventView = vi.mocked(getEventView);
-const mockedGetReminderStatus = vi.mocked(getReminderStatus);
-const mockedUpdateReminderConfig = vi.mocked(updateReminderConfig);
-const mockedSendReminderNudge = vi.mocked(sendReminderNudge);
 const mockedUpdateEvent = vi.mocked(updateEvent);
 const mockedTrackEvent = vi.mocked(trackEvent);
 
@@ -335,9 +320,6 @@ class MockEventSource {
 describe('EventPage multi-user + multitasking behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv('VITE_ENABLE_SHARE_RESULTS', 'true');
-    vi.stubEnv('VITE_ENABLE_WEBHOOK_INTEGRATIONS', 'false');
-    vi.stubEnv('VITE_ENABLE_ORGANIZER_TOOLS', 'true');
     stubMatchMedia(false);
     mockedGetEvent.mockReset();
     mockedGetEventView.mockReset();
@@ -389,7 +371,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
         is_locked: true
       }
     });
-    mockedFetchResultsImage.mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
     mockedDuplicateEvent.mockResolvedValue({
       slug: 'copy-1',
       organizer_token: 'copy-org-token',
@@ -406,35 +387,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
         ...makeEventView().event,
         title: 'Renamed event'
       }
-    });
-    mockedGetReminderStatus.mockResolvedValue({
-      slug: 'abc',
-      configured: false,
-      enabled: false,
-      status: 'none',
-      non_respondent_count: 0,
-      sent_count: 0,
-      last_sent_at: null,
-      deadline_utc: '',
-      cadence: '',
-      in_app_reminder_supported: true
-    });
-    mockedUpdateReminderConfig.mockResolvedValue({
-      slug: 'abc',
-      configured: true,
-      enabled: true,
-      status: 'due_soon',
-      non_respondent_count: 1,
-      sent_count: 0,
-      last_sent_at: null,
-      deadline_utc: '2026-01-01T10:00:00Z',
-      cadence: 'daily',
-      in_app_reminder_supported: true
-    });
-    mockedSendReminderNudge.mockResolvedValue({
-      status: 'sent',
-      sent_count: 1,
-      non_respondents_notified: 1
     });
   });
 
@@ -1318,7 +1270,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByTestId('availability-grid-surface')).toHaveClass('defer-render');
   });
 
-  it('does not open an SSE connection unless VITE_ENABLE_SSE is set', async () => {
+  it('never opens an SSE connection (production has no stream endpoint)', async () => {
     MockEventSource.instances = [];
     vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
     mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
@@ -1327,67 +1279,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await waitFor(() => expect(mockedGetEvent).toHaveBeenCalled());
     expect(MockEventSource.instances.length).toBe(0);
-  });
-
-  it('skips live refresh while edits are dirty and avoids an extra post-save full refresh', async () => {
-    saveParticipantCredentials('abc', {
-      participantId: 'p1',
-      editToken: 'edit-1'
-    });
-    vi.stubEnv('VITE_ENABLE_SSE', 'true');
-    vi.stubGlobal('EventSource', MockEventSource as unknown as typeof EventSource);
-
-    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2, participantID: 'p1' }));
-    mockedReplaceAvailability.mockResolvedValue({
-      updated_slots: 1,
-      heatmap: [
-        {
-          slot_start_utc: SLOT_START,
-          slot_end_utc: SLOT_END,
-          count: 1,
-          available_count: 1,
-          if_needed_count: 0
-        }
-      ]
-    });
-
-    const user = userEvent.setup();
-    renderEventPage('/e/abc');
-
-    expect(await screen.findByText('Your vote saved')).toBeInTheDocument();
-    await waitFor(() => expect(MockEventSource.instances.length).toBe(1));
-    const callCountAfterLoad = mockedGetEvent.mock.calls.length;
-    expect(callCountAfterLoad).toBeGreaterThanOrEqual(1);
-    expect(mockedEventUpdatesURL).toHaveBeenCalledWith('abc');
-
-    const slotButton = screen
-      .getAllByRole('button')
-      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
-    if (!slotButton) {
-      throw new Error('Expected at least one availability slot button');
-    }
-    await user.click(slotButton);
-
-    MockEventSource.instances[0]?.emit('event_updated');
-    await act(async () => {
-      await Promise.resolve();
-    });
-    // Dirty flag should prevent refresh from the SSE event
-    expect(mockedGetEvent.mock.calls.length).toBe(callCountAfterLoad);
-
-    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 2500 });
-    expect(mockedReplaceAvailability).toHaveBeenCalledWith(
-      'abc',
-      'p1',
-      expect.objectContaining({
-        timezone: 'UTC',
-        slot_start_utc: [SLOT_START]
-      }),
-      undefined
-    );
-
-    MockEventSource.instances[0]?.emit('event_updated');
-    await waitFor(() => expect(mockedGetEvent.mock.calls.length).toBeGreaterThanOrEqual(callCountAfterLoad + 1));
   });
 
   it('shows a returning-voter memory card when participant access was restored from this device', async () => {
@@ -2215,7 +2106,6 @@ describe('EventPage multi-user + multitasking behavior', () => {
         lockedSlotStartUTCList: [SLOT_START]
       })
     );
-    mockedFetchResultsImage.mockRejectedValueOnce(new Error('network failed'));
 
     renderEventPage('/e/abc');
 

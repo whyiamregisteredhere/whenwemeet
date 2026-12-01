@@ -278,35 +278,6 @@ test.describe('UIUX catalog capture', () => {
       await expect(organizer.page.getByRole('heading', { name: /Event unavailable|Event not found/ })).toBeVisible();
       await shot(organizer.page, '20-edge-event-unavailable.png');
 
-      await organizer.page.goto('/');
-      const groupCreate = await organizer.page.evaluate(async () => {
-        const response = await fetch('/api/groups', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: 'Catalog planning group',
-            description: 'Group defaults for recurring planning loops.',
-            default_event_type: 'recurring',
-            event_timezone: 'UTC',
-            slot_duration_minutes: 30,
-            proposed_slots: [
-              { weekday: 2, time: '18:00' },
-              { weekday: 4, time: '18:00' }
-            ]
-          })
-        });
-        return response.json();
-      });
-      const groupSlug = String(groupCreate?.group?.slug || '');
-      await organizer.page.goto(`/g/${groupSlug}`);
-      await shot(organizer.page, '21-group-home.png');
-      await organizer.page.getByPlaceholder('Catalog planning group weekly sync').fill('Catalog weekly sync');
-      await organizer.page.getByRole('button', { name: 'Create from group defaults' }).click();
-      await expect(organizer.page.getByText('Created from group: Catalog planning group')).toBeVisible();
-      await shot(organizer.page, '22-group-create-from-defaults.png');
-      await organizer.page.getByRole('button', { name: 'Recurring only' }).click();
-      await shot(organizer.page, '23-group-history-recurring-filter.png');
-
       await organizer.page.goto(openEventNoSlotUrl);
       await shot(organizer.page, '24-organizer-no-slot-event-reference.png');
     } finally {

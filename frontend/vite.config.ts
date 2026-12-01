@@ -17,6 +17,12 @@ export default defineConfig({
       }
     }
   ],
+  server: {
+    // Local development: the API is Cloudflare Pages Functions served by `wrangler pages dev`.
+    proxy: {
+      '/api': process.env.VITE_DEV_API_PROXY || 'http://127.0.0.1:8788'
+    }
+  },
   build: {
     modulePreload: false,
     rollupOptions: {

@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS feedback (
 -- ============================================================
 -- GROUPS (in-memory in Go, persisted in D1)
 -- ============================================================
+-- groups / group_events: unused since the Groups feature was removed; kept to avoid a production migration.
 CREATE TABLE IF NOT EXISTS groups (
   id TEXT PRIMARY KEY,
   slug TEXT NOT NULL UNIQUE,

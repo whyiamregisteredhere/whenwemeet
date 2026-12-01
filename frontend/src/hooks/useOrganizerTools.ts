@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   deleteEvent,
   duplicateEvent,
-  fetchResultsImage,
   lockEvent,
   updateEvent,
   updateLockedEvent,
@@ -63,8 +62,6 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
 
   const { lockSlots, setLockSlots, locking, setLocking } = deps;
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
-  const [resultsExportStatus, setResultsExportStatus] = useState<'idle' | 'done' | 'error'>('idle');
-  const [exportingResultsImage, setExportingResultsImage] = useState(false);
   const [duplicatingFrom, setDuplicatingFrom] = useState<'idle' | 'organizer' | 'participant'>('idle');
   const [eventTitleDraft, setEventTitleDraft] = useState('');
   const [savingEventTitle, setSavingEventTitle] = useState(false);
@@ -204,46 +201,6 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
     setFinalizeError(null);
     setLockSlots([slotStartUTC]);
     setShowFinalizeMode(true);
-  }
-
-  async function onExportResultsImage() {
-    const { slug, view, participantCount } = d.current;
-    if (!slug) {
-      return;
-    }
-    setResultsExportStatus('idle');
-    setExportingResultsImage(true);
-    try {
-      const blob = await fetchResultsImage(slug);
-      const filenameSafeSlug = (view?.event.slug || slug).replace(/[^a-zA-Z0-9_-]+/g, '-');
-      const objectURL = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectURL;
-      link.download = `${filenameSafeSlug}-results.png`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
-
-      trackEvent('image_exported', {
-        poll_id: slug,
-        result: 'success',
-        state: view?.event.is_locked ? 'locked' : 'open',
-        responses_total: participantCount
-      });
-      setResultsExportStatus('done');
-      window.setTimeout(() => setResultsExportStatus('idle'), 2200);
-    } catch (err) {
-      trackApiError('/api/events/:slug/results.png', err);
-      trackEvent('image_exported', {
-        poll_id: slug,
-        result: 'error',
-        state: view?.event.is_locked ? 'locked' : 'open'
-      });
-      setResultsExportStatus('error');
-    } finally {
-      setExportingResultsImage(false);
-    }
   }
 
   function trackShareByEmail() {
@@ -470,8 +427,6 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
   return {
     // State
     shareStatus,
-    resultsExportStatus,
-    exportingResultsImage,
     duplicatingFrom,
     eventTitleDraft, setEventTitleDraft,
     savingEventTitle,
@@ -490,7 +445,6 @@ export function useOrganizerTools(deps: OrganizerToolsDeps) {
     // Actions
     onLock,
     onChooseBestTimeSlot,
-    onExportResultsImage,
     onShareByEmail,
     onCopyLink,
     onNativeShare,

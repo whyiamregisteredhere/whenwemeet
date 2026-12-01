@@ -195,7 +195,8 @@ export function EventPage() {
 
   const metadataEventTitle = typeof view?.event?.title === 'string' ? view.event.title.trim() : '';
   const metadataTitle = `${metadataEventTitle || 'whenwemeet.io event'} | whenwemeet.io`;
-  const metadataImage = slug ? `/og/events/${slug}.png` : undefined;
+  // Link previews (title + image) are rendered server-side by functions/_share-preview.js.
+  const metadataImage = undefined;
   usePageMetadata({
     title: metadataTitle,
     description: 'Find a time that works across timezones in minutes. No sign-up required for voters.',
@@ -267,7 +268,6 @@ export function EventPage() {
   });
   ensureParticipantRef.current = ensureParticipant;
 
-  const shareResultsEnabled = import.meta.env.VITE_ENABLE_SHARE_RESULTS === 'true';
   const duplicatePollEnabled = import.meta.env.VITE_ENABLE_DUPLICATE_POLL === 'true';
   const organizerSharePrimaryVariant = useMemo<OrganizerSharePrimaryVariant>(
     () => getExperimentVariant('organizer_share_primary_action', ['share_event', 'copy_link', 'share']),
@@ -475,7 +475,7 @@ export function EventPage() {
     setLocking,
   });
   const {
-    shareStatus, resultsExportStatus, exportingResultsImage,
+    shareStatus,
     duplicatingFrom,
     eventTitleDraft, setEventTitleDraft,
     savingEventTitle, eventTitleError, setEventTitleError,
@@ -487,7 +487,7 @@ export function EventPage() {
     shareDialogRef, shareDialogCloseRef,
     qrDialogRef, qrDialogCloseRef,
     closeShareSheet, closeQR,
-    onLock, onChooseBestTimeSlot, onExportResultsImage,
+    onLock, onChooseBestTimeSlot,
     onShareByEmail, onCopyLink, onNativeShare, onOpenQR,
     onOrganizerPrimaryShareAction, onSaveEventTitle,
     onRemoveOrganizerEvent, onDuplicate,
@@ -2063,45 +2063,6 @@ export function EventPage() {
                 {joinPasscodeCard}
                 </>
                 )}
-                {isOrganizerDesktopLayout && shareResultsEnabled && !view.event.is_locked && (
-                  <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share results', 'Поділитися результатами')}</p>
-                        <p className="mt-1 text-sm text-slate-700">
-                          {view.event.is_locked
-                            ? pick('Export the final answer card as PNG.', 'Експортуйте картку фінальної відповіді у PNG.')
-                            : pick('Export the current response summary as PNG.', 'Експортуйте поточний підсумок відповідей у PNG.')}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {participationTier} · {participantCount} {pick('responses', 'відповідей')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void onExportResultsImage()}
-                        disabled={exportingResultsImage}
-                        className="inline-flex h-10 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
-                      >
-                        {exportingResultsImage
-                          ? pick('Exporting...', 'Експорт...')
-                          : view.event.is_locked
-                            ? pick('Share final answer PNG', 'Поділитися фінальною відповіддю у PNG')
-                            : pick('Share results PNG', 'Поділитися PNG')}
-                      </button>
-                    </div>
-                    {resultsExportStatus === 'done' && (
-                      <p className="mt-2 text-xs text-emerald-700">
-                        {view.event.is_locked
-                          ? pick('Final answer PNG downloaded.', 'PNG фінальної відповіді завантажено.')
-                          : pick('PNG downloaded.', 'PNG завантажено.')}
-                      </p>
-                    )}
-                    {resultsExportStatus === 'error' && (
-                      <p className="mt-2 text-xs text-rose-700">{pick('Failed to export PNG.', 'Не вдалося експортувати PNG.')}</p>
-                    )}
-                  </section>
-                )}
               </div>
             </section>
 
@@ -2269,40 +2230,6 @@ export function EventPage() {
                   </article>
                 ))}
               </div>
-            )}
-          </section>
-        )}
-
-        {shareResultsEnabled && ((((isOrganizerView && !isOrganizerDesktopLayout) && !view.event.is_locked) || (!isOrganizerView && (credentials || view.event.is_locked)))) && (
-          <section className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share results', 'Поділитися результатами')}</p>
-                <p className="mt-1 text-sm text-slate-700">
-                  {pick('Export the current response summary as PNG.', 'Експортуйте поточний підсумок відповідей у PNG.')}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {participationTier} · {participantCount} {pick('responses', 'відповідей')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void onExportResultsImage()}
-                disabled={exportingResultsImage}
-                className="inline-flex h-10 items-center rounded-lg border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50"
-              >
-                {exportingResultsImage
-                  ? pick('Exporting...', 'Експорт...')
-                  : pick('Share results PNG', 'Поділитися PNG')}
-              </button>
-            </div>
-            {resultsExportStatus === 'done' && (
-              <p className="mt-2 text-xs text-emerald-700">
-                {pick('PNG downloaded.', 'PNG завантажено.')}
-              </p>
-            )}
-            {resultsExportStatus === 'error' && (
-              <p className="mt-2 text-xs text-rose-700">{pick('Failed to export PNG.', 'Не вдалося експортувати PNG.')}</p>
             )}
           </section>
         )}
