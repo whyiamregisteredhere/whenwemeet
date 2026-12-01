@@ -50,8 +50,8 @@ deploy.
 | Resource (Workers Free) | Daily limit | What the pipeline uses | What to watch |
 | --- | --- | --- | --- |
 | KV writes | 1,000 | ~4 per release (smoke create) | Every create, join and vote save writes 1–5 keys for rate limiting. When the cap is hit, rate limiting fails open, so users are never blocked |
-| D1 rows read | 5,000,000 | a few per release | Queries fail once exceeded. The retention cleanup scans the `events` table on each create and on 5% of reads |
-| D1 rows written | 100,000 | ~10 per release | A vote save rewrites all of that participant's votes |
+| D1 rows read | 5,000,000 | a few per release | Queries fail once exceeded. Retention cleanup reads only rows that are due, via the `expires_at` index |
+| D1 rows written | 100,000 | ~10 per release | A vote save rewrites all of that participant's votes; page views write the event row at most once an hour |
 | Pages Functions requests | 100,000 | ~10 per release, ~100/day monitor | |
 | Pages deployments | 500/month | 1 per merge to main | Batch small changes into one merge |
 | GitHub Actions | free for public repos | CI per push, hourly monitor, nightly matrix | Schedules pause after 60 days without commits |

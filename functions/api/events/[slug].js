@@ -2,9 +2,9 @@
 import {
   handleOptions, jsonResponse, errorResponse, uuid,
   getOrganizerToken, verifyOrganizerToken, getParticipantAuth,
-  verifyParticipantToken, parseJSON, now, corsHeaders,
+  verifyParticipantToken, parseJSON, corsHeaders,
 } from '../_helpers.js';
-import { isPastRetention, retentionDeadline, schedulePurge } from '../_retention.js';
+import { isPastRetention, schedulePurge, touchEvent } from '../_retention.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -35,11 +35,8 @@ async function getEvent(env, request, slug) {
     return errorResponse('Event not found', 404, request);
   }
 
-  // Touch last_accessed_at; for recurring events this also moves the deletion date.
-  const touchedAt = now();
-  const deletionAt = retentionDeadline({ ...event, last_accessed_at: touchedAt });
-  await env.DB.prepare('UPDATE events SET last_accessed_at = ?, expires_at = ? WHERE id = ?')
-    .bind(touchedAt, deletionAt, event.id).run();
+  // Record the visit (at most one write an hour); for recurring events this moves the deletion date.
+  const deletionAt = await touchEvent(env, event);
 
   // Check organizer auth
   const orgToken = getOrganizerToken(request, slug);

@@ -37,11 +37,24 @@ export function isPastRetention(event, nowMs = Date.now()) {
   return Date.parse(retentionDeadline(event)) <= nowMs;
 }
 
+// Recomputes expires_at for every row from the policy above (one-off repair of rows written
+// before retention existed; see db/migrations/). Same values as retentionDeadline().
+export const BACKFILL_EXPIRES_AT_SQL = `UPDATE events SET expires_at = CASE
+  WHEN event_type <> 'recurring' AND date(end_date) IS NOT NULL
+    THEN strftime('%Y-%m-%dT%H:%M:%fZ', end_date, '+${ONE_TIME_GRACE_DAYS + 1} days')
+  ELSE strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(last_accessed_at, created_at), '+${RECURRING_IDLE_DAYS} days')
+END`;
+
+// Candidates come from the expires_at index, so a purge reads only rows that are due instead
+// of the whole events table; the policy predicate is re-checked so a stale expires_at can
+// never delete a live event.
+export const PURGE_EXPIRED_SQL = `DELETE FROM events WHERE id IN (
+  SELECT id FROM events WHERE expires_at <= ? AND ${EXPIRED_EVENT_SQL} ORDER BY expires_at LIMIT ?
+)`;
+
 /** Deletes up to `limit` expired events. Returns how many were deleted. */
-export async function purgeExpiredEvents(env, limit = 50) {
-  const result = await env.DB.prepare(
-    `DELETE FROM events WHERE id IN (SELECT id FROM events WHERE ${EXPIRED_EVENT_SQL} LIMIT ?)`
-  ).bind(limit).run();
+export async function purgeExpiredEvents(env, limit = 50, nowMs = Date.now()) {
+  const result = await env.DB.prepare(PURGE_EXPIRED_SQL).bind(new Date(nowMs).toISOString(), limit).run();
   return result?.meta?.changes ?? 0;
 }
 
@@ -50,4 +63,24 @@ export function schedulePurge(context, probability = 1) {
   if (!context?.env?.DB || Math.random() >= probability) return;
   const task = purgeExpiredEvents(context.env).catch((err) => console.error('retention purge failed', err));
   if (typeof context.waitUntil === 'function') context.waitUntil(task);
+}
+
+// Visits move a recurring event's deletion date, but 60 days of retention do not need
+// per-request precision: write the row at most once an hour per event.
+export const TOUCH_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * Records a visit. Skips the write when the event was touched within the last hour and its
+ * stored expires_at is already correct. Returns the event's deletion date.
+ */
+export async function touchEvent(env, event, nowMs = Date.now()) {
+  const lastVisit = Date.parse(event.last_accessed_at || '');
+  if (nowMs - lastVisit < TOUCH_INTERVAL_MS && event.expires_at === retentionDeadline(event)) {
+    return event.expires_at;
+  }
+  const touchedAt = new Date(nowMs).toISOString();
+  const deletionAt = retentionDeadline({ ...event, last_accessed_at: touchedAt });
+  await env.DB.prepare('UPDATE events SET last_accessed_at = ?, expires_at = ? WHERE id = ?')
+    .bind(touchedAt, deletionAt, event.id).run();
+  return deletionAt;
 }

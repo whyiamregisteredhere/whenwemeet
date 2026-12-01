@@ -41,8 +41,10 @@ Cloudflare Pages
 `ON DELETE CASCADE`; D1 enforces foreign keys.
 
 Retention: one-time events are deleted 14 days after their last date, recurring events after
-60 days without visits. Cleanup runs in the background on event creation and on a share of
-reads; an expired event is deleted when opened.
+60 days without visits. `events.expires_at` holds the deletion date and is indexed: cleanup
+runs in the background on event creation and on a share of reads, and only reads rows that
+are due (re-checking the policy before deleting). Visits update the row at most once an
+hour. An expired event is deleted when opened.
 
 ## Flows
 

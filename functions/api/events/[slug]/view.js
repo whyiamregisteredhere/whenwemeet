@@ -1,8 +1,9 @@
 // GET /api/events/:slug/view — Compact event view
 import {
   handleOptions, jsonResponse, errorResponse,
-  getOrganizerToken, verifyOrganizerToken, now,
+  getOrganizerToken, verifyOrganizerToken,
 } from '../../_helpers.js';
+import { isPastRetention, touchEvent } from '../../_retention.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -11,12 +12,14 @@ export async function onRequest(context) {
 
   const slug = params.slug;
   const event = await env.DB.prepare(
-    'SELECT id, slug, title, event_type, event_timezone, is_locked, created_at, expires_at FROM events WHERE slug = ?'
+    'SELECT id, slug, title, event_type, event_timezone, is_locked, created_at, expires_at, end_date, last_accessed_at FROM events WHERE slug = ?'
   ).bind(slug).first();
-  if (!event) return errorResponse('Event not found', 404, request);
+  if (!event || isPastRetention(event)) return errorResponse('Event not found', 404, request);
 
-  // Touch last_accessed_at
-  await env.DB.prepare('UPDATE events SET last_accessed_at = ? WHERE id = ?').bind(now(), event.id).run();
+  // Record the visit the same way as the full view, so expires_at stays in step for the purge.
+  event.expires_at = await touchEvent(env, event);
+  delete event.end_date;
+  delete event.last_accessed_at;
 
   const { results: participants } = await env.DB.prepare(
     'SELECT id, name FROM participants WHERE event_id = ?'
