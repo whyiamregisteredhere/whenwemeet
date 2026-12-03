@@ -15,7 +15,7 @@ export async function onRequest(context) {
   const partAuth = getParticipantAuth(request, slug);
   if (!partAuth || partAuth.participantId !== participant_id)
     return errorResponse('Unauthorized', 401, request);
-  if (!(await verifyParticipantToken(env, partAuth.participantId, partAuth.editToken)))
+  if (!(await verifyParticipantToken(env, slug, partAuth.participantId, partAuth.editToken)))
     return errorResponse('Unauthorized', 401, request);
 
   const event = await env.DB.prepare('SELECT id FROM events WHERE slug = ?').bind(slug).first();

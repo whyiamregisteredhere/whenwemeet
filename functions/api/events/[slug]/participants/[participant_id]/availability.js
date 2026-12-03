@@ -75,7 +75,7 @@ export async function onRequest(context) {
   const partAuth = getParticipantAuth(request, slug);
   if (!partAuth || partAuth.participantId !== participant_id)
     return errorResponse('Unauthorized', 401, request);
-  if (!(await verifyParticipantToken(env, partAuth.participantId, partAuth.editToken)))
+  if (!(await verifyParticipantToken(env, slug, partAuth.participantId, partAuth.editToken)))
     return errorResponse('Unauthorized', 401, request);
 
   // Check event exists and not locked
@@ -117,6 +117,7 @@ export async function onRequest(context) {
 
   // Validate votes
   for (const v of votes) {
+    if (!v || typeof v !== 'object') return errorResponse('Each vote must be an object', 400, request);
     if (!v.slot_start_utc || !v.slot_end_utc) return errorResponse('Each vote needs slot_start_utc and slot_end_utc', 400, request);
     if (!VALID_VOTE_TYPES.includes(v.vote_type || 'available'))
       return errorResponse(`Invalid vote_type: ${v.vote_type}`, 400, request);

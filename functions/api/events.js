@@ -40,7 +40,7 @@ export async function onRequest(context) {
   const {
     eventType, timezone: event_timezone, title: normalizedTitle, slotDuration, bgImage, anyTime, hasProposed,
     oneTimeDates: cleanDates, weekdays, startDate: start_date, endDate: end_date,
-    dailyStart: daily_start_time, dailyEnd: daily_end_time,
+    dailyStart: daily_start_time, dailyEnd: daily_end_time, contactLabel, commentLabel,
   } = checked.value;
 
   // Generate slots before writing anything, so a poll with no usable slots is never stored.
@@ -64,9 +64,10 @@ export async function onRequest(context) {
   const slots = slotCheck.value;
 
   // Custom slug
+  const customSlug = !!body.custom_slug;
   let slug;
-  if (body.custom_slug) {
-    if (!isValidCustomSlug(body.custom_slug))
+  if (customSlug) {
+    if (typeof body.custom_slug !== 'string' || !isValidCustomSlug(body.custom_slug))
       return errorResponse('Invalid custom slug format', 400, request);
     const existing = await env.DB.prepare('SELECT id FROM events WHERE slug = ?').bind(body.custom_slug).first();
     if (existing) return errorResponse('Slug already taken', 409, request);
@@ -103,40 +104,51 @@ export async function onRequest(context) {
   const oneTimeDates = JSON.stringify(eventType === 'one_time' ? cleanDates : []);
   const recurringWeekdays = JSON.stringify(eventType === 'recurring' ? weekdays : []);
 
-  // Insert event
-  await env.DB.prepare(`
-    INSERT INTO events (
-      id, slug, title, background_image_data_url, event_type, event_timezone,
-      slot_duration_minutes, allow_if_needed, anonymous_mode,
-      require_contact, contact_label, require_comment, comment_label,
-      any_time, one_time_dates, recurring_weekdays,
-      access_passcode_hash, start_date, end_date, daily_start_time, daily_end_time,
-      is_locked, organizer_token_hash, created_at, expires_at, last_accessed_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
-  `).bind(
-    eventId, slug, normalizedTitle, bgImage,
-    eventType, event_timezone,
-    slotDuration,
-    body.allow_if_needed ? 1 : 0,
-    body.anonymous_mode ? 1 : 0,
-    body.require_contact ? 1 : 0,
-    body.contact_label || '',
-    body.require_comment ? 1 : 0,
-    body.comment_label || '',
-    anyTime ? 1 : 0,
-    oneTimeDates, recurringWeekdays,
-    passcodeHash, start_date, end_date, daily_start_time, daily_end_time,
-    organizerTokenHash, createdAt, eventExpiresAt, createdAt,
-  ).run();
-
-  if (slots.length > 0) {
-    const statements = slots.map(s =>
+  // Event and slots go in one batch (one transaction), so a failure never leaves an event
+  // without slots. The slug's UNIQUE constraint settles races between concurrent creates.
+  const buildStatements = (eventSlug) => [
+    env.DB.prepare(`
+      INSERT INTO events (
+        id, slug, title, background_image_data_url, event_type, event_timezone,
+        slot_duration_minutes, allow_if_needed, anonymous_mode,
+        require_contact, contact_label, require_comment, comment_label,
+        any_time, one_time_dates, recurring_weekdays,
+        access_passcode_hash, start_date, end_date, daily_start_time, daily_end_time,
+        is_locked, organizer_token_hash, created_at, expires_at, last_accessed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    `).bind(
+      eventId, eventSlug, normalizedTitle, bgImage,
+      eventType, event_timezone,
+      slotDuration,
+      body.allow_if_needed ? 1 : 0,
+      body.anonymous_mode ? 1 : 0,
+      body.require_contact ? 1 : 0,
+      contactLabel,
+      body.require_comment ? 1 : 0,
+      commentLabel,
+      anyTime ? 1 : 0,
+      oneTimeDates, recurringWeekdays,
+      passcodeHash, start_date, end_date, daily_start_time, daily_end_time,
+      organizerTokenHash, createdAt, eventExpiresAt, createdAt,
+    ),
+    ...slots.map(s =>
       env.DB.prepare(`
         INSERT INTO event_slots (id, event_id, slot_start_utc, slot_end_utc, day_key, day_label, day_sort, time_key, time_label, time_sort)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(uuid(), eventId, s.slot_start_utc, s.slot_end_utc, s.day_key, s.day_label, s.day_sort, s.time_key, s.time_label, s.time_sort)
-    );
-    await env.DB.batch(statements);
+    ),
+  ];
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await env.DB.batch(buildStatements(slug));
+      break;
+    } catch (err) {
+      if (!isSlugTaken(err)) throw err;
+      if (customSlug) return errorResponse('Slug already taken', 409, request);
+      if (attempt >= 2) return errorResponse('Could not reserve a link, please try again', 503, request);
+      slug = newSlug();
+    }
   }
 
   // Response
@@ -164,4 +176,8 @@ export async function onRequest(context) {
     },
   }), { status: 201, headers });
 
+}
+
+function isSlugTaken(err) {
+  return /UNIQUE constraint failed: events\.slug/i.test(String(err?.message || err));
 }
