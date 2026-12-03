@@ -74,6 +74,8 @@ async function measureCase(page: Page, spec: ResolutionCase): Promise<Resolution
   const tip = page.getByText('Tip: rotate your phone to landscape for a wider scheduling grid.');
   const gridPanel = page.getByTestId('proposed-slots-grid-panel');
 
+  // The specific-times grid renders after the mode switch; give it a moment before measuring.
+  await firstSlot.waitFor({ state: 'attached', timeout: 5000 }).catch(() => undefined);
   const createVisible = await createButton.isVisible().catch(() => false);
   const tipVisible = await tip.isVisible().catch(() => false);
   const slotCount = await firstSlot.count();

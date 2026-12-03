@@ -166,7 +166,8 @@ async function participantVoteChaos(page: Page, eventUrl: string, name: string, 
   const button = voteButtons[Math.floor(random() * voteButtons.length)];
   const taps = locked ? 1 : 1 + Math.floor(random() * 3);
   for (let i = 0; i < taps; i += 1) {
-    await button.click().catch(() => undefined);
+    // Short timeout: a locked (aria-disabled) slot would otherwise make click() wait forever.
+    await button.click({ timeout: 2000 }).catch(() => undefined);
     if (random() < 0.5) {
       await page.waitForTimeout(20 + Math.floor(random() * 70));
     }
@@ -178,6 +179,9 @@ async function organizerOpenFinalize(page: Page, eventUrl: string): Promise<void
   await page.waitForFunction(() => !document.body?.innerText?.includes('Preparing your scheduling space.'), undefined, { timeout: 10000 });
   await expect(page.locator('main')).toBeVisible();
   const closeButton = page.getByRole('button', { name: 'Close voting' }).first();
+  const finalizeControl = page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).first();
+  // The organizer panel mounts after the event loads; wait for either entry point.
+  await expect(closeButton.or(finalizeControl).first()).toBeVisible({ timeout: 10000 }).catch(() => undefined);
   if (await closeButton.isVisible().catch(() => false)) {
     await closeButton.click();
     await expect(page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ }).first()).toBeVisible();
