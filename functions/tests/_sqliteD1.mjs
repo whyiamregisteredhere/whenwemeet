@@ -1,6 +1,6 @@
-// A small D1 stand-in backed by a real SQLite file (the sqlite3 CLI) and db/schema_d1.sql, so
-// tests can run the real Pages Functions handlers against the real schema and SQL. Slow per
-// query (one process each), fine for contract tests. Parameters are inlined as SQL literals.
+// A minimal D1 stand-in backed by a real SQLite file through the sqlite3 CLI, so handler tests
+// run the SQL the app actually sends (joins, constraints, transactions) instead of matching
+// query strings. Parameters are inlined as SQL literals; good enough for tests, not for prod.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,20 +19,25 @@ export function hasSqlite() {
 function literal(value) {
   if (value === null || value === undefined) return 'NULL';
   if (typeof value === 'boolean') return value ? '1' : '0';
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new Error(`Cannot bind ${value}`);
-    return String(value);
-  }
+  if (typeof value === 'number' || typeof value === 'bigint') return String(value);
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
+// Replaces each `?` outside string literals with the next bound value.
 function inline(sql, args) {
+  let out = '';
   let index = 0;
-  const out = sql.replace(/\?/g, () => {
-    if (index >= args.length) throw new Error(`Missing bind value ${index + 1} for: ${sql}`);
-    return literal(args[index++]);
-  });
-  if (index !== args.length) throw new Error(`Bound ${args.length} values, SQL uses ${index}: ${sql}`);
+  let inString = false;
+  for (const char of sql) {
+    if (char === "'") inString = !inString;
+    if (char === '?' && !inString) {
+      if (index >= args.length) throw new Error(`Missing bind value ${index + 1} for: ${sql}`);
+      out += literal(args[index++]);
+    } else {
+      out += char;
+    }
+  }
+  if (index !== args.length) throw new Error(`Expected ${index} bind values, got ${args.length}: ${sql}`);
   return out;
 }
 
@@ -48,45 +53,60 @@ class Statement {
     return this;
   }
 
-  async all() {
-    return { results: this.db.query(inline(this.sql, this.args)), success: true };
+  toSql() {
+    return inline(this.sql, this.args).trim().replace(/;$/, '');
   }
 
   async first() {
-    return this.db.query(inline(this.sql, this.args))[0] ?? null;
+    return (await this.all()).results[0] ?? null;
+  }
+
+  async all() {
+    return { results: this.db.query(`${this.toSql()};`) };
   }
 
   async run() {
-    const rows = this.db.query(`${inline(this.sql, this.args)};\nSELECT changes() AS __changes;`);
-    const changes = rows.find((row) => '__changes' in row)?.__changes ?? 0;
-    return { success: true, meta: { changes } };
+    const [row] = this.db.query(`${this.toSql()};\nSELECT changes() AS changes;`);
+    return { success: true, meta: { changes: row?.changes ?? 0 } };
   }
 }
 
 export class SqliteD1 {
   constructor() {
-    this.file = join(mkdtempSync(join(tmpdir(), 'wwm-d1-')), 'test.sqlite');
+    this.file = join(mkdtempSync(join(tmpdir(), 'wwm-d1-')), 'd1.sqlite');
     const schema = readFileSync(fileURLToPath(new URL('../../db/schema_d1.sql', import.meta.url)), 'utf8');
-    execFileSync('sqlite3', [this.file], { input: schema });
+    this.exec(schema);
   }
 
   prepare(sql) {
     return new Statement(this, sql);
   }
 
+  // D1 batches are one transaction: any failure rolls back every statement.
   async batch(statements) {
-    const results = [];
-    for (const statement of statements) results.push(await statement.run());
-    return results;
+    const body = statements.map((statement) => `${statement.toSql()};`).join('\n');
+    this.exec(`BEGIN;\n${body}\nCOMMIT;`);
+    return statements.map(() => ({ success: true }));
   }
 
+  exec(sql) {
+    this.query(sql);
+  }
+
+  /** Runs SQL and returns the rows of the last result set. */
   query(sql) {
-    const out = execFileSync('sqlite3', ['-json', '-bail', this.file], {
-      input: `PRAGMA foreign_keys = ON;\n${sql};\n`,
-      encoding: 'utf8',
-    }).trim();
-    if (!out) return [];
-    // One JSON array per statement that returned rows.
-    return JSON.parse(`[${out.replace(/\]\s*\[/g, '],[')}]`).flat();
+    let output;
+    try {
+      // -bail stops at the first error; the open transaction is then discarded with the process.
+      output = execFileSync('sqlite3', ['-bail', '-json', this.file], {
+        input: `PRAGMA foreign_keys = ON;\n${sql}`,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      throw new Error(String(err.stderr || err.message).trim());
+    }
+    const sets = output.trim().split(/\n(?=\[)/).filter(Boolean);
+    return sets.length ? JSON.parse(sets[sets.length - 1]) : [];
   }
 }

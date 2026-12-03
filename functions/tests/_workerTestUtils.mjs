@@ -107,8 +107,9 @@ export class FakeDB {
       return event ? { access_passcode_hash: event.access_passcode_hash || '' } : null;
     }
 
-    if (sql.includes('SELECT edit_token_hash FROM participants WHERE id = ?')) {
-      const participant = this.participants.find((entry) => entry.id === args[0]);
+    if (sql.includes('SELECT p.edit_token_hash FROM participants p JOIN events e ON e.id = p.event_id WHERE p.id = ? AND e.slug = ?')) {
+      const event = this._findEventBySlug(args[1]);
+      const participant = this.participants.find((entry) => entry.id === args[0] && event && entry.event_id === event.id);
       return participant ? { edit_token_hash: participant.edit_token_hash } : null;
     }
 
@@ -153,6 +154,23 @@ export class FakeDB {
             slot_end_utc: row.slot_end_utc,
             vote_type: row.vote_type,
           })),
+      };
+    }
+
+    if (sql.includes('SELECT p.timezone, a.slot_start_utc, a.slot_end_utc, a.vote_type FROM participants p LEFT JOIN availability a ON a.participant_id = p.id WHERE p.id = ?')) {
+      const participant = this.participants.find((entry) => entry.id === args[0]);
+      if (!participant) return { results: [] };
+      const rows = this.availability.filter((row) => row.participant_id === participant.id);
+      if (rows.length === 0) {
+        return { results: [{ timezone: participant.timezone, slot_start_utc: null, slot_end_utc: null, vote_type: null }] };
+      }
+      return {
+        results: rows.map((row) => ({
+          timezone: participant.timezone,
+          slot_start_utc: row.slot_start_utc,
+          slot_end_utc: row.slot_end_utc,
+          vote_type: row.vote_type,
+        })),
       };
     }
 
@@ -230,7 +248,10 @@ export class FakeDB {
     }
 
     if (sql.startsWith('INSERT INTO participants')) {
-      const [id, event_id, name, timezone, edit_token_hash, contact_value, organizer_note, notification_email, notify_on_finalize, created_at] = args;
+      const [id, event_id, name, timezone, edit_token_hash, contact_value, organizer_note, notification_email, notify_on_finalize, created_at, , maxParticipants] = args;
+      if (this.participants.filter((entry) => entry.event_id === event_id).length >= maxParticipants) {
+        return { success: true, meta: { changes: 0 } };
+      }
       this.participants.push({
         id,
         event_id,
@@ -243,13 +264,20 @@ export class FakeDB {
         notify_on_finalize,
         created_at,
       });
-      return { success: true };
+      return { success: true, meta: { changes: 1 } };
     }
 
     if (sql.startsWith('DELETE FROM availability WHERE participant_id = ?')) {
       const participantId = args[0];
       this.availability = this.availability.filter((entry) => entry.participant_id !== participantId);
       return { success: true };
+    }
+
+    if (sql.startsWith('UPDATE participants SET timezone = ? WHERE id = ?')) {
+      const [timezone, participantId] = args;
+      const participant = this.participants.find((entry) => entry.id === participantId);
+      if (participant) participant.timezone = timezone;
+      return { meta: { changes: participant ? 1 : 0 } };
     }
 
     if (sql.startsWith('INSERT INTO availability')) {
