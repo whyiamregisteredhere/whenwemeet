@@ -26,15 +26,9 @@ async function lockEvent(env, request, slug) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid request body', 400, request); }
 
-  const slotsToLock = await normalizeLockedSlots(env, event.id, body);
-  if (!slotsToLock) {
-    return errorResponse('Invalid lock payload', 400, request);
-  }
-
-  for (const s of slotsToLock) {
-    if (!s.slot_start_utc || !s.slot_end_utc)
-      return errorResponse('Each slot needs slot_start_utc and slot_end_utc', 400, request);
-  }
+  const checked = await normalizeLockedSlots(env, event.id, body);
+  if (checked.error) return errorResponse(checked.error, 400, request);
+  const slotsToLock = checked.value;
 
   const firstSlot = slotsToLock[0];
 
@@ -73,10 +67,9 @@ async function updateLockedSlots(env, request, slug) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid request body', 400, request); }
 
-  const slotsToLock = await normalizeLockedSlots(env, event.id, body);
-  if (!slotsToLock) {
-    return errorResponse('Invalid lock payload', 400, request);
-  }
+  const checked = await normalizeLockedSlots(env, event.id, body);
+  if (checked.error) return errorResponse(checked.error, 400, request);
+  const slotsToLock = checked.value;
 
   const firstSlot = slotsToLock[0];
 
@@ -101,20 +94,48 @@ async function updateLockedSlots(env, request, slug) {
   return jsonResponse({ ok: true, locked_slots: slotsToLock }, 200, request);
 }
 
+function canonicalTime(value) {
+  if (typeof value !== 'string' || !value) return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+/**
+ * Turns a lock payload into the event's own slots. Returns { value } or { error }.
+ * Accepts `slots: [{ slot_start_utc, slot_end_utc }, ...]` or
+ * `slot_start_utc_list: [start, ...]` (what the app sends). Every time must be one of the event's
+ * slots and appear once: anything else used to be stored as-is and break the .ics download.
+ */
 async function normalizeLockedSlots(env, eventId, body) {
-  if (Array.isArray(body?.slots)) {
-    return body.slots;
-  }
-  if (Array.isArray(body?.slot_start_utc_list)) {
-    const eventSlots = await env.DB.prepare(
-      'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
-    ).bind(eventId).all();
-    const slotMap = new Map((eventSlots.results || []).map((slot) => [slot.slot_start_utc, slot]));
-    const normalized = body.slot_start_utc_list.map((start) => slotMap.get(start)).filter(Boolean);
-    if (body.slot_start_utc_list.length > 0 && normalized.length !== body.slot_start_utc_list.length) {
-      return null;
+  let requested;
+  if (Array.isArray(body.slots)) {
+    requested = [];
+    for (const slot of body.slots) {
+      if (!slot || typeof slot !== 'object') return { error: 'Each slot needs slot_start_utc and slot_end_utc' };
+      requested.push({ start: slot.slot_start_utc, end: slot.slot_end_utc });
     }
-    return normalized;
+  } else if (Array.isArray(body.slot_start_utc_list)) {
+    requested = body.slot_start_utc_list.map((start) => ({ start, end: undefined }));
+  } else {
+    return { error: 'Invalid lock payload' };
   }
-  return null;
+
+  const { results: eventSlots } = await env.DB.prepare(
+    'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
+  ).bind(eventId).all();
+  const slotByStart = new Map((eventSlots || []).map((slot) => [canonicalTime(slot.slot_start_utc), slot]));
+
+  const seen = new Set();
+  const normalized = [];
+  for (const { start, end } of requested) {
+    const key = canonicalTime(start);
+    const slot = key && slotByStart.get(key);
+    if (!slot) return { error: 'Locked time is not one of this event\'s slots' };
+    if (end !== undefined && canonicalTime(end) !== canonicalTime(slot.slot_end_utc))
+      return { error: 'Locked time is not one of this event\'s slots' };
+    if (seen.has(key)) return { error: 'Each time can be locked only once' };
+    seen.add(key);
+    normalized.push({ slot_start_utc: slot.slot_start_utc, slot_end_utc: slot.slot_end_utc });
+  }
+  return { value: normalized };
 }
