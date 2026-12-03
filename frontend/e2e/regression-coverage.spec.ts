@@ -152,7 +152,7 @@ test.describe('Regression coverage', () => {
             throw new Error(`Failed to load event ${eventResponse.status}`);
           }
           const eventData = await eventResponse.json();
-          const slotStartUTC = eventData.event_slots?.[0]?.slot_start_utc;
+          const slotStartUTC = eventData.slots?.[0]?.slot_start_utc;
           if (!slotStartUTC) {
             throw new Error('No slot available to vote');
           }
@@ -173,10 +173,14 @@ test.describe('Regression coverage', () => {
             }
             const participantPayload = await participantResponse.json();
             const availabilityResponse = await fetch(
-              `/api/events/${eventSlug}/participants/${participantPayload.participant.id}/availability`,
+              `/api/events/${eventSlug}/participants/${participantPayload.id}/availability`,
               {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Participant-Id': participantPayload.id,
+                  'X-Edit-Token': participantPayload.edit_token
+                },
                 body: JSON.stringify({
                   timezone,
                   edit_token: participantPayload.edit_token,

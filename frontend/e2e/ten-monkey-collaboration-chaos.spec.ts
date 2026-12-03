@@ -129,7 +129,6 @@ async function createEventFromUi(page: Page, title: string): Promise<CreatedEven
   const payload = (await createResponse.json()) as {
     slug: string;
     organizer_token: string;
-    share_url: string;
   };
   await page.evaluate(({ slug, token }) => {
     try {
@@ -143,7 +142,7 @@ async function createEventFromUi(page: Page, title: string): Promise<CreatedEven
     slug: payload.slug,
     organizerToken: payload.organizer_token,
     eventUrl: await page.evaluate((slug) => `${window.location.origin}/e/${slug}`, payload.slug),
-    shareUrl: payload.share_url,
+    shareUrl: await page.evaluate((slug) => `${window.location.origin}/s/${slug}`, payload.slug),
   };
 }
 
@@ -301,8 +300,8 @@ async function organizerFinalize(
     if (!viewResponse.ok) {
       throw new Error(`Failed to load organizer view: ${viewResponse.status}`);
     }
-    const view = (await viewResponse.json()) as { event_slots: Array<{ slot_start_utc: string }> };
-    const slotStarts = view.event_slots.map((slot) => slot.slot_start_utc);
+    const view = (await viewResponse.json()) as { slots: Array<{ slot_start_utc: string }> };
+    const slotStarts = view.slots.map((slot) => slot.slot_start_utc);
     if (slotStarts.length === 0) {
       throw new Error('No slots available to finalize');
     }
@@ -322,7 +321,7 @@ async function organizerFinalize(
     }
     const lockResponse = await fetch(`/api/events/${eventSlug}/lock`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Organizer-Token': token },
       body: JSON.stringify({ organizer_token: token, slot_start_utc_list: selected }),
     });
     if (!lockResponse.ok) {

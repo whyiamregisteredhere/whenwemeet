@@ -3,14 +3,20 @@ import { retentionDeadline } from '../../_retention.js';
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
   generateToken, getOrganizerToken, verifyOrganizerToken,
-  setOrganizerCookie, parseJSON, now, corsHeaders,
+  setOrganizerCookie, now, corsHeaders, checkRateLimits,
 } from '../../_helpers.js';
-import { newSlug, generateSlots, generateAnyTimeSlots } from '../../_utils.js';
+import { newSlug } from '../../_utils.js';
+import { CREATE_RATE_LIMIT_WINDOWS } from '../../events.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
   if (request.method === 'OPTIONS') return handleOptions(request);
   if (request.method !== 'POST') return errorResponse('Method not allowed', 405, request);
+
+  // A copy is a new event: it counts against the same per-IP create limits.
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (!(await checkRateLimits(env, `create:${ip}`, CREATE_RATE_LIMIT_WINDOWS)))
+    return errorResponse('Rate limit exceeded', 429, request);
 
   const slug = params.slug;
   const orgToken = getOrganizerToken(request, slug);
@@ -25,6 +31,7 @@ export async function onRequest(context) {
   const organizerToken = generateToken();
   const organizerTokenHash = await sha256(organizerToken);
   const createdAt = now();
+  const title = event.title + ' (copy)';
 
   await env.DB.prepare(`
     INSERT INTO events (
@@ -36,7 +43,7 @@ export async function onRequest(context) {
       is_locked, organizer_token_hash, created_at, expires_at, last_accessed_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
   `).bind(
-    newEventId, newEventSlug, event.title + ' (copy)', event.background_image_data_url,
+    newEventId, newEventSlug, title, event.background_image_data_url,
     event.event_type, event.event_timezone, event.slot_duration_minutes,
     event.allow_if_needed, event.anonymous_mode,
     event.require_contact, event.contact_label, event.require_comment, event.comment_label,
@@ -75,5 +82,15 @@ export async function onRequest(context) {
     slug: newEventSlug,
     organizer_token: organizerToken,
     url: `${env.APP_ORIGIN || 'https://whenwemeet.io'}/e/${newEventSlug}`,
+    source_slug: slug,
+    // Same shape as POST /api/events (DuplicateEventResponse in frontend/src/types/api.ts).
+    event: {
+      id: newEventId,
+      slug: newEventSlug,
+      title,
+      event_type: event.event_type,
+      event_timezone: event.event_timezone,
+      created_at: createdAt,
+    },
   }), { status: 201, headers });
 }

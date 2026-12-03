@@ -197,11 +197,13 @@ export type SlugAvailabilityResponse = {
   available: boolean;
 };
 
+// POST /api/events (functions/api/events.js); duplicate returns the same plus source_slug.
 export type CreateEventResponse = {
+  id: string;
   slug: string;
   organizer_token: string;
-  share_url: string;
-  event: EventRecord;
+  url: string;
+  event: Pick<EventRecord, 'id' | 'slug' | 'title' | 'event_type' | 'event_timezone' | 'created_at'>;
 };
 
 export type CreateParticipantPayload = {
@@ -298,7 +300,7 @@ export type FeedbackSubmissionRequest = {
 };
 
 export type FeedbackSubmissionResponse = {
-  status: 'recorded';
+  ok: true;
 };
 
 

@@ -75,11 +75,11 @@ async function joinParticipantViaApi(page: Page, eventUrl: string, name: string,
     if (!response.ok) {
       throw new Error(`Failed to create participant: ${response.status}`);
     }
-    const payload = await response.json() as { participant: { id: string }; edit_token: string };
+    const payload = await response.json() as { id: string; edit_token: string };
     window.localStorage.setItem(
       `commontime:participant:${eventSlug}`,
       JSON.stringify({
-        participantId: payload.participant.id,
+        participantId: payload.id,
         editToken: payload.edit_token
       })
     );
