@@ -29,7 +29,7 @@
 - `./tools/smoke_group_realism.sh`
   - run the larger-group realism suite for 3, 10, 20, and 50 participants across organizer, desktop, mobile, and tablet surfaces
 - `./tools/smoke_rate_limits.sh`
-  - run direct worker integration tests for rate-limit thresholds, dedupe behavior, and legit-vs-spam abuse patterns
+  - run direct worker integration tests for rate-limit thresholds, availability write integrity, and legit-vs-spam abuse patterns
 - `./tools/smoke_performance.sh`
   - run the small local perceived-speed smoke for create shell, event shell, create success, and vote feedback budgets
 - `./tools/smoke_third_party_abuse.sh`
