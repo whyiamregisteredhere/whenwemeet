@@ -46,7 +46,7 @@ async function getEvent(env, request, slug) {
   const partAuth = getParticipantAuth(request, slug);
   let currentParticipantId = null;
   if (partAuth) {
-    const valid = await verifyParticipantToken(env, partAuth.participantId, partAuth.editToken);
+    const valid = await verifyParticipantToken(env, slug, partAuth.participantId, partAuth.editToken);
     if (valid) currentParticipantId = partAuth.participantId;
   }
 
