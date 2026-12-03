@@ -175,18 +175,6 @@ export async function checkRateLimits(env, key, windows) {
   return true;
 }
 
-export async function markShortLivedDedup(env, key, ttlSeconds = 5) {
-  if (!env.RATE_LIMIT_KV) return false;
-  const namespacedKey = `dedupe:${key}`;
-  try {
-    if (await env.RATE_LIMIT_KV.get(namespacedKey)) return true;
-    await env.RATE_LIMIT_KV.put(namespacedKey, '1', { expirationTtl: Math.max(60, ttlSeconds) });
-  } catch (err) {
-    console.warn('dedupe KV unavailable; treating request as new', err?.message || err);
-  }
-  return false;
-}
-
 // ============================================================
 // Turnstile verification
 // ============================================================

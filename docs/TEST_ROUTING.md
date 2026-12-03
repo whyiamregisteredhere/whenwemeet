@@ -130,7 +130,7 @@ It covers:
 - create threshold crossing
 - join threshold crossing
 - availability threshold crossing
-- dedupe behavior
+- availability writes: undo, retries after 429 or failed writes, timezone persistence (`functions/tests/availability-replace.test.mjs`)
 - legit-vs-spam abuse patterns that should block the abuser without breaking unrelated traffic
 
 ## Cloudflare free-tier budgeting

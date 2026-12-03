@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -788,6 +788,62 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
   });
 
+  it('does not vote when a finger scrolls over the compact slot list', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1, anonymousMode: true }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const slot = document.querySelector<HTMLButtonElement>(`button[data-slot-start-utc="${SLOT_START}"]`)!;
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+
+    // A scroll: the touch starts and ends on the slot, but the browser sends no click.
+    fireEvent.touchStart(slot, { touches: [{ clientX: 10, clientY: 100 }] });
+    fireEvent.touchMove(slot, { touches: [{ clientX: 10, clientY: 40 }] });
+    fireEvent.touchEnd(slot, { changedTouches: [{ clientX: 10, clientY: 40 }] });
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+
+    // A tap does produce a click, and votes once.
+    fireEvent.click(slot);
+    expect(slot).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('lets a finger scroll the wide grid without voting, and votes on a tap', async () => {
+    stubMatchMedia(false);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1, anonymousMode: true }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const slot = document.querySelector<HTMLButtonElement>(`[role="grid"] button[data-slot-start-utc="${SLOT_START}"]`)!;
+    // jsdom has no PointerEvent, so set pointerType on a MouseEvent.
+    const pointer = (type: 'pointerdown' | 'pointerup', pointerType: string) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      fireEvent(slot, event);
+    };
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+    expect(slot.className).not.toMatch(/\btouch-none\b/);
+
+    // Touch down + scroll away: no click follows, so no vote.
+    pointer('pointerdown', 'touch');
+    pointer('pointerup', 'touch');
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+
+    // A tap: pointerdown then click.
+    pointer('pointerdown', 'touch');
+    pointer('pointerup', 'touch');
+    fireEvent.click(slot);
+    expect(slot).toHaveAttribute('aria-pressed', 'true');
+
+    // Mouse still paints on press.
+    pointer('pointerdown', 'mouse');
+    pointer('pointerup', 'mouse');
+    fireEvent.click(slot);
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('prioritizes the grid above identity controls on mobile simple mode when voting can start immediately', async () => {
     const user = userEvent.setup();
     stubMatchMedia(true);
@@ -1455,6 +1511,102 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
     await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
   });
+
+  it('saves taps made while an earlier save is still in flight', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', { participantId: 'p1', editToken: 'edit-1' });
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({ participantCount: 2, participantID: 'p1', eventSlots: makeThreeEventSlots() })
+    );
+    const heatmapFor = (starts: string[]) => makeThreeEventSlots().map((slot) => {
+      const voted = starts.includes(slot.slot_start_utc) ? 1 : 0;
+      return {
+        slot_start_utc: slot.slot_start_utc,
+        slot_end_utc: slot.slot_end_utc,
+        count: voted,
+        available_count: voted,
+        if_needed_count: 0,
+        cannot_make_count: 0
+      };
+    });
+    let resolveFirstSave: (value: { updated_slots: number; heatmap: ReturnType<typeof heatmapFor> }) => void = () => {};
+    mockedReplaceAvailability
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirstSave = resolve; }))
+      .mockResolvedValue({ updated_slots: 2, heatmap: heatmapFor([SLOT_START, SLOT_START_2]) });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const slotButtons = () => screen
+      .getAllByRole('button')
+      .filter((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+
+    await user.click(slotButtons()[0]!);
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 2500 });
+
+    // Second tap lands while the first save is still on the wire.
+    await user.click(slotButtons()[1]!);
+    resolveFirstSave({ updated_slots: 1, heatmap: heatmapFor([SLOT_START]) });
+
+    // The first save's answer must not mark the newer tap as saved...
+    await new Promise((resolve) => window.setTimeout(resolve, 50));
+    expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
+
+    // ...and the newer tap is saved on its own.
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    expect(mockedReplaceAvailability).toHaveBeenLastCalledWith(
+      'abc',
+      'p1',
+      expect.objectContaining({ slot_start_utc: [SLOT_START, SLOT_START_2] }),
+      undefined
+    );
+    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+  }, 15000);
+
+  it('shows a failed save next to the grid and retries it on Retry and on reconnect', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', { participantId: 'p1', editToken: 'edit-1' });
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({ participantCount: 2, participantID: 'p1', eventSlots: makeThreeEventSlots() })
+    );
+    const okResponse = {
+      updated_slots: 1,
+      heatmap: makeThreeEventSlots().map((slot) => ({
+        slot_start_utc: slot.slot_start_utc,
+        slot_end_utc: slot.slot_end_utc,
+        count: 0,
+        available_count: 0,
+        if_needed_count: 0,
+        cannot_make_count: 0
+      }))
+    };
+    mockedReplaceAvailability
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockResolvedValue(okResponse);
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const slotButtons = screen
+      .getAllByRole('button')
+      .filter((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+
+    await user.click(slotButtons[0]!);
+    const status = await screen.findByTestId('vote-save-status', {}, { timeout: 2500 });
+    await waitFor(() => expect(status).toHaveTextContent('Not saved.'), { timeout: 2500 });
+
+    // Retry button: fails again, stays visible.
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveTextContent('Not saved.'));
+
+    // Coming back online retries without another tap.
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveTextContent('Your vote saved'));
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  }, 15000);
 
   it('updates heatmap counts locally before the debounced save completes', async () => {
     const user = userEvent.setup();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { checkRateLimit, markShortLivedDedup } from '../api/_helpers.js';
+import { checkRateLimit } from '../api/_helpers.js';
 import { onRequest as createEventHandler } from '../api/events.js';
 import { onRequest as createParticipantHandler } from '../api/events/[slug]/participants.js';
 import { onRequest as replaceAvailabilityHandler } from '../api/events/[slug]/participants/[participant_id]/availability.js';
@@ -34,12 +34,6 @@ test('rate helper clamps TTLs to Cloudflare KV minimums', async () => {
 
   assert.equal(env.RATE_LIMIT_KV.putCalls.length, 1);
   assert.equal(env.RATE_LIMIT_KV.putCalls[0].options.expirationTtl, 60);
-
-  const wasDedupedFirst = await markShortLivedDedup(env, 'availability:test', 5);
-  const wasDedupedSecond = await markShortLivedDedup(env, 'availability:test', 5);
-  assert.equal(wasDedupedFirst, false);
-  assert.equal(wasDedupedSecond, true);
-  assert.equal(env.RATE_LIMIT_KV.putCalls.at(-1).options.expirationTtl, 60);
 });
 
 test('create handler returns 429 on the third request in the 30 second window', async () => {

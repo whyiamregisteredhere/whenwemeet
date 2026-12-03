@@ -89,6 +89,9 @@ export function useEventData(deps: EventDataDeps) {
       setLoading(true);
       setError(null);
     }
+    // A save that finishes while this request is in flight replaces lastSynced; the
+    // response may predate that save, so it must not overwrite the selection.
+    const syncedAtStart = lastSynced.current;
     try {
       let data: EventView;
       if (hasOrganizerAccess) {
@@ -134,7 +137,7 @@ export function useEventData(deps: EventDataDeps) {
         );
       }
 
-      if (currentCreds && syncMine && !d.current.dirty) {
+      if (currentCreds && syncMine && !d.current.dirty && !d.current.saving && lastSynced.current === syncedAtStart) {
         const mine = new Set(myAvailability);
         const ifNeededMine = new Set(myIfNeededAvailability);
         const cannotMine = new Set(myCannotMakeAvailability);
