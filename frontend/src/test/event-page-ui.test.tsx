@@ -240,7 +240,7 @@ function makeEventView(params?: {
 
 function renderEventPage(path = '/e/abc') {
   return render(
-    <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={[path]}>
       <ThemeProvider>
         <I18nProvider>
           <Routes>

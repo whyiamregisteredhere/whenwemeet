@@ -8,7 +8,7 @@ import { PrivacyPage } from '../pages/PrivacyPage';
 
 function renderPrivacyPage() {
   return render(
-    <MemoryRouter initialEntries={['/privacy']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter initialEntries={['/privacy']}>
       <ThemeProvider>
         <I18nProvider>
           <PrivacyPage />
