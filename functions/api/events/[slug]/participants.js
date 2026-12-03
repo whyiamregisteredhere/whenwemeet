@@ -47,7 +47,9 @@ export async function onRequest(context) {
   }
 
   // Validate
-  const name = (body.name || '').trim();
+  // Anonymous events hide the name field from participants, so they join without one.
+  const providedName = (typeof body.name === 'string' ? body.name : '').trim();
+  const name = providedName || (event.anonymous_mode ? 'Anonymous' : '');
   if (!name || name.length > 100) return errorResponse('Name is required (max 100 chars)', 400, request);
 
   const timezone = body.timezone || event.event_timezone;
