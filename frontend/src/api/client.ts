@@ -42,10 +42,23 @@ export class ApiError extends Error {
   }
 }
 
-// The Cloudflare API reads organizer credentials from this header (or an HttpOnly cookie that
-// some browsers drop); the body field is kept for the self-hosted Go backend.
+// The API reads organizer credentials from this header (or an HttpOnly cookie that some
+// browsers drop), never from the body.
 function organizerHeaders(organizerToken?: string): Record<string, string> {
   return organizerToken ? { 'X-Organizer-Token': organizerToken } : {};
+}
+
+function participantHeaders(participantId: string, editToken?: string): Record<string, string> {
+  return editToken ? { 'X-Participant-Id': participantId, 'X-Edit-Token': editToken } : {};
+}
+
+// The API reads the Turnstile token from the X-Turnstile-Token header (functions/api/_helpers.js
+// verifyTurnstile), before it parses the body. Moves it out of the payload into that header.
+function withTurnstileHeader<T extends { turnstile_token?: string }>(
+  payload: T
+): { headers: Record<string, string>; body: Omit<T, 'turnstile_token'> } {
+  const { turnstile_token: token, ...body } = payload;
+  return { headers: token ? { 'X-Turnstile-Token': token } : {}, body };
 }
 
 export function fallbackErrorMessage(status: number): string {
@@ -101,16 +114,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function createEvent(payload: CreateEventPayload): Promise<CreateEventResponse> {
+  const { headers, body } = withTurnstileHeader(payload);
   return request('/api/events', {
     method: 'POST',
-    body: JSON.stringify(payload)
+    headers,
+    body: JSON.stringify(body)
   });
 }
 
 export function submitFeedback(payload: FeedbackSubmissionRequest): Promise<FeedbackSubmissionResponse> {
+  const { headers, body } = withTurnstileHeader(payload);
   return request('/api/feedback', {
     method: 'POST',
-    body: JSON.stringify(payload)
+    headers,
+    body: JSON.stringify(body)
   });
 }
 
@@ -236,10 +253,11 @@ export function createParticipant(
   payload: CreateParticipantPayload,
   options?: { organizerToken?: string }
 ): Promise<CreateParticipantResponse> {
+  const { headers, body } = withTurnstileHeader(payload);
   return request<Record<string, unknown>>(`/api/events/${slug}/participants`, {
     method: 'POST',
-    headers: options?.organizerToken ? { 'X-Organizer-Token': options.organizerToken } : undefined,
-    body: JSON.stringify(payload)
+    headers: { ...headers, ...organizerHeaders(options?.organizerToken) },
+    body: JSON.stringify(body)
   }).then((response) => {
     const nestedParticipant = response.participant;
     const editToken = typeof response.edit_token === 'string' ? response.edit_token : '';
@@ -273,9 +291,11 @@ export function updateParticipant(
   participantId: string,
   payload: UpdateParticipantPayload
 ): Promise<UpdateParticipantResponse> {
+  const { edit_token: editToken, ...body } = payload;
   return request(`/api/events/${slug}/participants/${participantId}`, {
     method: 'PATCH',
-    body: JSON.stringify(payload)
+    headers: participantHeaders(participantId, editToken),
+    body: JSON.stringify(body)
   });
 }
 
@@ -355,9 +375,11 @@ export function updateLockedEvent(
 }
 
 export function duplicateEvent(slug: string, payload: DuplicateEventRequest = {}): Promise<DuplicateEventResponse> {
+  const { organizer_token: organizerToken, ...body } = payload;
   return request(`/api/events/${slug}/duplicate`, {
     method: 'POST',
-    body: JSON.stringify(payload)
+    headers: organizerHeaders(organizerToken),
+    body: JSON.stringify(body)
   });
 }
 
@@ -366,13 +388,11 @@ export function updateEvent(
   payload: UpdateEventRequest,
   organizerToken?: string
 ): Promise<UpdateEventResponse> {
+  const { organizer_token: payloadToken, ...body } = payload;
   return request(`/api/events/${slug}`, {
     method: 'PATCH',
-    headers: organizerHeaders(organizerToken),
-    body: JSON.stringify({
-      ...payload,
-      ...(organizerToken ? { organizer_token: organizerToken } : {})
-    })
+    headers: organizerHeaders(organizerToken || payloadToken),
+    body: JSON.stringify(body)
   });
 }
 
@@ -384,7 +404,9 @@ export function deleteEvent(slug: string, organizerToken?: string): Promise<void
   });
 }
 
-export function restoreOrganizerAccess(slug: string, token: string): Promise<{ status: string; slug: string }> {
+// The token from the organizer link goes in the body: the device opening the link usually has
+// no organizer cookie yet. A valid token sets that cookie.
+export function restoreOrganizerAccess(slug: string, token: string): Promise<{ status: 'restored'; slug: string }> {
   return request(`/api/events/${encodeURIComponent(slug)}/restore-organizer`, {
     method: 'POST',
     body: JSON.stringify({ token })

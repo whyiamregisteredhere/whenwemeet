@@ -103,21 +103,21 @@ async function joinParticipant(
     if (!joinResponse.ok) {
       throw new Error(`Join failed: ${joinResponse.status}`);
     }
-    const joinPayload = await joinResponse.json() as { participant: { id: string }; edit_token: string };
+    const joinPayload = await joinResponse.json() as { id: string; edit_token: string };
 
     const eventResponse = await fetch(`/api/events/${eventSlug}`);
     if (!eventResponse.ok) {
       throw new Error(`Event fetch failed: ${eventResponse.status}`);
     }
-    const eventPayload = await eventResponse.json() as { event_slots: Array<{ slot_start_utc: string }> };
-    const firstSlot = eventPayload.event_slots[0]?.slot_start_utc;
+    const eventPayload = await eventResponse.json() as { slots: Array<{ slot_start_utc: string }> };
+    const firstSlot = eventPayload.slots[0]?.slot_start_utc;
     if (!firstSlot) {
       throw new Error('No slot available for participant vote');
     }
 
-    const voteResponse = await fetch(`/api/events/${eventSlug}/participants/${joinPayload.participant.id}/availability`, {
+    const voteResponse = await fetch(`/api/events/${eventSlug}/participants/${joinPayload.id}/availability`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Participant-Id': joinPayload.id, 'X-Edit-Token': joinPayload.edit_token },
       body: JSON.stringify({
         edit_token: joinPayload.edit_token,
         timezone: 'UTC',
@@ -131,13 +131,13 @@ async function joinParticipant(
     window.localStorage.setItem(
       `commontime:participant:${eventSlug}`,
       JSON.stringify({
-        participantId: joinPayload.participant.id,
+        participantId: joinPayload.id,
         editToken: joinPayload.edit_token
       })
     );
 
     return {
-      participantId: joinPayload.participant.id,
+      participantId: joinPayload.id,
       editToken: joinPayload.edit_token
     };
   }, {
@@ -214,18 +214,18 @@ test.describe('Third-party abuse resilience', () => {
             'X-Organizer-Token': organizerToken
           }
         });
-        return eventResponse.json() as Promise<{ event_slots: Array<{ slot_start_utc: string }> }>;
+        return eventResponse.json() as Promise<{ slots: Array<{ slot_start_utc: string }> }>;
       }, {
         slug: created.slug,
         organizerToken: created.organizerToken
       });
-      const firstSlot = eventView.event_slots[0]?.slot_start_utc;
+      const firstSlot = eventView.slots[0]?.slot_start_utc;
       expect(firstSlot).toBeTruthy();
 
       const unauthorizedLock = await outsider.page.evaluate(async ({ slug, slotStart }) => {
         const response = await fetch(`/api/events/${slug}/lock`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Organizer-Token': 'fake-token' },
           body: JSON.stringify({
             organizer_token: 'fake-token',
             slot_start_utc_list: [slotStart]
@@ -241,7 +241,7 @@ test.describe('Third-party abuse resilience', () => {
       const unauthorizedVoteOverwrite = await outsider.page.evaluate(async ({ slug, participantId, slotStart }) => {
         const response = await fetch(`/api/events/${slug}/participants/${participantId}/availability`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Participant-Id': participantId, 'X-Edit-Token': 'fake-edit-token' },
           body: JSON.stringify({
             edit_token: 'fake-edit-token',
             timezone: 'UTC',
@@ -259,7 +259,7 @@ test.describe('Third-party abuse resilience', () => {
       const validParticipantStillWorks = await participantA.page.evaluate(async ({ slug, participantId, editToken, slotStart }) => {
         const response = await fetch(`/api/events/${slug}/participants/${participantId}/availability`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Participant-Id': participantId, 'X-Edit-Token': editToken },
           body: JSON.stringify({
             edit_token: editToken,
             timezone: 'UTC',

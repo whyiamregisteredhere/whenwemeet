@@ -242,10 +242,10 @@ async function verifyCreatedEvent(page: Page, slug: string, expectedTitle: strin
     }
     return response.json();
   }, slug);
-  expect(eventPayload.event.title).toBe(expectedTitle);
-  expect(eventPayload.event.event_type).toBe('one_time');
-  expect(Array.isArray(eventPayload.event_slots)).toBe(true);
-  expect(eventPayload.event_slots.length).toBe(3);
+  expect(eventPayload.title).toBe(expectedTitle);
+  expect(eventPayload.event_type).toBe('one_time');
+  expect(Array.isArray(eventPayload.slots)).toBe(true);
+  expect(eventPayload.slots.length).toBe(3);
 }
 
 test.describe('Create consistency monkey', () => {

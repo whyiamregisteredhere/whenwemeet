@@ -15,7 +15,9 @@ import {
   getEventSlugAvailability,
   getTemplates,
   restoreOrganizerAccess,
+  submitFeedback,
   updateEvent,
+  updateParticipant,
 } from '../api/client';
 
 describe('api client getEvent auth transport', () => {
@@ -517,30 +519,58 @@ describe('api client templates contract', () => {
   });
 });
 
+// Request and response shapes of functions/api (checked against the real handlers in
+// functions/tests/api-contract.test.mjs).
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function sentInit(fetchMock: { mock: { calls: unknown[][] } }): RequestInit {
+  return (fetchMock.mock.calls[0]?.[1] || {}) as RequestInit;
+}
+
+function sentHeaders(fetchMock: { mock: { calls: unknown[][] } }): Record<string, string> {
+  return (sentInit(fetchMock).headers || {}) as Record<string, string>;
+}
+
+function sentBody(fetchMock: { mock: { calls: unknown[][] } }): Record<string, unknown> {
+  return JSON.parse(String(sentInit(fetchMock).body || '{}')) as Record<string, unknown>;
+}
+
+const CREATED_EVENT = {
+  id: 'e2',
+  slug: 'copy-1',
+  title: 'Planning (copy)',
+  event_type: 'one_time',
+  event_timezone: 'UTC',
+  created_at: '2026-12-02T10:00:00.000Z'
+};
+
 describe('api client duplicate event contract', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('posts duplicate payload to duplicate endpoint', async () => {
+  it('sends the organizer token as X-Organizer-Token and returns the created event', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          slug: 'copy-1',
-          organizer_token: 'org-copy',
-          share_url: '/s/copy-1',
-          source_slug: 'abc',
-          event: {}
-        }),
-        { status: 201, headers: { 'Content-Type': 'application/json' } }
-      )
+      jsonResponse({
+        id: 'e2',
+        slug: 'copy-1',
+        organizer_token: 'org-copy',
+        url: 'https://whenwemeet.io/e/copy-1',
+        source_slug: 'abc',
+        event: CREATED_EVENT
+      }, 201)
     );
 
     const response = await duplicateEvent('abc', { organizer_token: 'org-token' });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/duplicate');
+    expect(sentInit(fetchMock).method).toBe('POST');
+    expect(sentHeaders(fetchMock)['X-Organizer-Token']).toBe('org-token');
+    expect(sentBody(fetchMock)).not.toHaveProperty('organizer_token');
     expect(response.slug).toBe('copy-1');
+    expect(response.event.title).toBe('Planning (copy)');
   });
 });
 
@@ -549,29 +579,38 @@ describe('api client update event contract', () => {
     vi.restoreAllMocks();
   });
 
-  it('patches title payload to event endpoint', async () => {
+  it('patches the title with X-Organizer-Token and reads { event }', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          event: {
-            id: 'e1',
-            slug: 'abc',
-            title: 'Renamed event'
-          }
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
+      jsonResponse({ event: { id: 'e1', slug: 'abc', title: 'Renamed event', is_locked: false } })
     );
 
-    const response = await updateEvent('abc', {
-      organizer_token: 'org-token',
-      title: 'Renamed event'
-    });
+    const response = await updateEvent('abc', { title: 'Renamed event' }, 'org-token');
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc');
-    expect((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.method).toBe('PATCH');
+    expect(sentInit(fetchMock).method).toBe('PATCH');
+    expect(sentHeaders(fetchMock)['X-Organizer-Token']).toBe('org-token');
+    expect(sentBody(fetchMock)).toEqual({ title: 'Renamed event' });
     expect(response.event.title).toBe('Renamed event');
+  });
+});
+
+describe('api client update participant contract', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends the edit token as X-Participant-Id / X-Edit-Token headers and reads { participant }', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ participant: { id: 'p1', event_id: 'e1', name: 'Alicia', timezone: 'UTC', created_at: '' } })
+    );
+
+    const response = await updateParticipant('abc', 'p1', { name: 'Alicia', edit_token: 'edit-1' });
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/participants/p1');
+    expect(sentInit(fetchMock).method).toBe('PATCH');
+    expect(sentHeaders(fetchMock)).toMatchObject({ 'X-Participant-Id': 'p1', 'X-Edit-Token': 'edit-1' });
+    expect(sentBody(fetchMock)).toEqual({ name: 'Alicia' });
+    expect(response.participant.name).toBe('Alicia');
   });
 });
 
@@ -580,18 +619,52 @@ describe('api client organizer restore contract', () => {
     vi.restoreAllMocks();
   });
 
-  it('posts organizer restore token in the request body instead of the query string', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'restored', slug: 'abc' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  it('posts the organizer link token in the body (the new device has no cookie)', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ status: 'restored', slug: 'abc' }));
 
-    await restoreOrganizerAccess('abc', 'org-token');
+    const response = await restoreOrganizerAccess('abc', 'org-token');
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/restore-organizer');
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
-    expect(init?.method).toBe('POST');
-    expect(init?.body).toBe(JSON.stringify({ token: 'org-token' }));
+    expect(sentInit(fetchMock).method).toBe('POST');
+    expect(sentInit(fetchMock).body).toBe(JSON.stringify({ token: 'org-token' }));
+    expect(response).toEqual({ status: 'restored', slug: 'abc' });
+  });
+});
+
+describe('api client Turnstile transport', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends turnstile_token as X-Turnstile-Token on create, join and feedback', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/events') return jsonResponse({ id: 'e1', slug: 'abc', organizer_token: 'o', url: '', event: CREATED_EVENT }, 201);
+      if (url.endsWith('/participants')) return jsonResponse({ id: 'p1', name: 'Ann', timezone: 'UTC', edit_token: 't' }, 201);
+      return jsonResponse({ ok: true }, 201);
+    });
+
+    await createEvent({ title: 'T', event_type: 'one_time', event_timezone: 'UTC', proposed_slots: [], turnstile_token: 'ts-create' });
+    await createParticipant('abc', { name: 'Ann', timezone: 'UTC', turnstile_token: 'ts-join' });
+    await submitFeedback({
+      message: 'hi',
+      turnstile_token: 'ts-feedback',
+      source_surface: 'event_page',
+      source_moment: 'manual_footer',
+      is_organizer_view: false,
+      locale: 'en',
+      theme: 'light',
+      viewport_class: 'mobile'
+    });
+
+    const calls = fetchMock.mock.calls.map(([, init]) => ({
+      headers: (init?.headers || {}) as Record<string, string>,
+      body: JSON.parse(String(init?.body || '{}')) as Record<string, unknown>
+    }));
+    expect(calls.map((call) => call.headers['X-Turnstile-Token'])).toEqual(['ts-create', 'ts-join', 'ts-feedback']);
+    for (const call of calls) {
+      expect(call.body).not.toHaveProperty('turnstile_token');
+    }
   });
 });
 

@@ -372,9 +372,10 @@ describe('EventPage multi-user + multitasking behavior', () => {
       }
     });
     mockedDuplicateEvent.mockResolvedValue({
+      id: 'copy-id',
       slug: 'copy-1',
       organizer_token: 'copy-org-token',
-      share_url: 'http://localhost/s/copy-1',
+      url: 'http://localhost/e/copy-1',
       source_slug: 'abc',
       event: {
         ...makeEventView().event,
