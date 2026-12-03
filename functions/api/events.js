@@ -10,7 +10,8 @@ import { newSlug, generateSlots, generateAnyTimeSlots, proposedSlotsToDbSlots, i
 
 const MAX_PARTICIPANTS = 100;
 const MAX_BG_IMAGE_BYTES = 450 * 1024;
-const CREATE_RATE_LIMIT_WINDOWS = [
+// Shared with POST /api/events/:slug/duplicate: a copy is a new event.
+export const CREATE_RATE_LIMIT_WINDOWS = [
   { maxRequests: 2, windowMs: 30_000 },
   { maxRequests: 6, windowMs: 10 * 60_000 },
   { maxRequests: 12, windowMs: 60 * 60_000 },

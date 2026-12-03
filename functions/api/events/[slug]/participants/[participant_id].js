@@ -56,5 +56,11 @@ export async function onRequest(context) {
     `UPDATE participants SET ${updates.join(', ')} WHERE id = ?`
   ).bind(...values).run();
 
-  return jsonResponse({ ok: true }, 200, request);
+  // The client merges this into its participant list (UpdateParticipantResponse).
+  const participant = await env.DB.prepare(
+    'SELECT id, event_id, name, timezone, organizer_note, created_at FROM participants WHERE id = ?'
+  ).bind(participant_id).first();
+  if (!participant) return errorResponse('Participant not found', 404, request);
+  if (!isOrganizer) delete participant.organizer_note;
+  return jsonResponse({ participant }, 200, request);
 }
