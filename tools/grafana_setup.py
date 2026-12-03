@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Create or update the whenwemeet Grafana data source, folder and product dashboard.
+
+Usage: python3 tools/grafana_setup.py [env-file]   (default: deploy/.env.prod)
+
+Reads GRAFANA_URL, GRAFANA_SA_TOKEN (service account; Admin role needed to manage
+data sources) and STATS_TOKEN (same value as the Pages secret used by /api/stats).
+Safe to re-run: everything is upserted by fixed uid.
+"""
+import json, sys, urllib.request
+
+if len(sys.argv) > 1 and sys.argv[1] in ('-h', '--help'):
+    print(__doc__); sys.exit(0)
+ENV_FILE = sys.argv[1] if len(sys.argv) > 1 else 'deploy/.env.prod'
+env = dict(l.rstrip('\n').split('=', 1) for l in open(ENV_FILE) if '=' in l and not l.startswith('#'))
+G = env['GRAFANA_URL'].rstrip('/'); T = env['GRAFANA_SA_TOKEN']
+
+def call(method, path, body=None):
+    r = urllib.request.Request(G + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+        headers={'Authorization': 'Bearer ' + T, 'Content-Type': 'application/json'})
+    try: return json.load(urllib.request.urlopen(r))
+    except urllib.error.HTTPError as e: return {'_status': e.code, **json.loads(e.read() or b'{}')}
+
+# --- data source and folder ---
+ds = {
+  'uid': 'whenwemeet-stats', 'name': 'whenwemeet-stats', 'type': 'yesoreyeram-infinity-datasource', 'access': 'proxy',
+  'jsonData': {'auth_method': 'bearerToken', 'allowedHosts': ['https://whenwemeet.io'], 'timeoutInSeconds': 30},
+  'secureJsonData': {'bearerToken': env['STATS_TOKEN']},
+}
+existing = call('GET', '/api/datasources/name/whenwemeet-stats')
+if existing.get('uid'):
+    ds['uid'] = existing['uid']
+    res = call('PUT', f"/api/datasources/uid/{existing['uid']}", ds)
+else:
+    res = call('POST', '/api/datasources', ds)
+d = res.get('datasource', res)
+print('datasource:', 'whenwemeet-stats', 'FAILED: ' + str(res.get('message')) if res.get('_status') else 'ok')
+f = call('GET', '/api/folders/whenwemeet')
+if f.get('_status') == 404:
+    f = call('POST', '/api/folders', {'uid': 'whenwemeet', 'title': 'whenwemeet'})
+print('folder:', f.get('uid') or 'whenwemeet', '(could not verify: ' + f['message'] + ')' if f.get('_status') else 'ok')
+
+# --- dashboard ---
+
+DS = {'type': 'yesoreyeram-infinity-datasource', 'uid': 'whenwemeet-stats'}
+URL = 'https://whenwemeet.io/api/stats'
+def target(root, cols):
+    return {'refId': 'A', 'datasource': DS, 'type': 'json', 'source': 'url', 'parser': 'backend', 'format': 'table',
+            'url': URL, 'url_options': {'method': 'GET', 'data': ''}, 'root_selector': root,
+            'columns': [{'selector': s, 'text': t, 'type': ty} for s, t, ty in cols]}
+
+panels, pid, y = [], [1], [0]
+def nid():
+    pid[0] += 1; return pid[0]
+def row(title):
+    panels.append({'type': 'row', 'title': title, 'id': nid(), 'collapsed': False, 'gridPos': {'h': 1, 'w': 24, 'x': 0, 'y': y[0]}, 'panels': []}); y[0] += 1
+def stat(title, root, sel, x, w, h=4, unit='short', desc=''):
+    panels.append({'type': 'stat', 'title': title, 'id': nid(), 'description': desc, 'datasource': DS,
+        'gridPos': {'h': h, 'w': w, 'x': x, 'y': y[0]},
+        'targets': [target(root, [(sel, title, 'number')])],
+        'options': {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False}, 'colorMode': 'value', 'graphMode': 'none', 'textMode': 'value', 'justifyMode': 'center'},
+        'fieldConfig': {'defaults': {'unit': unit, 'color': {'mode': 'fixed', 'fixedColor': 'blue'}, 'decimals': None}, 'overrides': []}})
+def bars(title, field, label, x, w, color):
+    panels.append({'type': 'barchart', 'title': title, 'id': nid(), 'datasource': DS,
+        'gridPos': {'h': 8, 'w': w, 'x': x, 'y': y[0]},
+        'targets': [target('monthly', [('month', 'Month', 'string'), (field, label, 'number')])],
+        'options': {'xField': 'Month', 'orientation': 'vertical', 'showValue': 'always', 'legend': {'showLegend': False, 'displayMode': 'list', 'placement': 'bottom'}, 'barWidth': 0.7, 'xTickLabelRotation': -45},
+        'fieldConfig': {'defaults': {'color': {'mode': 'fixed', 'fixedColor': color}, 'custom': {'fillOpacity': 80}}, 'overrides': []}})
+def table(title, root, cols, x, w, h=8):
+    panels.append({'type': 'table', 'title': title, 'id': nid(), 'datasource': DS,
+        'gridPos': {'h': h, 'w': w, 'x': x, 'y': y[0]}, 'targets': [target(root, cols)],
+        'options': {'showHeader': True, 'cellHeight': 'sm'}, 'fieldConfig': {'defaults': {}, 'overrides': []}})
+def bargauge(title, root, cols, x, w, h=8, unit='short'):
+    panels.append({'type': 'bargauge', 'title': title, 'id': nid(), 'datasource': DS,
+        'gridPos': {'h': h, 'w': w, 'x': x, 'y': y[0]}, 'targets': [target(root, cols)],
+        'options': {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': True}, 'orientation': 'horizontal', 'displayMode': 'basic', 'showUnfilled': True, 'valueMode': 'color', 'namePlacement': 'left', 'sizing': 'auto'},
+        'fieldConfig': {'defaults': {'unit': unit, 'min': 0, 'color': {'mode': 'fixed', 'fixedColor': 'green'}}, 'overrides': []}})
+
+row('Headline — all time')
+for i, (t, s) in enumerate([('Events', 'events'), ('Participants', 'participants'), ('Voters', 'voters'), ('Votes', 'votes'), ('Closed events', 'closed_events'), ('Abandoned (0 people)', 'abandoned_events')]):
+    stat(t, 'totals', s, i * 4, 4)
+y[0] += 4
+row('Last 30 days')
+for i, (t, s, d) in enumerate([('Events (30d)', 'events_last_30d', ''), ('Participants (30d)', 'participants_last_30d', ''), ('Voters (30d)', 'voters_last_30d', ''),
+                               ('Closed (30d)', 'closed_events_last_30d', 'Events created in the last 30 days that are closed'), ('Active events (7d)', 'active_events_last_7d', 'Events opened by anyone in the last 7 days'), ('Feedback', 'feedback', 'All-time feedback submissions')]):
+    stat(t, 'totals', s, i * 4, 4, desc=d)
+y[0] += 4
+row('Per month')
+bars('Events created per month', 'events', 'Events', 0, 12, 'blue'); bars('Voters per month', 'voters', 'Voters', 12, 12, 'purple'); y[0] += 8
+bars('Votes per month', 'votes', 'Votes', 0, 12, 'orange'); bars('Closed events per month (by creation month)', 'closed_events', 'Closed', 12, 12, 'green'); y[0] += 8
+row('Funnel and group size')
+bargauge('Event funnel (events)', 'funnel', [('stage', 'Stage', 'string'), ('events', 'Events', 'number')], 0, 8)
+bargauge('Event funnel (% of created)', 'funnel', [('stage', 'Stage', 'string'), ('pct_of_created', '% of created', 'number')], 8, 8, unit='percent')
+bargauge('People per event', 'participant_distribution', [('participants', 'People', 'string'), ('events', 'Events', 'number')], 16, 8)
+y[0] += 8
+row('Event quality')
+for i, (t, s, u) in enumerate([('Avg people / event', 'avg_participants_per_event', 'short'), ('Avg people when shared', 'avg_participants_when_shared', 'short'), ('Median people / event', 'median_participants_per_event', 'short'),
+                               ('Median hours to 2nd person', 'median_hours_to_second_participant', 'h'), ('Close rate', 'close_rate_pct', 'percent'), ('Close rate (2+ voters)', 'close_rate_when_2plus_voters_pct', 'percent')]):
+    stat(t, 'quality', s, i * 4, 4, unit=u)
+y[0] += 4
+row('Feature usage')
+table('Features used (share of events)', 'features', [('feature', 'Feature', 'string'), ('events', 'Events', 'number'), ('pct_of_events', '% of events', 'number')], 0, 12)
+table('Vote types', 'vote_types', [('vote_type', 'Vote type', 'string'), ('votes', 'Votes', 'number'), ('pct_of_votes', '% of votes', 'number')], 12, 12)
+y[0] += 8
+
+dash = {'uid': 'whenwemeet-product', 'title': 'whenwemeet — product', 'tags': ['whenwemeet'], 'timezone': 'browser',
+        'refresh': '1h', 'time': {'from': 'now-1y', 'to': 'now'}, 'schemaVersion': 39, 'editable': True,
+        'description': 'Aggregate product metrics from https://whenwemeet.io/api/stats (no personal data). Smoke-test events excluded.',
+        'panels': panels}
+res = call('POST', '/api/dashboards/db', {'dashboard': dash, 'folderUid': 'whenwemeet', 'overwrite': True, 'message': 'Created by Claude Code'})
+print({k: res.get(k) for k in ('status', 'uid', 'url', 'message', '_status')}, 'panels:', len([p for p in panels if p['type'] != 'row']))

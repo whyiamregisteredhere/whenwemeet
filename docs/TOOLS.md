@@ -56,4 +56,13 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
 
 ## Observability and support
 
+- `GET /api/stats` (Pages Function, `functions/api/stats.js`)
+  - aggregate-only product metrics (events, voters, votes, funnel, feature usage) for the operator dashboard; never returns titles, names, contacts or tokens
+  - disabled (404) unless the `STATS_TOKEN` Pages secret is set; callers send `Authorization: Bearer <STATS_TOKEN>`
+  - set or rotate: `wrangler pages secret put STATS_TOKEN --project-name whenwemeet`, then redeploy Pages
+  - tests: `node --test functions/tests/stats.test.mjs`
+- `python3 tools/grafana_setup.py [env-file]`
+  - upserts the Grafana Infinity data source `whenwemeet-stats`, the `whenwemeet` folder and the `whenwemeet — product` dashboard
+  - reads `GRAFANA_URL`, `GRAFANA_SA_TOKEN` (service account with Admin role) and `STATS_TOKEN` from `deploy/.env.prod`
+
 Each script supports `--help`. Prefer wrapper scripts in `tools/` over retyping long Terraform or SSH commands.
