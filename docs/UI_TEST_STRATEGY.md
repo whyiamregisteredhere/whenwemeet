@@ -75,7 +75,11 @@ Incorrect flows (`invalid-flows` spec):
 2. Assert the outcome in the UI and through the API.
 3. Run `npm run test:e2e:edge` (all four devices) before pushing; it takes about a minute.
 4. If the mocked suite needs the same scenario, check `mockApi.ts` returns what production
-   returns (field names, error text, status codes).
+   returns (field names, error text, status codes). `functions/tests/api-contract.test.mjs` runs
+   the client's requests against the real handlers on the real schema; add new endpoints there.
+   A request the mock does not handle fails the test ("Unhandled route in e2e/support/mockApi.ts").
+5. Parallel worktrees: give each its own `PW_EDGE_PORT`, `PW_EDGE_STATE_DIR` and
+   `PW_EDGE_BUILD_DIR`; the defaults are shared and one run wipes the other's server.
 
 ## Bugs this suite found (fixed with tests)
 
@@ -88,6 +92,7 @@ Incorrect flows (`invalid-flows` spec):
 | Vote/lock saves relied only on a `Secure` HttpOnly cookie | Safari on some setups, in-app browsers, blocked cookies ("Unauthorized") | Credentials sent as headers |
 | A failed join (wrong passcode, 429, offline) blocked all later saves until reload | Voters who mistyped a passcode or lost signal | `useVoting` releases the in-flight save |
 | Unknown `/api/*` returned the app HTML with 200 | SSE connection loop, broken "PNG export" downloads | `functions/api/[[path]].js` JSON 404 |
+| Client and mock followed the deleted Go API: rename answered `{ ok }`, name edit sent the token in the body, organizer link ignored its token | Organizers renaming events (crash), voters fixing their name, organizers on a second device | API returns `{ event }` / `{ participant }`, restore reads the body token; `organizer-tools` spec, `api-contract.test.mjs` |
 | SSE opened against an endpoint that does not exist in production | Every event page (console error, wasted connection) | SSE opt-in via `VITE_ENABLE_SSE` (Go backend only) |
 | Raw HTML error page rendered as the error message | Anyone hitting an edge failure | Friendly messages in `api/client.ts` |
 | Shared links previewed as a bare "whenwemeet.io" | Every share in chat apps | `functions/e|s/[slug].js` link previews, home `og:image` |
