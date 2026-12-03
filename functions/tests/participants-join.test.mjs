@@ -58,3 +58,27 @@ test('named event still requires a name', async () => {
   }
   assert.equal(env.DB.participants.length, 0);
 });
+
+test('join stores the contact detail and note for the organizer', async () => {
+  const env = createEnv();
+  seedEvent(env, { require_contact: 1, require_comment: 1 });
+
+  const res = await join(env, 'team-sync', { name: 'Ann', contact_value: ' @ann ', organizer_note: ' Prefer mornings ' });
+  assert.equal(res.status, 201);
+  const [stored] = env.DB.participants;
+  assert.equal(stored.contact_value, '@ann');
+  assert.equal(stored.organizer_note, 'Prefer mornings');
+  assert.equal(stored.notification_email, '');
+  assert.equal(stored.notify_on_finalize, 0);
+  assert.match(stored.created_at, /^\d{4}-\d{2}-\d{2}T/);
+});
+
+test('join caps contact and note length', async () => {
+  const env = createEnv();
+  seedEvent(env);
+
+  await join(env, 'team-sync', { name: 'Bo', contact_value: 'c'.repeat(300), organizer_note: 'n'.repeat(800) });
+  const [stored] = env.DB.participants;
+  assert.equal(stored.contact_value.length, 200);
+  assert.equal(stored.organizer_note.length, 500);
+});

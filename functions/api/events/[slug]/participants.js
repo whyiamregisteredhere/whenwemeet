@@ -52,6 +52,10 @@ export async function onRequest(context) {
   const name = providedName || (event.anonymous_mode ? 'Anonymous' : '');
   if (!name || name.length > 100) return errorResponse('Name is required (max 100 chars)', 400, request);
 
+  // Shown only to the organizer (see GET /api/events/:slug).
+  const contactValue = (typeof body.contact_value === 'string' ? body.contact_value : '').trim().slice(0, 200);
+  const organizerNote = (typeof body.organizer_note === 'string' ? body.organizer_note : '').trim().slice(0, 500);
+
   const timezone = body.timezone || event.event_timezone;
   if (!isValidTimezone(timezone)) return errorResponse('Unknown timezone', 400, request);
 
@@ -68,10 +72,10 @@ export async function onRequest(context) {
 
   await env.DB.prepare(`
     INSERT INTO participants (id, event_id, name, timezone, edit_token_hash, contact_value, organizer_note, notification_email, notify_on_finalize, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, '', '', 0, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     participantId, event.id, name, timezone, editTokenHash,
-    body.contact_value || '', now(),
+    contactValue, organizerNote, '', 0, now(),
   ).run();
 
   // Set cookie
