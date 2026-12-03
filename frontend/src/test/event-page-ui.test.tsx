@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
@@ -786,6 +786,62 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: "Can't make" })).not.toBeInTheDocument();
     expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
+  });
+
+  it('does not vote when a finger scrolls over the compact slot list', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1, anonymousMode: true }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const slot = document.querySelector<HTMLButtonElement>(`button[data-slot-start-utc="${SLOT_START}"]`)!;
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+
+    // A scroll: the touch starts and ends on the slot, but the browser sends no click.
+    fireEvent.touchStart(slot, { touches: [{ clientX: 10, clientY: 100 }] });
+    fireEvent.touchMove(slot, { touches: [{ clientX: 10, clientY: 40 }] });
+    fireEvent.touchEnd(slot, { changedTouches: [{ clientX: 10, clientY: 40 }] });
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+
+    // A tap does produce a click, and votes once.
+    fireEvent.click(slot);
+    expect(slot).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('lets a finger scroll the wide grid without voting, and votes on a tap', async () => {
+    stubMatchMedia(false);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1, anonymousMode: true }));
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const slot = document.querySelector<HTMLButtonElement>(`[role="grid"] button[data-slot-start-utc="${SLOT_START}"]`)!;
+    // jsdom has no PointerEvent, so set pointerType on a MouseEvent.
+    const pointer = (type: 'pointerdown' | 'pointerup', pointerType: string) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      fireEvent(slot, event);
+    };
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+    expect(slot.className).not.toMatch(/\btouch-none\b/);
+
+    // Touch down + scroll away: no click follows, so no vote.
+    pointer('pointerdown', 'touch');
+    pointer('pointerup', 'touch');
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+
+    // A tap: pointerdown then click.
+    pointer('pointerdown', 'touch');
+    pointer('pointerup', 'touch');
+    fireEvent.click(slot);
+    expect(slot).toHaveAttribute('aria-pressed', 'true');
+
+    // Mouse still paints on press.
+    pointer('pointerdown', 'mouse');
+    pointer('pointerup', 'mouse');
+    fireEvent.click(slot);
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('prioritizes the grid above identity controls on mobile simple mode when voting can start immediately', async () => {
