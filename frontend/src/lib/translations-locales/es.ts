@@ -637,4 +637,6 @@ export const translations = {
   "View in grid": "Ver en la tabla",
   "Use the close-voting panel above to lock a final time or close without one.": "Usa el panel de cierre de votación de arriba para fijar un horario final o cerrar sin uno.",
   "Show in grid": "Mostrar en la tabla",
+  "Not saved.": "No guardado.",
+  "Retry": "Reintentar",
 } as const;

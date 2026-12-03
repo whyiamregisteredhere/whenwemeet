@@ -33,6 +33,9 @@ export interface VotingDeps {
   ensureParticipant: () => Promise<Credentials | null>;
   participantPrerequisitesLocked: boolean;
   lastSynced: React.MutableRefObject<{ slotsKey: string; timezone: string }>;
+  /** Changes when the join fields (name, passcode, contact, note) change, so a vote that
+   * could not be saved because joining failed is retried once they are corrected. */
+  joinFieldsKey?: string;
 }
 
 type SlotStateUpdate = {
@@ -45,8 +48,12 @@ export function useVoting(deps: VotingDeps) {
   d.current = deps;
   const pendingSaveTimeoutRef = useRef<number | null>(null);
   const saveInFlightRef = useRef<Promise<void> | null>(null);
+  const lastAttemptFailedRef = useRef(false);
+  const flushRef = useRef<(options?: { keepalive?: boolean }) => Promise<void>>(() => Promise.resolve());
 
   const [hasLocalOnlyDraft, setHasLocalOnlyDraft] = useState(Boolean(deps.dirty));
+  /** The last save attempt failed and the selection is not on the server yet. */
+  const [saveFailed, setSaveFailed] = useState(false);
 
   const voteStartedTrackedRef = useRef(false);
   const firstVoteSavedTrackedRef = useRef(false);
@@ -99,7 +106,7 @@ export function useVoting(deps: VotingDeps) {
   }, []);
 
   const flushPendingSave = useCallback((options?: { keepalive?: boolean }) => {
-    const { slug, credentials, view, participantTimezone, pick, lastSynced,
+    const { slug, credentials, view, participantTimezone, lastSynced,
       selectedSlots, ifNeededSlots, cannotMakeSlots, dirty,
       setSelectedSlots, setIfNeededSlots, setCannotMakeSlots, setDirty, setSaving,
       setHeatmap, setError, setCredentials, setRestoredParticipantAccess,
@@ -117,15 +124,21 @@ export function useVoting(deps: VotingDeps) {
     const slotsChanged = slotsKey !== lastSynced.current.slotsKey;
     const timezoneChanged = participantTimezone !== lastSynced.current.timezone;
 
+    if (saveInFlightRef.current) {
+      // A tap made while a save is in flight is not in that save. Run again once it
+      // settles; the next run reads the selection as it is then.
+      // Skip the rerun when that attempt failed: retrying a wrong passcode or an offline
+      // request at once only fails again. The online event, the next change and the
+      // Retry button try again instead.
+      return saveInFlightRef.current.then(() => (lastAttemptFailedRef.current ? undefined : flushRef.current(options)));
+    }
+
     if (!slotsChanged && !timezoneChanged) {
       setDirty(false);
       setHasLocalOnlyDraft(false);
+      setSaveFailed(false);
       clearAvailabilityDraft(slug);
       return Promise.resolve();
-    }
-
-    if (saveInFlightRef.current) {
-      return saveInFlightRef.current;
     }
 
     const joinAndSave = async () => {
@@ -150,6 +163,7 @@ export function useVoting(deps: VotingDeps) {
         activeCredentials = await joinAndSave();
       } finally {
         if (!activeCredentials) {
+          lastAttemptFailedRef.current = true;
           // Joining failed (wrong passcode, rate limit, offline). Release the in-flight slot,
           // or every later save would reuse this settled promise and never reach the server.
           saveInFlightRef.current = null;
@@ -158,6 +172,7 @@ export function useVoting(deps: VotingDeps) {
       if (!activeCredentials) {
         return;
       }
+      lastAttemptFailedRef.current = false;
       try {
         setHasLocalOnlyDraft(false);
         setSaving(true);
@@ -176,8 +191,25 @@ export function useVoting(deps: VotingDeps) {
           options?.keepalive ? { keepalive: true } : undefined
         );
         lastSynced.current = { slotsKey, timezone: participantTimezone };
-        setDirty(false);
-        setHeatmap(response.heatmap);
+        setSaveFailed(false);
+        const latest = d.current;
+        const latestKey = toSelectionKey([...latest.selectedSlots], [...latest.ifNeededSlots], [...latest.cannotMakeSlots]);
+        const changedSinceSnapshot = latestKey !== slotsKey || latest.participantTimezone !== participantTimezone;
+        if (changedSinceSnapshot) {
+          // The person kept tapping while this save was in flight. Keep the selection dirty
+          // (so a refresh cannot overwrite it) and keep the optimistic heatmap, which already
+          // counts the newer taps; save again.
+          if (pendingSaveTimeoutRef.current === null) {
+            pendingSaveTimeoutRef.current = window.setTimeout(() => {
+              pendingSaveTimeoutRef.current = null;
+              void flushRef.current();
+            }, VOTE_SAVE_DEBOUNCE_MS);
+          }
+        } else {
+          setDirty(false);
+          setHeatmap(response.heatmap);
+          clearAvailabilityDraft(slug);
+        }
         const totalVotes = selectedSlots.size + ifNeededSlots.size + cannotMakeSlots.size;
         const isFirstVote = wasPreviouslyEmpty && totalVotes > 0;
         trackEvent('availability_submitted', {
@@ -208,7 +240,6 @@ export function useVoting(deps: VotingDeps) {
           });
         }
         setError(null);
-        clearAvailabilityDraft(slug);
       } catch (err) {
         trackApiError('/api/events/:slug/participants/:participant_id/availability', err);
         const message = err instanceof Error ? err.message : '';
@@ -225,8 +256,9 @@ export function useVoting(deps: VotingDeps) {
           refresh(null, { setBusy: false, syncMine: false, suppressErrors: true });
           return;
         }
-        setHasLocalOnlyDraft(true);
-        setError(message || pick('Failed to save availability', 'Не вдалося зберегти доступність'));
+        // Shown next to the grid as "Not saved – Retry"; retried on reconnect and on the next change.
+        lastAttemptFailedRef.current = true;
+        setSaveFailed(true);
       } finally {
         setSaving(false);
         saveInFlightRef.current = null;
@@ -236,6 +268,11 @@ export function useVoting(deps: VotingDeps) {
     saveInFlightRef.current = savePromise;
     return savePromise;
   }, []);
+  flushRef.current = flushPendingSave;
+
+  const retrySave = useCallback(() => {
+    void flushPendingSave();
+  }, [flushPendingSave]);
 
   // Debounced save effect
   useEffect(() => {
@@ -302,8 +339,20 @@ export function useVoting(deps: VotingDeps) {
     deps.view,
     deps.credentials,
     deps.participantPrerequisitesLocked,
+    deps.joinFieldsKey,
     flushPendingSave
   ]);
+
+  // A save that failed offline is retried as soon as the connection is back.
+  useEffect(() => {
+    const retryWhenOnline = () => {
+      if (d.current.dirty) {
+        void flushPendingSave();
+      }
+    };
+    window.addEventListener('online', retryWhenOnline);
+    return () => window.removeEventListener('online', retryWhenOnline);
+  }, [flushPendingSave]);
 
   useEffect(() => {
     const flushIfHidden = () => {
@@ -502,6 +551,8 @@ export function useVoting(deps: VotingDeps) {
 
   return {
     hasLocalOnlyDraft,
+    saveFailed,
+    retrySave,
     onSetSlot,
     onSetManySlots,
     resetTracking,
