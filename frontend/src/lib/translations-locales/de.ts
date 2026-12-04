@@ -639,4 +639,6 @@ export const translations = {
   "Show in grid": "Im Raster zeigen",
   "Not saved.": "Nicht gespeichert.",
   "Retry": "Erneut versuchen",
+  "Copy my edit link": "Meinen Bearbeitungslink kopieren",
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Öffne diesen Link auf einem anderen Gerät, um deine Stimme zu ändern. Jeder mit diesem Link kann deine Stimme ändern."
 } as const;

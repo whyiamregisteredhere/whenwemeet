@@ -3,11 +3,13 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   closeAll,
   expectNoErrors,
+  fetchEvent,
   joinAsVoter,
   newUser,
   openCreate,
   slotButtons,
   submitCreate,
+  toggleSlot,
   waitForSaved,
 } from './support';
 
@@ -108,5 +110,45 @@ test('scrolling the slot list on a phone does not vote', async ({ browser }, tes
     expectNoErrors(voter);
   } finally {
     await closeAll([organizer, voter]);
+  }
+});
+
+// A voter can carry their vote to another device with their private edit link,
+// and changes made there update the same response instead of adding a new voter.
+test('the edit link opens the same vote on another device', async ({ browser }, testInfo) => {
+  const organizer = await newUser(browser, testInfo, 'America/Toronto');
+  const laptop = await newUser(browser, testInfo, 'Europe/Berlin');
+  const phone = await newUser(browser, testInfo, 'Europe/Berlin');
+  try {
+    const created = await createEvent(organizer.page, 'Two devices');
+    await laptop.page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text: string) => { (window as unknown as { __copied: string }).__copied = text; } },
+      });
+    });
+    await joinAsVoter(laptop.page, created.url, 'Vera');
+    await toggleSlot(laptop.page, 0);
+    await waitForSaved(laptop.page);
+
+    const copyButton = laptop.page.getByTestId('copy-voter-link').first();
+    await copyButton.scrollIntoViewIfNeeded();
+    await copyButton.click();
+    await expect(laptop.page.getByText('Link copied').first()).toBeVisible();
+    const link = await laptop.page.evaluate(() => (window as unknown as { __copied: string }).__copied);
+    expect(link).toContain(`/e/${created.slug}#voter=`);
+
+    await phone.page.goto(link);
+    await expect(phone.page).not.toHaveURL(/#voter=/);
+    await expect(slotButtons(phone.page).nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(phone.page.getByText('Vera').first()).toBeVisible();
+
+    await toggleSlot(phone.page, 1);
+    await waitForSaved(phone.page);
+    const event = await fetchEvent(phone.page, created.slug);
+    expect(event.participants).toHaveLength(1);
+    expectNoErrors(laptop, phone);
+  } finally {
+    await closeAll([organizer, laptop, phone]);
   }
 });
