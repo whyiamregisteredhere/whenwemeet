@@ -327,3 +327,15 @@ test('buildICS escapes backslashes before separators (RFC 5545)', () => {
   ], new Date('2027-01-01T00:00:00.000Z'));
   assert.match(ics, /SUMMARY:a\\\\\\;b\r\n/);
 });
+
+test('buildICS repeats a weekly poll every week at the same local time', () => {
+  const ics = buildICS('Club night', 'x', [
+    { slot_start_utc: '2027-01-12T00:00:00.000Z', slot_end_utc: '2027-01-12T01:00:00.000Z' },
+  ], new Date('2027-01-01T00:00:00.000Z'), { weeklyIn: 'America/Toronto' });
+  assert.match(ics, /DTSTART;TZID=America\/Toronto:20270111T190000\r\n/);
+  assert.match(ics, /DTEND;TZID=America\/Toronto:20270111T200000\r\n/);
+  assert.match(ics, /RRULE:FREQ=WEEKLY\r\n/);
+  assert.doesNotMatch(buildICS('One-off', 'x', [
+    { slot_start_utc: '2027-01-12T00:00:00.000Z', slot_end_utc: '2027-01-12T01:00:00.000Z' },
+  ]), /RRULE/);
+});

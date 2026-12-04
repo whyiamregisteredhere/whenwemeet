@@ -833,7 +833,7 @@ export function EventPage() {
   const inviteText = earlyInviteText;
   const organizerEmailHref = earlyOrganizerEmailHref;
   const googleAddCalendarURL = primaryLockedSlotStartUTC
-    ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone)
+    ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone, view.event.event_type === 'recurring')
     : null;
   const outlookAddCalendarURL = primaryLockedSlotStartUTC
     ? outlookCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes)
