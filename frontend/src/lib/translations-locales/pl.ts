@@ -5,7 +5,7 @@ export const translations = {
   "Participants can vote without entering a name. One vote is remembered per browser profile.": "Uczestnicy mogą głosować bez podawania imienia. Jedna tożsamość jest zapamiętywana na profil przeglądarki.",
   "Participants enter their name before voting. Browser credentials still prevent local double voting.": "Uczestnicy wpisują imię przed głosowaniem. Dane przeglądarki nadal zapobiegają lokalnym podwójnym głosom.",
   "Tap any slot to start voting.": "Stuknij dowolny slot, aby rozpocząć głosowanie.",
-  "Mark all can make": "Oznacz wszystko jako mogę",
+  "Can make all day": "Mogę cały dzień",
   "Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can't make → clear": "Dotknij ponownie tego samego terminu, aby przełączać: ✓ Mogę → ~ W razie potrzeby → × Nie mogę → wyczyść",
   "Tap the same slot again to cycle: ✓ Can make → × Can't make → clear": "Dotknij ponownie tego samego terminu, aby przełączać: ✓ Mogę → × Nie mogę → wyczyść",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Use the arrows to switch days.": "Dotknij dowolnego terminu, aby przełączać: ✓ Mogę → ~ W razie potrzeby → × Nie mogę → wyczyść. Użyj strzałek, aby zmienić dzień.",
@@ -544,7 +544,7 @@ export const translations = {
   "Use one-time for one or several specific dates. Use recurring when the same time options repeat each week.": "Użyj jednorazowego dla jednej lub kilku konkretnych dat. Użyj cyklicznego, gdy te same opcje czasu powtarzają się co tydzień.",
   "Voting is closed. This is the single answer to send back to the group.": "Głosowanie jest zamknięte. To jest jedna odpowiedź, którą należy odesłać grupie.",
   "Works": "Pasuje",
-  "Clear all": "Wyczyść wszystko",
+  "Clear this day": "Wyczyść ten dzień",
   "Colorblind mode": "Tryb daltonizmu",
   "Confirm": "Potwierdź",
   "Default colors": "Domyślne kolory",
@@ -577,4 +577,6 @@ export const translations = {
   "Show in grid": "Pokaż w siatce",
   "Not saved.": "Nie zapisano.",
   "Retry": "Ponów",
+  "Copy my edit link": "Skopiuj mój link do edycji",
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Otwórz ten link na innym urządzeniu, aby zmienić swój głos. Każdy, kto ma ten link, może zmienić Twój głos."
 } as const;

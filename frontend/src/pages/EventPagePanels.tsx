@@ -403,10 +403,7 @@ export function OrganizerStatusPanel({
         )}
         {panelState === 'ready_to_finalize' && (
           <>
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              {pick('Use the close-voting panel above to lock a final time or close without one.', 'Скористайтеся панеллю закриття голосування вище, щоб зафіксувати фінальний час або закрити без нього.')}
-            </p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-2">
               <button type="button" onClick={() => void onCopyLink()} className="touch-target rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-ink">
                 {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
               </button>
@@ -439,25 +436,18 @@ export function OrganizerStatusPanel({
             </div>
           </>
         )}
-        <p className="mt-2 text-xs text-slate-600">
-          {panelState === 'collecting'
-            ? pick('No signup required. Copy the link now, then return when responses come in.', 'Реєстрація не потрібна. Скопіюйте посилання зараз і поверніться, коли надійдуть відповіді.')
-            : panelState === 'ready_to_finalize'
-              ? pick('Enough responses are in. Review the best spots and lock the answer.', 'Відповідей уже достатньо. Перегляньте найкращі слоти й зафіксуйте відповідь.')
-              : pick('Locked time is ready. Share it once and move on.', 'Зафіксований час готовий. Поділіться ним один раз і завершіть.')}
-        </p>
+        {panelState === 'collecting' && (
+          <p className="mt-2 text-xs text-slate-600">
+            {pick('No signup required. Copy the link now, then return when responses come in.', 'Реєстрація не потрібна. Скопіюйте посилання зараз і поверніться, коли надійдуть відповіді.')}
+          </p>
+        )}
         {panelState !== 'finalized' && (
           <details className="mt-3 rounded-xl border border-emerald-100 bg-white p-3">
             <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
               {pick('More share options', 'Більше варіантів поширення')}
             </summary>
             <div className={`mt-3 grid gap-2 ${isDesktopLayout ? 'grid-cols-2' : 'sm:grid-cols-3'}`}>
-              <button type="button" onClick={() => void onCopyLink()} className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink">
-                {shareStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-              </button>
-              <button type="button" onClick={() => void onNativeShare()} className="touch-target rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink">
-                {pick('Share', 'Поділитися')}
-              </button>
+              {/* Copy link and Share are the buttons right above. */}
               <a href={organizerEmailHref} onClick={trackShareByEmail} className="touch-target flex items-center justify-center rounded-lg border border-emerald-200 bg-white px-2 text-xs font-semibold text-ink">
                 {pick('Email', 'Email')}
               </a>

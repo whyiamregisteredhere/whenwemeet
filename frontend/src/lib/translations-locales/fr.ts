@@ -5,7 +5,7 @@ export const translations = {
   "Participants can vote without entering a name. One vote is remembered per browser profile.": "Les participants peuvent voter sans saisir de nom. Une identité est mémorisée par profil de navigateur.",
   "Participants enter their name before voting. Browser credentials still prevent local double voting.": "Les participants saisissent leur nom avant de voter. Les identifiants du navigateur empêchent toujours les doubles votes locaux.",
   "Tap any slot to start voting.": "Touchez un créneau pour commencer à voter.",
-  "Mark all can make": "Tout marquer comme possible",
+  "Can make all day": "Disponible toute la journée",
   "Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can't make → clear": "Touchez à nouveau le même créneau pour faire défiler : ✓ Possible → ~ Si besoin → × Impossible → effacer",
   "Tap the same slot again to cycle: ✓ Can make → × Can't make → clear": "Touchez à nouveau le même créneau pour faire défiler : ✓ Possible → × Impossible → effacer",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Use the arrows to switch days.": "Touchez n’importe quel créneau pour faire défiler : ✓ Possible → ~ Si besoin → × Impossible → effacer. Utilisez les flèches pour changer de jour.",
@@ -606,7 +606,7 @@ export const translations = {
   "Use one-time for one or several specific dates. Use recurring when the same time options repeat each week.": "Utilisez ponctuel pour une ou plusieurs dates précises. Utilisez récurrent si les mêmes horaires reviennent chaque semaine.",
   "Voting is closed. This is the single answer to send back to the group.": "Le vote est terminé. C’est la seule réponse à renvoyer au groupe.",
   "Works": "Convient",
-  "Clear all": "Tout effacer",
+  "Clear this day": "Effacer ce jour",
   "Colorblind mode": "Mode daltonien",
   "Confirm": "Confirmer",
   "Default colors": "Couleurs par défaut",
@@ -639,4 +639,6 @@ export const translations = {
   "Show in grid": "Afficher dans la grille",
   "Not saved.": "Non enregistré.",
   "Retry": "Réessayer",
+  "Copy my edit link": "Copier mon lien de modification",
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Ouvrez ce lien sur un autre appareil pour modifier votre vote. Toute personne qui l’a peut modifier votre vote."
 } as const;

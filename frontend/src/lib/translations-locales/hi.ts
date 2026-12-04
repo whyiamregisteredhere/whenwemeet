@@ -5,7 +5,7 @@ export const translations = {
   "Participants can vote without entering a name. One vote is remembered per browser profile.": "प्रतिभागी नाम दर्ज किए बिना वोट कर सकते हैं। हर ब्राउज़र प्रोफ़ाइल के लिए एक पहचान याद रखी जाती है।",
   "Participants enter their name before voting. Browser credentials still prevent local double voting.": "प्रतिभागी वोट करने से पहले अपना नाम दर्ज करते हैं। ब्राउज़र क्रेडेंशियल अभी भी स्थानीय डबल वोटिंग रोकते हैं।",
   "Tap any slot to start voting.": "वोटिंग शुरू करने के लिए किसी भी स्लॉट पर टैप करें।",
-  "Mark all can make": "सबको मैं आ सकता हूँ के रूप में चिन्हित करें",
+  "Can make all day": "पूरा दिन आ सकता हूँ",
   "Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can't make → clear": "उसी स्लॉट को फिर टैप करें: ✓ आ सकता हूँ → ~ ज़रूरत हो तो → × नहीं आ सकता → साफ़ करें",
   "Tap the same slot again to cycle: ✓ Can make → × Can't make → clear": "उसी स्लॉट को फिर टैप करें: ✓ आ सकता हूँ → × नहीं आ सकता → साफ़ करें",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Use the arrows to switch days.": "किसी भी स्लॉट पर टैप करें और क्रम बदलें: ✓ आ सकता हूँ → ~ ज़रूरत हो तो → × नहीं आ सकता → साफ़ करें। दिन बदलने के लिए तीरों का उपयोग करें।",
@@ -544,7 +544,7 @@ export const translations = {
   "Use one-time for one or several specific dates. Use recurring when the same time options repeat each week.": "एक या कई तय तारीखों के लिए वन-टाइम चुनें। जब वही समय हर सप्ताह दोहरते हों तब रिकरिंग चुनें।",
   "Voting is closed. This is the single answer to send back to the group.": "वोटिंग बंद है। यही वह एक जवाब है जिसे समूह में वापस भेजना है।",
   "Works": "ठीक है",
-  "Clear all": "सब हटाएं",
+  "Clear this day": "यह दिन हटाएं",
   "Colorblind mode": "कलरब्लाइंड मोड",
   "Confirm": "पुष्टि करें",
   "Default colors": "डिफ़ॉल्ट रंग",
@@ -577,4 +577,6 @@ export const translations = {
   "Show in grid": "ग्रिड में दिखाएं",
   "Not saved.": "सहेजा नहीं गया।",
   "Retry": "फिर से कोशिश करें",
+  "Copy my edit link": "मेरा संपादन लिंक कॉपी करें",
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "अपना वोट बदलने के लिए यह लिंक किसी दूसरे डिवाइस पर खोलें। जिसके पास भी यह लिंक है, वह आपका वोट बदल सकता है।"
 } as const;

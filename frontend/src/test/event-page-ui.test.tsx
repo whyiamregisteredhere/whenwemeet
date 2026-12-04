@@ -786,7 +786,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: 'If needed' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Can't make" })).not.toBeInTheDocument();
     expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Can make all day/i })).toBeInTheDocument();
   });
 
   it('does not vote when a finger scrolls over the compact slot list', async () => {
@@ -1269,11 +1269,9 @@ describe('EventPage multi-user + multitasking behavior', () => {
     );
 
     renderEventPage('/e/abc');
-    const readyCard = await screen.findByTestId('organizer-next-step-card');
-    expect(within(readyCard).getByText('Ready to close soon')).toBeInTheDocument();
-    expect(within(readyCard).getByText('Best time spots are ready. Review them, then close voting when you are comfortable.')).toBeInTheDocument();
-    expect(within(readyCard).getByRole('button', { name: 'Close voting' })).toBeInTheDocument();
-    expect(within(readyCard).queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
+    // With a best time ready, its "Review & close" card is the next step; no second card repeats it.
+    expect(await screen.findByRole('button', { name: 'Review & close' })).toBeInTheDocument();
+    expect(screen.queryByTestId('organizer-next-step-card')).not.toBeInTheDocument();
   });
 
   it('prompts organizers to get the first vote before any responses arrive', async () => {
@@ -1843,7 +1841,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const sharePanel = screen.getByTestId('organizer-share-panel');
     expect(within(sharePanel).queryByRole('button', { name: 'Finalize event' })).not.toBeInTheDocument();
-    expect(within(sharePanel).getByText('Use the close-voting panel above to lock a final time or close without one.')).toBeInTheDocument();
+    expect(within(sharePanel).getAllByRole('button', { name: 'Copy link' })).toHaveLength(1);
   });
 
   it('renders multiple locked final slots in organizer summary', async () => {
@@ -2045,7 +2043,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
     expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Can make all day/i })).toBeInTheDocument();
   });
 
   it('clears compact mobile day selections immediately with the clear-all action', async () => {
@@ -2070,12 +2068,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(slotButtons.length).toBeGreaterThan(0);
     expect(slotButtons[0]?.textContent).toContain('0');
 
-    await user.click(screen.getByRole('button', { name: /Mark all can make/i }));
+    await user.click(screen.getByRole('button', { name: /Can make all day/i }));
     expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'true');
     expect(slotButtons[0]?.textContent).toContain('1');
     expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
 
-    await user.click(screen.getByRole('button', { name: 'Clear all' }));
+    await user.click(screen.getByRole('button', { name: 'Clear this day' }));
     expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'false');
     expect(slotButtons[0]?.textContent).toContain('0');
     expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
