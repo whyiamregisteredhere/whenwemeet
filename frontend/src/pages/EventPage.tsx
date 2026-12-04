@@ -1803,6 +1803,8 @@ export function EventPage() {
                 : 'lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start'
             }`}
           >
+            {/* Organizers on phones and tablets have nothing in this panel (no name to enter). */}
+            {(!isOrganizerView || isOrganizerDesktopLayout) && (
             <section
               ref={joinSectionRef}
               data-testid={!isOrganizerView ? 'participant-identity-panel' : undefined}
@@ -2093,6 +2095,7 @@ export function EventPage() {
                 )}
               </div>
             </section>
+            )}
 
             <div
               data-testid={!isOrganizerView ? 'participant-grid-column' : undefined}
