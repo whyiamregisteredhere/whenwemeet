@@ -26,6 +26,7 @@ import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
 import { buildInviteText } from '../lib/invite';
+import { groupVoterWindows } from '../lib/voterWindows';
 import { usePageMetadata } from '../lib/metadata';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone-detect';
 import { useTurnstile } from '../lib/useTurnstile';
@@ -1477,8 +1478,13 @@ export function EventPage() {
     </section>
   ) : null;
 
-  // Only times someone picked: a long poll would otherwise list hundreds of empty slots.
-  const votedSlotChoices = slotChoices.filter((slot) => (slotVotes[slot.slot_start_utc] || []).length > 0);
+  // Only times someone picked, with back-to-back slots chosen by the same people merged:
+  // a long poll would otherwise list hundreds of near-identical cards.
+  const voterWindows = groupVoterWindows(
+    slotChoices.map((slot) => slot.slot_start_utc),
+    slotVotes,
+    view.event.slot_duration_minutes
+  );
 
   const slotVotersPanel = isOrganizerView ? (
     <details data-testid="slot-voters-panel" className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
@@ -1492,41 +1498,35 @@ export function EventPage() {
         testId="slot-voters-lazy-section"
         className="defer-render mt-3"
         rootMargin="340px 0px"
-        minHeight={280}
+        minHeight={120}
         placeholder={
-          <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-emerald-100 bg-canvas/40 text-xs text-slate-600">
+          <div className="flex min-h-[120px] items-center justify-center rounded-xl border border-emerald-100 bg-canvas/40 text-xs text-slate-600">
             {pick('Loading slot voter details...', 'Завантаження деталей голосів...')}
           </div>
         }
       >
-        {votedSlotChoices.length === 0 ? (
+        {voterWindows.length === 0 ? (
           <p className="text-2xs text-slate-500">{pick('No votes yet', 'Ще немає голосів')}</p>
         ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {votedSlotChoices.map((slot) => {
-            const voters = slotVotes[slot.slot_start_utc] || [];
-            return (
-              <div key={slot.slot_start_utc} className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
-                <p className="text-2xs font-semibold text-slate-700">
-                  {formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale)} ({participantTimezone})
-                </p>
-                <p className="mt-1 text-2xs text-slate-500">
-                  {pick('Voters', 'Голосів')}: {voters.length}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                    {voters.map((voter) => (
-                      <span
-                        key={`${slot.slot_start_utc}-${voter.participant_id}`}
-                        className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-2xs text-emerald-800"
-                      >
-                        {voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name}
-                      </span>
-                    ))}
+          <ul className="divide-y divide-emerald-100 rounded-xl border border-emerald-100 bg-canvas/50">
+            {voterWindows.map((window) => (
+              <li key={window.startUTC} data-testid="slot-voters-row" className="px-3 py-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-2xs font-semibold text-slate-700">
+                    {formatSlotRange(window.startUTC, view.event.slot_duration_minutes * window.slotCount, participantTimezone, locale)}
+                  </p>
+                  <span className="shrink-0 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-2xs font-semibold text-emerald-800">
+                    {window.voters.length}/{participantCount}
+                  </span>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+                <p className="mt-0.5 text-2xs text-slate-600">
+                  {window.voters
+                    .map((voter) => (voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name))
+                    .join(', ')}
+                </p>
+              </li>
+            ))}
+          </ul>
         )}
       </DeferredMount>
     </details>
