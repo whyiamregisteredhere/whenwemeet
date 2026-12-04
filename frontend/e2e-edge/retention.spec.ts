@@ -48,6 +48,10 @@ async function createOneTime(request: import('@playwright/test').APIRequestConte
   return (await response.json()) as { slug: string };
 }
 
+// The dev server holds the same SQLite file; wait for its write lock instead of failing
+// with "database is locked" while other tests are writing.
+const BUSY = ['-cmd', '.timeout 10000'];
+
 test('an event past its retention date is deleted when opened', async ({ browser, request }, testInfo) => {
   const db = localD1File();
   test.skip(!db || !sqliteAvailable(), 'needs the local D1 file and the sqlite3 CLI');
@@ -59,12 +63,12 @@ test('an event past its retention date is deleted when opened', async ({ browser
 
   // Backdate: last date 16 days ago (past the 14-day grace period).
   const old = dayOffset(-16);
-  execFileSync('sqlite3', [db!, `UPDATE events SET start_date='${old}', end_date='${old}' WHERE slug='${expired.slug}'`]);
+  execFileSync('sqlite3', [...BUSY, db!, `UPDATE events SET start_date='${old}', end_date='${old}' WHERE slug='${expired.slug}'`]);
 
   expect((await request.get(`/api/events/${kept.slug}`)).status(), 'future event kept').toBe(200);
   expect((await request.get(`/api/events/${expired.slug}`)).status(), 'past retention').toBe(404);
   expect((await request.get(`/api/events/${expired.slug}`)).status(), 'stays gone').toBe(404);
-  const leftover = execFileSync('sqlite3', [db!, `SELECT COUNT(*) FROM participants WHERE name='Ann' AND event_id NOT IN (SELECT id FROM events)`], { encoding: 'utf8' });
+  const leftover = execFileSync('sqlite3', [...BUSY, db!, `SELECT COUNT(*) FROM participants WHERE name='Ann' AND event_id NOT IN (SELECT id FROM events)`], { encoding: 'utf8' });
   expect(leftover.trim(), 'voters are deleted with the event').toBe('0');
 
   const visitor = await newUser(browser, testInfo, 'UTC');
