@@ -59,6 +59,7 @@ import { useParticipantEdit } from '../hooks/useParticipantEdit';
 import { EventPageHeader } from './EventPageHeader';
 import { lazy } from 'react';
 const PARTICIPANT_FILTER_THRESHOLD = 10;
+const RESPONDED_NAMES_SHOWN = 12;
 
 const LazyFinalAnswerSummaryCard = lazy(() =>
   import('./EventPagePanels').then((module) => ({ default: module.FinalAnswerSummaryCard }))
@@ -1068,6 +1069,10 @@ export function EventPage() {
       </details>
     ) : null;
 
+  const respondedNames = isOrganizerView
+    ? view.participants.map((participant) => (participant.name?.trim() ? participant.name.trim() : pick('Anonymous', 'Анонім')))
+    : [];
+
   const organizerOverviewPanel = isOrganizerView ? (
     <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Event overview', 'Огляд події')}</p>
@@ -1078,6 +1083,13 @@ export function EventPage() {
         <p>
           {pick('Responses', 'Відповідей')}: <span className="font-semibold">{participantCount}</span>
         </p>
+        {/* Who answered, so the organizer can see who is still missing without opening every slot. */}
+        {!eventAnonymousMode && respondedNames.length > 0 && (
+          <p data-testid="organizer-responded-names" className="text-slate-600 sm:col-span-2">
+            {respondedNames.slice(0, RESPONDED_NAMES_SHOWN).join(', ')}
+            {respondedNames.length > RESPONDED_NAMES_SHOWN ? ` +${respondedNames.length - RESPONDED_NAMES_SHOWN}` : ''}
+          </p>
+        )}
         {/* Phones and tablets already show these in the page header. */}
         {isOrganizerDesktopLayout && (
           <>
