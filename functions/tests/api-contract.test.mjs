@@ -12,7 +12,6 @@ import { onRequest as participantHandler } from '../api/events/[slug]/participan
 import { onRequest as availabilityHandler } from '../api/events/[slug]/participants/[participant_id]/availability.js';
 import { onRequest as restoreHandler } from '../api/events/[slug]/restore-organizer.js';
 import { onRequest as duplicateHandler } from '../api/events/[slug]/duplicate.js';
-import { onRequest as feedbackHandler } from '../api/feedback.js';
 import { createEnv, createJsonRequest, readJson } from './_workerTestUtils.mjs';
 import { SqliteD1, hasSqlite } from './_sqliteD1.mjs';
 
@@ -196,7 +195,7 @@ test('Turnstile token is read from the X-Turnstile-Token header', { skip }, asyn
   const env = createEnv({
     DB: new SqliteD1(),
     TURNSTILE_ENABLED: 'true',
-    TURNSTILE_REQUIRE_ON_FEEDBACK: 'true',
+    TURNSTILE_REQUIRE_ON_CREATE: 'true',
     TURNSTILE_SECRET: 'secret',
   });
   const realFetch = globalThis.fetch;
@@ -206,14 +205,18 @@ test('Turnstile token is read from the X-Turnstile-Token header', { skip }, asyn
   };
   t.after(() => { globalThis.fetch = realFetch; });
 
-  const withHeader = await call(feedbackHandler, env, 'POST', '/api/feedback', {
+  const event = {
+    title: 'Turnstile', event_type: 'one_time', event_timezone: 'UTC', slot_duration_minutes: 30,
+    proposed_slots: [{ date: '2027-06-15', time: '09:00' }],
+  };
+  const withHeader = await call(createEvent, env, 'POST', '/api/events', {
     headers: { 'X-Turnstile-Token': 'good-token' },
-    body: { message: 'hello' },
+    body: event,
   });
   assert.equal(withHeader.status, 201);
 
-  const bodyOnly = await call(feedbackHandler, env, 'POST', '/api/feedback', {
-    body: { message: 'hello', turnstile_token: 'good-token' },
+  const bodyOnly = await call(createEvent, env, 'POST', '/api/events', {
+    body: { ...event, turnstile_token: 'good-token' },
   });
   assert.equal(bodyOnly.status, 403);
 });

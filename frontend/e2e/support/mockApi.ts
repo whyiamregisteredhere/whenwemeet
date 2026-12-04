@@ -610,11 +610,6 @@ export class MockApiServer {
       return;
     }
 
-    if (method === 'POST' && path === '/api/feedback') {
-      await this.json(route, 201, { ok: true });
-      return;
-    }
-
     // The app called something the mock does not implement: either a route the real API
     // (functions/api) lacks too, or a gap in this mock. Both are bugs, so fail the test.
     expect.soft(`${method} ${path}`, 'Unhandled route in e2e/support/mockApi.ts').toBe('a route the mock API handles');

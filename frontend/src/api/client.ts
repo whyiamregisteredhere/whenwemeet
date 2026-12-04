@@ -9,13 +9,7 @@ import type {
   DuplicateEventResponse,
   EventLongPollResponse,
   EventView,
-  FinalAnswerCardModel,
-  FeedbackSubmissionRequest,
-  FeedbackSubmissionResponse,
   OrganizerEventView,
-  ShareMessageRequest,
-  ShareMessageResponse,
-  TopSlotsResponse,
   UpdateEventRequest,
   UpdateEventResponse,
   ReplaceAvailabilityPayload,
@@ -61,7 +55,7 @@ function withTurnstileHeader<T extends { turnstile_token?: string }>(
   return { headers: token ? { 'X-Turnstile-Token': token } : {}, body };
 }
 
-export function fallbackErrorMessage(status: number): string {
+function fallbackErrorMessage(status: number): string {
   if (status === 429) return 'Too many requests. Please wait a moment and try again.';
   if (status >= 500) return 'Something went wrong on our side. Please try again.';
   if (status === 404) return 'Not found.';
@@ -116,15 +110,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export function createEvent(payload: CreateEventPayload): Promise<CreateEventResponse> {
   const { headers, body } = withTurnstileHeader(payload);
   return request('/api/events', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body)
-  });
-}
-
-export function submitFeedback(payload: FeedbackSubmissionRequest): Promise<FeedbackSubmissionResponse> {
-  const { headers, body } = withTurnstileHeader(payload);
-  return request('/api/feedback', {
     method: 'POST',
     headers,
     body: JSON.stringify(body)
@@ -198,29 +183,6 @@ export function getEventView(
   return request(`/api/events/${slug}`, {
     headers
   });
-}
-
-export function getTopSlots(slug: string, options?: { minVotes?: number; limit?: number }): Promise<TopSlotsResponse> {
-  const params = new URLSearchParams();
-  if (typeof options?.minVotes === 'number' && Number.isFinite(options.minVotes) && options.minVotes > 0) {
-    params.set('min_votes', String(Math.floor(options.minVotes)));
-  }
-  if (typeof options?.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0) {
-    params.set('limit', String(Math.floor(options.limit)));
-  }
-  const query = params.toString();
-  return request(`/api/events/${slug}/top-slots${query ? `?${query}` : ''}`);
-}
-
-export function shareMessage(slug: string, payload: ShareMessageRequest): Promise<ShareMessageResponse> {
-  return request(`/api/events/${slug}/share-message`, {
-    method: 'POST',
-    body: JSON.stringify(payload)
-  });
-}
-
-export function getFinalAnswerCard(slug: string): Promise<FinalAnswerCardModel> {
-  return request(`/api/events/${slug}/final-answer-card`);
 }
 
 type WaitForEventUpdateOptions = {

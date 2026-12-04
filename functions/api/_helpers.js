@@ -206,14 +206,6 @@ export async function verifyTurnstile(env, request, requirementFlag = null) {
 }
 
 // ============================================================
-// IP hashing (privacy-safe)
-// ============================================================
-export async function hashIP(request) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  return (await sha256(ip)).slice(0, 16);
-}
-
-// ============================================================
 // Timestamp helpers
 // ============================================================
 export function now() {

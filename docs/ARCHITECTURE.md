@@ -59,7 +59,7 @@ hour. An expired event is deleted when opened.
 ## Security
 
 - No accounts; per-event bearer secrets (see [API_REFERENCE.md](API_REFERENCE.md)).
-- Rate limits in KV on create, join, vote and feedback; optional Cloudflare Turnstile.
+- Rate limits in KV on create, join and vote; optional Cloudflare Turnstile.
 - Parameterized D1 queries only. Contact details and organizer notes are returned only to
   the organizer.
 

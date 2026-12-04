@@ -89,7 +89,7 @@ rate_limit_paths_changed() {
   fi
 
   git -C "$ROOT_DIR" diff --name-only "$compare_ref" | grep -E \
-    '^(functions/api/_helpers\.js|functions/api/events\.js|functions/api/events/\[slug\]/participants\.js|functions/api/events/\[slug\]/participants/\[participant_id\]/availability\.js|functions/api/groups\.js|functions/api/feedback\.js|functions/tests/.*rate-limit.*|tools/smoke_rate_limits\.sh)$' \
+    '^(functions/api/_helpers\.js|functions/api/events\.js|functions/api/events/\[slug\]/participants\.js|functions/api/events/\[slug\]/participants/\[participant_id\]/availability\.js|functions/tests/.*rate-limit.*|tools/smoke_rate_limits\.sh)$' \
     >/dev/null 2>&1
 }
 

@@ -25,20 +25,15 @@ checked when a participant joins (`access_passcode` in the body).
 | GET | `/api/events/:slug` | optional organizer / participant | Event, slots, participants, heatmap; `my_availability*` for the current participant |
 | PATCH | `/api/events/:slug` | organizer | Update title and settings |
 | DELETE | `/api/events/:slug` | organizer | Delete the event and all its data |
-| GET | `/api/events/:slug/view` | organizer for organizer fields | Compact view |
 | GET | `/api/events/:slug/long-poll?since_revision=&timeout_ms=` | none | Waits up to 20 s for a change; `{updated, revision}` |
-| GET | `/api/events/:slug/top-slots` | none | Ranked best times |
-| GET | `/api/events/:slug/final-answer-card` | none | The locked time, for sharing |
 | GET | `/api/events/:slug/ics` | none | Calendar file for the locked time |
 | POST, PUT | `/api/events/:slug/lock` | organizer | Close voting and lock final times; PUT changes them |
 | POST | `/api/events/:slug/duplicate` | organizer | Copy an event |
 | POST | `/api/events/:slug/restore-organizer` | organizer token in body | Restore organizer access on another device |
-| POST | `/api/events/:slug/share-message` | organizer | Prepared share text |
 | POST | `/api/events/:slug/participants` | passcode when set (rate limited) | Join; returns `participant_id` and `edit_token` |
 | PATCH | `/api/events/:slug/participants/:id` | participant, or organizer for notes | Rename, contact, organizer note |
 | PUT | `/api/events/:slug/participants/:id/availability` | participant (rate limited) | Replace all of that participant's votes |
 | POST | `/api/events/:slug/participants/:id/hide` | participant | Hide the event from that participant's list |
-| POST | `/api/feedback` | none (rate limited) | Send feedback |
 | GET | `/api/templates` | none | Starter event templates |
 
 ## Data retention

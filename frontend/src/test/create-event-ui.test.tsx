@@ -135,12 +135,6 @@ describe('CreateEventPage UI behavior', () => {
           headers: { 'Content-Type': 'application/json' }
         });
       }
-      if (requestUrl.includes('/api/feedback') && init?.method === 'POST') {
-        return new Response(JSON.stringify({ status: 'recorded' }), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
       if (String(input).includes('/api/events') && !String(input).includes('/api/events/slug-availability')) {
         if (init?.method === 'POST') {
           try {

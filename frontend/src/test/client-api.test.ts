@@ -8,14 +8,10 @@ import {
   duplicateEvent,
   getEvent,
   getEventView,
-  getFinalAnswerCard,
-  getTopSlots,
-  shareMessage,
   waitForEventUpdate,
   getEventSlugAvailability,
   getTemplates,
   restoreOrganizerAccess,
-  submitFeedback,
   updateEvent,
   updateParticipant,
 } from '../api/client';
@@ -313,84 +309,6 @@ describe('api client slug availability contract', () => {
   });
 });
 
-describe('api client event insights contracts', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('requests ranked top slots endpoint with min_votes and limit query', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          event_slug: 'abc',
-          participant_count: 8,
-          min_votes: 5,
-          ready: true,
-          responses_needed: 0,
-          limit: 3,
-          top_slots: []
-        }),
-        { status: 200 }
-      )
-    );
-
-    await getTopSlots('abc', { minVotes: 5, limit: 3 });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/top-slots?min_votes=5&limit=3');
-  });
-
-  it('posts share message payload to event share-message endpoint', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          event_slug: 'abc',
-          event_title: 'Team sync',
-          variant: 'invite',
-          locale: 'en',
-          share_url: '/s/abc',
-          participant_count: 0,
-          is_locked: false,
-          text: 'Help us pick a time.'
-        }),
-        { status: 200 }
-      )
-    );
-
-    await shareMessage('abc', { locale: 'en', variant: 'invite' });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/share-message');
-    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body || '{}'));
-    expect(body.locale).toBe('en');
-    expect(body.variant).toBe('invite');
-  });
-
-  it('gets final-answer card payload from dedicated endpoint', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          event_slug: 'abc',
-          event_title: 'Team sync',
-          event_timezone: 'UTC',
-          participant_count: 6,
-          is_locked: true,
-          has_final_slot: true,
-          locked_without_slot: false,
-          share_url: '/s/abc',
-          final_slots: []
-        }),
-        { status: 200 }
-      )
-    );
-
-    await getFinalAnswerCard('abc');
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('/api/events/abc/final-answer-card');
-  });
-});
-
 describe('api client create event contract', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -636,7 +554,7 @@ describe('api client Turnstile transport', () => {
     vi.restoreAllMocks();
   });
 
-  it('sends turnstile_token as X-Turnstile-Token on create, join and feedback', async () => {
+  it('sends turnstile_token as X-Turnstile-Token on create and join', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/events') return jsonResponse({ id: 'e1', slug: 'abc', organizer_token: 'o', url: '', event: CREATED_EVENT }, 201);
@@ -646,22 +564,12 @@ describe('api client Turnstile transport', () => {
 
     await createEvent({ title: 'T', event_type: 'one_time', event_timezone: 'UTC', proposed_slots: [], turnstile_token: 'ts-create' });
     await createParticipant('abc', { name: 'Ann', timezone: 'UTC', turnstile_token: 'ts-join' });
-    await submitFeedback({
-      message: 'hi',
-      turnstile_token: 'ts-feedback',
-      source_surface: 'event_page',
-      source_moment: 'manual_footer',
-      is_organizer_view: false,
-      locale: 'en',
-      theme: 'light',
-      viewport_class: 'mobile'
-    });
 
     const calls = fetchMock.mock.calls.map(([, init]) => ({
       headers: (init?.headers || {}) as Record<string, string>,
       body: JSON.parse(String(init?.body || '{}')) as Record<string, unknown>
     }));
-    expect(calls.map((call) => call.headers['X-Turnstile-Token'])).toEqual(['ts-create', 'ts-join', 'ts-feedback']);
+    expect(calls.map((call) => call.headers['X-Turnstile-Token'])).toEqual(['ts-create', 'ts-join']);
     for (const call of calls) {
       expect(call.body).not.toHaveProperty('turnstile_token');
     }
