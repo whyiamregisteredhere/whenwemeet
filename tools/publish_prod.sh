@@ -117,10 +117,12 @@ if [[ "$SKIP_CI_CHECK" -ne 1 ]]; then
   ci_conclusion="$(gh api "repos/{owner}/{repo}/commits/$HEAD_SHA/check-runs" \
     --jq '[.check_runs[] | select(.name != "pages build and deployment")] |
            if length == 0 then "no_checks"
-           elif all(.conclusion == "success") then "success"
            elif any(.status != "completed") then "pending"
+           elif all(.conclusion == "success" or .conclusion == "skipped" or .conclusion == "neutral") then "success"
            else "failure" end' 2>/dev/null || echo "api_error")"
 
+  # CI skips jobs a change does not affect (and the deploy job outside main pushes),
+  # so skipped counts as passed; any failed or cancelled run still blocks.
   case "$ci_conclusion" in
     success)
       echo "CI checks passed."
