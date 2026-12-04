@@ -281,7 +281,7 @@ test.describe('Vote consistency monkey', () => {
           await slotButton.click();
           expectedState.set(knownSlots[slotIndex], cycleState(expectedState.get(knownSlots[slotIndex]) || 'none'));
         } else if (action < 0.72) {
-          const clearAll = session.page.getByRole('button', { name: 'Clear all' });
+          const clearAll = session.page.getByRole('button', { name: 'Clear this day' });
           if (await clearAll.count()) {
             await clearAll.click();
             for (const slot of knownSlots) {
@@ -289,7 +289,7 @@ test.describe('Vote consistency monkey', () => {
             }
           }
         } else if (action < 0.86) {
-          const markAll = session.page.getByRole('button', { name: 'Mark all can make' });
+          const markAll = session.page.getByRole('button', { name: 'Can make all day' });
           if (await markAll.count()) {
             await markAll.click();
             for (const slot of knownSlots) {

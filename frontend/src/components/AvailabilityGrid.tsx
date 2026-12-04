@@ -674,7 +674,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 }}
                 className="flex-1 rounded-lg border border-emerald-300 bg-emerald-50 py-1.5 text-xs font-semibold text-emerald-800"
               >
-                ✓ {pick('Mark all can make', 'Позначити все як можу')}
+                ✓ {pick('Can make all day', 'Можу весь день')}
               </button>
               <button
                 type="button"
@@ -702,7 +702,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 }}
                 className="button-secondary-ui flex-1 rounded-lg py-1.5 text-xs font-semibold"
               >
-                {pick('Clear all', 'Очистити всі')}
+                {pick('Clear this day', 'Очистити цей день')}
               </button>
             </div>
           )}
