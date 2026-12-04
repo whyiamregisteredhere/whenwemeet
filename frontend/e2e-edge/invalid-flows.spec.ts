@@ -17,9 +17,16 @@ import {
 test('an unknown event link shows a friendly not-found page', async ({ browser }, testInfo) => {
   const visitor = await newUser(browser, testInfo, 'Europe/London');
   try {
+    const polls: string[] = [];
+    visitor.page.on('request', (request) => {
+      if (request.url().includes('/long-poll')) polls.push(request.url());
+    });
     await visitor.page.goto('/e/this-event-does-not-exist');
     await expect(visitor.page.getByText('Event not found').first()).toBeVisible();
     await expectNoRawErrorText(visitor.page);
+    // A missing event must not be polled again and again (retries start after 2.5 s).
+    await visitor.page.waitForTimeout(6_000);
+    expect(polls.length).toBeLessThanOrEqual(1);
   } finally {
     await closeAll([visitor]);
   }

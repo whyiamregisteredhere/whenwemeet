@@ -399,6 +399,10 @@ export function useEventData(deps: EventDataDeps) {
           if (err instanceof DOMException && err.name === 'AbortError') {
             return;
           }
+          // A deleted or mistyped event never comes back; retrying would poll a 404 forever.
+          if (isMissingEventError(err)) {
+            return;
+          }
           if (
             err instanceof ApiError &&
             err.status === 503 &&
