@@ -52,7 +52,7 @@ const SAMPLE = {
     { vote_type: 'available', votes: 30 },
     { vote_type: 'if_needed', votes: 10 },
   ],
-  counts: { participants_last_30d: 4, voters_last_30d: 4, calendar_connections: 0, feedback: 2, groups_created: 0 },
+  counts: { participants_last_30d: 4, voters_last_30d: 4 },
 };
 
 test('buildStats computes totals, funnel and quality', () => {
@@ -67,7 +67,6 @@ test('buildStats computes totals, funnel and quality', () => {
   assert.equal(s.totals.voters_last_30d, 4);
   assert.equal(s.totals.active_events_last_7d, 1);
   assert.equal(s.totals.abandoned_events, 1);
-  assert.equal(s.totals.feedback, 2);
 
   assert.deepEqual(s.funnel.map((f) => [f.stage, f.events]), [
     ['Created', 3], ['1+ voter', 2], ['2+ voters', 1], ['3+ voters', 1], ['Closed', 1],
@@ -144,6 +143,8 @@ test('stats endpoint returns aggregates with no-store and no identifying fields'
   assert.equal(res.headers.get('Access-Control-Allow-Origin'), null);
   const body = await res.json();
   assert.equal(body.totals.events, 3);
+  assert.equal(body.usage.bucket, 'week');
+  assert.ok(Array.isArray(body.usage.series) && body.usage.current.year, 'usage series is present even before the migration');
   const text = JSON.stringify(body);
   for (const field of ['title', 'slug', 'name', 'email', 'token', 'contact']) {
     assert.ok(!text.includes(`"${field}"`), `response must not expose ${field}`);
@@ -204,5 +205,9 @@ test('stats SQL runs against the D1 schema', { skip: !hasSqlite() && 'sqlite3 CL
   const [counts] = run(STATS_QUERIES.counts);
   assert.equal(counts.participants_last_30d, 2);
   assert.equal(counts.voters_last_30d, 2);
-  assert.equal(counts.feedback, 0);
+
+  const usage = run(`
+    INSERT INTO usage_counts (period, metric, count) VALUES ('2026-12-04', 'events_created', 2), ('2026-W49', 'active_events', 1);
+    ${STATS_QUERIES.usage}`);
+  assert.equal(usage.length, 2);
 });

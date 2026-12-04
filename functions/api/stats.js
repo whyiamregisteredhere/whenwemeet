@@ -4,6 +4,7 @@
 // Disabled (404) unless the STATS_TOKEN secret is set; callers must send
 // `Authorization: Bearer <STATS_TOKEN>`.
 import { constantTimeEqual } from './_helpers.js';
+import { PERIODS, periodKey, periodStart } from './_usage.js';
 
 // Production smoke tests create events with this title prefix; keep them out of product metrics.
 const NOT_SMOKE = "e.title NOT GLOB 'prod-smoke-*'";
@@ -64,11 +65,70 @@ export const STATS_QUERIES = {
          WHERE ${NOT_SMOKE} AND p.created_at >= ${SINCE_30D}) AS participants_last_30d,
       (SELECT COUNT(*) FROM participants p JOIN events e ON e.id = p.event_id
          WHERE ${NOT_SMOKE} AND p.created_at >= ${SINCE_30D}
-           AND EXISTS (SELECT 1 FROM availability a WHERE a.participant_id = p.id)) AS voters_last_30d,
-      (SELECT COUNT(*) FROM calendar_connections) AS calendar_connections,
-      (SELECT COUNT(*) FROM feedback) AS feedback,
-      (SELECT COUNT(*) FROM groups) AS groups_created`,
+           AND EXISTS (SELECT 1 FROM availability a WHERE a.participant_id = p.id)) AS voters_last_30d`,
+
+  usage: 'SELECT period, metric, count FROM usage_counts',
 };
+
+// Counters are stored per day and summed into the requested bucket; active_* metrics are
+// stored per bucket already (a distinct count cannot be summed from days).
+export const USAGE_COUNTERS = ['events_created', 'participants_joined', 'votes_saved', 'events_closed', 'events_duplicated'];
+export const USAGE_ACTIVE = ['active_events', 'active_voters'];
+const KEY_SHAPE = { day: /^\d{4}-\d{2}-\d{2}$/, week: /^\d{4}-W\d{2}$/, month: /^\d{4}-\d{2}$/, year: /^\d{4}$/ };
+
+function emptyUsage(period, key) {
+  const row = { period: key, start: `${periodStart(period, key)}T00:00:00Z` };
+  for (const m of [...USAGE_COUNTERS, ...USAGE_ACTIVE]) row[m] = 0;
+  return row;
+}
+
+/**
+ * Usage series for one bucket size, gap-free from the first recorded period (or fromMs) to
+ * now (or toMs), plus the current period's figures for every bucket size.
+ */
+export function buildUsage(rows, { bucket = 'week', fromMs = null, toMs = null } = {}, nowMs = Date.now()) {
+  if (!PERIODS.includes(bucket)) bucket = 'week';
+  const byKey = new Map();
+  const add = (period, key, metric, n) => {
+    if (!byKey.has(`${period}|${key}`)) byKey.set(`${period}|${key}`, emptyUsage(period, key));
+    byKey.get(`${period}|${key}`)[metric] += n;
+  };
+  let firstDayMs = null;
+  for (const r of rows) {
+    const n = Number(r.count) || 0;
+    if (USAGE_COUNTERS.includes(r.metric) && KEY_SHAPE.day.test(r.period)) {
+      const dayMs = Date.parse(`${r.period}T00:00:00Z`);
+      if (Number.isNaN(dayMs)) continue;
+      firstDayMs = firstDayMs === null ? dayMs : Math.min(firstDayMs, dayMs);
+      for (const period of PERIODS) add(period, periodKey(period, dayMs), r.metric, n);
+    } else if (USAGE_ACTIVE.includes(r.metric)) {
+      const period = PERIODS.find((p) => KEY_SHAPE[p].test(r.period));
+      if (!period) continue;
+      add(period, r.period, r.metric, n);
+      const startMs = Date.parse(`${periodStart(period, r.period)}T00:00:00Z`);
+      if (period === 'day') firstDayMs = firstDayMs === null ? startMs : Math.min(firstDayMs, startMs);
+    }
+  }
+
+  // From the later of `from` and the first recorded day, to the earlier of `to` and now.
+  const series = [];
+  const endMs = Math.min(toMs ?? nowMs, nowMs);
+  const startMs = Math.max(fromMs ?? -Infinity, firstDayMs ?? endMs);
+  const seen = new Set();
+  for (let ms = startMs; ms <= endMs + 86_399_999; ms += 86_400_000) {
+    const key = periodKey(bucket, Math.min(ms, endMs));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    series.push(byKey.get(`${bucket}|${key}`) || emptyUsage(bucket, key));
+  }
+
+  const current = {};
+  for (const period of PERIODS) {
+    const key = periodKey(period, nowMs);
+    current[period] = byKey.get(`${period}|${key}`) || emptyUsage(period, key);
+  }
+  return { bucket, series, current };
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -147,9 +207,6 @@ export function buildStats({ events, participantsByMonth, voteTypes, counts }, n
     voters_last_30d: Number(counts?.voters_last_30d) || 0,
     active_events_last_7d: evs.filter((e) => e.lastAccessMs !== null && e.lastAccessMs >= since7).length,
     abandoned_events: evs.filter((e) => e.participants === 0).length,
-    feedback: Number(counts?.feedback) || 0,
-    calendar_connections: Number(counts?.calendar_connections) || 0,
-    groups: Number(counts?.groups_created) || 0,
   };
 
   // Monthly series, with empty months filled in so bar charts have no gaps.
@@ -285,19 +342,37 @@ export async function onRequest(context) {
     return statsResponse({ error: 'Unauthorized' }, 401);
   }
 
+  // Optional: ?bucket=day|week|month|year&from=<ms|ISO>&to=<ms|ISO> for the usage series.
+  const url = new URL(request.url);
+  const parseTime = (v) => {
+    if (!v) return null;
+    const ms = /^\d+$/.test(v) ? Number(v) : Date.parse(v);
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const usageOptions = {
+    bucket: url.searchParams.get('bucket') || 'week',
+    fromMs: parseTime(url.searchParams.get('from')),
+    toMs: parseTime(url.searchParams.get('to')),
+  };
+
   try {
-    const [events, participantsByMonth, voteTypes, counts] = await Promise.all([
+    const [events, participantsByMonth, voteTypes, counts, usage] = await Promise.all([
       env.DB.prepare(STATS_QUERIES.events).all(),
       env.DB.prepare(STATS_QUERIES.participantsByMonth).all(),
       env.DB.prepare(STATS_QUERIES.voteTypes).all(),
       env.DB.prepare(STATS_QUERIES.counts).first(),
+      // Missing until db/migrations/2026-12-04-usage-counters.sql is applied.
+      env.DB.prepare(STATS_QUERIES.usage).all().catch(() => ({ results: [] })),
     ]);
-    return statsResponse(buildStats({
-      events: events.results || [],
-      participantsByMonth: participantsByMonth.results || [],
-      voteTypes: voteTypes.results || [],
-      counts: counts || {},
-    }));
+    return statsResponse({
+      ...buildStats({
+        events: events.results || [],
+        participantsByMonth: participantsByMonth.results || [],
+        voteTypes: voteTypes.results || [],
+        counts: counts || {},
+      }),
+      usage: buildUsage(usage.results || [], usageOptions),
+    });
   } catch (err) {
     console.error('stats query failed', err);
     return statsResponse({ error: 'Stats unavailable' }, 500);

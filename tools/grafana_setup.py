@@ -68,9 +68,9 @@ print('folder:', f.get('uid') or 'whenwemeet', '(could not verify: ' + f['messag
 
 DS = {'type': 'yesoreyeram-infinity-datasource', 'uid': 'whenwemeet-stats'}
 URL = 'https://whenwemeet.io/api/stats'
-def target(root, cols):
+def target(root, cols, url=URL):
     return {'refId': 'A', 'datasource': DS, 'type': 'json', 'source': 'url', 'parser': 'backend', 'format': 'table',
-            'url': URL, 'url_options': {'method': 'GET', 'data': ''}, 'root_selector': root,
+            'url': url, 'url_options': {'method': 'GET', 'data': ''}, 'root_selector': root,
             'columns': [{'selector': s, 'text': t, 'type': ty} for s, t, ty in cols]}
 
 panels, pid, y = [], [1], [0]
@@ -100,14 +100,45 @@ def bargauge(title, root, cols, x, w, h=8, unit='short'):
         'options': {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': True}, 'orientation': 'horizontal', 'displayMode': 'basic', 'showUnfilled': True, 'valueMode': 'color', 'namePlacement': 'left', 'sizing': 'auto'},
         'fieldConfig': {'defaults': {'unit': unit, 'min': 0, 'color': {'mode': 'fixed', 'fixedColor': 'green'}}, 'overrides': []}})
 
+# --- usage over time (durable counters; follow the $bucket switch and the time picker) ---
+USAGE_URL = URL + '?bucket=${bucket}&from=${__from}&to=${__to}'
+USAGE_NOTE = ('Counted when it happens and kept after events are deleted by retention. '
+              'Active = opened, joined or voted at least once in the period. Starts on 2026-12-04; '
+              'events/participants before that are backfilled only for events still stored then.')
+row('Usage over time (switch Day / Week / Month / Year above)')
+for i, (t, sel, d) in enumerate([('Active events', 'active_events', 'Distinct events opened, joined or voted on'),
+                                 ('Active voters', 'active_voters', 'Distinct participants who saved votes'),
+                                 ('New events', 'events_created', 'Events created (including duplicates)'),
+                                 ('New participants', 'participants_joined', 'People who joined an event'),
+                                 ('Votes saved', 'votes_saved', 'Vote saves (one per change a voter makes)'),
+                                 ('Events closed', 'events_closed', 'Events where the organizer locked a final time')]):
+    panels.append({'type': 'stat', 'title': t + ' (this $bucket)', 'id': nid(), 'description': d + '. ' + USAGE_NOTE, 'datasource': DS,
+        'gridPos': {'h': 4, 'w': 4, 'x': i * 4, 'y': y[0]},
+        'targets': [target('usage.current.${bucket}', [(sel, t, 'number')], USAGE_URL)],
+        'options': {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False}, 'colorMode': 'value', 'graphMode': 'none', 'textMode': 'value', 'justifyMode': 'center'},
+        'fieldConfig': {'defaults': {'unit': 'short', 'color': {'mode': 'fixed', 'fixedColor': 'purple'}}, 'overrides': []}})
+y[0] += 4
+def usage_chart(title, fields, x, w, desc):
+    cols = [('start', 'Period start', 'timestamp')] + [(f, label, 'number') for f, label in fields]
+    panels.append({'type': 'timeseries', 'title': title, 'id': nid(), 'description': desc + ' ' + USAGE_NOTE, 'datasource': DS,
+        'gridPos': {'h': 8, 'w': w, 'x': x, 'y': y[0]}, 'targets': [target('usage.series', cols, USAGE_URL)],
+        'options': {'legend': {'showLegend': True, 'displayMode': 'list', 'placement': 'bottom'}, 'tooltip': {'mode': 'multi'}},
+        'fieldConfig': {'defaults': {'custom': {'drawStyle': 'bars', 'fillOpacity': 70, 'barAlignment': -1, 'lineWidth': 1}, 'min': 0, 'decimals': 0}, 'overrides': []}})
+usage_chart('Active events and voters per $bucket', [('active_events', 'Active events'), ('active_voters', 'Active voters')], 0, 12, 'Distinct events and voters active in each period.')
+usage_chart('New events and participants per $bucket', [('events_created', 'New events'), ('participants_joined', 'New participants')], 12, 12, 'Created events and joins in each period.')
+y[0] += 8
+usage_chart('Votes saved per $bucket', [('votes_saved', 'Votes saved')], 0, 12, 'Vote saves in each period.')
+usage_chart('Events closed and duplicated per $bucket', [('events_closed', 'Closed'), ('events_duplicated', 'Duplicated')], 12, 12, 'Organizer actions in each period.')
+y[0] += 8
+
 row('Headline — all time')
 for i, (t, s) in enumerate([('Events', 'events'), ('Participants', 'participants'), ('Voters', 'voters'), ('Votes', 'votes'), ('Closed events', 'closed_events'), ('Abandoned (0 people)', 'abandoned_events')]):
     stat(t, 'totals', s, i * 4, 4)
 y[0] += 4
 row('Last 30 days')
 for i, (t, s, d) in enumerate([('Events (30d)', 'events_last_30d', ''), ('Participants (30d)', 'participants_last_30d', ''), ('Voters (30d)', 'voters_last_30d', ''),
-                               ('Closed (30d)', 'closed_events_last_30d', 'Events created in the last 30 days that are closed'), ('Active events (7d)', 'active_events_last_7d', 'Events opened by anyone in the last 7 days'), ('Feedback', 'feedback', 'All-time feedback submissions')]):
-    stat(t, 'totals', s, i * 4, 4, desc=d)
+                               ('Closed (30d)', 'closed_events_last_30d', 'Events created in the last 30 days that are closed'), ('Active events (7d)', 'active_events_last_7d', 'Events opened by anyone in the last 7 days')]):
+    stat(t, 'totals', s, i * 5 if i < 4 else 20, 5 if i < 4 else 4, desc=d)
 y[0] += 4
 row('Per month')
 bars('Events created per month', 'events', 'Events', 0, 12, 'blue'); bars('Voters per month', 'voters', 'Voters', 12, 12, 'purple'); y[0] += 8
@@ -178,9 +209,15 @@ if CF_TOKEN and CF_ACCOUNT:
                  {'matcher': {'id': 'byName', 'options': n}, 'properties': [{'id': 'unit', 'value': 'µs'}]} for n in ('LCP p75', 'INP p75')]})
     y[0] += 8
 
+TEMPLATING = {'list': [{
+    'name': 'bucket', 'label': 'Group by', 'type': 'custom', 'query': 'day,week,month,year',
+    'current': {'text': 'week', 'value': 'week'}, 'hide': 0, 'includeAll': False, 'multi': False,
+    'options': [{'text': v, 'value': v, 'selected': v == 'week'} for v in ('day', 'week', 'month', 'year')],
+}]}
+
 dash = {'uid': 'whenwemeet-product', 'title': 'whenwemeet — product', 'tags': ['whenwemeet'], 'timezone': 'browser',
-        'refresh': '1h', 'time': {'from': 'now-1y', 'to': 'now'}, 'schemaVersion': 39, 'editable': True,
+        'refresh': '1h', 'time': {'from': 'now-90d', 'to': 'now'}, 'schemaVersion': 39, 'editable': True,
         'description': 'Aggregate product metrics from https://whenwemeet.io/api/stats (no personal data). Smoke-test events excluded.',
-        'panels': panels}
+        'panels': panels, 'templating': TEMPLATING}
 res = call('POST', '/api/dashboards/db', {'dashboard': dash, 'folderUid': 'whenwemeet', 'overwrite': True, 'message': 'Created by Claude Code'})
 print({k: res.get(k) for k in ('status', 'uid', 'url', 'message', '_status')}, 'panels:', len([p for p in panels if p['type'] != 'row']))

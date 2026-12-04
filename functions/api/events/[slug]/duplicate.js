@@ -1,5 +1,6 @@
 // POST /api/events/:slug/duplicate — Clone event (organizer only)
 import { retentionDeadline } from '../../_retention.js';
+import { recordUsage } from '../../_usage.js';
 import {
   handleOptions, jsonResponse, errorResponse, uuid, sha256,
   generateToken, getOrganizerToken, verifyOrganizerToken,
@@ -70,6 +71,8 @@ export async function onRequest(context) {
       await env.DB.batch(batch);
     }
   }
+
+  recordUsage(context, { counts: { events_created: 1, events_duplicated: 1 }, eventId: newEventId, title });
 
   const headers = {
     ...corsHeaders(request),

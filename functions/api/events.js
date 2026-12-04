@@ -5,6 +5,7 @@ import {
   parseJSON, now, corsHeaders,
 } from './_helpers.js';
 import { retentionDeadline, schedulePurge } from './_retention.js';
+import { recordUsage } from './_usage.js';
 import { validateCreateEvent, checkGeneratedSlots } from './_validate.js';
 import { newSlug, generateSlots, generateAnyTimeSlots, proposedSlotsToDbSlots, isValidCustomSlug } from './_utils.js';
 
@@ -161,6 +162,7 @@ export async function onRequest(context) {
 
   // Opportunistic retention cleanup; runs after the response is sent.
   schedulePurge(context);
+  recordUsage(context, { counts: { events_created: 1 }, eventId, title: normalizedTitle });
 
   return new Response(JSON.stringify({
     id: eventId,
