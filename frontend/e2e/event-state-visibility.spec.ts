@@ -206,7 +206,7 @@ function assertParticipantOpenSurface(page: Page, options?: { mobile?: boolean }
   return Promise.all([
     expect(page.getByPlaceholder('Your name')).toBeVisible(),
     options?.mobile
-      ? expect(page.getByText('Start here: tap any slot. Votes save automatically.', { exact: true })).toBeVisible()
+      ? expect(page.getByText(/Tap any time slot to cycle through/)).toBeVisible()
       : expect(page.getByText('Paint vote type', { exact: true })).toBeVisible(),
     options?.mobile
       ? expect(page.getByText('More options', { exact: true })).toBeVisible()

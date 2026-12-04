@@ -983,8 +983,6 @@ export function EventPage() {
         .slice(0, 3);
   const currentParticipantName = currentParticipant?.name?.trim() || pick('Anonymous', 'Анонім');
   const participantSelectionCount = selectedSlots.size + ifNeededSlots.size + cannotMakeSlots.size;
-  const showParticipantMobileGridHint = isParticipantMobileLayout && mobileSimplePrioritizeGrid && votingOpen && participantSelectionCount === 0;
-  const showFirstTimeVoteHint = !isOrganizerView && votingOpen && participantSelectionCount === 0;
 
   const onParticipantTimezoneChange = (nextTimezone: string, source: 'manual_prejoin' | 'manual_join_section' = 'manual_prejoin') => {
     setTimezoneTouched(true);
@@ -2142,21 +2140,6 @@ export function EventPage() {
               }`}
             >
               {showParticipantSavedState && participantSaveStatus}
-
-              {showParticipantMobileGridHint && (
-                <p className="px-1 text-xs text-slate-600">
-                  {pick('Tap any slot to start voting.', 'Оберіть будь-який слот, щоб почати голосування.')}
-                </p>
-              )}
-
-              {showFirstTimeVoteHint && (
-                <p className="rounded-xl border border-emerald-100 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-panel">
-                  {pick(
-                    'Start here: tap any slot. Votes save automatically.',
-                    'Почніть тут: натисніть будь-який слот. Голоси зберігаються автоматично.'
-                  )}
-                </p>
-              )}
 
               {gridSurface}
             </div>

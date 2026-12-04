@@ -247,7 +247,11 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     el?.focus();
   }, []);
 
+  // What is still missing (name, passcode, ...) is shown once someone actually taps, not up
+  // front: the join panel already asks for it, and a warning before any action reads as an error.
+  const [blockedTapSeen, setBlockedTapSeen] = useState(false);
   const notifyBlockedInteraction = useCallback(() => {
+    setBlockedTapSeen(true);
     onBlockedInteraction?.();
   }, [onBlockedInteraction]);
 
@@ -578,7 +582,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           </span>
         </div>
       )}
-      {interactionLockedMessage ? (
+      {interactionLockedMessage && blockedTapSeen ? (
         <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           {interactionLockedMessage}
         </div>
@@ -609,7 +613,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
       {compactChrome ? (
         /* ── Mobile: day-by-day card view with tap-to-cycle only ── */
         <div className="max-w-full overflow-x-hidden">
-          {!isReadOnly && !isEventLocked && (
+          {/* Same text as the first-visit tip above; show it once that tip is dismissed. */}
+          {!isReadOnly && !isEventLocked && !showOnboarding && (
             <div className="mb-3 rounded-lg border border-emerald-100 bg-canvas/50 p-2">
               <p className="text-2xs text-muted-ui">
                 {allowIfNeeded
