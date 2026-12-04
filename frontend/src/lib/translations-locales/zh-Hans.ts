@@ -637,4 +637,6 @@ export const translations = {
   "View in grid": "在表格中查看",
   "Use the close-voting panel above to lock a final time or close without one.": "使用上方的关闭投票面板来锁定最终时间，或在不锁定的情况下关闭。",
   "Show in grid": "在表格中显示",
+  "Not saved.": "未保存。",
+  "Retry": "重试",
 } as const;

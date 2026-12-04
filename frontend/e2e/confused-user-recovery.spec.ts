@@ -41,12 +41,14 @@ async function createSpecificTimeEvent(page: Page, title: string): Promise<strin
 async function participantSlotByIndex(page: Page, index = 0) {
   const buttons = page
     .getByTestId('availability-grid-surface')
-    .locator('button[aria-label]');
+    // Desktop cells carry an aria-label; mobile list rows carry data-slot-start-utc.
+    .locator('button[aria-label], button[data-slot-start-utc]');
+  await buttons.first().waitFor();
   const count = await buttons.count();
   let matched = -1;
   for (let i = 0; i < count; i += 1) {
     const button = buttons.nth(i);
-    const label = (await button.getAttribute('aria-label')) || '';
+    const label = (await button.getAttribute('aria-label')) || (await button.getAttribute('data-slot-start-utc')) || '';
     if (!/\d{1,2}:\d{2}/.test(label)) {
       continue;
     }
@@ -125,7 +127,8 @@ test.describe('Confused user recovery', () => {
       await participant.goto(eventUrl);
       await expect(participant.getByTestId('availability-grid-surface')).toBeVisible();
 
-      const firstSlot = participant.getByRole('button', { name: /04:00/ }).first();
+      // Pick by position: the Toronto label shifts by an hour across DST.
+      const firstSlot = await participantSlotByIndex(participant, 0);
       await expect(firstSlot).toBeVisible();
       await expect(firstSlot).toHaveAttribute('aria-disabled', 'true');
       const gridSurface = participant.getByTestId('availability-grid-surface');

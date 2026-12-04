@@ -22,7 +22,7 @@ type ParticipantCreds = {
 };
 
 type EventViewPayload = {
-  event_slots: Array<{ slot_start_utc: string }>;
+  slots: Array<{ slot_start_utc: string }>;
 };
 
 async function stabilize(page: Page): Promise<void> {
@@ -229,9 +229,9 @@ async function createParticipant(page: Page, slug: string, name: string, timezon
     if (!response.ok) {
       throw new Error(`createParticipant failed: ${response.status} ${text}`);
     }
-    const payload = JSON.parse(text || '{}') as { participant: { id: string }; edit_token: string };
+    const payload = JSON.parse(text || '{}') as { id: string; edit_token: string };
     return {
-      participantId: payload.participant.id,
+      participantId: payload.id,
       editToken: payload.edit_token
     };
   }, { eventSlug: slug, participantName: name, participantTimezone: timezone });
@@ -247,7 +247,7 @@ async function voteSlots(
   await page.evaluate(async ({ eventSlug, participantId, editToken, participantTimezone, slots }) => {
     const response = await fetch(`/api/events/${eventSlug}/participants/${participantId}/availability`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Participant-Id': participantId, 'X-Edit-Token': editToken },
       body: JSON.stringify({
         edit_token: editToken,
         timezone: participantTimezone,
@@ -272,6 +272,7 @@ async function finalizeEvent(page: Page, slug: string, organizerToken: string, s
     const response = await fetch(`/api/events/${eventSlug}/lock`, {
       method: 'POST',
       headers: {
+        'X-Organizer-Token': token,
         'Content-Type': 'application/json',
         'X-Idempotency-Key': `matrix:${eventSlug}:${slots.join(',') || 'none'}`
       },
@@ -303,8 +304,8 @@ test.describe('growth surface screenshot matrix', () => {
 
     const lockedView = await getEventView(page, lockedEvent.slug, lockedEvent.organizerToken);
     const lockedParticipant = await createParticipant(page, lockedEvent.slug, 'Alex');
-    await voteSlots(page, lockedEvent.slug, lockedParticipant, lockedView.event_slots.slice(0, 2).map((slot) => slot.slot_start_utc));
-    await finalizeEvent(page, lockedEvent.slug, lockedEvent.organizerToken, [lockedView.event_slots[0].slot_start_utc]);
+    await voteSlots(page, lockedEvent.slug, lockedParticipant, lockedView.slots.slice(0, 2).map((slot) => slot.slot_start_utc));
+    await finalizeEvent(page, lockedEvent.slug, lockedEvent.organizerToken, [lockedView.slots[0].slot_start_utc]);
 
     await page.goto('/about');
     await expect(page).toHaveURL(/\/why-whenwemeet$/);

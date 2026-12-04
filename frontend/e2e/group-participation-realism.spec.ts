@@ -95,7 +95,6 @@ async function createEventFromUi(page: Page, title: string): Promise<CreatedEven
   const payload = (await createResponse.json()) as {
     slug: string;
     organizer_token: string;
-    share_url: string;
   };
   return {
     slug: payload.slug,
@@ -155,9 +154,9 @@ async function bulkCreateParticipantsAndVotes(
       throw new Error(`Failed to read event view: ${eventResponse.status}`);
     }
     const eventPayload = (await eventResponse.json()) as {
-      event_slots: Array<{ slot_start_utc: string }>;
+      slots: Array<{ slot_start_utc: string }>;
     };
-    const slotStarts = eventPayload.event_slots.map((slot) => slot.slot_start_utc);
+    const slotStarts = eventPayload.slots.map((slot) => slot.slot_start_utc);
     if (slotStarts.length === 0) {
       throw new Error('No event slots available for participant bulk seed');
     }
@@ -176,7 +175,7 @@ async function bulkCreateParticipantsAndVotes(
         throw new Error(`Participant create failed: ${joinResponse.status}`);
       }
       const joinPayload = (await joinResponse.json()) as {
-        participant: { id: string };
+        id: string;
         edit_token: string;
       };
 
@@ -189,9 +188,9 @@ async function bulkCreateParticipantsAndVotes(
         ? [slotStarts[(primaryIndex + 2) % slotStarts.length]]
         : [];
 
-      const voteResponse = await fetch(`/api/events/${eventSlug}/participants/${joinPayload.participant.id}/availability`, {
+      const voteResponse = await fetch(`/api/events/${eventSlug}/participants/${joinPayload.id}/availability`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Participant-Id': joinPayload.id, 'X-Edit-Token': joinPayload.edit_token },
         body: JSON.stringify({
           edit_token: joinPayload.edit_token,
           timezone,

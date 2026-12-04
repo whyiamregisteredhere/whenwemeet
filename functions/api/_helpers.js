@@ -119,10 +119,14 @@ export function getParticipantAuth(request, slug) {
   return null;
 }
 
-export async function verifyParticipantToken(env, participantId, editToken) {
-  if (!editToken || !participantId) return false;
+// A participant's edit token only counts for the event they joined: the participant must
+// belong to the event named by `slug`, or a token from one event would unlock another.
+export async function verifyParticipantToken(env, slug, participantId, editToken) {
+  if (!slug || !editToken || !participantId) return false;
   const hash = await sha256(editToken);
-  const p = await env.DB.prepare('SELECT edit_token_hash FROM participants WHERE id = ?').bind(participantId).first();
+  const p = await env.DB.prepare(
+    'SELECT p.edit_token_hash FROM participants p JOIN events e ON e.id = p.event_id WHERE p.id = ? AND e.slug = ?'
+  ).bind(participantId, slug).first();
   if (!p) return false;
   return constantTimeEqual(hash, p.edit_token_hash);
 }
@@ -169,18 +173,6 @@ export async function checkRateLimits(env, key, windows) {
     }
   }
   return true;
-}
-
-export async function markShortLivedDedup(env, key, ttlSeconds = 5) {
-  if (!env.RATE_LIMIT_KV) return false;
-  const namespacedKey = `dedupe:${key}`;
-  try {
-    if (await env.RATE_LIMIT_KV.get(namespacedKey)) return true;
-    await env.RATE_LIMIT_KV.put(namespacedKey, '1', { expirationTtl: Math.max(60, ttlSeconds) });
-  } catch (err) {
-    console.warn('dedupe KV unavailable; treating request as new', err?.message || err);
-  }
-  return false;
 }
 
 // ============================================================
@@ -244,7 +236,27 @@ export async function parseJSON(request) {
   if (contentLength > MAX_BODY_BYTES) throw new Error('Request body too large');
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) throw new Error('Request body too large');
-  return JSON.parse(text);
+  const body = JSON.parse(text);
+  // Every endpoint reads fields off an object; `null`, arrays and bare values are bad requests.
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Request body must be a JSON object');
+  return body;
+}
+
+/**
+ * Reads an optional text field. Returns { value } (trimmed, '' when absent) or { error }.
+ * Non-strings are rejected. Text longer than `max` is rejected, or cut to `max` with
+ * `{ truncate: true }` (joining should never fail over an over-long note).
+ */
+export function optionalText(body, field, max, label = field, { truncate = false } = {}) {
+  const raw = body[field];
+  if (raw === undefined || raw === null) return { value: '' };
+  if (typeof raw !== 'string') return { error: `${label} must be text` };
+  const value = raw.trim();
+  if (value.length > max) {
+    if (truncate) return { value: value.slice(0, max) };
+    return { error: `${label} is too long (max ${max} characters)` };
+  }
+  return { value };
 }
 
 // ============================================================

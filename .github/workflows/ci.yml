@@ -1,61 +1,111 @@
 name: CI
 
+# Runs only the jobs a change can affect: docs-only changes run nothing heavy, frontend
+# changes skip nothing frontend-related, Functions changes run the API and real-stack
+# suites. "CI passed" is the single required check; it succeeds when every job that ran
+# passed. Changes to workflows or tools/ run everything.
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded PR runs are cancelled; runs on main finish so a deploy is never cut off.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 20
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+      functions: ${{ steps.diff.outputs.functions }}
+      deps: ${{ steps.diff.outputs.deps }}
+      deployable: ${{ steps.diff.outputs.deployable }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          all() { for k in frontend functions deps deployable; do echo "$k=true" >> "$GITHUB_OUTPUT"; done; echo "Running everything: $1"; exit 0; }
+          [[ "$EVENT" == "workflow_dispatch" ]] && all "manual run"
+          [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] && all "no base commit"
+          files="$(git diff --name-only "$BASE" "$GITHUB_SHA" 2>/dev/null)" || all "base commit not found"
+          echo "Changed files:"; echo "$files" | sed 's/^/  /'
+          echo "$files" | grep -qE '^(\.github/workflows/|tools/)' && all "workflow or tools change"
+          has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
+          frontend=$(has '^frontend/')
+          functions=$(has '^(functions/|db/|wrangler\.toml$|package\.json$)')
+          deps=$(has '(^|/)package(-lock)?\.json$')
+          deployable=$([[ $frontend == true || $functions == true ]] && echo true || echo false)
+          printf 'frontend=%s\nfunctions=%s\ndeps=%s\ndeployable=%s\n' "$frontend" "$functions" "$deps" "$deployable" | tee -a "$GITHUB_OUTPUT"
+
   frontend-unit:
     name: Frontend Unit Tests
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install
-        run: npm ci
-
+      - run: npm ci
       - name: Typecheck
         run: npx tsc -b
-
       - name: Test
         run: npm test -- --run
 
+  functions-tests:
+    name: Pages Functions Tests
+    needs: changes
+    if: needs.changes.outputs.functions == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Test
+        run: node --test functions/tests/*.test.mjs
+
   frontend-build:
     name: Frontend Build
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.deployable == 'true'
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
+      - run: npm ci
+      - run: npm run build
       - name: Upload dist
         uses: actions/upload-artifact@v4
         with:
@@ -65,37 +115,39 @@ jobs:
 
   e2e:
     name: E2E Tests
-    needs: frontend-build
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install
-        run: npm ci
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Download dist
-        uses: actions/download-artifact@v4
+      - run: npm ci
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
         with:
-          name: frontend-dist
-          path: frontend/dist
-
-      - name: Run E2E
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      - name: Install Playwright Chromium
+        if: steps.pwcache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Playwright system dependencies
+        if: steps.pwcache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Run E2E (mocked API)
         run: npx playwright test
         env:
           CI: true
-
       - name: Upload report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -106,36 +158,44 @@ jobs:
 
   e2e-edge:
     name: E2E on real stack (Pages Functions + D1)
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.deployable == 'true'
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
       - name: Install wrangler (repo root)
         run: npm install --no-audit --no-fund
-
-      - name: Pages Functions tests
-        run: node --test functions/tests/*.test.mjs
-
       - name: Install frontend
         working-directory: frontend
         run: npm ci
-
+      - name: Playwright version
+        id: pw
+        working-directory: frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium-webkit
       - name: Install Playwright browsers
+        if: steps.pwcache.outputs.cache-hit != 'true'
         working-directory: frontend
         run: npx playwright install --with-deps chromium webkit
-
+      - name: Install Playwright system dependencies
+        if: steps.pwcache.outputs.cache-hit == 'true'
+        working-directory: frontend
+        run: npx playwright install-deps chromium webkit
       - name: Run real-stack E2E (iPhone, Android, iPad, desktop)
         working-directory: frontend
         run: npm run test:e2e:edge
         env:
           CI: true
-
       - name: Upload report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -146,19 +206,18 @@ jobs:
 
   security:
     name: Security Scan
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
       - name: npm audit
         run: cd frontend && npm ci && npm audit --omit=dev --audit-level=high
-
       - name: Trivy filesystem scan
         uses: aquasecurity/trivy-action@master
         with:
@@ -167,14 +226,32 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: 1
 
-  # Deploys every green push to main. Runs only once the repository variable
-  # CLOUDFLARE_ACCOUNT_ID and the "production" environment secret CLOUDFLARE_API_TOKEN exist.
-  # Free-tier cost per release: one Pages deployment and one live smoke (a few KV/D1 writes).
+  # The one required status check: passes when every job that ran passed (skipped is fine).
+  ci-passed:
+    name: CI passed
+    needs: [changes, frontend-unit, functions-tests, frontend-build, e2e, e2e-edge, security]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          if [[ " $RESULTS " == *" failure "* || " $RESULTS " == *" cancelled "* ]]; then exit 1; fi
+
+  # Deploys a green push to main that changed the app or the API. Runs only once the
+  # repository variable CLOUDFLARE_ACCOUNT_ID and the "production" environment secret
+  # CLOUDFLARE_API_TOKEN exist. Free-tier cost per release: one Pages deployment and one
+  # live smoke (a few KV/D1 writes).
   deploy:
     name: Deploy to production
-    needs: [frontend-unit, frontend-build, e2e, e2e-edge]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
-    runs-on: ubuntu-latest
+    needs: [changes, ci-passed]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.ci-passed.result == 'success'
+      && needs.changes.outputs.deployable == 'true'
+      && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
     environment:
       name: production
       url: https://whenwemeet.io
@@ -189,7 +266,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Install wrangler (repo root)
         run: npm install --no-audit --no-fund
@@ -206,8 +283,9 @@ jobs:
       - name: Record rollback points
         id: before
         run: |
-          echo "deployment=$(./tools/pages_rollback.sh --current)" >> "$GITHUB_OUTPUT"
-          ./tools/pages_rollback.sh --current | sed 's/^/Previous production deployment: /'
+          previous="$(./tools/pages_rollback.sh --current)"
+          echo "deployment=$previous" >> "$GITHUB_OUTPUT"
+          echo "Previous production deployment: $previous"
           npx wrangler d1 time-travel info whenwemeet-db
 
       - name: Deploy Cloudflare Pages

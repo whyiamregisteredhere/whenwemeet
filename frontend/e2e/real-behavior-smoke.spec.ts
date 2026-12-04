@@ -119,14 +119,21 @@ async function voteButtonByIndex(page: Page, index = 0) {
   const scopedGrid = (await participantGridColumn.count())
     ? participantGridColumn.locator('[data-testid="availability-grid-surface"]')
     : page.getByTestId('availability-grid-surface');
-  const buttons = scopedGrid.locator('button[aria-label]');
+  // Desktop cells carry an aria-label; mobile list rows carry data-slot-start-utc.
+  const buttons = scopedGrid.locator('button[aria-label], button[data-slot-start-utc]');
+  await buttons.first().waitFor();
   const count = await buttons.count();
   let matched = -1;
   for (let i = 0; i < count; i += 1) {
     if (!(await buttons.nth(i).isVisible())) {
       continue;
     }
-    const label = ((await buttons.nth(i).getAttribute('aria-label')) || (await buttons.nth(i).getAttribute('title')) || '').trim();
+    const label = (
+      (await buttons.nth(i).getAttribute('aria-label')) ||
+      (await buttons.nth(i).getAttribute('title')) ||
+      (await buttons.nth(i).getAttribute('data-slot-start-utc')) ||
+      ''
+    ).trim();
     if (!/\d{1,2}:\d{2}/.test(label)) {
       continue;
     }
@@ -173,12 +180,15 @@ test.describe('Real behavior smoke', () => {
       );
       await firstSlot.click();
       await failedSaveResponse;
-      await expect(participant.page.getByText('Save temporarily failed')).toBeVisible();
+      // A failed save stays visible next to the grid with a Retry action.
+      const saveStatus = participant.page.getByTestId('vote-save-status');
+      await expect(saveStatus).toContainText('Not saved.');
+      await expect(saveStatus.getByRole('button', { name: 'Retry' })).toBeVisible();
 
       const secondSlot = await voteButtonByIndex(participant.page, 1);
       await secondSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
-      await expect(participant.page.getByText('Save temporarily failed')).toHaveCount(0);
+      await expect(saveStatus).toContainText('Your vote saved', { timeout: 5000 });
+      await expect(saveStatus.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     } finally {
       await participant.context.close().catch(() => undefined);
       await organizer.context.close().catch(() => undefined);
@@ -390,14 +400,15 @@ test.describe('Real behavior smoke', () => {
       await expect(participant.page.getByTestId('availability-grid-surface')).toBeVisible();
       await participant.page.getByPlaceholder('Your name').fill('Mobile batch voter');
 
-      const firstSlot = participant.page.getByRole('button', { name: /04:00/ }).first();
+      // Pick slots by position: their Toronto labels shift by an hour across DST.
+      const firstSlot = await voteButtonByIndex(participant.page, 0);
       await expect(firstSlot).toBeVisible();
       await firstSlot.click();
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
       expect(availabilityWrites).toBe(1);
 
-      const secondSlot = participant.page.getByRole('button', { name: /04:30/ }).first();
-      const thirdSlot = participant.page.getByRole('button', { name: /05:00/ }).first();
+      const secondSlot = await voteButtonByIndex(participant.page, 1);
+      const thirdSlot = await voteButtonByIndex(participant.page, 2);
       await secondSlot.click();
       await thirdSlot.click();
       await firstSlot.click();

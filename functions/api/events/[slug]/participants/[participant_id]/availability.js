@@ -2,8 +2,9 @@
 import {
   handleOptions, jsonResponse, errorResponse, uuid,
   getParticipantAuth, verifyParticipantToken,
-  parseJSON, checkRateLimits, markShortLivedDedup, sha256,
+  parseJSON, checkRateLimits,
 } from '../../../../_helpers.js';
+import { isValidTimezone } from '../../../../_validate.js';
 
 const VALID_VOTE_TYPES = ['available', 'if_needed', 'cannot_make'];
 const AVAILABILITY_RATE_LIMIT_WINDOWS = [
@@ -75,7 +76,7 @@ export async function onRequest(context) {
   const partAuth = getParticipantAuth(request, slug);
   if (!partAuth || partAuth.participantId !== participant_id)
     return errorResponse('Unauthorized', 401, request);
-  if (!(await verifyParticipantToken(env, partAuth.participantId, partAuth.editToken)))
+  if (!(await verifyParticipantToken(env, slug, partAuth.participantId, partAuth.editToken)))
     return errorResponse('Unauthorized', 401, request);
 
   // Check event exists and not locked
@@ -117,6 +118,7 @@ export async function onRequest(context) {
 
   // Validate votes
   for (const v of votes) {
+    if (!v || typeof v !== 'object') return errorResponse('Each vote must be an object', 400, request);
     if (!v.slot_start_utc || !v.slot_end_utc) return errorResponse('Each vote needs slot_start_utc and slot_end_utc', 400, request);
     if (!VALID_VOTE_TYPES.includes(v.vote_type || 'available'))
       return errorResponse(`Invalid vote_type: ${v.vote_type}`, 400, request);
@@ -149,8 +151,32 @@ export async function onRequest(context) {
       if (a.slot_end_utc !== b.slot_end_utc) return a.slot_end_utc.localeCompare(b.slot_end_utc);
       return a.vote_type.localeCompare(b.vote_type);
     });
-  const dedupeFingerprint = await sha256(JSON.stringify(normalizedVotes));
-  if (await markShortLivedDedup(env, `availability:${slug}:${participant_id}:${dedupeFingerprint}`, 5)) {
+  // The participant's own zone, so they see their times in it on the next visit.
+  // Optional: an unknown or missing zone keeps the stored one.
+  const requestedTimezone = typeof body.timezone === 'string' && isValidTimezone(body.timezone) ? body.timezone : null;
+
+  // A PUT is a full replace. When it matches what is already stored (a retry, or a
+  // keepalive flush racing the debounced save), answer without writing and without
+  // spending rate-limit budget. Compare with D1, never with earlier requests: an
+  // undo (X, X+s, X) or a retry after a 429 must still be written.
+  const stored = await env.DB.prepare(
+    'SELECT p.timezone, a.slot_start_utc, a.slot_end_utc, a.vote_type FROM participants p LEFT JOIN availability a ON a.participant_id = p.id WHERE p.id = ?'
+  ).bind(participant_id).all();
+  const storedRows = stored.results || [];
+  const storedTimezone = storedRows[0]?.timezone ?? null;
+  const storedVotes = storedRows
+    .filter((row) => row.slot_start_utc)
+    .map((row) => ({
+      slot_start_utc: canonicalizeTimestamp(row.slot_start_utc),
+      slot_end_utc: canonicalizeTimestamp(row.slot_end_utc),
+      vote_type: row.vote_type || 'available',
+    }));
+  const voteKey = (list) => list
+    .map((v) => `${v.slot_start_utc}|${v.slot_end_utc}|${v.vote_type}`)
+    .sort()
+    .join('\n');
+  const timezoneChanged = requestedTimezone !== null && requestedTimezone !== storedTimezone;
+  if (!timezoneChanged && voteKey(storedVotes) === voteKey(normalizedVotes)) {
     return jsonResponse({
       ok: true,
       count: votes.length,
@@ -172,6 +198,11 @@ export async function onRequest(context) {
     env.DB.prepare('DELETE FROM availability WHERE participant_id = ?').bind(participant_id),
   ];
 
+  if (timezoneChanged) {
+    statements.push(
+      env.DB.prepare('UPDATE participants SET timezone = ? WHERE id = ?').bind(requestedTimezone, participant_id)
+    );
+  }
   for (const v of votes) {
     statements.push(
       env.DB.prepare(`

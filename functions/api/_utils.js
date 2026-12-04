@@ -240,9 +240,10 @@ function formatTimeLabel(minutesFromMidnight) {
 }
 
 /**
- * Build ICS calendar data for finalized events
+ * Build ICS calendar data for finalized events (RFC 5545).
+ * Slots whose times do not parse are skipped rather than written as "Invalid Date".
  */
-export function buildICS(title, slug, lockedSlots) {
+export function buildICS(title, slug, lockedSlots, stamp = new Date()) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -250,14 +251,17 @@ export function buildICS(title, slug, lockedSlots) {
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
+  const dtstamp = formatICSDate(stamp);
 
   for (const slot of lockedSlots) {
     const start = new Date(slot.slot_start_utc);
     const end = new Date(slot.slot_end_utc);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
     const uid = `${slug}-${start.getTime()}@whenwemeet.io`;
     lines.push(
       'BEGIN:VEVENT',
       `UID:${uid}`,
+      `DTSTAMP:${dtstamp}`,
       `DTSTART:${formatICSDate(start)}`,
       `DTEND:${formatICSDate(end)}`,
       `SUMMARY:${escapeICS(title)}`,
@@ -267,7 +271,7 @@ export function buildICS(title, slug, lockedSlots) {
   }
 
   lines.push('END:VCALENDAR');
-  return lines.join('\r\n');
+  return lines.map(foldICSLine).join('\r\n') + '\r\n';
 }
 
 function formatICSDate(date) {
@@ -275,7 +279,32 @@ function formatICSDate(date) {
 }
 
 function escapeICS(text) {
-  return text.replace(/[\\;,\n]/g, (c) => `\\${c}`);
+  return String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\;,]/g, (c) => `\\${c}`)
+    .replace(/\n/g, '\\n');
+}
+
+// RFC 5545 3.1: lines longer than 75 octets are folded with CRLF + one space,
+// never splitting a multi-byte UTF-8 character.
+function foldICSLine(line) {
+  const encoder = new TextEncoder();
+  const parts = [];
+  let current = '';
+  let currentBytes = 0;
+  for (const char of line) {
+    const bytes = encoder.encode(char).length;
+    const limit = parts.length === 0 ? 75 : 74; // continuation lines start with a space
+    if (currentBytes + bytes > limit) {
+      parts.push(current);
+      current = '';
+      currentBytes = 0;
+    }
+    current += char;
+    currentBytes += bytes;
+  }
+  parts.push(current);
+  return parts.join('\r\n ');
 }
 
 /**

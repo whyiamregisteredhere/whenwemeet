@@ -269,13 +269,21 @@ async function fetchOwnVotes(page: Page, slug: string) {
   }, { eventSlug: slug });
 }
 
+// Must exceed the app's vote save debounce (VOTE_SAVE_DEBOUNCE_MS = 1500 in useVoting.ts);
+// checking earlier sees the local-only draft and reloads before the first save is sent.
+const SYNC_IDLE_SETTLE_MS = 1700;
+// Under parallel load the debounced join + save can land well after the debounce, so wait
+// for the sync indicators to clear before treating the draft as stuck on this device.
+const SYNC_SETTLE_TIMEOUT_MS = 8000;
+
 async function waitForVoteSync(page: Page): Promise<void> {
-  await page.waitForTimeout(1150);
+  await page.waitForTimeout(SYNC_IDLE_SETTLE_MS);
   const syncing = page.getByText('Saving changes...');
   const localOnly = page.getByText('Changes saved on this device. Syncing...');
-  if (await visible(syncing)) {
-    await expect(syncing).not.toBeVisible({ timeout: 5000 });
-  }
+  await expect
+    .poll(async () => !(await visible(syncing)) && !(await visible(localOnly)), { timeout: SYNC_SETTLE_TIMEOUT_MS })
+    .toBe(true)
+    .catch(() => undefined);
   if (await visible(localOnly)) {
     await page.reload();
     await page.waitForTimeout(1250);

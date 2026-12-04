@@ -150,14 +150,15 @@ async function finalizeWithFirstSlot(page: Page, slug: string, organizerToken: s
     if (!eventResponse.ok) {
       throw new Error(`Failed to load event before finalize: ${eventResponse.status}`);
     }
-    const eventPayload = (await eventResponse.json()) as { event_slots?: Array<{ slot_start_utc: string }> };
-    const firstSlot = eventPayload.event_slots?.[0]?.slot_start_utc;
+    const eventPayload = (await eventResponse.json()) as { slots?: Array<{ slot_start_utc: string }> };
+    const firstSlot = eventPayload.slots?.[0]?.slot_start_utc;
     if (!firstSlot) {
       throw new Error('No slot available to finalize');
     }
     const lockResponse = await fetch(`/api/events/${eventSlug}/lock`, {
       method: 'POST',
       headers: {
+        'X-Organizer-Token': token,
         'Content-Type': 'application/json',
         'X-Idempotency-Key': `visibility-lock:${eventSlug}:${firstSlot}`
       },

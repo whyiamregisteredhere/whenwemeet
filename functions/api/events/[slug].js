@@ -46,7 +46,7 @@ async function getEvent(env, request, slug) {
   const partAuth = getParticipantAuth(request, slug);
   let currentParticipantId = null;
   if (partAuth) {
-    const valid = await verifyParticipantToken(env, partAuth.participantId, partAuth.editToken);
+    const valid = await verifyParticipantToken(env, slug, partAuth.participantId, partAuth.editToken);
     if (valid) currentParticipantId = partAuth.participantId;
   }
 
@@ -105,33 +105,7 @@ async function getEvent(env, request, slug) {
 
   // Build response (strip sensitive fields)
   const response = {
-    id: event.id,
-    slug: event.slug,
-    title: event.title,
-    background_image_data_url: event.background_image_data_url || undefined,
-    event_type: event.event_type,
-    event_timezone: event.event_timezone,
-    slot_duration_minutes: event.slot_duration_minutes,
-    allow_if_needed: !!event.allow_if_needed,
-    anonymous_mode: !!event.anonymous_mode,
-    require_contact: !!event.require_contact,
-    contact_label: event.contact_label,
-    require_comment: !!event.require_comment,
-    comment_label: event.comment_label,
-    any_time: !!event.any_time,
-    one_time_dates: safeParseJSON(event.one_time_dates, []),
-    recurring_weekdays: safeParseJSON(event.recurring_weekdays, []),
-    access_passcode_required: !!event.access_passcode_hash,
-    start_date: event.start_date,
-    end_date: event.end_date,
-    daily_start_time: event.daily_start_time,
-    daily_end_time: event.daily_end_time,
-    is_locked: !!event.is_locked,
-    locked_slot_start_utc: event.locked_slot_start_utc,
-    locked_slot_end_utc: event.locked_slot_end_utc,
-    locked_slot_start_utc_list: lockedSlots.map(s => s.slot_start_utc),
-    created_at: event.created_at,
-    expires_at: deletionAt,
+    ...eventRecord(event, lockedSlots, deletionAt),
 
     is_organizer: isOrganizer,
     current_participant_id: currentParticipantId,
@@ -142,6 +116,8 @@ async function getEvent(env, request, slug) {
     participants: participantsWithVotes,
     heatmap,
     locked_slots: lockedSlots,
+    // Names per slot for the organizer's "Slot voters" panel (EventPage.tsx).
+    ...(isOrganizer ? { slot_votes: buildSlotVotes(participants, allAvailability, !!event.anonymous_mode) } : {}),
   };
 
   return jsonResponse(response, 200, request);
@@ -182,7 +158,13 @@ async function updateEvent(env, request, slug) {
   values.push(slug);
   await env.DB.prepare(`UPDATE events SET ${updates.join(', ')} WHERE slug = ?`).bind(...values).run();
 
-  return jsonResponse({ ok: true }, 200, request);
+  // The client replaces its event record with this one (UpdateEventResponse in frontend/src/types/api.ts).
+  const event = await env.DB.prepare('SELECT * FROM events WHERE slug = ?').bind(slug).first();
+  if (!event) return errorResponse('Event not found', 404, request);
+  const { results: lockedSlots } = await env.DB.prepare(
+    'SELECT * FROM event_locked_slots WHERE event_id = ?'
+  ).bind(event.id).all();
+  return jsonResponse({ event: eventRecord(event, lockedSlots, event.expires_at) }, 200, request);
 }
 
 // ============================================================
@@ -201,6 +183,53 @@ async function deleteEvent(env, request, slug) {
 // ============================================================
 // Helpers
 // ============================================================
+
+// The public event fields (EventRecord in frontend/src/types/api.ts). GET spreads them into its
+// flat response; PATCH returns them as `event`.
+function eventRecord(event, lockedSlots, expiresAt) {
+  return {
+    id: event.id,
+    slug: event.slug,
+    title: event.title,
+    background_image_data_url: event.background_image_data_url || undefined,
+    event_type: event.event_type,
+    event_timezone: event.event_timezone,
+    slot_duration_minutes: event.slot_duration_minutes,
+    allow_if_needed: !!event.allow_if_needed,
+    anonymous_mode: !!event.anonymous_mode,
+    require_contact: !!event.require_contact,
+    contact_label: event.contact_label,
+    require_comment: !!event.require_comment,
+    comment_label: event.comment_label,
+    any_time: !!event.any_time,
+    one_time_dates: safeParseJSON(event.one_time_dates, []),
+    recurring_weekdays: safeParseJSON(event.recurring_weekdays, []),
+    access_passcode_required: !!event.access_passcode_hash,
+    start_date: event.start_date,
+    end_date: event.end_date,
+    daily_start_time: event.daily_start_time,
+    daily_end_time: event.daily_end_time,
+    is_locked: !!event.is_locked,
+    locked_slot_start_utc: event.locked_slot_start_utc,
+    locked_slot_end_utc: event.locked_slot_end_utc,
+    locked_slot_start_utc_list: lockedSlots.map(s => s.slot_start_utc),
+    created_at: event.created_at,
+    expires_at: expiresAt,
+  };
+}
+
+// { slot_start_utc: [{ participant_id, name, anonymous }] } for "available" and "if needed" votes.
+function buildSlotVotes(participants, allAvailability, anonymousMode) {
+  const byId = new Map(participants.map(p => [p.id, p]));
+  const slotVotes = {};
+  for (const a of allAvailability) {
+    if (a.vote_type === 'cannot_make') continue;
+    const p = byId.get(a.participant_id);
+    if (!p) continue;
+    (slotVotes[a.slot_start_utc] ||= []).push({ participant_id: p.id, name: p.name, anonymous: anonymousMode });
+  }
+  return slotVotes;
+}
 
 function buildHeatmap(slots, allAvailability, allowIfNeeded) {
   return slots.map(slot => {

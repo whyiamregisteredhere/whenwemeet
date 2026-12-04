@@ -7,7 +7,17 @@ export const LIMITS = {
   MAX_SLOTS: 3000,
   MAX_PROPOSED_SLOTS: 3000,
   MAX_TITLE: 200,
+  MAX_LABEL: 100,
 };
+
+function optionalLabel(body, field, name) {
+  const raw = body[field];
+  if (raw === undefined || raw === null || raw === '') return { value: '' };
+  if (typeof raw !== 'string') return { error: `${name} must be text` };
+  const value = raw.trim();
+  if (value.length > LIMITS.MAX_LABEL) return { error: `${name} is too long (max ${LIMITS.MAX_LABEL} characters)` };
+  return { value };
+}
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -64,6 +74,11 @@ export function validateCreateEvent(body, nowMs = Date.now()) {
   if (body.title !== undefined && body.title !== null && typeof body.title !== 'string') return { error: 'Title must be text' };
   const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : 'Untitled event';
   if (title.length > LIMITS.MAX_TITLE) return { error: 'Title too long' };
+
+  const contactLabel = optionalLabel(body, 'contact_label', 'Contact label');
+  if (contactLabel.error) return { error: contactLabel.error };
+  const commentLabel = optionalLabel(body, 'comment_label', 'Comment label');
+  if (commentLabel.error) return { error: commentLabel.error };
 
   let slotDuration = 30;
   if (body.slot_duration_minutes !== undefined && body.slot_duration_minutes !== null) {
@@ -165,6 +180,7 @@ export function validateCreateEvent(body, nowMs = Date.now()) {
     value: {
       eventType, timezone, title, slotDuration, bgImage, anyTime, hasProposed,
       oneTimeDates, weekdays, startDate, endDate, dailyStart, dailyEnd,
+      contactLabel: contactLabel.value, commentLabel: commentLabel.value,
     },
   };
 }

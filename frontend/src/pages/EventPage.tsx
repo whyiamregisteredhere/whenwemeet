@@ -365,7 +365,7 @@ export function EventPage() {
     setJoinNoteError,
     setError,
   ]);
-  const { hasLocalOnlyDraft, onSetSlot, onSetManySlots, resetTracking } = useVoting({
+  const { hasLocalOnlyDraft, saveFailed, retrySave, onSetSlot, onSetManySlots, resetTracking } = useVoting({
     slug,
     credentials,
     participantTimezone,
@@ -391,6 +391,7 @@ export function EventPage() {
     ensureParticipant: () => ensureParticipantRef.current(),
     participantPrerequisitesLocked: participantVotingPrerequisitesLocked,
     lastSynced,
+    joinFieldsKey: credentials ? '' : JSON.stringify([joinName, joinPasscode, contactDraft, noteDraft]),
   });
   const handleSetSlot = useCallback((slotStartUTC: string, nextState: 'none' | 'available' | 'if_needed' | 'cannot_make') => {
     void onSetSlot(slotStartUTC, nextState);
@@ -402,15 +403,43 @@ export function EventPage() {
     joinNameError
       ? pick('Name is required before selecting a time.', 'Імʼя потрібно вказати перед вибором часу.')
       : joinContactError || joinNoteError || joinPasscodeError || (!credentials ? error : null) || nameSaveError;
-  const showParticipantSavedState = (Boolean(credentials) || hasLocalOnlyDraft) && !error;
+  // One save status next to the grid, on every layout. It stays visible on errors: a
+  // failed save must never look like a saved one.
+  const showParticipantSavedState = Boolean(credentials) || hasLocalOnlyDraft || saveFailed;
   const participantSyncStatusLabel =
     joiningParticipant
       ? pick('Joining event...', 'Приєднання до події...')
+      : saveFailed && !saving
+        ? pick('Not saved.', 'Не збережено.')
       : hasLocalOnlyDraft
         ? pick('Changes saved on this device. Syncing...', 'Зміни збережено на цьому пристрої. Синхронізуємо...')
         : saving || dirty
           ? pick('Saving changes...', 'Збереження змін...')
           : pick('Your vote saved', 'Ваш голос збережено');
+
+  const showSaveRetry = saveFailed && !saving && !joiningParticipant;
+  const participantSaveStatus = (
+    <p
+      data-testid="vote-save-status"
+      role="status"
+      aria-live="polite"
+      className={`text-center text-xs font-medium ${showSaveRetry ? 'text-rose-700' : 'text-emerald-700'}`}
+    >
+      {participantSyncStatusLabel}
+      {showSaveRetry ? (
+        <>
+          {' '}
+          <button
+            type="button"
+            onClick={retrySave}
+            className="ml-1 inline-flex min-h-[32px] items-center rounded-full border border-rose-300 bg-white px-3 font-semibold text-rose-700"
+          >
+            {pick('Retry', 'Повторити')}
+          </button>
+        </>
+      ) : null}
+    </p>
+  );
 
   // Early-computed values for organizer tools hook (safe when view is null)
   const earlyEventShareUrl = slug ? new URL(`/s/${slug}`, window.location.origin).toString() : '';
@@ -1741,11 +1770,7 @@ export function EventPage() {
             </aside>
 
             <div className="space-y-3">
-              {showParticipantSavedState && !isLockedParticipantDesktop && (
-                <p className="text-center text-xs font-medium text-emerald-700">
-                  {participantSyncStatusLabel}
-                </p>
-              )}
+              {showParticipantSavedState && !isLockedParticipantDesktop && participantSaveStatus}
               {isLockedParticipantDesktop ? finalAnswerSummaryCard : null}
               {view.event.is_locked ? (
                 <details
@@ -2074,11 +2099,7 @@ export function EventPage() {
                 mobileSimplePrioritizeGrid ? 'order-1' : 'order-2'
               }`}
             >
-              {showParticipantSavedState && (
-                <p className="text-center text-xs font-medium text-emerald-700">
-                  {participantSyncStatusLabel}
-                </p>
-              )}
+              {showParticipantSavedState && participantSaveStatus}
 
               {showParticipantMobileGridHint && (
                 <p className="px-1 text-xs text-slate-600">

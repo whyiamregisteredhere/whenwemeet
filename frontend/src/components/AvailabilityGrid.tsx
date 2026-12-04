@@ -6,7 +6,6 @@ import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
 
 const ONBOARDING_KEY = 'when2plan_grid_onboarded';
-const COMPACT_SYNTHETIC_CLICK_GUARD_MS = 220;
 const DARK_TEXT_LIGHTNESS_THRESHOLD = 42;
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
@@ -130,7 +129,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [activeHighlightedSlotStartUTC, setActiveHighlightedSlotStartUTC] = useState<string | null>(null);
   const focusCellRef = useRef<[number, number]>([0, 0]);
-  const lastCompactTouchActivationRef = useRef<{ slotStartUTC: string; at: number } | null>(null);
+  // Touch votes on click, which the browser does not fire when the finger scrolled.
+  const lastPointerTypeRef = useRef<string>('mouse');
 
   useEffect(() => {
     if (!isReadOnly && !isEventLocked && !hasSeenOnboarding()) {
@@ -727,7 +727,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               const isHighlighted = activeHighlightedSlotStartUTC === slotStartUTC;
 
               let cellClass =
-                'flex w-full items-center justify-between rounded-xl px-4 py-3 text-left transition-colors';
+                'flex w-full touch-manipulation items-center justify-between rounded-xl px-4 py-3 text-left transition-colors';
               let cellStyle: React.CSSProperties = {};
               let stateIcon: React.ReactNode = null;
 
@@ -791,34 +791,12 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   data-slot-start-utc={slotStartUTC}
                   aria-pressed={selectedState !== 'none'}
                   aria-disabled={interactionLocked || isEventLocked || isReadOnly}
-                  onTouchEnd={(event) => {
-                    if (interactionLocked) {
-                      notifyBlockedInteraction();
-                      return;
-                    }
-                    if (isEventLocked || isReadOnly) {
-                      return;
-                    }
-                    event.preventDefault();
-                    event.stopPropagation();
-                    lastCompactTouchActivationRef.current = { slotStartUTC, at: Date.now() };
-                    activateCompactSlot(slotStartUTC, selectedState);
-                  }}
+                  // Click only: a finger that scrolls the list never produces a click.
                   onClick={(event) => {
                     if (interactionLocked) {
                       event.preventDefault();
                       event.stopPropagation();
                       notifyBlockedInteraction();
-                      return;
-                    }
-                    const lastActivation = lastCompactTouchActivationRef.current;
-                    if (
-                      lastActivation &&
-                      lastActivation.slotStartUTC === slotStartUTC &&
-                      Date.now() - lastActivation.at < COMPACT_SYNTHETIC_CLICK_GUARD_MS
-                    ) {
-                      event.preventDefault();
-                      event.stopPropagation();
                       return;
                     }
                     activateCompactSlot(slotStartUTC, selectedState);
@@ -882,8 +860,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                 const isHighlighted = activeHighlightedSlotStartUTC === slotStartUTC;
 
                 let className = compactChrome
-                  ? 'relative flex h-20 min-h-[72px] max-h-[72px] flex-col items-end justify-between rounded-md border pb-1 pr-1 transition touch-none'
-                  : 'relative flex h-[70px] min-h-[70px] max-h-[70px] flex-col items-end justify-between rounded-md border pb-0.5 pr-1 transition touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent';
+                  ? 'relative flex h-20 min-h-[72px] max-h-[72px] flex-col items-end justify-between rounded-md border pb-1 pr-1 transition touch-manipulation'
+                  : 'relative flex h-[70px] min-h-[70px] max-h-[70px] flex-col items-end justify-between rounded-md border pb-0.5 pr-1 transition touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent';
                 if (locked) {
                   className += ' border-amber-400 bg-amber-200';
                 } else if (selectedState === 'available') {
@@ -943,11 +921,18 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     tabIndex={rowIndex === 0 && colIndex === 0 ? 0 : -1}
                     onFocus={() => { focusCellRef.current = [rowIndex, colIndex]; }}
                     onPointerDown={(eventPointer) => {
+                      lastPointerTypeRef.current = eventPointer.pointerType;
                       if (interactionLocked) {
                         notifyBlockedInteraction();
                         return;
                       }
                       if (isEventLocked || isReadOnly) {
+                        return;
+                      }
+                      if (eventPointer.pointerType === 'touch') {
+                        // Leave the gesture to the browser so a swipe scrolls the page; a tap
+                        // votes in onClick. (Touch pointers are captured by the first cell, so
+                        // drag-painting never worked on touch anyway.)
                         return;
                       }
                       eventPointer.preventDefault();
@@ -975,7 +960,18 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       }
                       setDragging(false);
                     }}
-                    onClick={(eventClick) => { if (!(eventClick.target as HTMLElement).matches(':focus-visible')) eventClick.currentTarget.blur(); }}
+                    onClick={(eventClick) => {
+                      if (lastPointerTypeRef.current === 'touch') {
+                        lastPointerTypeRef.current = 'mouse';
+                        if (!interactionLocked) {
+                          const current = getSelectedState(slotStartUTC);
+                          const nextState: SlotVoteState = current === voteBrush ? 'none' : voteBrush;
+                          lastPaintRef.current = [{ slotStart: slotStartUTC, previousState: current }];
+                          applySlot(slotStartUTC, nextState);
+                        }
+                      }
+                      if (!(eventClick.target as HTMLElement).matches(':focus-visible')) eventClick.currentTarget.blur();
+                    }}
                   >
                     <span style={{ minHeight: 16, display: 'block', height: 16, lineHeight: '16px', width: '100%' }}>
                       {selectedState === 'available' && !locked ? (

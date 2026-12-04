@@ -58,13 +58,17 @@ test.describe('Passcode-protected event voting', () => {
       await participant.page.getByPlaceholder('Your name').fill('Alex');
       const firstSlot = participant.page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first();
       await firstSlot.scrollIntoViewIfNeeded();
-      await firstSlot.click();
+      // Without a passcode the grid is locked: slots are aria-disabled, the requirement is
+      // shown, and a tap must not try to join.
+      await expect(firstSlot).toHaveAttribute('aria-disabled', 'true');
       await expect(participant.page.getByText('Required before the first vote.')).toBeVisible();
+      await firstSlot.click({ force: true });
       await expect
         .poll(() => participantCreatePayloads.length, { timeout: 2000 })
         .toBe(0);
 
       await participant.page.getByPlaceholder('Enter voting passcode').fill('wrong');
+      await expect(firstSlot).toHaveAttribute('aria-disabled', 'false');
       await firstSlot.click();
       const wrongPasscodeErrors = participant.page.getByText('Incorrect voting passcode.');
       await expect(wrongPasscodeErrors.first()).toBeVisible();
@@ -73,9 +77,11 @@ test.describe('Passcode-protected event voting', () => {
         .toBe(1);
       expect(participantCreatePayloads[0]?.access_passcode).toBe('wrong');
 
+      // Correcting the passcode retries the join and saves the tap that was waiting,
+      // without another tap (a second tap would toggle the vote off).
       await participant.page.getByPlaceholder('Enter voting passcode').fill('team-secret');
-      await firstSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.getByTestId('vote-save-status')).toContainText('Your vote saved', { timeout: 8000 });
+      await expect(firstSlot).toHaveAttribute('aria-pressed', 'true');
       await expect
         .poll(() => participantCreatePayloads.length, { timeout: 5000 })
         .toBe(2);

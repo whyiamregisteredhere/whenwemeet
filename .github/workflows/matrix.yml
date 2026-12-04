@@ -2,6 +2,7 @@ name: Nightly device matrix
 
 # The full 17-profile real-stack suite (phones, tablets, desktops; Chromium, WebKit, Firefox).
 # Runs against a local Pages Functions + D1 stack on the runner: no Cloudflare usage at all.
+# Scheduled runs are skipped unless the app or API changed in the last day.
 on:
   schedule:
     - cron: '23 5 * * *'
@@ -11,8 +12,27 @@ permissions:
   contents: read
 
 jobs:
+  recent-changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+      - id: check
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]] ||
+             [[ -n "$(git log --since='25 hours ago' --format=%h -- frontend functions db wrangler.toml package.json)" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"; echo "No app or API changes in the last day; skipping."
+          fi
+
   matrix:
-    runs-on: ubuntu-latest
+    needs: recent-changes
+    if: needs.recent-changes.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

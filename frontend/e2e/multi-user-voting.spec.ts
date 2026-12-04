@@ -129,7 +129,7 @@ async function hideCurrentParticipantEvent(page: Page): Promise<void> {
     const creds = JSON.parse(rawCreds) as { participantId: string; editToken: string };
     const response = await fetch(`/api/events/${slug}/participants/${creds.participantId}/hide`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Participant-Id': creds.participantId, 'X-Edit-Token': creds.editToken },
       body: JSON.stringify({ edit_token: creds.editToken })
     });
     if (!response.ok) {
@@ -903,7 +903,7 @@ test.describe('Playwright multi-user flows', () => {
         localStorage.setItem(
           `commontime:participant:${eventSlug}`,
           JSON.stringify({
-            participantId: payload.participant.id,
+            participantId: payload.id,
             editToken: payload.edit_token
           })
         );
