@@ -169,7 +169,7 @@ test('availability spam returns 429 cleanly and preserves last successful state'
   });
 
   assert.equal(env.DB.availability.length, 1);
-  assert.equal(env.DB.availability[0].slot_start_utc, '2027-06-15T15:00:00Z');
+  assert.equal(Date.parse(env.DB.availability[0].slot_start_utc), Date.parse('2027-06-15T15:00:00Z'));
 });
 
 test('legitimate vote exploration can make many distinct changes before hitting limits', async () => {

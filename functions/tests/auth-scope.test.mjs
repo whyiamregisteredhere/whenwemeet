@@ -320,3 +320,10 @@ test('the participant cap is enforced by the insert itself', { skip }, async () 
   assert.equal(data.error, 'Maximum participants reached');
   assert.equal((await row(env, 'SELECT COUNT(*) AS n FROM participants WHERE event_id = ?', a.id)).n, 100);
 });
+
+test('buildICS escapes backslashes before separators (RFC 5545)', () => {
+  const ics = buildICS('a\\;b', 'x', [
+    { slot_start_utc: '2027-06-15T09:00:00.000Z', slot_end_utc: '2027-06-15T09:30:00.000Z' },
+  ], new Date('2027-01-01T00:00:00.000Z'));
+  assert.match(ics, /SUMMARY:a\\\\\\;b\r\n/);
+});

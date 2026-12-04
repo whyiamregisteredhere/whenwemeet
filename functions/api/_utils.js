@@ -281,7 +281,7 @@ function formatICSDate(date) {
 function escapeICS(text) {
   return String(text ?? '')
     .replace(/\r\n?/g, '\n')
-    .replace(/[\;,]/g, (c) => `\\${c}`)
+    .replace(/[\\;,]/g, (c) => `\\${c}`)
     .replace(/\n/g, '\\n');
 }
 
