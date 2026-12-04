@@ -118,6 +118,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
@@ -143,7 +144,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Install Playwright system dependencies
         if: steps.pwcache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        # apt mirrors sometimes stall for 15+ minutes; give up after 4 and try once more.
+        run: timeout 240 npx playwright install-deps chromium || timeout 240 npx playwright install-deps chromium
       - name: Run E2E (mocked API)
         run: npx playwright test
         env:
@@ -161,6 +163,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.deployable == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -190,7 +193,8 @@ jobs:
       - name: Install Playwright system dependencies
         if: steps.pwcache.outputs.cache-hit == 'true'
         working-directory: frontend
-        run: npx playwright install-deps chromium webkit
+        # apt mirrors sometimes stall for 15+ minutes; give up after 4 and try once more.
+        run: timeout 240 npx playwright install-deps chromium webkit || timeout 240 npx playwright install-deps chromium webkit
       - name: Run real-stack E2E (iPhone, Android, iPad, desktop)
         working-directory: frontend
         run: npm run test:e2e:edge
