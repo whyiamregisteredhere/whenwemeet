@@ -578,5 +578,10 @@ export const translations = {
   "Not saved.": "सहेजा नहीं गया।",
   "Retry": "फिर से कोशिश करें",
   "Copy my edit link": "मेरा संपादन लिंक कॉपी करें",
-  "Open this link on another device to change your vote. Anyone with it can change your vote.": "अपना वोट बदलने के लिए यह लिंक किसी दूसरे डिवाइस पर खोलें। जिसके पास भी यह लिंक है, वह आपका वोट बदल सकता है।"
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "अपना वोट बदलने के लिए यह लिंक किसी दूसरे डिवाइस पर खोलें। जिसके पास भी यह लिंक है, वह आपका वोट बदल सकता है।",
+  "Also good": "यह भी ठीक",
+  "Any start in this window works for the same people.": "इस समय-सीमा में कोई भी शुरुआत उन्हीं लोगों के लिए ठीक है।",
+  "of": "में से",
+  "can make it": "आ सकते हैं",
+  "Missing": "अनुपस्थित",
 } as const;

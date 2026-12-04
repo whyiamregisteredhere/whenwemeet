@@ -45,7 +45,7 @@ import {
   formatSlotChoice,
   formatSlotRange,
   formatEventLengthText,
-  organizerConsensusTier,
+  rankBestTimes,
   getRecommendationVoteThreshold,
   googleCalendarAddUrl,
   outlookCalendarAddUrl,
@@ -938,49 +938,78 @@ export function EventPage() {
       : undefined;
   const organizerConsensusSlots = !isOrganizerView || !recommendationsReady
     ? []
-    : slotChoices
-        .map((slot) => {
+    : rankBestTimes(
+        slotChoices.map((slot) => {
           const counts = countMap.get(slot.slot_start_utc);
           const ifNeeded = counts?.if_needed_count ?? 0;
-          const available = counts?.available_count ?? Math.max(0, (counts?.count ?? 0) - ifNeeded);
-          const cannotMake = counts?.cannot_make_count ?? 0;
-          const willing = available + ifNeeded;
-          const tier = organizerConsensusTier(available, ifNeeded, participantCount);
-          const fitPercent = Math.round(((available + ifNeeded * 0.5) / participantCount) * 100);
-          const riskPercent = Math.round((cannotMake / participantCount) * 100);
-          const confidenceLabel =
-            tier === 3
-              ? pick('High confidence', 'Висока впевненість')
-              : tier === 2
-                ? pick('Medium confidence', 'Середня впевненість')
-                : pick('Low confidence', 'Низька впевненість');
           return {
             slotStartUTC: slot.slot_start_utc,
-            slotLabel: formatSlotRange(slot.slot_start_utc, view.event.slot_duration_minutes, participantTimezone, locale),
-            available,
+            available: counts?.available_count ?? Math.max(0, (counts?.count ?? 0) - ifNeeded),
             ifNeeded,
-            cannotMake,
-            willing,
-            tier,
-            fitPercent,
-            riskPercent,
-            confidenceLabel
+            cannotMake: counts?.cannot_make_count ?? 0,
           };
-        })
-        .filter((slot) => slot.willing > 0 || slot.cannotMake > 0)
-        .sort((a, b) => {
-          if (b.available !== a.available) {
-            return b.available - a.available;
-          }
-          if (b.ifNeeded !== a.ifNeeded) {
-            return b.ifNeeded - a.ifNeeded;
-          }
-          if (a.cannotMake !== b.cannotMake) {
-            return a.cannotMake - b.cannotMake;
-          }
-          return a.slotStartUTC.localeCompare(b.slotStartUTC);
-        })
-        .slice(0, 3);
+        }),
+        view.participants,
+        view.event.slot_duration_minutes
+      ).map((window) => ({
+        ...window,
+        slotStartUTC: window.startUTC,
+        slotLabel: formatSlotRange(
+          window.startUTC,
+          view.event.slot_duration_minutes * window.slotStarts.length,
+          participantTimezone,
+          locale
+        ),
+      }));
+  const renderBestTimeCard = (slot: (typeof organizerConsensusSlots)[number], index: number) => (
+    <article
+      key={slot.slotStartUTC}
+      data-testid={`organizer-consensus-slot-${index}`}
+      className="rounded-xl border border-emerald-100 bg-canvas/50 p-3"
+    >
+      <p className="text-3xs font-semibold uppercase tracking-wide text-emerald-700">
+        {index === 0 ? pick('Best time', 'Найкращий час') : pick('Also good', 'Також підходить')}
+      </p>
+      <p className="text-xs font-semibold text-slate-800">{slot.slotLabel}</p>
+      {slot.slotStarts.length > 1 && (
+        <p className="text-2xs text-slate-500">
+          {pick('Any start in this window works for the same people.', 'Будь-який початок у цьому вікні підходить тим самим людям.')}
+        </p>
+      )}
+      <p className="mt-1 text-2xs text-slate-700">
+        <span className="font-semibold">
+          {slot.available} {pick('of', 'з')} {participantCount} {pick('can make it', 'можуть')}
+        </span>
+        {' · '}{pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}: {slot.cannotMake}
+      </p>
+      {slot.missing.length > 0 && !view.event.anonymous_mode && (
+        <p className="mt-1 text-2xs text-slate-600">
+          {pick('Missing', 'Немає')}: {slot.missing.join(', ')}
+        </p>
+      )}
+      {votingOpen && (
+        <div className="mt-2 flex gap-2">
+          <button
+            type="button"
+            onClick={() => onChooseBestTimeSlot(slot.slotStartUTC)}
+            disabled={locking}
+            className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
+          >
+            {locking ? pick('Preparing...', 'Готуємо...') : pick('Use as final time', 'Використати як фінальний час')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              previewSlotInGrid(slot.slotStartUTC);
+            }}
+            className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-2xs font-semibold text-slate-600"
+          >
+            {pick('Show in grid', 'Показати в сітці')}
+          </button>
+        </div>
+      )}
+    </article>
+  );
   const currentParticipantName = currentParticipant?.name?.trim() || pick('Anonymous', 'Анонім');
   const participantSelectionCount = selectedSlots.size + ifNeededSlots.size + cannotMakeSlots.size;
   const showParticipantMobileGridHint = isParticipantMobileLayout && mobileSimplePrioritizeGrid && votingOpen && participantSelectionCount === 0;
@@ -1887,86 +1916,7 @@ export function EventPage() {
                       </div>
                     ) : (
                       <div className="mt-3 grid gap-2">
-                        {organizerConsensusSlots.map((slot, index) => (
-                          <article
-                            key={slot.slotStartUTC}
-                            data-testid={`organizer-consensus-slot-${index}`}
-                            className="rounded-xl border border-emerald-100 bg-canvas/50 p-3"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <p className="text-3xs font-semibold uppercase tracking-wide text-emerald-700">
-                                  {index === 0
-                                    ? pick('Best overall', 'Найкращий загалом')
-                                    : index === 1
-                                      ? pick('Best for most people', 'Найкраще для більшості')
-                                      : pick('Least risky', 'Найменший ризик')}
-                                </p>
-                                <p className="text-xs font-semibold text-slate-800">{slot.slotLabel}</p>
-                                <p className="mt-1 text-2xs text-slate-500">
-                                  {slot.tier === 3
-                                    ? pick('All can', 'Усі можуть')
-                                    : slot.tier === 2
-                                      ? pick('All can/if needed', 'Усі можуть/за потреби')
-                                      : pick('Partial overlap', 'Частковий перетин')}
-                                </p>
-                              </div>
-                              <div className="flex flex-col items-end gap-1">
-                                <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-3xs font-semibold text-emerald-700" title={pick('Fit = (can make + half of if-needed) ÷ total participants', 'Підходить = (можуть + половина якщо потрібно) ÷ всього учасників')}>
-                                  {pick('Fit', 'Підходить')}: {slot.fitPercent}%
-                                </span>
-                                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-3xs font-semibold text-slate-700">
-                                  {slot.confidenceLabel}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="mt-2 flex gap-2">
-                              <div className="flex-1">
-                                <p className="text-micro font-semibold text-emerald-700">{pick('Fit', 'Підходить')} {slot.fitPercent}%</p>
-                                <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                                  <div
-                                    className="h-full bg-emerald-500"
-                                    style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
-                                  />
-                                </div>
-                              </div>
-                              <div className="flex-1">
-                                <p className="text-micro font-semibold text-rose-600">{pick('Risk', 'Ризик')} {slot.riskPercent}%</p>
-                                <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                                  <div
-                                    className="h-full bg-rose-400"
-                                    style={{ width: `${Math.max(0, Math.min(100, slot.riskPercent))}%` }}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                            <p className="mt-2 text-2xs text-slate-600">
-                              {pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}:{' '}
-                              {slot.cannotMake}
-                            </p>
-                            {votingOpen && (
-                              <div className="mt-2 flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => onChooseBestTimeSlot(slot.slotStartUTC)}
-                                  disabled={locking}
-                                  className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
-                                >
-                                  {locking ? pick('Preparing...', 'Готуємо...') : pick('Use as final time', 'Використати як фінальний час')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    previewSlotInGrid(slot.slotStartUTC);
-                                  }}
-                                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-2xs font-semibold text-slate-600"
-                                >
-                                  {pick('Show in grid', 'Показати в сітці')}
-                                </button>
-                              </div>
-                            )}
-                          </article>
-                        ))}
+                        {organizerConsensusSlots.map((slot, index) => renderBestTimeCard(slot, index))}
                       </div>
                     )}
                   </section>
@@ -2210,80 +2160,7 @@ export function EventPage() {
               </div>
             ) : (
               <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                {organizerConsensusSlots.map((slot, index) => (
-                  <article
-                    key={slot.slotStartUTC}
-                    data-testid={`organizer-consensus-slot-${index}`}
-                    className="rounded-xl border border-emerald-100 bg-canvas/50 p-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-3xs font-semibold uppercase tracking-wide text-emerald-700">
-                          {index === 0
-                            ? pick('Best overall', 'Найкращий загалом')
-                            : index === 1
-                              ? pick('Best for most people', 'Найкраще для більшості')
-                              : pick('Least risky', 'Найменший ризик')}
-                        </p>
-                        <p className="text-xs font-semibold text-slate-800">{slot.slotLabel}</p>
-                        <p className="mt-1 text-2xs text-slate-500">
-                          {slot.tier === 3
-                            ? pick('All can', 'Усі можуть')
-                            : slot.tier === 2
-                              ? pick('All can/if needed', 'Усі можуть/за потреби')
-                              : pick('Partial overlap', 'Частковий перетин')}
-                        </p>
-                      </div>
-                      <span className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-3xs font-semibold text-emerald-700">
-                        {pick('Fit', 'Підходить')}: {slot.fitPercent}%
-                      </span>
-                    </div>
-                    <div className="mt-2 flex gap-2">
-                      <div className="flex-1">
-                        <p className="text-micro font-semibold text-emerald-700">{pick('Fit', 'Підходить')} {slot.fitPercent}%</p>
-                        <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                          <div
-                            className="h-full bg-emerald-500"
-                            style={{ width: `${Math.max(0, Math.min(100, Math.round((slot.available / Math.max(participantCount, 1)) * 100))) }%` }}
-                          />
-                        </div>
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-micro font-semibold text-rose-600">{pick('Risk', 'Ризик')} {slot.riskPercent}%</p>
-                        <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                          <div
-                            className="h-full bg-rose-400"
-                            style={{ width: `${Math.max(0, Math.min(100, slot.riskPercent))}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <p className="mt-2 text-2xs text-slate-600">
-                      {pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}: {slot.cannotMake}
-                    </p>
-                    {votingOpen && (
-                      <div className="mt-2 flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onChooseBestTimeSlot(slot.slotStartUTC)}
-                          disabled={locking}
-                          className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-2.5 text-2xs font-semibold text-emerald-800 disabled:opacity-50"
-                        >
-                          {locking ? pick('Preparing...', 'Готуємо...') : pick('Use as final time', 'Використати як фінальний час')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            previewSlotInGrid(slot.slotStartUTC);
-                          }}
-                          className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 text-2xs font-semibold text-slate-600"
-                        >
-                          {pick('Show in grid', 'Показати в сітці')}
-                        </button>
-                      </div>
-                    )}
-                  </article>
-                ))}
+                {organizerConsensusSlots.map((slot, index) => renderBestTimeCard(slot, index))}
               </div>
             )}
           </section>

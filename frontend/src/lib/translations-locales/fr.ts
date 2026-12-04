@@ -640,5 +640,10 @@ export const translations = {
   "Not saved.": "Non enregistré.",
   "Retry": "Réessayer",
   "Copy my edit link": "Copier mon lien de modification",
-  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Ouvrez ce lien sur un autre appareil pour modifier votre vote. Toute personne qui l’a peut modifier votre vote."
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Ouvrez ce lien sur un autre appareil pour modifier votre vote. Toute personne qui l’a peut modifier votre vote.",
+  "Also good": "Aussi possible",
+  "Any start in this window works for the same people.": "Tout début dans ce créneau convient aux mêmes personnes.",
+  "of": "sur",
+  "can make it": "disponibles",
+  "Missing": "Absents",
 } as const;

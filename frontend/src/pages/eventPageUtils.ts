@@ -249,6 +249,85 @@ export function organizerConsensusTier(available: number, ifNeeded: number, part
   return 1;
 }
 
+export type BestTime = {
+  /** Consecutive slots that share exactly the same voters; any of them works equally well. */
+  slotStarts: string[];
+  startUTC: string;
+  endUTC: string;
+  available: number;
+  ifNeeded: number;
+  cannotMake: number;
+  /** Voters who did not answer "can make" or "if needed" for this window. */
+  missing: string[];
+};
+
+type VoterAnswers = { id: string; name: string; availability?: Array<{ slot_start_utc: string; vote_type?: string }> };
+type SlotCounts = { slotStartUTC: string; available: number; ifNeeded: number; cannotMake: number };
+
+/**
+ * The best windows to meet, best first. Neighbouring slots with the same answers (same counts
+ * and, when known, the same voters) are merged into one window, so the list never shows 10:00,
+ * 10:30 and 11:00 as three separate "best" times.
+ */
+export function rankBestTimes(
+  slots: SlotCounts[],
+  participants: VoterAnswers[],
+  slotDurationMinutes: number,
+  limit = 3
+): BestTime[] {
+  const key = (iso: string) => new Date(iso).getTime();
+  const answers = participants.map((p) => {
+    const byStart = new Map<number, string>();
+    for (const a of p.availability || []) byStart.set(key(a.slot_start_utc), a.vote_type || 'available');
+    return { p, byStart };
+  });
+  const haveAnswers = answers.some(({ byStart }) => byStart.size > 0);
+  const stepMs = slotDurationMinutes * 60_000;
+  const sorted = slots.slice().sort((a, b) => key(a.slotStartUTC) - key(b.slotStartUTC));
+
+  const windows: Array<BestTime & { signature: string; lastMs: number }> = [];
+  for (const slot of sorted) {
+    if (slot.available + slot.ifNeeded === 0) continue;
+    const ms = key(slot.slotStartUTC);
+    const willing: string[] = [];
+    const missing: string[] = [];
+    for (const { p, byStart } of answers) {
+      const vote = byStart.get(ms);
+      if (vote === 'available' || vote === 'if_needed') willing.push(`${p.id}:${vote}`);
+      else missing.push(p.name);
+    }
+    const signature = `${slot.available}|${slot.ifNeeded}|${slot.cannotMake}|${willing.join(',')}`;
+    const last = windows[windows.length - 1];
+    if (last && last.signature === signature && last.lastMs + stepMs === ms) {
+      last.slotStarts.push(slot.slotStartUTC);
+      last.lastMs = ms;
+      last.endUTC = new Date(ms + stepMs).toISOString();
+      continue;
+    }
+    windows.push({
+      slotStarts: [slot.slotStartUTC],
+      startUTC: slot.slotStartUTC,
+      endUTC: new Date(ms + stepMs).toISOString(),
+      available: slot.available,
+      ifNeeded: slot.ifNeeded,
+      cannotMake: slot.cannotMake,
+      missing: haveAnswers ? missing : [],
+      signature,
+      lastMs: ms,
+    });
+  }
+
+  return windows
+    .sort((a, b) =>
+      b.available - a.available
+      || b.ifNeeded - a.ifNeeded
+      || a.cannotMake - b.cannotMake
+      || b.slotStarts.length - a.slotStarts.length
+      || key(a.startUTC) - key(b.startUTC))
+    .slice(0, limit)
+    .map(({ signature: _s, lastMs: _l, ...rest }) => rest);
+}
+
 export function getRecommendationVoteThreshold(participantCount: number): number {
   if (participantCount <= 3) {
     return 2;
