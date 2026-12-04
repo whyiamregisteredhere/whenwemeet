@@ -15,7 +15,7 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup in tests
     }

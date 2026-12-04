@@ -6,7 +6,7 @@ These rules are not suggestions. New work should follow them unless the owner ex
 
 ## 1. Product shape
 
-WhenWeMeet is a lightweight group scheduling tool.
+whenwemeet.io is a lightweight group scheduling tool.
 
 Core job:
 

@@ -2,8 +2,8 @@ import { useI18n } from '../lib/i18n';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 const SUPPORT_EMAIL = 'whenwemeet.suppport@gmail.com';
-const FEEDBACK_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('WhenWeMeet feedback')}`;
-const SECURITY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('WhenWeMeet security or abuse report')}`;
+const FEEDBACK_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('whenwemeet.io feedback')}`;
+const SECURITY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('whenwemeet.io security or abuse report')}`;
 
 type FooterMetaLinksProps = {
   className?: string;

@@ -247,7 +247,7 @@ export function buildICS(title, slug, lockedSlots, stamp = new Date()) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//WhenWeMeet//EN',
+    'PRODID:-//whenwemeet.io//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];

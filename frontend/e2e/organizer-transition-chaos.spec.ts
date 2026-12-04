@@ -40,7 +40,7 @@ async function createSession(browser: Browser, api: MockApiServer, options: Brow
   const context = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC', ...options });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore
     }
@@ -85,8 +85,8 @@ async function createEventFromUi(page: Page, title: string): Promise<CreatedEven
   const payload = (await createResponse.json()) as { slug: string; organizer_token: string };
   await page.evaluate(({ slug, token }) => {
     try {
-      window.localStorage.setItem(`commontime:org:${slug}`, token);
-      window.localStorage.setItem(`commontime:org:hint:${slug}`, '1');
+      window.localStorage.setItem(`whenwemeet:org:${slug}`, token);
+      window.localStorage.setItem(`whenwemeet:org:hint:${slug}`, '1');
     } catch {
       // ignore
     }

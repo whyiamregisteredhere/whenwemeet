@@ -11,7 +11,7 @@ test.describe('Template-driven creation @feature-7', () => {
     });
     await context.addInitScript(() => {
       try {
-        window.localStorage.setItem('when2plan_locale', 'en');
+        window.localStorage.setItem('whenwemeet_locale', 'en');
       } catch {
         // ignore localStorage setup in tests
       }

@@ -4,7 +4,7 @@ import { usePageMetadata } from '../lib/metadata';
 import { useI18n } from '../lib/i18n';
 
 const SUPPORT_EMAIL = 'whenwemeet.suppport@gmail.com';
-const SECURITY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('WhenWeMeet security or abuse report')}`;
+const SECURITY_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('whenwemeet.io security or abuse report')}`;
 
 function Section({
   title,

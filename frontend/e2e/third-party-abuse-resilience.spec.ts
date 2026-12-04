@@ -23,8 +23,8 @@ async function createSession(browser: Browser, api: MockApiServer): Promise<Sess
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
-      delete (window as Window & { __when2planXss?: unknown }).__when2planXss;
+      window.localStorage.setItem('whenwemeet_locale', 'en');
+      delete (window as Window & { __whenwemeetXss?: unknown }).__whenwemeetXss;
     } catch {
       // Ignore localStorage setup issues in tests.
     }
@@ -57,7 +57,7 @@ async function expectNoBrokenSurface(page: Page, errors: string[], label: string
     expect(text, `${label}: matched broken text ${pattern}`).not.toMatch(pattern);
   }
   expect(errors, `${label}: page/console errors`).toEqual([]);
-  const xssFlag = await page.evaluate(() => Boolean((window as Window & { __when2planXss?: unknown }).__when2planXss));
+  const xssFlag = await page.evaluate(() => Boolean((window as Window & { __whenwemeetXss?: unknown }).__whenwemeetXss));
   expect(xssFlag, `${label}: xss flag should stay false`).toBe(false);
 }
 
@@ -129,7 +129,7 @@ async function joinParticipant(
     }
 
     window.localStorage.setItem(
-      `commontime:participant:${eventSlug}`,
+      `whenwemeet:participant:${eventSlug}`,
       JSON.stringify({
         participantId: joinPayload.id,
         editToken: joinPayload.edit_token
@@ -150,7 +150,7 @@ test.describe('Third-party abuse resilience', () => {
   test('malicious event title is rendered as text and does not execute script', async ({ browser }) => {
     const api = new MockApiServer();
     const organizer = await createSession(browser, api);
-    const hostileTitle = `<img src=x onerror="window.__when2planXss=1"> title`;
+    const hostileTitle = `<img src=x onerror="window.__whenwemeetXss=1"> title`;
 
     try {
       const created = await createEvent(organizer.page, hostileTitle);
@@ -166,7 +166,7 @@ test.describe('Third-party abuse resilience', () => {
     const api = new MockApiServer();
     const organizer = await createSession(browser, api);
     const participant = await createSession(browser, api);
-    const hostileName = `<svg/onload=window.__when2planXss=1>Guest`;
+    const hostileName = `<svg/onload=window.__whenwemeetXss=1>Guest`;
 
     try {
       const created = await createEvent(organizer.page, 'Participant injection');

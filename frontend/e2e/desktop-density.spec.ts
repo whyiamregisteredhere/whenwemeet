@@ -16,7 +16,7 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore local storage setup in tests
     }
@@ -116,7 +116,7 @@ test.describe('Desktop density layout', () => {
       await session.page.goto('/');
       for (const locale of locales) {
         await session.page.evaluate((nextLocale) => {
-          window.localStorage.setItem('when2plan_locale', nextLocale);
+          window.localStorage.setItem('whenwemeet_locale', nextLocale);
         }, locale);
         await session.page.reload();
         await assertNoHorizontalOverflow(session.page);

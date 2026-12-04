@@ -50,7 +50,7 @@ async function createSession(
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // Ignore localStorage write failures in test setup.
     }

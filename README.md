@@ -1,6 +1,6 @@
-# WhenWeMeet
+# whenwemeet.io
 
-WhenWeMeet is a lightweight group scheduling tool:
+whenwemeet.io is a lightweight group scheduling tool:
 
 - create an event fast
 - share one link

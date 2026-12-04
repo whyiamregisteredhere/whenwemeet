@@ -32,8 +32,8 @@ async function createSession(
 
   await context.addInitScript(() => {
     try {
-      if (!window.localStorage.getItem('when2plan_locale')) {
-        window.localStorage.setItem('when2plan_locale', 'en');
+      if (!window.localStorage.getItem('whenwemeet_locale')) {
+        window.localStorage.setItem('whenwemeet_locale', 'en');
       }
     } catch {
       // ignore setup failures in test browser
@@ -51,7 +51,7 @@ async function createSession(
 
 async function applyLocale(page: Page, locale: (typeof ALL_LOCALES)[number]) {
   await page.evaluate((nextLocale) => {
-    window.localStorage.setItem('when2plan_locale', nextLocale);
+    window.localStorage.setItem('whenwemeet_locale', nextLocale);
   }, locale);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
@@ -90,7 +90,7 @@ async function createSeedEvent(page: Page) {
   });
 
   await page.evaluate(({ slug, organizerToken }) => {
-    window.localStorage.setItem(`commontime:org:${slug}`, organizerToken);
+    window.localStorage.setItem(`whenwemeet:org:${slug}`, organizerToken);
   }, { slug: created.slug, organizerToken: created.organizer_token });
 
   return created.slug;

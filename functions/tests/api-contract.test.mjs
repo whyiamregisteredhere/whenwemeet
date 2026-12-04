@@ -12,6 +12,7 @@ import { onRequest as participantHandler } from '../api/events/[slug]/participan
 import { onRequest as availabilityHandler } from '../api/events/[slug]/participants/[participant_id]/availability.js';
 import { onRequest as restoreHandler } from '../api/events/[slug]/restore-organizer.js';
 import { onRequest as duplicateHandler } from '../api/events/[slug]/duplicate.js';
+import { getOrganizerToken } from '../api/_helpers.js';
 import { createEnv, createJsonRequest, readJson } from './_workerTestUtils.mjs';
 import { SqliteD1, hasSqlite } from './_sqliteD1.mjs';
 
@@ -150,7 +151,11 @@ test('restore-organizer accepts the link token in the body on a device without c
   });
   assert.equal(res.status, 200);
   assert.deepEqual(await readJson(res), { status: 'restored', slug });
-  assert.match(res.headers.get('Set-Cookie') || '', new RegExp(`^when2plan_org_${slug}=`));
+  assert.match(res.headers.get('Set-Cookie') || '', new RegExp(`^whenwemeet_org_${slug}=`));
+
+  // Cookies from before the rename keep working.
+  const legacyCookie = `when2plan_org_${slug}=${btoa(event.organizer_token)}`;
+  assert.equal(getOrganizerToken(new Request('https://x.test/', { headers: { Cookie: legacyCookie } }), slug), event.organizer_token);
 
   const wrong = await call(restoreHandler, env, 'POST', `/api/events/${slug}/restore-organizer`, {
     params: { slug },

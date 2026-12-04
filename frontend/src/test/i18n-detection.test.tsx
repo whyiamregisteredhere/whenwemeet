@@ -45,7 +45,7 @@ describe('I18n auto locale detection', () => {
   });
 
   it('prefers saved locale over browser locale after user override', async () => {
-    window.localStorage.setItem('when2plan_locale', 'fr');
+    window.localStorage.setItem('whenwemeet_locale', 'fr');
     setNavigatorLocales('de-DE', ['de-DE', 'en-US']);
 
     render(

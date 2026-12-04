@@ -23,7 +23,7 @@ async function createMobileSession(
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup in tests
     }
@@ -44,7 +44,7 @@ async function createDesktopSession(browser: Browser, api: MockApiServer): Promi
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup in tests
     }
@@ -103,7 +103,7 @@ async function joinParticipantViaApi(page: Page, eventUrl: string, name: string,
     }
     const payload = await response.json() as { id: string; edit_token: string };
     window.localStorage.setItem(
-      `commontime:participant:${eventSlug}`,
+      `whenwemeet:participant:${eventSlug}`,
       JSON.stringify({
         participantId: payload.id,
         editToken: payload.edit_token

@@ -51,7 +51,7 @@ async function createSession(browser: Browser, api: MockApiServer): Promise<Sess
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup in tests
     }
@@ -80,7 +80,7 @@ async function createEvent(page: Page, title: string): Promise<string> {
 
 async function setTheme(page: Page, mode: 'Light' | 'Dark'): Promise<void> {
   await page.evaluate((nextMode) => {
-    window.localStorage.setItem('when2plan_theme', nextMode.toLowerCase());
+    window.localStorage.setItem('whenwemeet_theme', nextMode.toLowerCase());
     document.documentElement.classList.toggle('dark', nextMode.toLowerCase() === 'dark');
     document.documentElement.dataset.theme = nextMode.toLowerCase();
     document.documentElement.dataset.themePreference = nextMode.toLowerCase();

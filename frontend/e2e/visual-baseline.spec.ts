@@ -39,7 +39,7 @@ async function createVisualSession(
   });
   await context.addInitScript((fixedNow) => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // Ignore local storage setup errors.
     }
@@ -209,7 +209,7 @@ test.describe('Visual baseline @feature-1', () => {
 
       await session.page.goto('/about');
       await expect(session.page).toHaveURL(/\/why-whenwemeet$/);
-      await expect(session.page.getByText('Why WhenWeMeet')).toBeVisible();
+      await expect(session.page.getByText('Why whenwemeet.io')).toBeVisible();
       await shot(session.page, testInfo.project.name, 'about-page.png');
 
       await session.page.goto('/alternatives/when2meet');
@@ -396,8 +396,8 @@ test.describe('Visual baseline @feature-1', () => {
       await session.page.goto('/');
       await session.page.evaluate(() => {
         const slug = 'missing-org-event';
-        const organizerKey = `commontime:org:${slug}`;
-        const organizerEventsKey = 'commontime:org:events';
+        const organizerKey = `whenwemeet:org:${slug}`;
+        const organizerEventsKey = 'whenwemeet:org:events';
         const organizerEvents = [
           {
             slug,

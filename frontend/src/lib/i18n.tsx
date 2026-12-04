@@ -11,7 +11,7 @@ type I18nValue = {
   pick: (en: string, uk: string) => string;
 };
 
-const STORAGE_KEY = 'when2plan_locale';
+const STORAGE_KEY = 'whenwemeet_locale';
 
 const I18nContext = createContext<I18nValue | null>(null);
 let loadedTranslations: Record<string, string> = {};

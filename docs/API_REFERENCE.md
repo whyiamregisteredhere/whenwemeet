@@ -10,8 +10,8 @@ There are no accounts. Two kinds of secret are issued and checked per event:
 
 | Credential | Issued by | Sent as | Grants |
 | --- | --- | --- | --- |
-| Organizer token | `POST /api/events` (`organizer_token`) | `X-Organizer-Token` header, or the `when2plan_org_<slug>` HttpOnly cookie | Edit, lock, delete the event; organizer view |
-| Participant edit token | `POST /api/events/:slug/participants` (`edit_token`) | `X-Participant-Id` + `X-Edit-Token` headers, or the `when2plan_part_<slug>` HttpOnly cookie | Change that participant's name and votes |
+| Organizer token | `POST /api/events` (`organizer_token`) | `X-Organizer-Token` header, or the `whenwemeet_org_<slug>` HttpOnly cookie (older `when2plan_org_<slug>` cookies are still read) | Edit, lock, delete the event; organizer view |
+| Participant edit token | `POST /api/events/:slug/participants` (`edit_token`) | `X-Participant-Id` + `X-Edit-Token` headers, or the `whenwemeet_part_<slug>` HttpOnly cookie (older `when2plan_part_<slug>` cookies are still read) | Change that participant's name and votes |
 
 Only SHA-256 hashes of tokens are stored. An optional voting passcode (8-128 characters) is
 checked when a participant joins (`access_passcode` in the body).

@@ -10,7 +10,7 @@ type ThemeValue = {
   setThemePreference: (preference: ThemePreference) => void;
 };
 
-const STORAGE_KEY = 'when2plan_theme';
+const STORAGE_KEY = 'whenwemeet_theme';
 const ThemeContext = createContext<ThemeValue | null>(null);
 
 function getSystemTheme(): Theme {

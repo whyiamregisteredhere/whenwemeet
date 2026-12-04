@@ -1760,7 +1760,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               whenwemeet.io
             </Link>
             <Link to="/why-whenwemeet" className="text-2xs font-semibold uppercase tracking-[0.1em] text-ink underline">
-              Why WhenWeMeet
+              Why whenwemeet.io
             </Link>
           </div>
           <div className="mt-1 flex flex-col gap-2 lg:mt-2 lg:flex-row lg:items-end lg:justify-between">

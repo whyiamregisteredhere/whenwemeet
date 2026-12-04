@@ -1,5 +1,5 @@
-const VISITOR_ID_STORAGE_KEY = 'when2plan_experiment_visitor_id';
-const VARIANT_STORAGE_PREFIX = 'when2plan_experiment_variant_';
+const VISITOR_ID_STORAGE_KEY = 'whenwemeet_experiment_visitor_id';
+const VARIANT_STORAGE_PREFIX = 'whenwemeet_experiment_variant_';
 
 function hashString(input: string): number {
   let hash = 5381;

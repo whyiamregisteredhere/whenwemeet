@@ -23,7 +23,7 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   });
   await context.addInitScript((fixedNow) => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // Ignore localStorage write issues in test context.
     }
@@ -92,7 +92,7 @@ async function chooseTimezoneOption(page: Page, query: string, optionSecondary: 
 
 async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.evaluate((nextTheme) => {
-    window.localStorage.setItem('when2plan_theme', nextTheme);
+    window.localStorage.setItem('whenwemeet_theme', nextTheme);
   }, theme);
   await page.reload();
 }
@@ -259,8 +259,8 @@ test.describe('UIUX catalog capture', () => {
       await organizer.page.goto('/');
       await organizer.page.evaluate(() => {
         const slug = 'missing-org-event';
-        const organizerKey = `commontime:org:${slug}`;
-        const organizerEventsKey = 'commontime:org:events';
+        const organizerKey = `whenwemeet:org:${slug}`;
+        const organizerEventsKey = 'whenwemeet:org:events';
         const organizerEvents = [
           {
             slug,

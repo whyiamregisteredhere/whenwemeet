@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve WhenWeMeet.
+Thanks for helping improve whenwemeet.io.
 
 Pull requests are welcome, but every PR needs maintainer review before merge. At the moment, I am the only maintainer and the only person who reviews and merges changes.
 

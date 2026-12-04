@@ -29,7 +29,7 @@ export async function newUser(browser: Browser, testInfo: TestInfo, timezoneId: 
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // Storage can be unavailable; tests that need it will fail on their own.
     }

@@ -36,7 +36,7 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // Ignore local storage write failures in test setup.
     }
@@ -80,7 +80,7 @@ async function createDefaultEvent(page: Page, title: string): Promise<{ slug: st
   await expect
     .poll(
       async () =>
-        page.evaluate((storageKey) => window.localStorage.getItem(storageKey), `commontime:org:${slug}`),
+        page.evaluate((storageKey) => window.localStorage.getItem(storageKey), `whenwemeet:org:${slug}`),
       { timeout: 5000 }
     )
     .not.toBeNull();

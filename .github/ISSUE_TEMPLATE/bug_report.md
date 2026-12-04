@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a problem in WhenWeMeet
+about: Report a problem in whenwemeet.io
 title: "[Bug]: "
 labels: bug
 assignees: ""

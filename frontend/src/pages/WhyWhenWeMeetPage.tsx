@@ -75,7 +75,7 @@ function ProofGrid() {
 
 export function WhyWhenWeMeetPage() {
   usePageMetadata({
-    title: 'Why WhenWeMeet | Group scheduling without the friction',
+    title: 'Why whenwemeet.io | Group scheduling without the friction',
     description: 'A lightweight scheduling poll for groups. Send one link, collect replies on one grid, and choose from the strongest overlap.',
     path: '/why-whenwemeet',
     type: 'website'
@@ -88,7 +88,7 @@ export function WhyWhenWeMeetPage() {
       <div className="mx-auto flex max-w-6xl flex-col gap-16 px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
         <section className="grid gap-8 border-b border-slate-200 pb-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] lg:items-center">
           <div className="max-w-2xl">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Why WhenWeMeet</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Why whenwemeet.io</p>
             <div className="mt-4 flex flex-wrap gap-2">
               {TRUST_CHIPS.map((chip) => (
                 <span
