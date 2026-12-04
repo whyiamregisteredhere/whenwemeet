@@ -206,7 +206,7 @@ test.describe('Vote consistency monkey', () => {
           brush = nextBrush;
           const buttonName =
             nextBrush === 'available' ? 'Can make' : nextBrush === 'if_needed' ? 'If needed' : "Can't make";
-          await session.page.getByRole('button', { name: buttonName }).click();
+          await session.page.getByRole('button', { name: buttonName, exact: true }).click();
         } else if (action < 0.88) {
           const slotIndex = Math.floor(random() * knownSlots.length);
           const slotButton = await desktopVoteSlotByIndex(session.page, slotIndex);

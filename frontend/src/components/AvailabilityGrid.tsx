@@ -387,6 +387,20 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     };
   }, [heatmapBySlot, participantCount]);
 
+  // Screen readers get what sighted people read from colour and the "P" badge.
+  const describeSlot = (selectedState: SlotVoteState, counts: { available: number; ifNeeded: number }) => {
+    const mine = selectedState === 'available'
+      ? pick('Can make', 'Можу')
+      : selectedState === 'if_needed'
+        ? pick('If needed', 'Якщо потрібно')
+        : selectedState === 'cannot_make'
+          ? pick("Can't make", 'Не можу')
+          : '';
+    const others = `${counts.available}/${participantCount} ${pick('can make', 'можуть')}`
+      + (allowIfNeeded && counts.ifNeeded > 0 ? `, ${counts.ifNeeded} ${pick('if needed', 'якщо потрібно')}` : '');
+    return mine ? `${mine}; ${others}` : others;
+  };
+
   const applySlot = useCallback((slotStartUTC: string, nextState: SlotVoteState) => {
     if (interactionLocked) {
       notifyBlockedInteraction();
@@ -814,6 +828,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   className={cellClass}
                   style={cellStyle}
                   data-slot-start-utc={slotStartUTC}
+                  aria-label={`${grid.days[currentDayIndex]?.label ?? ''} ${localLabel}, ${describeSlot(selectedState, counts)}`}
                   aria-pressed={selectedState !== 'none'}
                   aria-disabled={interactionLocked || isEventLocked || isReadOnly}
                   // Click only: a finger that scrolls the list never produces a click.
@@ -930,7 +945,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     data-row={rowIndex}
                     data-col={colIndex}
                     data-slot-start-utc={slotStartUTC}
-                    aria-label={`${day.label} ${localLabel}`}
+                    aria-label={`${day.label} ${localLabel}, ${describeSlot(selectedState, counts)}`}
                     aria-pressed={selectedState !== 'none'}
                     className={className}
                     aria-disabled={interactionLocked || isEventLocked || isReadOnly}

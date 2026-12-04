@@ -175,7 +175,7 @@ test.describe('Confused user recovery', () => {
 
       const secondSlot = await participantSlotByIndex(participant.page, 0);
       await secondSlot.click();
-      await participant.page.getByRole('button', { name: 'If needed' }).click();
+      await participant.page.getByRole('button', { name: 'If needed', exact: true }).click();
 
       await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 6000 });
       expect(joinRequests).toBe(1);
