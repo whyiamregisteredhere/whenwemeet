@@ -640,5 +640,10 @@ export const translations = {
   "Not saved.": "Não salvo.",
   "Retry": "Tentar novamente",
   "Copy my edit link": "Copiar meu link de edição",
-  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Abra este link em outro dispositivo para mudar seu voto. Qualquer pessoa com ele pode mudar seu voto."
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Abra este link em outro dispositivo para mudar seu voto. Qualquer pessoa com ele pode mudar seu voto.",
+  "Also good": "Também serve",
+  "Any start in this window works for the same people.": "Qualquer início nesta janela serve para as mesmas pessoas.",
+  "of": "de",
+  "can make it": "podem",
+  "Missing": "Faltam",
 } as const;

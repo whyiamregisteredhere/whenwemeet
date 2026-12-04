@@ -1048,18 +1048,15 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const topSlot = within(card).getByTestId('organizer-consensus-slot-0');
     const secondSlot = within(card).getByTestId('organizer-consensus-slot-1');
     const thirdSlot = within(card).getByTestId('organizer-consensus-slot-2');
-    expect(topSlot).toHaveTextContent('All can');
-    expect(topSlot).toHaveTextContent('Fit: 100%');
+    expect(topSlot).toHaveTextContent('Best time');
+    expect(topSlot).toHaveTextContent('6 of 6 can make it');
     expect(topSlot).toHaveTextContent('Can: 6');
     expect(topSlot).toHaveTextContent('If needed: 0');
     expect(topSlot).toHaveTextContent('Cannot: 0');
-    expect(secondSlot).toHaveTextContent('All can/if needed');
-    expect(secondSlot).toHaveTextContent('Fit: 92%');
+    expect(secondSlot).toHaveTextContent('Also good');
     expect(secondSlot).toHaveTextContent('Can: 5');
     expect(secondSlot).toHaveTextContent('If needed: 1');
     expect(secondSlot).toHaveTextContent('Cannot: 0');
-    expect(thirdSlot).toHaveTextContent('Partial overlap');
-    expect(thirdSlot).toHaveTextContent('Fit: 67%');
     expect(thirdSlot).toHaveTextContent('Can: 4');
     expect(thirdSlot).toHaveTextContent('If needed: 0');
     expect(thirdSlot).toHaveTextContent('Cannot: 2');
@@ -1239,7 +1236,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const card = await screen.findByTestId('organizer-consensus-card');
     expect(within(card).queryByText(/Recommendations unlock after/i)).not.toBeInTheDocument();
     expect(within(card).getByTestId('organizer-consensus-slot-0')).toBeInTheDocument();
-    expect(within(card).getByText(/confidence$/i)).toBeInTheDocument();
+    expect(within(card).getByText(/can make it/i)).toBeInTheDocument();
   });
 
   it('shows organizer readiness nudges before and after recommendation threshold', async () => {

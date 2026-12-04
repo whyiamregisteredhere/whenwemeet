@@ -640,5 +640,10 @@ export const translations = {
   "Not saved.": "未保存。",
   "Retry": "重试",
   "Copy my edit link": "复制我的编辑链接",
-  "Open this link on another device to change your vote. Anyone with it can change your vote.": "在另一台设备上打开此链接即可修改你的投票。任何拿到此链接的人都能修改你的投票。"
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "在另一台设备上打开此链接即可修改你的投票。任何拿到此链接的人都能修改你的投票。",
+  "Also good": "也可以",
+  "Any start in this window works for the same people.": "此时间段内任意开始时间对同一批人都可行。",
+  "of": "/",
+  "can make it": "人可以参加",
+  "Missing": "缺席",
 } as const;

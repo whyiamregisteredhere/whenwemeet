@@ -38,6 +38,8 @@ export type Participant = {
   organizer_note?: string;
   anonymous?: boolean;
   created_at: string;
+  // Every voter's answers (GET /api/events/:slug returns them to everyone).
+  availability?: Array<{ slot_start_utc: string; slot_end_utc?: string; vote_type?: 'available' | 'if_needed' | 'cannot_make' }>;
 };
 
 export type HeatmapSlot = {
