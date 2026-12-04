@@ -13,6 +13,7 @@ export type User = {
 const DEVICE_KEYS = ['viewport', 'screen', 'userAgent', 'deviceScaleFactor', 'isMobile', 'hasTouch'] as const;
 
 // Known-benign console noise. Keep this list short and specific.
+const IGNORED_PAGE_ERRORS = [/\/api\/events\/[^/]+\/long-poll\?.* due to access control checks\.$/];
 const IGNORED_CONSOLE = [/Failed to load resource: the server responded with a status of 404/, /favicon/i];
 
 export async function newUser(browser: Browser, testInfo: TestInfo, timezoneId: string): Promise<User> {
@@ -36,7 +37,12 @@ export async function newUser(browser: Browser, testInfo: TestInfo, timezoneId: 
   });
   const page = await context.newPage();
   const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('pageerror', (error) => {
+    // WebKit reports a long-poll request cut off by a reload or context close as a page
+    // error even though the app catches it (useEventData's long-poll loop).
+    if (IGNORED_PAGE_ERRORS.some((pattern) => pattern.test(error.message))) return;
+    errors.push(`pageerror: ${error.message}`);
+  });
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const text = message.text();

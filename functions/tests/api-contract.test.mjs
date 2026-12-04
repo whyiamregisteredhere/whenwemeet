@@ -186,12 +186,19 @@ test('duplicate takes the header token, returns the create shape, and is create-
   assert.equal(copyView.is_organizer, true);
   assert.equal(copyView.slots.length, 2);
 
-  // Same per-IP limits as POST /api/events (2 per 30 s).
+  // Same per-IP limits as POST /api/events (2 per 30 s). The limiter uses fixed windows,
+  // so pin the clock: three calls straddling a window boundary would otherwise all pass.
   const ip = { 'CF-Connecting-IP': '192.0.2.200' };
   const statuses = [];
-  for (let i = 0; i < 3; i += 1) {
-    const r = await call(duplicateHandler, env, 'POST', `/api/events/${slug}/duplicate`, { params: { slug }, headers: { ...org, ...ip }, body: {} });
-    statuses.push(r.status);
+  const realNow = Date.now;
+  Date.now = () => 1_800_000_000_000;
+  try {
+    for (let i = 0; i < 3; i += 1) {
+      const r = await call(duplicateHandler, env, 'POST', `/api/events/${slug}/duplicate`, { params: { slug }, headers: { ...org, ...ip }, body: {} });
+      statuses.push(r.status);
+    }
+  } finally {
+    Date.now = realNow;
   }
   assert.deepEqual(statuses, [201, 201, 429]);
 });
