@@ -1072,12 +1072,17 @@ export function EventPage() {
         <p>
           {pick('Responses', 'Відповідей')}: <span className="font-semibold">{participantCount}</span>
         </p>
-        <p className="truncate">
-          {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view?.event.event_timezone || '—'}</span>
-        </p>
-        <p>
-          {pick('Event length', 'Тривалість події')}: <span className="font-semibold">{eventLengthText}</span>
-        </p>
+        {/* Phones and tablets already show these in the page header. */}
+        {isOrganizerDesktopLayout && (
+          <>
+            <p className="truncate">
+              {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view?.event.event_timezone || '—'}</span>
+            </p>
+            <p>
+              {pick('Event length', 'Тривалість події')}: <span className="font-semibold">{eventLengthText}</span>
+            </p>
+          </>
+        )}
       </div>
       <div className="mt-3 grid gap-2">
         {recommendationsReady && organizerConsensusSlots.length > 0 && votingOpen && (
@@ -1095,7 +1100,8 @@ export function EventPage() {
             </button>
           </div>
         )}
-        {!view.event.is_locked && (
+        {/* Once a best time exists, its card above is the next step; don't repeat it. */}
+        {!view.event.is_locked && (expiresSoon || !(recommendationsReady && organizerConsensusSlots.length > 0 && votingOpen)) && (
           <div
             data-testid="organizer-next-step-card"
             className={`rounded-xl border p-3 ${recommendationsReady ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}
@@ -2117,14 +2123,6 @@ export function EventPage() {
                     'Почніть тут: натисніть будь-який слот. Голоси зберігаються автоматично.'
                   )}
                 </p>
-              )}
-
-              {isOrganizerView && !view.event.is_locked && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-2xs text-slate-700 shadow-panel">
-                  <span className="max-w-full truncate rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
-                    {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
-                  </span>
-                </div>
               )}
 
               {gridSurface}
