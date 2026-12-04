@@ -42,12 +42,14 @@ test('voting before entering a name is blocked with a clear message', async ({ b
 
     await voter.page.goto(created.url);
     await expect(grid(voter.page)).toBeVisible();
-    await expect(voter.page.getByText('Enter your name before selecting times.').first()).toBeVisible();
+    // No warning before anyone acts: the name field already asks for a name.
+    await expect(voter.page.getByText('Enter your name before selecting times.')).toHaveCount(0);
     const slot = slotButtons(voter.page).nth(0);
     await slot.scrollIntoViewIfNeeded();
-    // The grid is locked until a name is entered; a tap must not register a vote.
+    // The grid is locked until a name is entered; a tap must not register a vote, and says why.
     await slot.click({ force: true, timeout: 3_000 }).catch(() => undefined);
     await expect(slot).toHaveAttribute('aria-pressed', 'false');
+    await expect(voter.page.getByText('Enter your name before selecting times.').first()).toBeVisible();
 
     const event = await (await voter.page.request.get(`/api/events/${created.slug}`)).json();
     expect(event.participants ?? []).toHaveLength(0);
