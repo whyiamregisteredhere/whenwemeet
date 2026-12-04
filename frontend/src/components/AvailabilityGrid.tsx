@@ -7,6 +7,7 @@ import { buildGridModelFromSlots } from '../lib/timezone';
 
 const ONBOARDING_KEY = 'whenwemeet_grid_onboarded';
 const DARK_TEXT_LIGHTNESS_THRESHOLD = 42;
+const MIN_DESKTOP_COLUMN_PX = 48;
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }
 }
@@ -870,12 +871,18 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
         </div>
       ) : (
         /* ── Desktop: standard CSS Grid with brush + drag ── */
+        // Long polls (up to 60 days) scroll sideways instead of squeezing columns to a sliver.
+        <div className="overflow-x-auto pb-1">
         <div
           ref={gridRef}
           role="grid"
           aria-label={pick('Availability grid', 'Таблиця доступності')}
           className="grid gap-1"
-          style={{ gridTemplateColumns: `64px repeat(${colCount}, minmax(0, 1fr))` }}
+          style={{
+            gridTemplateColumns: `64px repeat(${colCount}, minmax(${MIN_DESKTOP_COLUMN_PX}px, 1fr))`,
+            // As wide as the columns need, so the sticky time column stays inside its box while scrolling.
+            minWidth: 64 + colCount * (MIN_DESKTOP_COLUMN_PX + 4)
+          }}
           onKeyDown={handleGridKeyDown}
         >
           <div role="presentation" />
@@ -893,7 +900,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
 
             return (
               <Fragment key={`row-${row.key}`}>
-                <div role="rowheader" className="flex items-center justify-end pr-1 text-3xs font-medium text-muted-ui sm:text-xs">{localLabel}</div>
+                <div role="rowheader" className="sticky left-0 z-10 flex items-center justify-end bg-white pr-1 text-3xs font-medium text-muted-ui sm:text-xs">{localLabel}</div>
                 {grid.days.map((day, colIndex) => {
                   const slotStartUTC = matrix[`${day.key}|${row.key}`];
                   if (!slotStartUTC) {
@@ -1051,6 +1058,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
             </Fragment>
           );
         })}
+        </div>
         </div>
       )}
     </div>
