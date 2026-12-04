@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "WhenWeMeet - Group scheduling made easy",
+  "description": "whenwemeet.io - Group scheduling made easy",
   "scripts": {
     "dev": "wrangler pages dev frontend/dist --port 8788",
     "deploy": "wrangler pages deploy frontend/dist",

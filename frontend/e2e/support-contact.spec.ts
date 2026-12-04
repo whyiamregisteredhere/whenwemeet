@@ -10,10 +10,10 @@ test('create page keeps support contact message visible', async ({ page }) => {
   const supportEmail = page.getByRole('link', { name: 'Contact' });
   await supportEmail.scrollIntoViewIfNeeded();
   await expect(supportEmail).toBeVisible();
-  await expect(supportEmail).toHaveAttribute('href', 'mailto:whenwemeet.suppport@gmail.com');
+  await expect(supportEmail).toHaveAttribute('href', 'mailto:000yube@gmail.com');
 
   const feedbackLink = page.getByRole('link', { name: 'Feedback' });
   await feedbackLink.scrollIntoViewIfNeeded();
   await expect(feedbackLink).toBeVisible();
-  await expect(feedbackLink).toHaveAttribute('href', /mailto:whenwemeet\.suppport@gmail\.com\?subject=/);
+  await expect(feedbackLink).toHaveAttribute('href', /mailto:000yube\@gmail\.com\?subject=/);
 });

@@ -116,7 +116,7 @@ test.describe('Confused user recovery', () => {
       hasTouch: true
     });
     await participantContext.addInitScript(() => {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
       Object.defineProperty(window, 'EventSource', { configurable: true, value: undefined });
     });
     await api.install(participantContext);
@@ -196,7 +196,7 @@ test.describe('Confused user recovery', () => {
       hasTouch: true
     });
     await session.addInitScript(() => {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
       Object.defineProperty(window, 'EventSource', { configurable: true, value: undefined });
     });
     await api.install(session);

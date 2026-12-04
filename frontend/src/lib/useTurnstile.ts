@@ -11,7 +11,7 @@ declare global {
   }
 }
 
-const TURNSTILE_SCRIPT_ID = 'when2plan-turnstile-script';
+const TURNSTILE_SCRIPT_ID = 'whenwemeet-turnstile-script';
 const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
 let turnstileLoadPromise: Promise<void> | null = null;

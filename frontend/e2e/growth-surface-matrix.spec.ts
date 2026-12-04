@@ -102,8 +102,8 @@ async function shot(page: Page, testInfo: TestInfo, fileName: string): Promise<v
 async function seedPageContext(context: BrowserContext): Promise<void> {
   await context.addInitScript((fixedNow) => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
-      window.localStorage.setItem('when2plan_theme', 'light');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
+      window.localStorage.setItem('whenwemeet_theme', 'light');
     } catch {
       // ignore storage failures
     }
@@ -162,9 +162,9 @@ async function seedPageContext(context: BrowserContext): Promise<void> {
 async function saveOrganizerToken(page: Page, slug: string, organizerToken: string): Promise<void> {
   await page.goto('/');
   await page.evaluate(({ eventSlug, token }) => {
-    const key = `commontime:org:${eventSlug}`;
+    const key = `whenwemeet:org:${eventSlug}`;
     window.localStorage.setItem(key, token);
-    const cookieKey = `ct_${encodeURIComponent(key)}`;
+    const cookieKey = `${encodeURIComponent(key)}`;
     document.cookie = `${cookieKey}=${encodeURIComponent(token)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
   }, { eventSlug: slug, token: organizerToken });
 }
@@ -309,7 +309,7 @@ test.describe('growth surface screenshot matrix', () => {
 
     await page.goto('/about');
     await expect(page).toHaveURL(/\/why-whenwemeet$/);
-    await expect(page.getByText('Why WhenWeMeet')).toBeVisible();
+    await expect(page.getByText('Why whenwemeet.io')).toBeVisible();
     await shot(page, testInfo, '01-promo-homepage.png');
 
     await page.goto(`/s/${openEvent.slug}`);

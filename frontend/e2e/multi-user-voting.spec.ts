@@ -20,7 +20,7 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // Ignore local storage write failures in test setup.
     }
@@ -122,7 +122,7 @@ async function hideCurrentParticipantEvent(page: Page): Promise<void> {
     if (!slug) {
       throw new Error('Missing slug');
     }
-    const rawCreds = window.localStorage.getItem(`commontime:participant:${slug}`);
+    const rawCreds = window.localStorage.getItem(`whenwemeet:participant:${slug}`);
     if (!rawCreds) {
       throw new Error('Missing participant credentials');
     }
@@ -226,8 +226,8 @@ test.describe('Playwright multi-user flows', () => {
       await session.page.goto('/');
       await session.page.evaluate(() => {
         const slug = 'missing-org-event';
-        const organizerKey = `commontime:org:${slug}`;
-        const organizerEventsKey = 'commontime:org:events';
+        const organizerKey = `whenwemeet:org:${slug}`;
+        const organizerEventsKey = 'whenwemeet:org:events';
         const organizerEvents = [
           {
             slug,
@@ -398,7 +398,7 @@ test.describe('Playwright multi-user flows', () => {
 
       await participant.page.goto(eventURL);
       await participant.page.evaluate((eventSlug) => {
-        const key = `commontime:participant:${eventSlug}`;
+        const key = `whenwemeet:participant:${eventSlug}`;
         const payload = JSON.stringify({ participantId: 'bad-id', editToken: 'bad-token' });
         localStorage.setItem(key, payload);
       }, slug);
@@ -617,7 +617,7 @@ test.describe('Playwright multi-user flows', () => {
       const savedEvent = seedOneTimeEvent(api, 'Historic event');
       await participant.page.goto(currentEvent.eventUrl);
       await participant.page.evaluate(({ slug, title }) => {
-        const key = 'commontime:participant:events';
+        const key = 'whenwemeet:participant:events';
         const list = [
           {
             slug,
@@ -658,7 +658,7 @@ test.describe('Playwright multi-user flows', () => {
       await participant.page.goto(currentEvent.eventUrl);
 
       await participant.page.evaluate(({ currentSlug, otherSlug }) => {
-        const key = 'commontime:participant:events';
+        const key = 'whenwemeet:participant:events';
         const list = [
           {
             slug: currentSlug,
@@ -901,7 +901,7 @@ test.describe('Playwright multi-user flows', () => {
         }
         const payload = await response.json();
         localStorage.setItem(
-          `commontime:participant:${eventSlug}`,
+          `whenwemeet:participant:${eventSlug}`,
           JSON.stringify({
             participantId: payload.id,
             editToken: payload.edit_token

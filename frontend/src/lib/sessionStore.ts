@@ -35,35 +35,35 @@ const PARTICIPANT_EVENTS_LIMIT = 30;
 const ORGANIZER_COOKIE_DAYS = 3650;
 
 function participantStorageKey(slug: string): string {
-  return `commontime:participant:${slug}`;
+  return `whenwemeet:participant:${slug}`;
 }
 
 function organizerStorageKey(slug: string): string {
-  return `commontime:org:${slug}`;
+  return `whenwemeet:org:${slug}`;
 }
 
 function organizerHintKey(slug: string): string {
-  return `commontime:org:hint:${slug}`;
+  return `whenwemeet:org:hint:${slug}`;
 }
 
 function organizerEventsStorageKey(): string {
-  return 'commontime:org:events';
+  return 'whenwemeet:org:events';
 }
 
 function participantEventsStorageKey(): string {
-  return 'commontime:participant:events';
+  return 'whenwemeet:participant:events';
 }
 
 function participantHiddenEventsStorageKey(): string {
-  return 'commontime:participant:hidden';
+  return 'whenwemeet:participant:hidden';
 }
 
 function availabilityDraftStorageKey(slug: string): string {
-  return `commontime:availability:draft:${slug}`;
+  return `whenwemeet:availability:draft:${slug}`;
 }
 
 function cookieName(key: string): string {
-  return `ct_${encodeURIComponent(key)}`;
+  return encodeURIComponent(key);
 }
 
 function writeCookie(key: string, rawValue: string, maxAgeDays = 30): void {

@@ -11,7 +11,7 @@ test.describe('Positioning page and edge-link recovery coverage', () => {
     });
     await context.addInitScript(() => {
       try {
-        window.localStorage.setItem('when2plan_locale', 'en');
+        window.localStorage.setItem('whenwemeet_locale', 'en');
       } catch {
         // ignore localStorage setup in tests
       }
@@ -69,8 +69,8 @@ test.describe('Positioning page and edge-link recovery coverage', () => {
     await context.addInitScript(() => {
       try {
         const slug = 'missing-org-event';
-        const organizerKey = `commontime:org:${slug}`;
-        const organizerEventsKey = 'commontime:org:events';
+        const organizerKey = `whenwemeet:org:${slug}`;
+        const organizerEventsKey = 'whenwemeet:org:events';
         const organizerEvents = [
           {
             slug,

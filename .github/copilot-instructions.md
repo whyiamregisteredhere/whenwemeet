@@ -4,7 +4,7 @@ Work in this repository as a pragmatic product engineer.
 
 ## What this repo is
 
-WhenWeMeet is a lightweight scheduling tool:
+whenwemeet.io is a lightweight scheduling tool:
 
 - create an event
 - share one link

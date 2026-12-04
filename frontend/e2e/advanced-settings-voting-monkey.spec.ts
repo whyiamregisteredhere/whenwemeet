@@ -116,7 +116,7 @@ async function createSession(browser: Browser, api: MockApiServer, options: Brow
   const context = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC', ...options });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore
     }
@@ -163,8 +163,8 @@ async function createAdvancedEvent(page: Page, scenario: Scenario): Promise<{ sl
   }, { title: scenario.title, eventPayload: scenario.eventPayload });
   await page.evaluate(({ slug, token }) => {
     try {
-      window.localStorage.setItem(`commontime:org:${slug}`, token);
-      window.localStorage.setItem(`commontime:org:hint:${slug}`, '1');
+      window.localStorage.setItem(`whenwemeet:org:${slug}`, token);
+      window.localStorage.setItem(`whenwemeet:org:hint:${slug}`, '1');
     } catch {
       // ignore
     }
@@ -242,7 +242,7 @@ async function fillVotingPrerequisites(page: Page, scenario: Scenario, name: str
 
 async function fetchOwnVotes(page: Page, slug: string) {
   return page.evaluate(async ({ eventSlug }) => {
-    const raw = window.localStorage.getItem(`commontime:participant:${eventSlug}`);
+    const raw = window.localStorage.getItem(`whenwemeet:participant:${eventSlug}`);
     const parsed = raw ? JSON.parse(raw) as { participantId?: string; editToken?: string } : null;
     if (!parsed?.participantId) {
       return null;

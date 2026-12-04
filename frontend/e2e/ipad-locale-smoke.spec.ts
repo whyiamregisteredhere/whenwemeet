@@ -18,7 +18,7 @@ test.use(ipadPro11);
 async function applyLocale(page: Parameters<typeof test>[0]['page'], locale: (typeof ALL_LOCALES)[number]) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.evaluate((nextLocale) => {
-    window.localStorage.setItem('when2plan_locale', nextLocale);
+    window.localStorage.setItem('whenwemeet_locale', nextLocale);
   }, locale);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
@@ -101,9 +101,9 @@ test.describe('iPad locale smoke', () => {
       });
 
       await page.evaluate(({ slug, organizerToken }) => {
-        const key = `commontime:org:${slug}`;
+        const key = `whenwemeet:org:${slug}`;
         localStorage.setItem(key, organizerToken);
-        document.cookie = `ct_${encodeURIComponent(key)}=${encodeURIComponent(organizerToken)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
+        document.cookie = `${encodeURIComponent(key)}=${encodeURIComponent(organizerToken)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
       }, { slug: seeded.slug, organizerToken: seeded.organizer_token });
 
       await page.goto(`/e/${seeded.slug}`);

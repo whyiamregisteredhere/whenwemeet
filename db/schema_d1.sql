@@ -1,4 +1,4 @@
--- WhenWeMeet D1 Schema (migrated from PostgreSQL)
+-- whenwemeet.io D1 Schema (migrated from PostgreSQL)
 -- Cloudflare D1 = SQLite. No UUID, TIMESTAMPTZ, or array types.
 -- IDs are TEXT (uuid v4 generated at app level).
 -- Timestamps are TEXT (ISO 8601 strings).

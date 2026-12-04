@@ -59,8 +59,8 @@ async function createSession(browser: Browser, testInfo: TestInfo, api: MockApiS
       value: undefined
     });
     try {
-      if (!window.localStorage.getItem('when2plan_locale')) {
-        window.localStorage.setItem('when2plan_locale', 'en');
+      if (!window.localStorage.getItem('whenwemeet_locale')) {
+        window.localStorage.setItem('whenwemeet_locale', 'en');
       }
     } catch {
       // ignore local storage setup failures in tests
@@ -115,7 +115,7 @@ async function shot(page: Page, testInfo: TestInfo, locale: LocaleCode, state: s
 async function setLocale(page: Page, locale: LocaleCode): Promise<void> {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.evaluate((nextLocale) => {
-    window.localStorage.setItem('when2plan_locale', nextLocale);
+    window.localStorage.setItem('whenwemeet_locale', nextLocale);
   }, locale);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
@@ -160,18 +160,18 @@ async function seedEvent(page: Page, title: string): Promise<{ slug: string; org
 async function setOrganizerAuth(page: Page, slug: string, organizerToken: string): Promise<void> {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.evaluate(({ eventSlug, token }) => {
-    const key = `commontime:org:${eventSlug}`;
+    const key = `whenwemeet:org:${eventSlug}`;
     window.localStorage.setItem(key, token);
-    const cookieKey = `ct_${encodeURIComponent(key)}`;
+    const cookieKey = `${encodeURIComponent(key)}`;
     document.cookie = `${cookieKey}=${encodeURIComponent(token)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
   }, { eventSlug: slug, token: organizerToken });
 }
 
 async function clearOrganizerAuth(page: Page, slug: string): Promise<void> {
   await page.evaluate((eventSlug) => {
-    const key = `commontime:org:${eventSlug}`;
+    const key = `whenwemeet:org:${eventSlug}`;
     window.localStorage.removeItem(key);
-    const cookieKey = `ct_${encodeURIComponent(key)}`;
+    const cookieKey = `${encodeURIComponent(key)}`;
     document.cookie = `${cookieKey}=; Max-Age=0; Path=/; SameSite=Lax`;
   }, slug);
 }

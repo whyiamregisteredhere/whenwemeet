@@ -16,7 +16,7 @@ async function createSession(
   const context = await browser.newContext(options);
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup in tests
     }

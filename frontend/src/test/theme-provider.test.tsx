@@ -61,12 +61,12 @@ describe('ThemeProvider', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(document.documentElement.dataset.themePreference).toBe('dark');
-    expect(window.localStorage.getItem('when2plan_theme')).toBe('dark');
+    expect(window.localStorage.getItem('whenwemeet_theme')).toBe('dark');
 
     await user.click(screen.getByRole('button', { name: 'Light' }));
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(document.documentElement.dataset.themePreference).toBe('light');
-    expect(window.localStorage.getItem('when2plan_theme')).toBe('light');
+    expect(window.localStorage.getItem('whenwemeet_theme')).toBe('light');
   });
 });

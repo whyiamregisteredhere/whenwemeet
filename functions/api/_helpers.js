@@ -1,4 +1,4 @@
-// Shared helpers for WhenWeMeet Cloudflare Workers API
+// Shared helpers for whenwemeet.io Cloudflare Workers API
 // Auth, CORS, rate limiting, response helpers, crypto
 
 // ============================================================
@@ -82,11 +82,21 @@ export function getOrganizerToken(request, slug) {
   if (headerToken) return headerToken;
 
   // Check cookie
+  const value = readCookie(request, 'org', slug);
+  if (value) {
+    try { return atob(value); } catch { return null; }
+  }
+  return null;
+}
+
+// Cookies set before the rename to whenwemeet are still honoured until they expire.
+const COOKIE_PREFIXES = ['whenwemeet', 'when2plan'];
+
+function readCookie(request, kind, slug) {
   const cookie = request.headers.get('Cookie') || '';
-  const cookieName = `when2plan_org_${slug}`;
-  const match = cookie.match(new RegExp(`(?:^|;\\s*)${cookieName}=([^;]+)`));
-  if (match) {
-    try { return atob(match[1]); } catch { return null; }
+  for (const prefix of COOKIE_PREFIXES) {
+    const match = cookie.match(new RegExp(`(?:^|;\\s*)${prefix}_${kind}_${slug}=([^;]+)`));
+    if (match) return match[1];
   }
   return null;
 }
@@ -106,12 +116,10 @@ export function getParticipantAuth(request, slug) {
   if (editToken && participantId) return { editToken, participantId };
 
   // Check cookie
-  const cookie = request.headers.get('Cookie') || '';
-  const cookieName = `when2plan_part_${slug}`;
-  const match = cookie.match(new RegExp(`(?:^|;\\s*)${cookieName}=([^;]+)`));
-  if (match) {
+  const value = readCookie(request, 'part', slug);
+  if (value) {
     try {
-      const decoded = atob(match[1]);
+      const decoded = atob(value);
       const [pid, token] = decoded.split(':');
       if (pid && token) return { editToken: token, participantId: pid };
     } catch { /* invalid cookie */ }
@@ -136,12 +144,12 @@ export async function verifyParticipantToken(env, slug, participantId, editToken
 // ============================================================
 export function setOrganizerCookie(slug, token, maxAge = 60 * 60 * 24 * 90) {
   const value = btoa(token);
-  return `when2plan_org_${slug}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+  return `whenwemeet_org_${slug}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 export function setParticipantCookie(slug, participantId, editToken, maxAge = 60 * 60 * 24 * 90) {
   const value = btoa(`${participantId}:${editToken}`);
-  return `when2plan_part_${slug}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+  return `whenwemeet_part_${slug}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 // ============================================================

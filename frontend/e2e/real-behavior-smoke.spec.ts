@@ -20,7 +20,7 @@ async function createSession(
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // Ignore localStorage write failures in test setup.
     }
@@ -260,7 +260,7 @@ test.describe('Real behavior smoke', () => {
         .poll(
           async () =>
             participant.page.evaluate((eventSlug) => {
-              const raw = window.localStorage.getItem(`commontime:participant:${eventSlug}`);
+              const raw = window.localStorage.getItem(`whenwemeet:participant:${eventSlug}`);
               if (!raw) {
                 return 0;
               }
@@ -300,7 +300,7 @@ test.describe('Real behavior smoke', () => {
                 .locator('[data-testid="availability-grid-surface"] button[aria-pressed="true"]')
                 .count();
               const recoveredCount = await restarted.page.evaluate((eventSlug) => {
-                const raw = window.localStorage.getItem(`commontime:participant:${eventSlug}`);
+                const raw = window.localStorage.getItem(`whenwemeet:participant:${eventSlug}`);
                 if (!raw) {
                   return 0;
                 }

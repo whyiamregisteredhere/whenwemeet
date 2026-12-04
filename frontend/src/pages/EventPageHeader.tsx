@@ -43,7 +43,7 @@ export function EventPageHeader({
           whenwemeet.io
         </Link>
         <Link to="/why-whenwemeet" className="text-ink underline">
-          Why WhenWeMeet
+          Why whenwemeet.io
         </Link>
       </div>
       <div className="flex flex-wrap items-start justify-between gap-2 sm:items-center">

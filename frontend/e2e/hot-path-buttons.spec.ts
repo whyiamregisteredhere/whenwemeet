@@ -31,7 +31,7 @@ async function createSession(
   );
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup in tests
     }
@@ -80,9 +80,9 @@ async function createEventAndOpenOrganizer(page: Page, title: string): Promise<s
   }
   await page.goto('/');
   await page.evaluate(({ eventSlug, token }) => {
-    const key = `commontime:org:${eventSlug}`;
+    const key = `whenwemeet:org:${eventSlug}`;
     localStorage.setItem(key, token);
-    const cookieKey = `ct_${encodeURIComponent(key)}`;
+    const cookieKey = `${encodeURIComponent(key)}`;
     document.cookie = `${cookieKey}=${encodeURIComponent(token)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
   }, { eventSlug: slug, token: organizerToken });
   await page.goto(`/e/${slug}`);

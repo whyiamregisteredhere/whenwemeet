@@ -18,7 +18,7 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId: s
   });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup errors in tests
     }
@@ -226,7 +226,7 @@ test.describe('Regression coverage', () => {
       await page.goto('/');
       for (const entry of expectations) {
         await page.evaluate((locale) => {
-          window.localStorage.setItem('when2plan_locale', locale);
+          window.localStorage.setItem('whenwemeet_locale', locale);
         }, entry.locale);
         await page.reload();
         await expect(page.locator('h1', { hasText: entry.heading })).toBeVisible();

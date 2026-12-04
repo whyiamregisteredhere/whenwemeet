@@ -32,7 +32,7 @@ describe('session-store auth hardening', () => {
     saveOrganizerAccessHint('event-org');
 
     expect(hasOrganizerAccessHint('event-org')).toBe(true);
-    expect(window.localStorage.getItem('commontime:org:hint:event-org')).toBe('1');
+    expect(window.localStorage.getItem('whenwemeet:org:hint:event-org')).toBe('1');
     expect(document.cookie).not.toContain('organizer-token');
   });
 
@@ -40,7 +40,7 @@ describe('session-store auth hardening', () => {
     saveOrganizerToken('event-org', 'organizer-token-a');
 
     expect(hasOrganizerAccessHint('event-org')).toBe(true);
-    expect(window.localStorage.getItem('commontime:org:event-org')).toBe('organizer-token-a');
+    expect(window.localStorage.getItem('whenwemeet:org:event-org')).toBe('organizer-token-a');
     expect(loadOrganizerToken('event-org')).toBe('organizer-token-a');
     expect(document.cookie).not.toContain('organizer-token-a');
   });
@@ -55,7 +55,7 @@ describe('session-store auth hardening', () => {
       participantId: 'p-event-a',
       editToken: 'edit-token-a'
     });
-    expect(window.localStorage.getItem('commontime:participant:event-a')).toBe(
+    expect(window.localStorage.getItem('whenwemeet:participant:event-a')).toBe(
       JSON.stringify({ participantId: 'p-event-a', editToken: 'edit-token-a' })
     );
     expect(document.cookie).not.toContain('edit-token-a');
@@ -63,7 +63,7 @@ describe('session-store auth hardening', () => {
 
   it('loads legacy participant storage that already contains edit tokens', () => {
     window.localStorage.setItem(
-      'commontime:participant:event-a',
+      'whenwemeet:participant:event-a',
       JSON.stringify({ participantId: 'p-event-a', editToken: 'secret-token' })
     );
 
@@ -71,7 +71,7 @@ describe('session-store auth hardening', () => {
       participantId: 'p-event-a',
       editToken: 'secret-token'
     });
-    expect(window.localStorage.getItem('commontime:participant:event-a')).toBe(
+    expect(window.localStorage.getItem('whenwemeet:participant:event-a')).toBe(
       JSON.stringify({ participantId: 'p-event-a', editToken: 'secret-token' })
     );
   });

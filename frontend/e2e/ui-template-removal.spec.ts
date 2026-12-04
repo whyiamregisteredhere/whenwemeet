@@ -12,7 +12,7 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId = 
   const context = await browser.newContext({ locale: 'en-US', timezoneId });
   await context.addInitScript(() => {
     try {
-      window.localStorage.setItem('when2plan_locale', 'en');
+      window.localStorage.setItem('whenwemeet_locale', 'en');
     } catch {
       // ignore localStorage setup failures in test setup
     }
@@ -29,9 +29,9 @@ async function createSession(browser: Browser, api: MockApiServer, timezoneId = 
 async function setOrganizerAuth(page: Page, slug: string, organizerToken: string): Promise<void> {
   await page.goto('/');
   await page.evaluate(({ eventSlug, token }) => {
-    const key = `commontime:org:${eventSlug}`;
+    const key = `whenwemeet:org:${eventSlug}`;
     localStorage.setItem(key, token);
-    const cookieKey = `ct_${encodeURIComponent(key)}`;
+    const cookieKey = `${encodeURIComponent(key)}`;
     document.cookie = `${cookieKey}=${encodeURIComponent(token)}; Max-Age=${3650 * 24 * 60 * 60}; Path=/; SameSite=Lax`;
   }, { eventSlug: slug, token: organizerToken });
 }
@@ -90,8 +90,8 @@ test.describe('Legacy UI template selector removal', () => {
 
       await session.page.goto(`/e/${created.slug}`);
       await session.page.evaluate((slug) => {
-        const orgKey = `commontime:org:${slug}`;
-        const cookieKey = `ct_${encodeURIComponent(orgKey)}`;
+        const orgKey = `whenwemeet:org:${slug}`;
+        const cookieKey = `${encodeURIComponent(orgKey)}`;
         localStorage.removeItem(orgKey);
         document.cookie = `${cookieKey}=; Max-Age=0; Path=/; SameSite=Lax`;
       }, created.slug);

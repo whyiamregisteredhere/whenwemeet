@@ -5,7 +5,7 @@ import { getIntlLocale, useI18n } from '../lib/i18n';
 import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
 
-const ONBOARDING_KEY = 'when2plan_grid_onboarded';
+const ONBOARDING_KEY = 'whenwemeet_grid_onboarded';
 const DARK_TEXT_LIGHTNESS_THRESHOLD = 42;
 function hasSeenOnboarding(): boolean {
   try { return localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { return false; }

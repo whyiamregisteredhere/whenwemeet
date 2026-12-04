@@ -48,8 +48,8 @@ The service stores only what is needed to:
 
 For support, feedback, abuse, or security reports:
 
-- support: `whenwemeet.suppport@gmail.com`
-- security / abuse: `whenwemeet.suppport@gmail.com`
+- support: `000yube@gmail.com`
+- security / abuse: `000yube@gmail.com`
 
 ## Server logs
 
