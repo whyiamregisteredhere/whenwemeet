@@ -770,7 +770,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                       ? 'text-amber-700'
                       : selectedState === 'cannot_make'
                         ? 'text-rose-600'
-                        : 'text-subtle-ui';
+                        : // Grey on a mid or dark heat colour was unreadable; follow the count's contrast instead.
+                          `${availableReadableClass} opacity-80`;
 
                 const countClass = locked
                   ? 'text-amber-900'
