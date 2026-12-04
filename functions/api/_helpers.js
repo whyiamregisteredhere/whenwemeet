@@ -33,6 +33,9 @@ export function handleOptions(request) {
 export function jsonResponse(data, status = 200, request = null) {
   const headers = {
     'Content-Type': 'application/json',
+    // Event data can include organizer-only fields; keep it out of shared and browser caches.
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
     ...(request ? corsHeaders(request) : {}),
   };
   return new Response(JSON.stringify(data), { status, headers });
@@ -95,10 +98,15 @@ const COOKIE_PREFIXES = ['whenwemeet', 'when2plan'];
 function readCookie(request, kind, slug) {
   const cookie = request.headers.get('Cookie') || '';
   for (const prefix of COOKIE_PREFIXES) {
-    const match = cookie.match(new RegExp(`(?:^|;\\s*)${prefix}_${kind}_${slug}=([^;]+)`));
+    const match = cookie.match(new RegExp(`(?:^|;\\s*)${prefix}_${kind}_${escapeRegExp(slug)}=([^;]+)`));
     if (match) return match[1];
   }
   return null;
+}
+
+// The slug comes from the URL; escape it so it can only match its own cookie.
+function escapeRegExp(value) {
+  return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export async function verifyOrganizerToken(env, slug, token) {
