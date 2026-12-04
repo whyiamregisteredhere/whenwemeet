@@ -225,3 +225,32 @@ test('Turnstile token is read from the X-Turnstile-Token header', { skip }, asyn
   });
   assert.equal(bodyOnly.status, 403);
 });
+
+test('GET event stays within the D1 Free plan limit of 50 queries with 100 voters', { skip }, async () => {
+  const { env, slug } = await setup();
+  const ids = [];
+  for (let i = 0; i < 99; i += 1) {
+    const res = await call(joinHandler, env, 'POST', `/api/events/${slug}/participants`, { params: { slug }, body: { name: `Voter ${i}` } });
+    assert.equal(res.status, 201);
+    ids.push((await readJson(res)).id);
+  }
+  const event = await env.DB.prepare('SELECT id FROM events WHERE slug = ?').bind(slug).first();
+  const slots = (await env.DB.prepare('SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?').bind(event.id).all()).results;
+  for (const id of ids.slice(0, 10)) {
+    await env.DB.prepare('INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type) VALUES (?, ?, ?, ?, ?)')
+      .bind(crypto.randomUUID(), id, slots[0].slot_start_utc, slots[0].slot_end_utc, 'available').run();
+  }
+
+  let queries = 0;
+  const prepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = (sql) => { queries += 1; return prepare(sql); };
+  const res = await call(eventHandler, env, 'GET', `/api/events/${slug}`, { params: { slug } });
+  env.DB.prepare = prepare;
+
+  assert.equal(res.status, 200);
+  const body = await readJson(res);
+  assert.equal(body.participants.length, 100);
+  assert.equal(body.heatmap.find((h) => h.slot_start_utc === slots[0].slot_start_utc).count, 10);
+  assert.equal(body.participants.find((p) => p.id === ids[0]).availability.length, 1);
+  assert.ok(queries < 20, `GET used ${queries} queries`);
+});

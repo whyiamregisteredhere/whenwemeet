@@ -63,32 +63,25 @@ async function getEvent(context, slug) {
     'SELECT id, event_id, name, timezone, contact_value, organizer_note, created_at FROM participants WHERE event_id = ? ORDER BY created_at'
   ).bind(event.id).all();
 
-  // Load all availability
-  const participantIds = participants.map(p => p.id);
-  let allAvailability = [];
-  if (participantIds.length > 0) {
-    // D1 doesn't support IN with bind params well for dynamic lists, so batch
-    for (const pid of participantIds) {
-      const { results } = await env.DB.prepare(
-        'SELECT * FROM availability WHERE participant_id = ?'
-      ).bind(pid).all();
-      allAvailability.push(...results);
-    }
-  }
+  // All votes in one query: D1 allows 50 queries per request on the Free plan, so a query per
+  // voter broke events with ~40+ voters.
+  const { results: allAvailability } = participants.length === 0 ? { results: [] } : await env.DB.prepare(
+    'SELECT a.* FROM availability a JOIN participants p ON p.id = a.participant_id WHERE p.event_id = ?'
+  ).bind(event.id).all();
 
   // Build per-participant availability map
+  const votesByParticipant = new Map();
+  for (const a of allAvailability) {
+    const list = votesByParticipant.get(a.participant_id) || [];
+    list.push({ slot_start_utc: a.slot_start_utc, slot_end_utc: a.slot_end_utc, vote_type: a.vote_type });
+    votesByParticipant.set(a.participant_id, list);
+  }
   const participantsWithVotes = participants.map(p => ({
     ...p,
     // Only show contact_value and organizer_note to organizer
     contact_value: isOrganizer ? p.contact_value : undefined,
     organizer_note: isOrganizer ? p.organizer_note : undefined,
-    availability: allAvailability
-      .filter(a => a.participant_id === p.id)
-      .map(a => ({
-        slot_start_utc: a.slot_start_utc,
-        slot_end_utc: a.slot_end_utc,
-        vote_type: a.vote_type,
-      })),
+    availability: votesByParticipant.get(p.id) || [],
   }));
 
   // Build heatmap
@@ -235,11 +228,16 @@ function buildSlotVotes(participants, allAvailability, anonymousMode) {
 }
 
 function buildHeatmap(slots, allAvailability, allowIfNeeded) {
+  // One pass over the votes, not one per slot.
+  const tally = new Map();
+  for (const a of allAvailability) {
+    const t = tally.get(a.slot_start_utc) || { available: 0, if_needed: 0, cannot_make: 0 };
+    if (a.vote_type in t) t[a.vote_type] += 1;
+    tally.set(a.slot_start_utc, t);
+  }
   return slots.map(slot => {
-    const votes = allAvailability.filter(a => a.slot_start_utc === slot.slot_start_utc);
-    const available = votes.filter(v => v.vote_type === 'available').length;
-    const ifNeeded = votes.filter(v => v.vote_type === 'if_needed').length;
-    const cannotMake = votes.filter(v => v.vote_type === 'cannot_make').length;
+    const { available, if_needed: ifNeeded, cannot_make: cannotMake } =
+      tally.get(slot.slot_start_utc) || { available: 0, if_needed: 0, cannot_make: 0 };
     return {
       slot_start_utc: slot.slot_start_utc,
       slot_end_utc: slot.slot_end_utc,
