@@ -577,4 +577,6 @@ export const translations = {
   "Show in grid": "Pokaż w siatce",
   "Not saved.": "Nie zapisano.",
   "Retry": "Ponów",
+  "Copy my edit link": "Skopiuj mój link do edycji",
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Otwórz ten link na innym urządzeniu, aby zmienić swój głos. Każdy, kto ma ten link, może zmienić Twój głos."
 } as const;

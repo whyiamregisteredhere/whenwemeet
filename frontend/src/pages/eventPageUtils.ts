@@ -259,7 +259,7 @@ export function getRecommendationVoteThreshold(participantCount: number): number
   return 5;
 }
 
-export function googleCalendarAddUrl(title: string, slotStartUtc: string, slotDurationMinutes: number, timezone: string): string {
+export function googleCalendarAddUrl(title: string, slotStartUtc: string, slotDurationMinutes: number, timezone: string, weekly = false): string {
   const startDate = new Date(slotStartUtc);
   const endDate = new Date(startDate.getTime() + slotDurationMinutes * 60_000);
   const startUtc = formatInTimeZone(startDate, 'UTC', "yyyyMMdd'T'HHmmss'Z'");
@@ -269,6 +269,7 @@ export function googleCalendarAddUrl(title: string, slotStartUtc: string, slotDu
   url.searchParams.set('text', title);
   url.searchParams.set('dates', `${startUtc}/${endUtc}`);
   url.searchParams.set('ctz', timezone);
+  if (weekly) url.searchParams.set('recur', 'RRULE:FREQ=WEEKLY');
   return url.toString();
 }
 
