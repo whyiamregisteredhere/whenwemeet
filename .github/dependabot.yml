@@ -11,6 +11,19 @@ updates:
     groups:
       frontend-minor:
         update-types: [minor, patch]
+    # These majors need a planned migration, not a bot bump (react without react-dom
+    # cannot work; TypeScript 7 is the new native compiler). Upgrade them by hand.
+    ignore:
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: '@types/react'
+        update-types: ["version-update:semver-major"]
+      - dependency-name: '@types/react-dom'
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /
