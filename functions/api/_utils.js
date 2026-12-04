@@ -243,7 +243,7 @@ function formatTimeLabel(minutesFromMidnight) {
  * Build ICS calendar data for finalized events (RFC 5545).
  * Slots whose times do not parse are skipped rather than written as "Invalid Date".
  */
-export function buildICS(title, slug, lockedSlots, stamp = new Date()) {
+export function buildICS(title, slug, lockedSlots, stamp = new Date(), { weeklyIn = null } = {}) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -262,8 +262,15 @@ export function buildICS(title, slug, lockedSlots, stamp = new Date()) {
       'BEGIN:VEVENT',
       `UID:${uid}`,
       `DTSTAMP:${dtstamp}`,
-      `DTSTART:${formatICSDate(start)}`,
-      `DTEND:${formatICSDate(end)}`,
+      // A weekly poll's final time repeats every week. Local wall-clock time with the event's
+      // zone keeps it at the same hour across daylight-saving changes.
+      ...(weeklyIn
+        ? [
+          `DTSTART;TZID=${weeklyIn}:${formatICSLocal(start, weeklyIn)}`,
+          `DTEND;TZID=${weeklyIn}:${formatICSLocal(end, weeklyIn)}`,
+          'RRULE:FREQ=WEEKLY',
+        ]
+        : [`DTSTART:${formatICSDate(start)}`, `DTEND:${formatICSDate(end)}`]),
       `SUMMARY:${escapeICS(title)}`,
       `URL:https://whenwemeet.io/e/${slug}`,
       'END:VEVENT',
@@ -272,6 +279,14 @@ export function buildICS(title, slug, lockedSlots, stamp = new Date()) {
 
   lines.push('END:VCALENDAR');
   return lines.map(foldICSLine).join('\r\n') + '\r\n';
+}
+
+function formatICSLocal(date, timeZone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(date).map((p) => [p.type, p.value]));
+  return `${parts.year}${parts.month}${parts.day}T${parts.hour}${parts.minute}${parts.second}`;
 }
 
 function formatICSDate(date) {
