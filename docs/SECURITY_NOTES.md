@@ -31,12 +31,12 @@ This page is a short operator-focused summary of where the main risks are and wh
 - Exposes `/healthz` as public liveness only.
 - Requires `X-Health-Token` for `/healthz/runtime`.
 - Uses `HttpOnly` cookies for organizer and participant edit access.
-- Supports Cloudflare Turnstile on event creation, join/vote, and feedback when enabled.
+- Supports Cloudflare Turnstile on event creation and join/vote when enabled.
 
 ## What to watch in production
 
 - Stream waiter counts and long-poll retries.
-- 4xx spikes on slug creation, passcode checks, and feedback.
+- 4xx spikes on slug creation and passcode checks.
 - Repeated write bursts from the same IP or same event slug.
 - Slow disk flushes if file mode is used.
 - Very large or repeated custom image uploads.
