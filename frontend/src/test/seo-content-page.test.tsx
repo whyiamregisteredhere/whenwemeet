@@ -75,7 +75,7 @@ describe('SeoContentPage routing and metadata', () => {
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
     expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute(
       'href',
-      expect.stringContaining('mailto:whenwemeet.suppport@gmail.com')
+      expect.stringContaining('mailto:000yube@gmail.com')
     );
   });
 

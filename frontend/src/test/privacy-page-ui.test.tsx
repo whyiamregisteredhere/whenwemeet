@@ -26,13 +26,13 @@ describe('PrivacyPage', () => {
     expect(screen.getByRole('heading', { name: 'What may be stored' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Deletion and expiration' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Support, abuse, and security contact' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'whenwemeet.suppport@gmail.com' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '000yube@gmail.com' })).toHaveAttribute(
       'href',
-      'mailto:whenwemeet.suppport@gmail.com'
+      'mailto:000yube@gmail.com'
     );
     expect(screen.getByRole('link', { name: 'Security / abuse report' })).toHaveAttribute(
       'href',
-      expect.stringContaining('mailto:whenwemeet.suppport@gmail.com')
+      expect.stringContaining('mailto:000yube@gmail.com')
     );
   });
 });
