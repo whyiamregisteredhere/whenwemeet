@@ -335,14 +335,14 @@ async function participantMonkeyVote(page: Page, eventUrl: string, slug: string,
     return;
   }
   if (action === 1) {
-    const clearAll = page.getByRole('button', { name: 'Clear all' }).first();
+    const clearAll = page.getByRole('button', { name: 'Clear this day' }).first();
     if (await visible(clearAll)) {
       await clearAll.click().catch(() => undefined);
       return;
     }
   }
   if (action === 2) {
-    const markAll = page.getByRole('button', { name: 'Mark all can make' }).first();
+    const markAll = page.getByRole('button', { name: 'Can make all day' }).first();
     if (await visible(markAll)) {
       await markAll.click().catch(() => undefined);
       return;

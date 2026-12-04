@@ -186,12 +186,19 @@ test('duplicate takes the header token, returns the create shape, and is create-
   assert.equal(copyView.is_organizer, true);
   assert.equal(copyView.slots.length, 2);
 
-  // Same per-IP limits as POST /api/events (2 per 30 s).
+  // Same per-IP limits as POST /api/events (2 per 30 s). The limiter uses fixed windows,
+  // so pin the clock: three calls straddling a window boundary would otherwise all pass.
   const ip = { 'CF-Connecting-IP': '192.0.2.200' };
   const statuses = [];
-  for (let i = 0; i < 3; i += 1) {
-    const r = await call(duplicateHandler, env, 'POST', `/api/events/${slug}/duplicate`, { params: { slug }, headers: { ...org, ...ip }, body: {} });
-    statuses.push(r.status);
+  const realNow = Date.now;
+  Date.now = () => 1_800_000_000_000;
+  try {
+    for (let i = 0; i < 3; i += 1) {
+      const r = await call(duplicateHandler, env, 'POST', `/api/events/${slug}/duplicate`, { params: { slug }, headers: { ...org, ...ip }, body: {} });
+      statuses.push(r.status);
+    }
+  } finally {
+    Date.now = realNow;
   }
   assert.deepEqual(statuses, [201, 201, 429]);
 });
@@ -253,4 +260,27 @@ test('GET event stays within the D1 Free plan limit of 50 queries with 100 voter
   assert.equal(body.heatmap.find((h) => h.slot_start_utc === slots[0].slot_start_utc).count, 10);
   assert.equal(body.participants.find((p) => p.id === ids[0]).availability.length, 1);
   assert.ok(queries < 20, `GET used ${queries} queries`);
+});
+
+test('security: API answers are not cacheable, cookie lookups treat the slug literally, vote end times come from the slot', { skip }, async () => {
+  const { env, slug, event, alice, aliceHeaders } = await setup();
+
+  const res = await call(eventHandler, env, 'GET', `/api/events/${slug}`, { params: { slug } });
+  assert.equal(res.headers.get('Cache-Control'), 'no-store');
+  assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+
+  // A slug with regex characters must not pick up another event's organizer cookie.
+  const cookie = `when2plan_org_${slug}=${btoa(event.organizer_token)}`;
+  const req = (s) => new Request('https://x.test/', { headers: { Cookie: cookie } });
+  assert.equal(getOrganizerToken(req(), slug), event.organizer_token);
+  assert.equal(getOrganizerToken(req(), '.*'), null);
+
+  const put = await call(availabilityHandler, env, 'PUT', `/api/events/${slug}/participants/${alice.id}/availability`, {
+    params: { slug, participant_id: alice.id },
+    headers: aliceHeaders,
+    body: { availability: [{ slot_start_utc: '2027-06-15T09:00:00.000Z', slot_end_utc: '2099-01-01T00:00:00.000Z', vote_type: 'available' }] },
+  });
+  assert.equal(put.status, 200);
+  const row = await env.DB.prepare('SELECT slot_end_utc FROM availability WHERE participant_id = ?').bind(alice.id).first();
+  assert.equal(new Date(row.slot_end_utc).toISOString(), '2027-06-15T09:30:00.000Z');
 });

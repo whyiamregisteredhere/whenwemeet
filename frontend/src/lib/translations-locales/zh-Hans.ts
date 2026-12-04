@@ -5,7 +5,7 @@ export const translations = {
   "Participants can vote without entering a name. One vote is remembered per browser profile.": "参与者无需输入姓名即可投票。每个浏览器配置文件会记住一个投票身份。",
   "Participants enter their name before voting. Browser credentials still prevent local double voting.": "参与者在投票前输入姓名。浏览器凭据仍会阻止本地重复投票。",
   "Tap any slot to start voting.": "点击任意时间段开始投票。",
-  "Mark all can make": "全部标记为可以参加",
+  "Can make all day": "全天可以",
   "Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can't make → clear": "再次点按同一时间段可循环切换：✓ 可以参加 → ~ 必要时参加 → × 不能参加 → 清除",
   "Tap the same slot again to cycle: ✓ Can make → × Can't make → clear": "再次点按同一时间段可循环切换：✓ 可以参加 → × 不能参加 → 清除",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Use the arrows to switch days.": "点按任意时间块即可切换：✓ 可以参加 → ~ 必要时参加 → × 不能参加 → 清除。使用箭头切换日期。",
@@ -606,7 +606,7 @@ export const translations = {
   "Use one-time for one or several specific dates. Use recurring when the same time options repeat each week.": "一次性适用于一个或多个具体日期。每周重复出现相同时间选项时请选择重复。",
   "Voting is closed. This is the single answer to send back to the group.": "投票已关闭。这是唯一需要发回群组的答案。",
   "Works": "可行",
-  "Clear all": "全部清除",
+  "Clear this day": "清除这一天",
   "Colorblind mode": "色盲模式",
   "Confirm": "确认",
   "Default colors": "默认颜色",
@@ -639,4 +639,6 @@ export const translations = {
   "Show in grid": "在表格中显示",
   "Not saved.": "未保存。",
   "Retry": "重试",
+  "Copy my edit link": "复制我的编辑链接",
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "在另一台设备上打开此链接即可修改你的投票。任何拿到此链接的人都能修改你的投票。"
 } as const;

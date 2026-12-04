@@ -250,8 +250,12 @@ jobs:
   deploy:
     name: Deploy to production
     needs: [changes, ci-passed]
+    # always(): without it GitHub skips this job whenever any upstream job was skipped
+    # (e.g. Security Scan when no package.json changed), even though ci-passed succeeded.
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main'
+      always()
+      && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.changes.result == 'success'
       && needs.ci-passed.result == 'success'
       && needs.changes.outputs.deployable == 'true'
       && vars.CLOUDFLARE_ACCOUNT_ID != ''

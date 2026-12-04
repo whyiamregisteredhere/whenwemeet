@@ -34,7 +34,8 @@ async function setup() {
   );
   const stored = () => env.DB.availability
     .filter((row) => row.participant_id === participant.id)
-    .map((row) => row.slot_start_utc)
+    // Stored as the event slot's own timestamp; compare instants.
+    .map((row) => new Date(row.slot_start_utc).toISOString().replace(".000Z", "Z"))
     .sort();
   return { env, slug: event.slug, participant, put, stored };
 }

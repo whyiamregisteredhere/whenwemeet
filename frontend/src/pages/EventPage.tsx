@@ -12,6 +12,7 @@ import {
   saveParticipantEvent
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
+import { buildVoterLink, consumeVoterLink } from '../lib/voterLink';
 
 import {
   hideParticipantEvent,
@@ -34,6 +35,7 @@ import type {
   EventView
 } from '../types/api';
 import {
+  copyToClipboard,
   type Credentials,
   type LiveSyncTransport,
   type OrganizerSharePrimaryVariant,
@@ -124,7 +126,11 @@ export function EventPage() {
 
   const [participantTimezone, setParticipantTimezone] = useState(initialAvailabilityDraft?.timezone || initialTimezoneDetection.timezone);
   const [gridPreviewTarget, setGridPreviewTarget] = useState<{ slotStartUTC: string; nonce: number } | null>(null);
-  const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
+  const [credentials, setCredentials] = useState<Credentials | null>(() => {
+    if (slug) consumeVoterLink(slug);
+    return slug ? loadParticipantCredentials(slug) : null;
+  });
+  const [voterLinkCopied, setVoterLinkCopied] = useState(false);
   const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
   const [hasOrganizerAccess, setHasOrganizerAccess] = useState<boolean>(slug ? hasOrganizerAccessHint(slug) : false);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
@@ -827,7 +833,7 @@ export function EventPage() {
   const inviteText = earlyInviteText;
   const organizerEmailHref = earlyOrganizerEmailHref;
   const googleAddCalendarURL = primaryLockedSlotStartUTC
-    ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone)
+    ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone, view.event.event_type === 'recurring')
     : null;
   const outlookAddCalendarURL = primaryLockedSlotStartUTC
     ? outlookCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes)
@@ -1072,12 +1078,17 @@ export function EventPage() {
         <p>
           {pick('Responses', 'Відповідей')}: <span className="font-semibold">{participantCount}</span>
         </p>
-        <p className="truncate">
-          {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view?.event.event_timezone || '—'}</span>
-        </p>
-        <p>
-          {pick('Event length', 'Тривалість події')}: <span className="font-semibold">{eventLengthText}</span>
-        </p>
+        {/* Phones and tablets already show these in the page header. */}
+        {isOrganizerDesktopLayout && (
+          <>
+            <p className="truncate">
+              {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view?.event.event_timezone || '—'}</span>
+            </p>
+            <p>
+              {pick('Event length', 'Тривалість події')}: <span className="font-semibold">{eventLengthText}</span>
+            </p>
+          </>
+        )}
       </div>
       <div className="mt-3 grid gap-2">
         {recommendationsReady && organizerConsensusSlots.length > 0 && votingOpen && (
@@ -1095,7 +1106,8 @@ export function EventPage() {
             </button>
           </div>
         )}
-        {!view.event.is_locked && (
+        {/* Once a best time exists, its card above is the next step; don't repeat it. */}
+        {!view.event.is_locked && (expiresSoon || !(recommendationsReady && organizerConsensusSlots.length > 0 && votingOpen)) && (
           <div
             data-testid="organizer-next-step-card"
             className={`rounded-xl border p-3 ${recommendationsReady ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}
@@ -1532,6 +1544,28 @@ export function EventPage() {
     </details>
   ) : null;
 
+  const voterLink = credentials && slug && typeof window !== 'undefined' ? buildVoterLink(window.location.origin, slug, credentials) : null;
+  const voterLinkButton = voterLink ? (
+    <button
+      type="button"
+      data-testid="copy-voter-link"
+      onClick={() => {
+        void copyToClipboard(voterLink).then((ok) => {
+          if (!ok) return;
+          setVoterLinkCopied(true);
+          window.setTimeout(() => setVoterLinkCopied(false), 2500);
+        });
+      }}
+      className="text-xs text-slate-600 underline"
+      title={pick(
+        'Open this link on another device to change your vote. Anyone with it can change your vote.',
+        'Відкрийте це посилання на іншому пристрої, щоб змінити свій голос. Будь-хто з ним може змінити ваш голос.'
+      )}
+    >
+      {voterLinkCopied ? pick('Link copied', 'Посилання скопійовано') : pick('Copy my edit link', 'Скопіювати моє посилання для змін')}
+    </button>
+  ) : null;
+
   return (
     <main id="main-content" className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
       <div className="mx-auto max-w-[1920px] space-y-4">
@@ -1626,6 +1660,7 @@ export function EventPage() {
                                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3"><path d="M13.488 2.513a1.75 1.75 0 0 0-2.475 0L3.22 10.306a1 1 0 0 0-.26.445l-.96 3.358a.25.25 0 0 0 .308.308l3.358-.96a1 1 0 0 0 .445-.26l7.793-7.793a1.75 1.75 0 0 0 0-2.475l-.416-.416Z" /></svg>
                                   {pick('Edit', 'Змінити')}
                                 </button>
+                                {voterLinkButton}
                               </>
                             ) : (
                               <>
@@ -1803,6 +1838,8 @@ export function EventPage() {
                 : 'lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start'
             }`}
           >
+            {/* Organizers on phones and tablets have nothing in this panel (no name to enter). */}
+            {(!isOrganizerView || isOrganizerDesktopLayout) && (
             <section
               ref={joinSectionRef}
               data-testid={!isOrganizerView ? 'participant-identity-panel' : undefined}
@@ -1984,6 +2021,7 @@ export function EventPage() {
 	                          >
 	                            {pick('Edit', 'Змінити')}
 	                          </button>
+	                          {voterLinkButton}
 	                        </>
 	                      ) : (
 	                        <>
@@ -2093,6 +2131,7 @@ export function EventPage() {
                 )}
               </div>
             </section>
+            )}
 
             <div
               data-testid={!isOrganizerView ? 'participant-grid-column' : undefined}
@@ -2117,14 +2156,6 @@ export function EventPage() {
                     'Почніть тут: натисніть будь-який слот. Голоси зберігаються автоматично.'
                   )}
                 </p>
-              )}
-
-              {isOrganizerView && !view.event.is_locked && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-100 bg-white p-2 text-2xs text-slate-700 shadow-panel">
-                  <span className="max-w-full truncate rounded-full border border-emerald-100 bg-canvas/60 px-2 py-0.5">
-                    {pick('Event timezone', 'Часовий пояс події')}: <span className="font-semibold">{view.event.event_timezone}</span>
-                  </span>
-                </div>
               )}
 
               {gridSurface}

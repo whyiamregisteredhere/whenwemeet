@@ -5,7 +5,7 @@ export const translations = {
   "Participants can vote without entering a name. One vote is remembered per browser profile.": "Los participantes pueden votar sin ingresar un nombre. Se recuerda una identidad por perfil del navegador.",
   "Participants enter their name before voting. Browser credentials still prevent local double voting.": "Los participantes ingresan su nombre antes de votar. Las credenciales del navegador aún evitan votos duplicados locales.",
   "Tap any slot to start voting.": "Toca cualquier franja para empezar a votar.",
-  "Mark all can make": "Marcar todo como puedo",
+  "Can make all day": "Puedo todo el día",
   "Tap the same slot again to cycle: ✓ Can make → ~ If needed → × Can't make → clear": "Toca el mismo bloque otra vez para alternar: ✓ Puedo → ~ Si hace falta → × No puedo → borrar",
   "Tap the same slot again to cycle: ✓ Can make → × Can't make → clear": "Toca el mismo bloque otra vez para alternar: ✓ Puedo → × No puedo → borrar",
   "Tap any time slot to cycle through: ✓ Can make → ~ If needed → × Can't make → clear. Use the arrows to switch days.": "Toca cualquier bloque para alternar: ✓ Puedo → ~ Si hace falta → × No puedo → borrar. Usa las flechas para cambiar de día.",
@@ -606,7 +606,7 @@ export const translations = {
   "Use one-time for one or several specific dates. Use recurring when the same time options repeat each week.": "Usa una sola vez para una o varias fechas concretas. Usa recurrente cuando las mismas opciones de horario se repiten cada semana.",
   "Voting is closed. This is the single answer to send back to the group.": "La votación está cerrada. Esta es la única respuesta que debes enviar al grupo.",
   "Works": "Funciona",
-  "Clear all": "Borrar todo",
+  "Clear this day": "Borrar este día",
   "Colorblind mode": "Modo daltónico",
   "Confirm": "Confirmar",
   "Default colors": "Colores predeterminados",
@@ -639,4 +639,6 @@ export const translations = {
   "Show in grid": "Mostrar en la tabla",
   "Not saved.": "No guardado.",
   "Retry": "Reintentar",
+  "Copy my edit link": "Copiar mi enlace de edición",
+  "Open this link on another device to change your vote. Anyone with it can change your vote.": "Abre este enlace en otro dispositivo para cambiar tu voto. Cualquiera que lo tenga puede cambiar tu voto."
 } as const;

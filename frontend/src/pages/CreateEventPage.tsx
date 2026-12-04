@@ -1768,9 +1768,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
               <h1 className="font-display text-[28px] leading-[0.98] tracking-[-0.035em] text-ink sm:text-[34px]">
                 {pick('Create event', 'Створити подію')}
               </h1>
-              <p className="mt-1 max-w-xl text-[13px] text-slate-600 sm:text-[14px]">
-                {pick('Pick the basics, choose times, and share one link.', 'Оберіть основне, виберіть часи та поділіться одним посиланням.')}
-              </p>
             </div>
             <p className="text-sm text-slate-500">
               {pick('No signup • Share one link after create', 'Без реєстрації • Одне посилання після створення')}
@@ -1998,9 +1995,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       {pick('Start here: choose one-time or recurring.', 'Почніть тут: оберіть одноразову або повторювану.')}
                     </p>
                   )}
-                  <p className="text-subtle-ui text-xs">
-                    {pick('Title is optional.', 'Назва необовʼязкова.')}
-                  </p>
                   <div
                     data-testid="create-primary-fields-row"
                     className={`grid ${isMobileWizard ? 'gap-2' : 'gap-3'} lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.95fr)] lg:items-start`}
@@ -2326,7 +2320,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           </div>
                         </Suspense>
                       )}
-                      {!isWorkspaceDesktop && (
+                      {!isWorkspaceDesktop && !shouldShowCollapsedMobileAnyTimeCard && (
                         <p className={`text-subtle-ui mt-2 text-xs ${isMobileWizard ? '' : 'xl:col-start-1'}`}>
                           {pick(
                             'Long grid? Scroll inside this panel to review times faster.',
@@ -2603,24 +2597,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
             primaryType="submit"
             statusText={error || undefined}
             statusTone={error ? 'error' : 'neutral'}
-            secondaryLabel={
-              eventType === 'one_time'
-                ? pick('Pick dates', 'Обрати дати')
-                : pick('Pick weekdays', 'Обрати дні')
-            }
-            secondaryAction={() => {
-              if (eventType === 'one_time') {
-                dateControlsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-              }
-              const weekdaySection = document.querySelector('[data-testid=\"recurring-weekday-main-group\"]');
-              if (weekdaySection instanceof HTMLElement) {
-                weekdaySection.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-              }
-              setAdvancedSettingsOpen(true);
-              advancedSettingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }}
           />
         )}
 

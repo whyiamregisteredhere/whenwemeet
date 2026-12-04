@@ -127,9 +127,10 @@ export async function onRequest(context) {
 
   // Every vote must be one of this event's slots, once, with an allowed answer.
   const { results: knownSlots } = await env.DB.prepare(
-    'SELECT slot_start_utc FROM event_slots WHERE event_id = ?'
+    'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
   ).bind(event.id).all();
-  const knownStarts = new Set((knownSlots || []).map((slot) => canonicalizeTimestamp(slot.slot_start_utc)));
+  const slotByStart = new Map((knownSlots || []).map((slot) => [canonicalizeTimestamp(slot.slot_start_utc), slot]));
+  const knownStarts = new Set(slotByStart.keys());
   const seenStarts = new Set();
   for (const v of votes) {
     const start = canonicalizeTimestamp(v.slot_start_utc);
@@ -144,7 +145,7 @@ export async function onRequest(context) {
   const normalizedVotes = votes
     .map((vote) => ({
       slot_start_utc: canonicalizeTimestamp(vote.slot_start_utc),
-      slot_end_utc: canonicalizeTimestamp(vote.slot_end_utc),
+      slot_end_utc: canonicalizeTimestamp(slotByStart.get(canonicalizeTimestamp(vote.slot_start_utc)).slot_end_utc),
       vote_type: vote.vote_type || 'available',
     }))
     .sort((a, b) => {
@@ -204,12 +205,14 @@ export async function onRequest(context) {
       env.DB.prepare('UPDATE participants SET timezone = ? WHERE id = ?').bind(requestedTimezone, participant_id)
     );
   }
+  // Stored exactly as the event's own slot: a client-sent end time is never trusted.
   for (const v of votes) {
+    const slot = slotByStart.get(canonicalizeTimestamp(v.slot_start_utc));
     statements.push(
       env.DB.prepare(`
         INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type)
         VALUES (?, ?, ?, ?, ?)
-      `).bind(uuid(), participant_id, v.slot_start_utc, v.slot_end_utc, v.vote_type || 'available')
+      `).bind(uuid(), participant_id, slot.slot_start_utc, slot.slot_end_utc, v.vote_type || 'available')
     );
   }
 
