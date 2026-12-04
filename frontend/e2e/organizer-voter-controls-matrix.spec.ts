@@ -167,9 +167,8 @@ test('organizer desktop controls are interactive across status, share, naming, a
       await organizer.page.goto(`/e/${seeded.slug}`);
       await waitForEventReady(organizer.page, seeded.title);
 
-      const eventsDetails = organizer.page.locator('details').filter({ hasText: /Your events \(/i }).first();
-      await eventsDetails.locator('summary').click();
-      await expect(eventsDetails).toHaveAttribute('open', '');
+      // Only this event is saved, so there is no other-events list to open.
+      await expect(organizer.page.locator('details').filter({ hasText: /Your events \(/i })).toHaveCount(0);
 
       const titleInput = organizer.page.getByLabel('Event name');
       await titleInput.fill('Organizer control matrix renamed');

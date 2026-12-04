@@ -177,7 +177,8 @@ function assertOrganizerOpenSurface(page: Page) {
   return Promise.all([
     expect(page.getByTestId('organizer-share-panel')).toBeVisible(),
     expect(page.getByText('Event overview', { exact: true })).toBeVisible(),
-    expect(page.getByText('Your events', { exact: false })).toBeVisible(),
+    // The only saved event is this one, so the list would add nothing.
+    expect(page.getByText('Your events', { exact: false })).toHaveCount(0),
     expect(page.getByTestId('slot-voters-panel')).toBeVisible(),
     expect(page.getByRole('button', { name: 'Close voting' })).toBeVisible(),
     expect(page.getByLabel('Event name')).toBeVisible(),

@@ -1059,7 +1059,8 @@ export function EventPage() {
   ) : null;
 
   const organizerEventsPanel =
-    isOrganizerView && !view.event.is_locked && organizerEvents.length > 0 ? (
+    // Only worth showing when it lists something besides the event already on screen.
+    isOrganizerView && !view.event.is_locked && organizerEvents.some((eventItem) => eventItem.slug !== slug) ? (
       <details className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
         <summary className="cursor-pointer text-sm font-semibold text-ink">
           {pick('Your events', 'Ваші події')} ({organizerEvents.length})
@@ -1072,7 +1073,7 @@ export function EventPage() {
                 <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                 <p className="text-xs text-slate-500">
                   {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
-                  {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                  {new Date(eventItem.updatedAt).toLocaleDateString(getIntlLocale(locale), { dateStyle: 'medium' })}
                 </p>
               </div>
               <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
@@ -1263,7 +1264,7 @@ export function EventPage() {
   ) : null;
 
   const participantEventsPanel =
-    isParticipantView && !hasOrganizerAccess && !view.event.is_locked && participantEvents.length > 0 ? (
+    isParticipantView && !hasOrganizerAccess && !view.event.is_locked && participantEvents.some((eventItem) => eventItem.slug !== slug) ? (
       <details className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel" open={!isParticipantMobileLayout}>
         <summary className="cursor-pointer text-sm font-semibold text-ink">{pick('My votes', 'Мої голоси')} ({participantEvents.length})</summary>
         <p className="mt-2 text-xs text-slate-500">{pick('Saved on this browser', 'Збережено у цьому браузері')}</p>
@@ -1274,7 +1275,7 @@ export function EventPage() {
                 <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                 <p className="text-xs text-slate-500">
                   {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
-                  {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                  {new Date(eventItem.updatedAt).toLocaleDateString(getIntlLocale(locale), { dateStyle: 'medium' })}
                 </p>
               </div>
               <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
