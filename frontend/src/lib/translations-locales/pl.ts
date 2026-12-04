@@ -228,7 +228,7 @@ export const translations = {
   "Share the link with participants, then open the event to watch responses live.": "Udostępnij link uczestnikom, a następnie otwórz wydarzenie, aby na żywo oglądać odpowiedzi.",
   "Share this link:": "Udostępnij ten link:",
   "Showing common timezones. Start typing for full city/country search.": "Wyświetlanie typowych stref czasowych. Zacznij pisać, aby wyszukać pełne miasto/kraj.",
-  "Slot voters": "Wyborcy automatowi",
+  "Slot voters": "Głosujący wg terminów",
   "Start slot": "Rozpocznij gniazdo",
   "Sun": "Słoneczny",
   "Tap a start time every 15 minutes. Each selected start covers": "Kliknij godzinę rozpoczęcia co 15 minut. Każda wybrana osłona startowa",

@@ -933,11 +933,11 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     const slotVotersSummary = await screen.findByText('Slot voters');
     await user.click(slotVotersSummary);
-    expect(screen.getByText('Voters: 2')).toBeInTheDocument();
-    expect(screen.getByText('Alice')).toBeInTheDocument();
-    expect(screen.getByText('Anonymous')).toBeInTheDocument();
-    // Times nobody picked are left out instead of listed as empty cards.
-    expect(screen.getAllByText(/^Voters: /)).toHaveLength(1);
+    const [row] = screen.getAllByTestId('slot-voters-row');
+    expect(within(row).getByText('2/2')).toBeInTheDocument();
+    expect(within(row).getByText('Alice, Anonymous')).toBeInTheDocument();
+    // Times nobody picked are left out instead of listed as empty rows.
+    expect(screen.getAllByTestId('slot-voters-row')).toHaveLength(1);
     expect(screen.queryByText('No votes yet')).not.toBeInTheDocument();
   });
 
@@ -974,7 +974,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(await screen.findByText('Slot voters'));
     expect(await screen.findByText('No votes yet')).toBeInTheDocument();
-    expect(screen.queryByText(/^Voters: /)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('slot-voters-row')).not.toBeInTheDocument();
   });
 
   it('keeps the event flow free of footer meta links', async () => {
