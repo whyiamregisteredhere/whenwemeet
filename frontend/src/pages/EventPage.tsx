@@ -12,6 +12,7 @@ import {
   saveParticipantEvent
 } from '../lib/sessionStore';
 import { formatInTimeZone } from 'date-fns-tz';
+import { buildVoterLink, consumeVoterLink } from '../lib/voterLink';
 
 import {
   hideParticipantEvent,
@@ -34,6 +35,7 @@ import type {
   EventView
 } from '../types/api';
 import {
+  copyToClipboard,
   type Credentials,
   type LiveSyncTransport,
   type OrganizerSharePrimaryVariant,
@@ -124,7 +126,11 @@ export function EventPage() {
 
   const [participantTimezone, setParticipantTimezone] = useState(initialAvailabilityDraft?.timezone || initialTimezoneDetection.timezone);
   const [gridPreviewTarget, setGridPreviewTarget] = useState<{ slotStartUTC: string; nonce: number } | null>(null);
-  const [credentials, setCredentials] = useState<Credentials | null>(slug ? loadParticipantCredentials(slug) : null);
+  const [credentials, setCredentials] = useState<Credentials | null>(() => {
+    if (slug) consumeVoterLink(slug);
+    return slug ? loadParticipantCredentials(slug) : null;
+  });
+  const [voterLinkCopied, setVoterLinkCopied] = useState(false);
   const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
   const [hasOrganizerAccess, setHasOrganizerAccess] = useState<boolean>(slug ? hasOrganizerAccessHint(slug) : false);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
@@ -1532,6 +1538,28 @@ export function EventPage() {
     </details>
   ) : null;
 
+  const voterLink = credentials && slug && typeof window !== 'undefined' ? buildVoterLink(window.location.origin, slug, credentials) : null;
+  const voterLinkButton = voterLink ? (
+    <button
+      type="button"
+      data-testid="copy-voter-link"
+      onClick={() => {
+        void copyToClipboard(voterLink).then((ok) => {
+          if (!ok) return;
+          setVoterLinkCopied(true);
+          window.setTimeout(() => setVoterLinkCopied(false), 2500);
+        });
+      }}
+      className="text-xs text-slate-600 underline"
+      title={pick(
+        'Open this link on another device to change your vote. Anyone with it can change your vote.',
+        'Відкрийте це посилання на іншому пристрої, щоб змінити свій голос. Будь-хто з ним може змінити ваш голос.'
+      )}
+    >
+      {voterLinkCopied ? pick('Link copied', 'Посилання скопійовано') : pick('Copy my edit link', 'Скопіювати моє посилання для змін')}
+    </button>
+  ) : null;
+
   return (
     <main id="main-content" className="min-h-screen bg-canvas px-4 pb-24 pt-5 font-body text-ink sm:pb-8 sm:pt-6" style={{ overflowAnchor: 'none' }}>
       <div className="mx-auto max-w-[1920px] space-y-4">
@@ -1626,6 +1654,7 @@ export function EventPage() {
                                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="h-3 w-3"><path d="M13.488 2.513a1.75 1.75 0 0 0-2.475 0L3.22 10.306a1 1 0 0 0-.26.445l-.96 3.358a.25.25 0 0 0 .308.308l3.358-.96a1 1 0 0 0 .445-.26l7.793-7.793a1.75 1.75 0 0 0 0-2.475l-.416-.416Z" /></svg>
                                   {pick('Edit', 'Змінити')}
                                 </button>
+                                {voterLinkButton}
                               </>
                             ) : (
                               <>
@@ -1986,6 +2015,7 @@ export function EventPage() {
 	                          >
 	                            {pick('Edit', 'Змінити')}
 	                          </button>
+	                          {voterLinkButton}
 	                        </>
 	                      ) : (
 	                        <>
