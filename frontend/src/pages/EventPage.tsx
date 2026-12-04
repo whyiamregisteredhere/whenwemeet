@@ -982,7 +982,8 @@ export function EventPage() {
         <span className="font-semibold">
           {slot.available} {pick('of', 'з')} {participantCount} {pick('can make it', 'можуть')}
         </span>
-        {' · '}{pick('Can', 'Можу')}: {slot.available} · {pick('If needed', 'Якщо потрібно')}: {slot.ifNeeded} · {pick('Cannot', 'Не можу')}: {slot.cannotMake}
+        {slot.ifNeeded > 0 && <>{' · '}{slot.ifNeeded} {pick('if needed', 'якщо потрібно')}</>}
+        {slot.cannotMake > 0 && <>{' · '}{slot.cannotMake} {pick("can't make", 'не можуть')}</>}
       </p>
       {slot.missing.length > 0 && !view.event.anonymous_mode && (
         <p className="mt-1 text-2xs text-slate-600">
@@ -1896,18 +1897,7 @@ export function EventPage() {
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                         {pick('Best time spots', 'Найкращі часові слоти')}
                       </p>
-                      {organizerConsensusSlots.length > 0 && (
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-2xs font-semibold text-emerald-800">
-                          {pick('Top 3 time spots', 'Топ-3 часові слоти')}
-                        </span>
-                      )}
                     </div>
-                    <p className="mt-1 text-sm text-slate-700">
-                      {pick(
-                        "Top 3 options ranked by can / if needed / can't make signals.",
-                        'Топ-3 варіанти, відсортовані за сигналами: можу / якщо потрібно / не можу.'
-                      )}
-                    </p>
                     {organizerConsensusSlots.length === 0 ? (
                       <div className="mt-3 space-y-1">
                         <p className="text-xs text-slate-500">
@@ -2125,18 +2115,7 @@ export function EventPage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                 {pick('Best time spots', 'Найкращі часові слоти')}
               </p>
-              {organizerConsensusSlots.length > 0 && (
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-2xs font-semibold text-emerald-800">
-                  {pick('Top 3 time spots', 'Топ-3 часові слоти')}
-                </span>
-              )}
             </div>
-            <p className="mt-1 text-sm text-slate-700">
-              {pick(
-                "Top 3 options ranked by can / if needed / can't make signals.",
-                'Топ-3 варіанти, відсортовані за сигналами: можу / якщо потрібно / не можу.'
-              )}
-            </p>
             {organizerConsensusSlots.length === 0 ? (
               <div className="mt-3 space-y-1">
                 <p className="text-xs text-slate-500">
