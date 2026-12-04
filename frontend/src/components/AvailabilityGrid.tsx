@@ -808,12 +808,15 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   </span>
                   <span className="flex items-center gap-2">
                     {stateIcon}
-                    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${countClass}`} title={pick('People who can make it', 'Людей, які можуть')}>
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-micro font-semibold leading-none">
-                        P
+                    {/* A zero on every empty slot is noise; the colour already says nobody picked it. */}
+                    {counts.available > 0 && (
+                      <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${countClass}`} title={pick('People who can make it', 'Людей, які можуть')}>
+                        <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-micro font-semibold leading-none">
+                          P
+                        </span>
+                        {counts.available}
                       </span>
-                      {counts.available}
-                    </span>
+                    )}
                   </span>
                 </button>
               );
@@ -985,7 +988,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                     <span className={`pointer-events-none block text-3xs font-semibold ${countClass}`} style={{ minHeight: 16, lineHeight: '16px' }}>
                       {isDimmed ? (
                         '·'
-                      ) : (
+                      ) : counts.available === 0 ? null : (
                         <span className="inline-flex items-center gap-1">
                           <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-current text-micro font-semibold leading-none">
                             P
