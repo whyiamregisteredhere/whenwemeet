@@ -936,6 +936,24 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.getByText('Voters: 2')).toBeInTheDocument();
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.getByText('Anonymous')).toBeInTheDocument();
+    // Times nobody picked are left out instead of listed as empty cards.
+    expect(screen.getAllByText(/^Voters: /)).toHaveLength(1);
+    expect(screen.queryByText('No votes yet')).not.toBeInTheDocument();
+  });
+
+  it('says no votes yet instead of listing empty slots', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(
+      makeEventView({ heatmapCount: 0, participantCount: 0, isOrganizerView: true, slotVotes: {} })
+    );
+
+    renderEventPage('/e/abc');
+
+    await user.click(await screen.findByText('Slot voters'));
+    expect(await screen.findByText('No votes yet')).toBeInTheDocument();
+    expect(screen.queryByText(/^Voters: /)).not.toBeInTheDocument();
   });
 
   it('keeps the event flow free of footer meta links', async () => {

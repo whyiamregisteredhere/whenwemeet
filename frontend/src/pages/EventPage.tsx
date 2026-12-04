@@ -1477,6 +1477,9 @@ export function EventPage() {
     </section>
   ) : null;
 
+  // Only times someone picked: a long poll would otherwise list hundreds of empty slots.
+  const votedSlotChoices = slotChoices.filter((slot) => (slotVotes[slot.slot_start_utc] || []).length > 0);
+
   const slotVotersPanel = isOrganizerView ? (
     <details data-testid="slot-voters-panel" className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-panel">
       <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -1496,8 +1499,11 @@ export function EventPage() {
           </div>
         }
       >
+        {votedSlotChoices.length === 0 ? (
+          <p className="text-2xs text-slate-500">{pick('No votes yet', 'Ще немає голосів')}</p>
+        ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {slotChoices.map((slot) => {
+          {votedSlotChoices.map((slot) => {
             const voters = slotVotes[slot.slot_start_utc] || [];
             return (
               <div key={slot.slot_start_utc} className="rounded-xl border border-emerald-100 bg-canvas/50 p-3">
@@ -1507,8 +1513,7 @@ export function EventPage() {
                 <p className="mt-1 text-2xs text-slate-500">
                   {pick('Voters', 'Голосів')}: {voters.length}
                 </p>
-                {voters.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-1">
+                <div className="mt-2 flex flex-wrap gap-1">
                     {voters.map((voter) => (
                       <span
                         key={`${slot.slot_start_utc}-${voter.participant_id}`}
@@ -1517,14 +1522,12 @@ export function EventPage() {
                         {voter.anonymous || !voter.name?.trim() ? pick('Anonymous', 'Анонім') : voter.name}
                       </span>
                     ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-2xs text-slate-400">{pick('No votes yet', 'Ще немає голосів')}</p>
-                )}
+                </div>
               </div>
             );
           })}
         </div>
+        )}
       </DeferredMount>
     </details>
   ) : null;
