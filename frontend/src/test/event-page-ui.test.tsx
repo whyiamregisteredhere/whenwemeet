@@ -941,6 +941,27 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByText('No votes yet')).not.toBeInTheDocument();
   });
 
+  it('lists who has responded in the organizer overview', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(makeEventView({ participantCount: 3, isOrganizerView: true }));
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByTestId('organizer-responded-names')).toHaveTextContent('Alice, Anonymous, Anonymous');
+  });
+
+  it('hides responder names in anonymous events', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    mockedGetEvent.mockResolvedValue(makeEventView({ participantCount: 3, isOrganizerView: true, anonymousMode: true }));
+
+    renderEventPage('/e/abc');
+
+    expect(await screen.findByText('Event overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('organizer-responded-names')).not.toBeInTheDocument();
+  });
+
   it('says no votes yet instead of listing empty slots', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

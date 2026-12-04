@@ -729,7 +729,7 @@ test.describe('Playwright multi-user flows', () => {
       await expect(participant.page.getByText('Daria')).toBeVisible();
 
       await triggerRefresh(organizer.page);
-      await expect(organizer.page.getByText('Daria')).toBeVisible();
+      await expect(organizer.page.getByTestId('organizer-responded-names')).toHaveText('Daria');
       await expect(organizer.page.getByText('Dana')).toHaveCount(0);
 
       const organizerSharePanel = organizer.page.getByTestId('organizer-share-panel');
