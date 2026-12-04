@@ -11,6 +11,23 @@ updates:
     groups:
       frontend-minor:
         update-types: [minor, patch]
+    # These majors need a planned migration, not a bot bump (react without react-dom
+    # cannot work; TypeScript 7 is the new native compiler). Upgrade them by hand.
+    ignore:
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: '@types/react'
+        update-types: ["version-update:semver-major"]
+      - dependency-name: '@types/react-dom'
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Playwright 1.59+ ships a WebKit where the iPad Safari edge tests miss the
+      # Create button; stay on 1.58 until that is fixed, then remove this rule.
+      - dependency-name: '@playwright/test'
+        versions: ['>= 1.59.0']
 
   - package-ecosystem: npm
     directory: /
