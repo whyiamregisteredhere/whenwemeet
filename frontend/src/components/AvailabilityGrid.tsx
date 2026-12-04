@@ -422,6 +422,21 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
     return slotBackground(slotScore(count, 0, 0, participantCount));
   }, [slotBackground, participantCount]);
 
+  const dayBestScores = useMemo(
+    () =>
+      grid.days.map((day) => {
+        let best: number | undefined;
+        for (const row of grid.rowTimes) {
+          const slotStart = matrix[`${day.key}|${row.key}`];
+          if (!slotStart) continue;
+          const { score } = getSlotCounts(slotStart);
+          if (best === undefined || score > best) best = score;
+        }
+        return best;
+      }),
+    [grid.days, grid.rowTimes, matrix, getSlotCounts]
+  );
+
   const countTextClass = useCallback((score: number): string => {
     return slotBackgroundLightness(score) <= DARK_TEXT_LIGHTNESS_THRESHOLD ? 'text-white drop-shadow-sm' : 'text-teal-950';
   }, [slotBackgroundLightness]);
@@ -634,15 +649,25 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
           {/* Dot indicators */}
           {grid.days.length > 1 && (
             <div className="mb-3 flex justify-center gap-1.5">
-              {grid.days.map((day, i) => (
-                <button
-                  key={day.key}
-                  type="button"
-                  onClick={() => setCurrentDayIndex(i)}
-                  className={`h-3 w-3 rounded-full transition-colors ${i === currentDayIndex ? 'bg-accent' : 'bg-emerald-200'}`}
-                  aria-label={day.label}
-                />
-              ))}
+              {grid.days.map((day, i) => {
+                // Shade each day by its best slot so the strongest day stands out without paging.
+                const dayScore = dayBestScores[i];
+                const shaded = maxScore > minScore && dayScore !== undefined;
+                return (
+                  <button
+                    key={day.key}
+                    type="button"
+                    data-testid="day-dot"
+                    onClick={() => setCurrentDayIndex(i)}
+                    className={`h-3 w-3 rounded-full transition-colors ${
+                      i === currentDayIndex ? 'ring-2 ring-accent ring-offset-1' : ''
+                    } ${shaded ? 'border border-emerald-300' : i === currentDayIndex ? 'bg-accent' : 'bg-emerald-200'}`}
+                    style={shaded ? { backgroundColor: slotBackground(dayScore) } : undefined}
+                    aria-label={day.label}
+                    aria-current={i === currentDayIndex ? 'date' : undefined}
+                  />
+                );
+              })}
             </div>
           )}
           {/* Bulk select / clear buttons */}
