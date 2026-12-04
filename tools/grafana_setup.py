@@ -5,6 +5,8 @@ Usage: python3 tools/grafana_setup.py [env-file]   (default: deploy/.env.prod)
 
 Reads GRAFANA_URL, GRAFANA_SA_TOKEN (service account; Admin role needed to manage
 data sources) and STATS_TOKEN (same value as the Pages secret used by /api/stats).
+Optional: CLOUDFLARE_ANALYTICS_TOKEN (Account Analytics: Read only) and
+CLOUDFLARE_ACCOUNT_ID add a "Visitors" row from Cloudflare Web Analytics.
 Safe to re-run: everything is upserted by fixed uid.
 """
 import json, sys, urllib.request
@@ -35,6 +37,28 @@ else:
     res = call('POST', '/api/datasources', ds)
 d = res.get('datasource', res)
 print('datasource:', 'whenwemeet-stats', 'FAILED: ' + str(res.get('message')) if res.get('_status') else 'ok')
+
+def upsert_datasource(body):
+    existing = call('GET', '/api/datasources/name/' + body['name'])
+    if existing.get('uid'):
+        body['uid'] = existing['uid']
+        res = call('PUT', f"/api/datasources/uid/{existing['uid']}", body)
+    else:
+        res = call('POST', '/api/datasources', body)
+    print('datasource:', body['name'], 'FAILED: ' + str(res.get('message')) if res.get('_status') else 'ok')
+
+# Cloudflare Web Analytics (visitors). Needs a read-only token, never the deploy token.
+CF_TOKEN = env.get('CLOUDFLARE_ANALYTICS_TOKEN', '').strip()
+CF_ACCOUNT = env.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+CF_SITE_TAG = env.get('CLOUDFLARE_WEB_ANALYTICS_SITE_TAG', 'a5939a46107641fbbd4eec1970c686a3').strip()
+if CF_TOKEN and CF_ACCOUNT:
+    upsert_datasource({
+      'uid': 'whenwemeet-cloudflare', 'name': 'whenwemeet-cloudflare', 'type': 'yesoreyeram-infinity-datasource', 'access': 'proxy',
+      'jsonData': {'auth_method': 'bearerToken', 'allowedHosts': ['https://api.cloudflare.com'], 'timeoutInSeconds': 30},
+      'secureJsonData': {'bearerToken': CF_TOKEN},
+    })
+else:
+    print('visitors row: skipped (set CLOUDFLARE_ANALYTICS_TOKEN and CLOUDFLARE_ACCOUNT_ID to add it)')
 f = call('GET', '/api/folders/whenwemeet')
 if f.get('_status') == 404:
     f = call('POST', '/api/folders', {'uid': 'whenwemeet', 'title': 'whenwemeet'})
@@ -102,6 +126,57 @@ row('Feature usage')
 table('Features used (share of events)', 'features', [('feature', 'Feature', 'string'), ('events', 'Events', 'number'), ('pct_of_events', '% of events', 'number')], 0, 12)
 table('Vote types', 'vote_types', [('vote_type', 'Vote type', 'string'), ('votes', 'Votes', 'number'), ('pct_of_votes', '% of votes', 'number')], 12, 12)
 y[0] += 8
+
+# --- visitors (Cloudflare Web Analytics; follows the dashboard time range) ---
+CF_DS = {'type': 'yesoreyeram-infinity-datasource', 'uid': 'whenwemeet-cloudflare'}
+def cf_target(fields, cols, extra='', limit=10, order='count_DESC', dataset='rumPageloadEventsAdaptiveGroups'):
+    query = ('query($a:String!,$s:String!,$f:Time!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){'
+             f'g: {dataset}(limit:{limit}, orderBy:[{order}], '
+             'filter:{siteTag:$s, datetime_geq:$f, datetime_leq:$t' + extra + '}){' + fields + '}}}}')
+    body = json.dumps({'query': query, 'variables': {'a': CF_ACCOUNT, 's': CF_SITE_TAG,
+                       'f': '${__from:date:iso}', 't': '${__to:date:iso}'}})
+    return {'refId': 'A', 'datasource': CF_DS, 'type': 'json', 'source': 'url', 'parser': 'backend', 'format': 'table',
+            'url': 'https://api.cloudflare.com/client/v4/graphql',
+            'url_options': {'method': 'POST', 'data': body, 'body_type': 'raw', 'body_content_type': 'application/json'},
+            'root_selector': 'data.viewer.accounts[0].g',
+            'columns': [{'selector': sel, 'text': t, 'type': ty} for sel, t, ty in cols]}
+def cf_panel(kind, title, target, x, w, h=8, desc='', **extra):
+    p = {'type': kind, 'title': title, 'id': nid(), 'datasource': CF_DS, 'description': desc,
+         'gridPos': {'h': h, 'w': w, 'x': x, 'y': y[0]}, 'targets': [target], 'fieldConfig': {'defaults': {}, 'overrides': []}}
+    p.update(extra); panels.append(p)
+if CF_TOKEN and CF_ACCOUNT:
+    SAMPLED = 'Cloudflare Web Analytics, sampled at low traffic, so small counts are estimates. Uses the dashboard time range.'
+    row('Visitors (Cloudflare Web Analytics)')
+    stat_opts = {'options': {'reduceOptions': {'calcs': ['lastNotNull'], 'fields': '', 'values': False}, 'colorMode': 'value', 'graphMode': 'none', 'textMode': 'value', 'justifyMode': 'center'}}
+    cf_panel('stat', 'Visits', cf_target('sum{visits}', [('sum.visits', 'Visits', 'number')], limit=1, order='count_DESC'), 0, 6, 4, SAMPLED, **stat_opts)
+    cf_panel('stat', 'Page views', cf_target('count', [('count', 'Page views', 'number')], limit=1), 6, 6, 4, SAMPLED, **stat_opts)
+    cf_panel('stat', 'Event page views', cf_target('count', [('count', 'Event page views', 'number')], extra=', requestPath_like:"/e/%"', limit=1), 12, 6, 4,
+             'Views of /e/... event pages (people opening a shared event). ' + SAMPLED, **stat_opts)
+    cf_panel('stat', 'Share-link views', cf_target('count', [('count', 'Share-link views', 'number')], extra=', requestPath_like:"/s/%"', limit=1), 18, 6, 4,
+             'Views of /s/... short share links. ' + SAMPLED, **stat_opts)
+    y[0] += 4
+    cf_panel('timeseries', 'Visits per day', cf_target('count sum{visits} dimensions{date}',
+             [('dimensions.date', 'Day', 'timestamp'), ('sum.visits', 'Visits', 'number'), ('count', 'Page views', 'number')], limit=1000, order='date_ASC'),
+             0, 24, 8, SAMPLED, options={'legend': {'showLegend': True, 'displayMode': 'list', 'placement': 'bottom'}, 'tooltip': {'mode': 'multi'}})
+    y[0] += 8
+    tbl = {'options': {'showHeader': True, 'cellHeight': 'sm'}}
+    cf_panel('table', 'Where visitors come from', cf_target('count sum{visits} dimensions{refererHost}',
+             [('dimensions.refererHost', 'Referrer (empty = direct/app)', 'string'), ('sum.visits', 'Visits', 'number')], order='sum_visits_DESC'), 0, 8, 8, SAMPLED, **tbl)
+    cf_panel('table', 'Countries', cf_target('count sum{visits} dimensions{countryName}',
+             [('dimensions.countryName', 'Country', 'string'), ('sum.visits', 'Visits', 'number')], order='sum_visits_DESC'), 8, 8, 8, SAMPLED, **tbl)
+    cf_panel('table', 'Devices and browsers', cf_target('count dimensions{deviceType userAgentBrowser}',
+             [('dimensions.deviceType', 'Device', 'string'), ('dimensions.userAgentBrowser', 'Browser', 'string'), ('count', 'Page views', 'number')]), 16, 8, 8, SAMPLED, **tbl)
+    y[0] += 8
+    cf_panel('table', 'Top pages', cf_target('count dimensions{requestPath}',
+             [('dimensions.requestPath', 'Path', 'string'), ('count', 'Page views', 'number')], limit=15), 0, 12, 8, SAMPLED, **tbl)
+    cf_panel('table', 'Page speed (p75)', cf_target('count quantiles{largestContentfulPaintP75 firstInputDelayP75 interactionToNextPaintP75} dimensions{deviceType}',
+             [('dimensions.deviceType', 'Device', 'string'), ('quantiles.largestContentfulPaintP75', 'LCP p75', 'number'),
+              ('quantiles.interactionToNextPaintP75', 'INP p75', 'number'), ('count', 'Page loads', 'number')],
+             dataset='rumWebVitalsEventsAdaptiveGroups'), 12, 12, 8,
+             'Core Web Vitals from real visitors (75th percentile). Good: LCP under 2.5 s, INP under 200 ms.',
+             options=tbl['options'], fieldConfig={'defaults': {}, 'overrides': [
+                 {'matcher': {'id': 'byName', 'options': n}, 'properties': [{'id': 'unit', 'value': 'µs'}]} for n in ('LCP p75', 'INP p75')]})
+    y[0] += 8
 
 dash = {'uid': 'whenwemeet-product', 'title': 'whenwemeet — product', 'tags': ['whenwemeet'], 'timezone': 'browser',
         'refresh': '1h', 'time': {'from': 'now-1y', 'to': 'now'}, 'schemaVersion': 39, 'editable': True,

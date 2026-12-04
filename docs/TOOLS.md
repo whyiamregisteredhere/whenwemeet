@@ -64,5 +64,6 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
 - `python3 tools/grafana_setup.py [env-file]`
   - upserts the Grafana Infinity data source `whenwemeet-stats`, the `whenwemeet` folder and the `whenwemeet — product` dashboard
   - reads `GRAFANA_URL`, `GRAFANA_SA_TOKEN` (service account with Admin role) and `STATS_TOKEN` from `deploy/.env.prod`
+  - optional: with `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics: Read only) and `CLOUDFLARE_ACCOUNT_ID` set, also adds the `whenwemeet-cloudflare` data source and a Visitors row (visits, page views, referrers, countries, devices, top pages, Core Web Vitals) from Cloudflare Web Analytics; the deploy token is never sent to Grafana
 
 Each script supports `--help`. Prefer wrapper scripts in `tools/` over retyping long Terraform or SSH commands.
