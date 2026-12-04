@@ -10,9 +10,10 @@ const OUT_DIR = process.env.UIUX_OUT_DIR
   ? resolve(process.cwd(), process.env.UIUX_OUT_DIR)
   : resolve(process.cwd(), '..', '.cache', 'uiux-catalog', 'ipad-locale-smoke');
 
-test.use({
-  ...devices['iPad Pro 11']
-});
+// iPad viewport and touch, but keep the project's Chromium: the device preset would
+// switch to WebKit, which the mocked E2E CI job does not install.
+const { defaultBrowserType: _ipadBrowser, ...ipadPro11 } = devices['iPad Pro 11'];
+test.use(ipadPro11);
 
 async function applyLocale(page: Parameters<typeof test>[0]['page'], locale: (typeof ALL_LOCALES)[number]) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
