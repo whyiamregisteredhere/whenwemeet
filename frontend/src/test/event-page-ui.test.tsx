@@ -1102,16 +1102,16 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const thirdSlot = within(card).getByTestId('organizer-consensus-slot-2');
     expect(topSlot).toHaveTextContent('Best time');
     expect(topSlot).toHaveTextContent('6 of 6 can make it');
-    expect(topSlot).toHaveTextContent('Can: 6');
-    expect(topSlot).toHaveTextContent('If needed: 0');
-    expect(topSlot).toHaveTextContent('Cannot: 0');
+    expect(topSlot).toHaveTextContent('6 of ');
+    expect(topSlot).not.toHaveTextContent(/\d if needed/);
+    expect(topSlot).not.toHaveTextContent(/\d can.t make/);
     expect(secondSlot).toHaveTextContent('Also good');
-    expect(secondSlot).toHaveTextContent('Can: 5');
-    expect(secondSlot).toHaveTextContent('If needed: 1');
-    expect(secondSlot).toHaveTextContent('Cannot: 0');
-    expect(thirdSlot).toHaveTextContent('Can: 4');
-    expect(thirdSlot).toHaveTextContent('If needed: 0');
-    expect(thirdSlot).toHaveTextContent('Cannot: 2');
+    expect(secondSlot).toHaveTextContent('5 of ');
+    expect(secondSlot).toHaveTextContent('1 if needed');
+    expect(secondSlot).not.toHaveTextContent(/\d can.t make/);
+    expect(thirdSlot).toHaveTextContent('4 of ');
+    expect(thirdSlot).not.toHaveTextContent(/\d if needed/);
+    expect(thirdSlot).toHaveTextContent('2 can\'t make');
   });
 
   it('prioritizes hard can-make overlap before if-needed overlap', async () => {
@@ -1193,14 +1193,14 @@ describe('EventPage multi-user + multitasking behavior', () => {
     const second = within(card).getByTestId('organizer-consensus-slot-1');
     const third = within(card).getByTestId('organizer-consensus-slot-2');
 
-    expect(first).toHaveTextContent('Can: 5');
-    expect(first).toHaveTextContent('If needed: 1');
-    expect(first).toHaveTextContent('Cannot: 0');
-    expect(second).toHaveTextContent('Can: 5');
-    expect(second).toHaveTextContent('If needed: 0');
-    expect(second).toHaveTextContent('Cannot: 1');
-    expect(third).toHaveTextContent('Can: 4');
-    expect(third).toHaveTextContent('If needed: 2');
+    expect(first).toHaveTextContent('5 of ');
+    expect(first).toHaveTextContent('1 if needed');
+    expect(first).not.toHaveTextContent(/\d can.t make/);
+    expect(second).toHaveTextContent('5 of ');
+    expect(second).not.toHaveTextContent(/\d if needed/);
+    expect(second).toHaveTextContent('1 can\'t make');
+    expect(third).toHaveTextContent('4 of ');
+    expect(third).toHaveTextContent('2 if needed');
   });
 
   it('preselects a best-time slot in finalize mode from the consensus shortcut button', async () => {
