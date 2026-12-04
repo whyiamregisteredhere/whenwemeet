@@ -196,8 +196,8 @@ test.describe('High-density any-time mobile and tablet behavior', () => {
 
       await expect(participant.page.getByRole('heading', { name: 'Dense any-time tablet' })).toBeVisible();
       await assertNoHorizontalOverflow(participant.page);
-      await expect(participant.page.getByRole('button', { name: 'Mark all can make' })).toBeVisible();
-      await expect(participant.page.getByRole('button', { name: 'Clear all' })).toBeVisible();
+      await expect(participant.page.getByRole('button', { name: 'Can make all day' })).toBeVisible();
+      await expect(participant.page.getByRole('button', { name: 'Clear this day' })).toBeVisible();
 
       await participant.page.getByRole('button', { name: 'Next day' }).click();
 

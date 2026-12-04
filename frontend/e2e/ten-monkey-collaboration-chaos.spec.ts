@@ -246,14 +246,14 @@ async function participantAction(monkey: Monkey, eventUrl: string, random: () =>
     return;
   }
   if (action === 1 && !locked) {
-    const clearAll = page.getByRole('button', { name: 'Clear all' }).first();
+    const clearAll = page.getByRole('button', { name: 'Clear this day' }).first();
     if (await visible(clearAll)) {
       await clearAll.click().catch(() => undefined);
       return;
     }
   }
   if (action === 2 && !locked) {
-    const markAll = page.getByRole('button', { name: 'Mark all can make' }).first();
+    const markAll = page.getByRole('button', { name: 'Can make all day' }).first();
     if (await visible(markAll)) {
       await markAll.click().catch(() => undefined);
       return;

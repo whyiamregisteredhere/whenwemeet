@@ -786,7 +786,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: 'If needed' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Can't make" })).not.toBeInTheDocument();
     expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Can make all day/i })).toBeInTheDocument();
   });
 
   it('does not vote when a finger scrolls over the compact slot list', async () => {
@@ -2045,7 +2045,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
     expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Mark all can make/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Can make all day/i })).toBeInTheDocument();
   });
 
   it('clears compact mobile day selections immediately with the clear-all action', async () => {
@@ -2070,12 +2070,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(slotButtons.length).toBeGreaterThan(0);
     expect(slotButtons[0]?.textContent).toContain('0');
 
-    await user.click(screen.getByRole('button', { name: /Mark all can make/i }));
+    await user.click(screen.getByRole('button', { name: /Can make all day/i }));
     expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'true');
     expect(slotButtons[0]?.textContent).toContain('1');
     expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
 
-    await user.click(screen.getByRole('button', { name: 'Clear all' }));
+    await user.click(screen.getByRole('button', { name: 'Clear this day' }));
     expect(slotButtons[0]).toHaveAttribute('aria-pressed', 'false');
     expect(slotButtons[0]?.textContent).toContain('0');
     expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
