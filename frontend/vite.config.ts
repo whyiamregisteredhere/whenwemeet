@@ -2,6 +2,18 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { compression } from 'vite-plugin-compression2';
 
+const VENDOR_CHUNKS: Record<string, string> = {
+  react: 'react_vendor',
+  'react-dom': 'react_vendor',
+  scheduler: 'react_vendor',
+  'react-router': 'react_vendor',
+  'react-router-dom': 'react_vendor',
+  'date-fns': 'time_vendor',
+  'date-fns-tz': 'time_vendor',
+  '@vvo/tzdb': 'time_vendor',
+  qrcode: 'qr_vendor'
+};
+
 export default defineConfig({
   plugins: [
     react(),
@@ -27,11 +39,11 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       output: {
-        manualChunks: {
-          react_vendor: ['react', 'react-dom', 'react-router-dom'],
-          time_vendor: ['date-fns', 'date-fns-tz', '@vvo/tzdb'],
-          radix_vendor: ['@radix-ui/react-select', '@radix-ui/react-icons'],
-          qr_vendor: ['qrcode']
+        // Rolldown (Vite 8) only accepts the function form of manualChunks.
+        manualChunks(id) {
+          const match = /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(id.replace(/\\/g, '/'));
+          if (!match) return undefined;
+          return VENDOR_CHUNKS[match[1]] ?? (match[1].startsWith('@radix-ui/') ? 'radix_vendor' : undefined);
         }
       }
     }
