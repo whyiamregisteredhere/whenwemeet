@@ -646,4 +646,5 @@ export const translations = {
   "of": "de",
   "can make it": "pueden",
   "Missing": "Faltan",
+  "Show all": "Mostrar todo",
 } as const;

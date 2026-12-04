@@ -646,4 +646,5 @@ export const translations = {
   "of": "/",
   "can make it": "人可以参加",
   "Missing": "缺席",
+  "Show all": "显示全部",
 } as const;

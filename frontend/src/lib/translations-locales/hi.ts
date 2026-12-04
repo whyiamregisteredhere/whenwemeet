@@ -584,4 +584,5 @@ export const translations = {
   "of": "में से",
   "can make it": "आ सकते हैं",
   "Missing": "अनुपस्थित",
+  "Show all": "सभी दिखाएँ",
 } as const;

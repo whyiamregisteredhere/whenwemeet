@@ -61,6 +61,7 @@ import { EventPageHeader } from './EventPageHeader';
 import { lazy } from 'react';
 const PARTICIPANT_FILTER_THRESHOLD = 10;
 const RESPONDED_NAMES_SHOWN = 12;
+const VOTER_WINDOWS_SHOWN = 20;
 
 const LazyFinalAnswerSummaryCard = lazy(() =>
   import('./EventPagePanels').then((module) => ({ default: module.FinalAnswerSummaryCard }))
@@ -133,6 +134,7 @@ export function EventPage() {
     return slug ? loadParticipantCredentials(slug) : null;
   });
   const [voterLinkCopied, setVoterLinkCopied] = useState(false);
+  const [showAllVoterWindows, setShowAllVoterWindows] = useState(false);
   const [restoredParticipantAccess, setRestoredParticipantAccess] = useState<boolean>(Boolean(slug ? loadParticipantCredentials(slug) : null));
   const [hasOrganizerAccess, setHasOrganizerAccess] = useState<boolean>(slug ? hasOrganizerAccessHint(slug) : false);
   const organizerToken = slug ? loadOrganizerToken(slug) : null;
@@ -1560,7 +1562,7 @@ export function EventPage() {
           <p className="text-2xs text-slate-500">{pick('No votes yet', 'Ще немає голосів')}</p>
         ) : (
           <ul className="divide-y divide-emerald-100 rounded-xl border border-emerald-100 bg-canvas/50">
-            {voterWindows.map((window) => (
+            {(showAllVoterWindows ? voterWindows : voterWindows.slice(0, VOTER_WINDOWS_SHOWN)).map((window) => (
               <li key={window.startUTC} data-testid="slot-voters-row" className="px-3 py-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-2xs font-semibold text-slate-700">
@@ -1578,6 +1580,15 @@ export function EventPage() {
               </li>
             ))}
           </ul>
+        )}
+        {!showAllVoterWindows && voterWindows.length > VOTER_WINDOWS_SHOWN && (
+          <button
+            type="button"
+            onClick={() => setShowAllVoterWindows(true)}
+            className="mt-2 text-xs font-semibold text-accent underline"
+          >
+            {pick('Show all', 'Показати всі')} ({voterWindows.length})
+          </button>
         )}
       </DeferredMount>
     </details>
