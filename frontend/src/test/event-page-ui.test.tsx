@@ -962,6 +962,37 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByTestId('organizer-responded-names')).not.toBeInTheDocument();
   });
 
+  it('shows the first 20 slot voter rows until asked for all', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveOrganizerToken('abc', 'org-token');
+    // Every other hour on one day, alternating voters, so no two rows merge.
+    const eventSlots = Array.from({ length: 25 }, (_, index) => {
+      const start = new Date(Date.UTC(2026, 0, 12, 0) + index * 2 * 3_600_000).toISOString();
+      return {
+        slot_start_utc: start,
+        slot_end_utc: new Date(Date.parse(start) + 1_800_000).toISOString(),
+        day_key: start.slice(0, 10),
+        day_label: start.slice(0, 10),
+        day_sort: Math.floor(index / 12),
+        time_key: start.slice(11, 16),
+        time_label: start.slice(11, 16),
+        time_sort: index
+      };
+    });
+    const slotVotes = Object.fromEntries(
+      eventSlots.map((slot, index) => [slot.slot_start_utc, [{ participant_id: `p${index % 2}`, name: index % 2 ? 'Bo' : 'Ann', anonymous: false }]])
+    );
+    mockedGetEvent.mockResolvedValue(makeEventView({ participantCount: 2, isOrganizerView: true, eventSlots, slotVotes }));
+
+    renderEventPage('/e/abc');
+
+    await user.click(await screen.findByText('Slot voters'));
+    expect(await screen.findAllByTestId('slot-voters-row')).toHaveLength(20);
+    await user.click(screen.getByRole('button', { name: 'Show all (25)' }));
+    expect(screen.getAllByTestId('slot-voters-row')).toHaveLength(25);
+  });
+
   it('says no votes yet instead of listing empty slots', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);
