@@ -5,6 +5,7 @@ import {
   verifyAccessPasscode, parseJSON, optionalText, now, corsHeaders, getOrganizerToken, verifyOrganizerToken,
 } from '../../_helpers.js';
 import { isValidTimezone } from '../../_validate.js';
+import { recordUsage } from '../../_usage.js';
 
 const MAX_PARTICIPANTS = 100;
 const JOIN_RATE_LIMIT_WINDOWS = [
@@ -82,6 +83,7 @@ export async function onRequest(context) {
     event.id, MAX_PARTICIPANTS,
   ).run();
   if (!inserted?.meta?.changes) return errorResponse('Maximum participants reached', 400, request);
+  recordUsage(context, { counts: { participants_joined: 1 }, eventId: event.id, title: event.title });
 
   // Set cookie
   const headers = {

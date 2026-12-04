@@ -60,7 +60,8 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
   - aggregate-only product metrics (events, voters, votes, funnel, feature usage) for the operator dashboard; never returns titles, names, contacts or tokens
   - disabled (404) unless the `STATS_TOKEN` Pages secret is set; callers send `Authorization: Bearer <STATS_TOKEN>`
   - set or rotate: `wrangler pages secret put STATS_TOKEN --project-name whenwemeet`, then redeploy Pages
-  - tests: `node --test functions/tests/stats.test.mjs`
+  - `usage`: counts by `?bucket=day|week|month|year` (optional `from`/`to`, ms or ISO) — active events, active voters, new events, new participants, votes saved, events closed/duplicated. Kept in D1 `usage_counts` (written by `functions/api/_usage.js`), so history survives retention; needs `db/migrations/2026-12-04-usage-counters.sql` applied once
+  - tests: `node --test functions/tests/stats.test.mjs functions/tests/usage.test.mjs`
 - `python3 tools/grafana_setup.py [env-file]`
   - upserts the Grafana Infinity data source `whenwemeet-stats`, the `whenwemeet` folder and the `whenwemeet — product` dashboard
   - reads `GRAFANA_URL`, `GRAFANA_SA_TOKEN` (service account with Admin role) and `STATS_TOKEN` from `deploy/.env.prod`

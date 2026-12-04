@@ -6,6 +6,8 @@
 // Deleting an event row cascades to slots, participants, votes, locks, hides,
 // calendar connections and group links (foreign keys are enforced in D1).
 
+import { pruneActiveStatements } from './_usage.js';
+
 export const ONE_TIME_GRACE_DAYS = 14;
 export const RECURRING_IDLE_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -61,7 +63,9 @@ export async function purgeExpiredEvents(env, limit = 50, nowMs = Date.now()) {
 /** Runs the purge after the response is sent, without failing the request. */
 export function schedulePurge(context, probability = 1) {
   if (!context?.env?.DB || Math.random() >= probability) return;
-  const task = purgeExpiredEvents(context.env).catch((err) => console.error('retention purge failed', err));
+  const task = purgeExpiredEvents(context.env)
+    .then(() => context.env.DB.batch(pruneActiveStatements(context.env.DB)))
+    .catch((err) => console.error('retention purge failed', err));
   if (typeof context.waitUntil === 'function') context.waitUntil(task);
 }
 

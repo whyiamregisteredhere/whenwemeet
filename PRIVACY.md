@@ -40,6 +40,7 @@ The service stores only what is needed to:
 - recurring (weekly) events are permanently deleted after 60 days without anyone opening them
 - deleting an event also deletes its time slots, participant names, contact details, notes and votes
 - deletion runs automatically on the server; an expired link shows "Event not found"
+- after deletion we keep only anonymous daily counts (for example "12 events created on 2026-12-04"); they contain no names, titles, links, contact details or votes
 - no email addresses are collected for notifications
 - browser-local state may also be stored on the participant or organizer device to preserve session continuity
 

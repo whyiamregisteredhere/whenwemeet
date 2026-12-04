@@ -5,6 +5,7 @@ import {
   verifyParticipantToken, parseJSON, corsHeaders,
 } from '../_helpers.js';
 import { isPastRetention, schedulePurge, touchEvent } from '../_retention.js';
+import { recordUsage } from '../_usage.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -15,7 +16,7 @@ export async function onRequest(context) {
 
   if (request.method === 'GET') {
     schedulePurge(context, 0.05);
-    return getEvent(env, request, slug);
+    return getEvent(context, slug);
   }
   if (request.method === 'PATCH') return updateEvent(env, request, slug);
   if (request.method === 'DELETE') return deleteEvent(env, request, slug);
@@ -25,7 +26,8 @@ export async function onRequest(context) {
 // ============================================================
 // GET /api/events/:slug — Full event with participants, heatmap
 // ============================================================
-async function getEvent(env, request, slug) {
+async function getEvent(context, slug) {
+  const { env, request } = context;
   const event = await env.DB.prepare('SELECT * FROM events WHERE slug = ?').bind(slug).first();
   if (!event) return errorResponse('Event not found', 404, request);
 
@@ -37,6 +39,7 @@ async function getEvent(env, request, slug) {
 
   // Record the visit (at most one write an hour); for recurring events this moves the deletion date.
   const deletionAt = await touchEvent(env, event);
+  recordUsage(context, { eventId: event.id, title: event.title });
 
   // Check organizer auth
   const orgToken = getOrganizerToken(request, slug);

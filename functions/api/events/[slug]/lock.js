@@ -3,6 +3,7 @@ import {
   handleOptions, jsonResponse, errorResponse, uuid,
   getOrganizerToken, verifyOrganizerToken, parseJSON, now,
 } from '../../_helpers.js';
+import { recordUsage } from '../../_usage.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -13,12 +14,13 @@ export async function onRequest(context) {
   if (!(await verifyOrganizerToken(env, slug, orgToken)))
     return errorResponse('Unauthorized', 401, request);
 
-  if (request.method === 'POST') return lockEvent(env, request, slug);
+  if (request.method === 'POST') return lockEvent(context, slug);
   if (request.method === 'PUT') return updateLockedSlots(env, request, slug);
   return errorResponse('Method not allowed', 405, request);
 }
 
-async function lockEvent(env, request, slug) {
+async function lockEvent(context, slug) {
+  const { env, request } = context;
   const event = await env.DB.prepare('SELECT * FROM events WHERE slug = ?').bind(slug).first();
   if (!event) return errorResponse('Event not found', 404, request);
 
@@ -50,6 +52,9 @@ async function lockEvent(env, request, slug) {
   }
 
   await env.DB.batch(statements);
+  if (!Number(event.is_locked)) {
+    recordUsage(context, { counts: { events_closed: 1 }, eventId: event.id, title: event.title });
+  }
 
   return jsonResponse({
     ok: true,

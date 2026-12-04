@@ -185,3 +185,24 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (key, window)
 );
+
+-- ============================================================
+-- USAGE COUNTERS (operator dashboard; outlive event retention)
+-- ============================================================
+-- Aggregate counts only. period is YYYY-MM-DD for event counters, and YYYY-MM-DD, YYYY-Www,
+-- YYYY-MM or YYYY for active_events / active_voters (see functions/api/_usage.js).
+CREATE TABLE IF NOT EXISTS usage_counts (
+  period TEXT NOT NULL,
+  metric TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (period, metric)
+) WITHOUT ROWID;
+
+-- Random event / participant ids seen in the current period, only to count each once.
+-- Pruned when the period is over.
+CREATE TABLE IF NOT EXISTS usage_active (
+  period TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  PRIMARY KEY (period, kind, subject)
+) WITHOUT ROWID;
