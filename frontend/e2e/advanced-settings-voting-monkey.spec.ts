@@ -378,7 +378,7 @@ async function assertScenarioInvariant(page: Page, slug: string, scenario: Scena
     expect(await page.locator('input[placeholder="Your name"]').count().catch(() => 0), `${label}: anonymous mode should hide name input`).toBe(0);
   }
   if (!scenario.allowIfNeeded) {
-    expect(await page.getByRole('button', { name: 'If needed' }).count().catch(() => 0), `${label}: no-if-needed should hide brush option`).toBe(0);
+    expect(await page.getByRole('button', { name: 'If needed', exact: true }).count().catch(() => 0), `${label}: no-if-needed should hide brush option`).toBe(0);
   }
   await waitForVoteSync(page);
   const ownVotes = await fetchOwnVotes(page, slug).catch(() => null);

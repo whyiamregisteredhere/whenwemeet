@@ -160,7 +160,7 @@ test('organizer desktop controls are interactive across status, share, naming, a
       await participantB.page.goto(eventUrl);
       await waitForEventReady(participantB.page, seeded.title);
       await participantB.page.getByPlaceholder('Your name').fill('Yuki');
-      await participantB.page.getByRole('button', { name: 'If needed' }).click();
+      await participantB.page.getByRole('button', { name: 'If needed', exact: true }).click();
       await (await slotButtonByIndex(participantB.page, 0)).click();
 
       await setOrganizerAuth(organizer.page, seeded.slug, seeded.organizerToken);
@@ -233,11 +233,11 @@ test('voter desktop controls support join gating and vote types @controls', asyn
 
       await participant.page.getByPlaceholder('Your name').fill('Participant Matrix');
 
-      await participant.page.getByRole('button', { name: 'Can make' }).click();
+      await participant.page.getByRole('button', { name: 'Can make', exact: true }).click();
       await (await slotButtonByIndex(participant.page, 0)).click();
 
-      await participant.page.getByRole('button', { name: 'If needed' }).click();
-      await expect(participant.page.getByRole('button', { name: 'If needed' })).toHaveClass(/bg-amber-500/);
+      await participant.page.getByRole('button', { name: 'If needed', exact: true }).click();
+      await expect(participant.page.getByRole('button', { name: 'If needed', exact: true })).toHaveClass(/bg-amber-500/);
       await (await slotButtonByIndex(participant.page, 1)).click();
 
       await participant.page.getByRole('button', { name: "Can't make" }).click();

@@ -1454,7 +1454,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
     expect(await screen.findByText('Paint vote type')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'If needed' }));
+    await user.click(screen.getByRole('button', { name: 'If needed', exact: true }));
     const slotButton = screen
       .getAllByRole('button')
       .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
