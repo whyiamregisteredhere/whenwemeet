@@ -1141,13 +1141,7 @@ export function EventPage() {
               {pick('Best time', 'Найкращий час')}
             </p>
             <p className="mt-1 text-sm font-semibold text-emerald-900">{organizerConsensusSlots[0].slotLabel}</p>
-            <button
-              type="button"
-              onClick={() => setShowFinalizeMode(true)}
-              className="mt-2 inline-flex items-center rounded-lg border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold text-emerald-800"
-            >
-              {pick('Review & close', 'Переглянути й закрити')}
-            </button>
+            {/* Closing lives in the Event status card; one button per action. */}
           </div>
         )}
         {/* Once a best time exists, its card above is the next step; don't repeat it. */}
