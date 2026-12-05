@@ -59,7 +59,7 @@ async function chooseTimezoneOption(page: Page, query: string, optionSecondary: 
 }
 
 async function openCreatedEvent(page: Page): Promise<void> {
-  const openLink = page.getByRole('link', { name: /^Open$/ }).first();
+  const openLink = page.getByRole('link', { name: 'Open event', exact: true }).first();
   await expect(openLink).toBeVisible();
   await Promise.all([
     page.waitForURL(/\/e\/[^/]+$/),

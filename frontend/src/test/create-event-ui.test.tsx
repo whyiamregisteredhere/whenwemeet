@@ -308,6 +308,18 @@ describe('CreateEventPage UI behavior', () => {
     expect(lastCreateEventPayload?.anonymous_mode).toBe(true);
   });
 
+  it('does not list the just-created event as "Your events" when it is the only one', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+
+    const firstStartSlot = (await screen.findAllByTitle(/Start slot/i))[0];
+    await user.click(firstStartSlot);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    await screen.findByRole('link', { name: 'Open event' });
+
+    expect(screen.queryByText(/Your events|Events you created/)).not.toBeInTheDocument();
+  });
+
   it('tracks create-end share experiment exposure once event is created', async () => {
     const user = userEvent.setup();
     renderCreatePage();
