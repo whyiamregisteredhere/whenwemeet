@@ -35,6 +35,7 @@ checked when a participant joins (`access_passcode` in the body).
 | PUT | `/api/events/:slug/participants/:id/availability` | participant (rate limited) | Replace all of that participant's votes |
 | POST | `/api/events/:slug/participants/:id/hide` | participant | Hide the event from that participant's list |
 | GET | `/api/templates` | none | Starter event templates |
+| POST | `/api/telegram` | `X-Telegram-Bot-Api-Secret-Token`; 404 until configured | Telegram bot webhook, see [TELEGRAM_BOT.md](TELEGRAM_BOT.md) |
 
 ## Data retention
 

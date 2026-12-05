@@ -36,6 +36,8 @@ const englishFallbacks = {
   'expired events, votes, and associated participant data are intended to be permanently deleted':
     'expired events, votes, and associated participant data are intended to be permanently deleted',
   'Failed to update final time': 'Failed to update final time',
+  'if you use the Telegram bot: your Telegram user ID, timezone, an unfinished event draft, and recent create times for rate limits (send /deletemydata to the bot to remove them)':
+    'if you use the Telegram bot: your Telegram user ID, timezone, an unfinished event draft, and recent create times for rate limits (send /deletemydata to the bot to remove them)',
   'feedback messages and optional feedback contact details':
     'feedback messages and optional feedback contact details',
   'Final time locked': 'Final time locked',

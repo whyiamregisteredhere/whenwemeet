@@ -206,3 +206,19 @@ CREATE TABLE IF NOT EXISTS usage_active (
   subject TEXT NOT NULL,
   PRIMARY KEY (period, kind, subject)
 ) WITHOUT ROWID;
+
+-- ============================================================
+-- TELEGRAM BOT (functions/api/telegram.js)
+-- ============================================================
+-- One row per Telegram user: the step of an unfinished "create event" conversation and the
+-- user's timezone, so it is asked only once, and recent create times for the rate limit.
+-- No organizer tokens or names are stored here. /deletemydata removes the row.
+CREATE TABLE IF NOT EXISTS telegram_drafts (
+  user_id INTEGER PRIMARY KEY,
+  step TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  dates TEXT NOT NULL DEFAULT '',
+  timezone TEXT NOT NULL DEFAULT '',
+  creates TEXT NOT NULL DEFAULT '[]', -- create times in the last 24 h, for rate limits
+  updated_at TEXT NOT NULL
+);

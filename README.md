@@ -41,6 +41,7 @@ Start here:
 - [docs/UI_TEST_STRATEGY.md](/docs/UI_TEST_STRATEGY.md) - how the product is tested
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md) - which tests to run for which change
 - [docs/TOOLS.md](/docs/TOOLS.md) - scripts in `tools/`
+- [docs/TELEGRAM_BOT.md](/docs/TELEGRAM_BOT.md) - Telegram bot: what it does, data, setup
 - [AGENTS.md](/AGENTS.md) - orientation for coding agents
 
 ## Local development

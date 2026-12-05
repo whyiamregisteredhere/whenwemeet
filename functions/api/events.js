@@ -37,8 +37,46 @@ export async function onRequest(context) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid or oversized request body', 400, request); }
 
+  const created = await createEvent(env, body);
+  if (created.error) return errorResponse(created.error, created.status, request);
+  const { eventId, slug, organizerToken, title: normalizedTitle, eventType, event_timezone, createdAt } = created;
+
+  // Response
+  const headers = {
+    ...corsHeaders(request),
+    'Content-Type': 'application/json',
+    'Set-Cookie': setOrganizerCookie(slug, organizerToken),
+  };
+
+  // Opportunistic retention cleanup; runs after the response is sent.
+  schedulePurge(context);
+  recordUsage(context, { counts: { events_created: 1 }, eventId, title: normalizedTitle });
+
+  return new Response(JSON.stringify({
+    id: eventId,
+    slug,
+    organizer_token: organizerToken,
+    url: `${env.APP_ORIGIN || 'https://whenwemeet.io'}/e/${slug}`,
+    event: {
+      id: eventId,
+      slug,
+      title: normalizedTitle,
+      event_type: eventType,
+      event_timezone,
+      created_at: createdAt,
+    },
+  }), { status: 201, headers });
+
+}
+
+/**
+ * Validates the body and stores the event with its slots. Shared by the web API and the
+ * Telegram bot; callers handle rate limits, bot checks and the response. Returns
+ * { error, status } or the created event.
+ */
+export async function createEvent(env, body) {
   const checked = validateCreateEvent(body);
-  if (checked.error) return errorResponse(checked.error, 400, request);
+  if (checked.error) return { error: checked.error, status: 400 };
   const {
     eventType, timezone: event_timezone, title: normalizedTitle, slotDuration, bgImage, anyTime, hasProposed,
     oneTimeDates: cleanDates, weekdays, startDate: start_date, endDate: end_date,
@@ -59,10 +97,10 @@ export async function onRequest(context) {
       generated = generateSlots(start_date, end_date, daily_start_time, daily_end_time, event_timezone, slotDuration);
     }
   } catch {
-    return errorResponse('Invalid time slots', 400, request);
+    return { error: 'Invalid time slots', status: 400 };
   }
   const slotCheck = checkGeneratedSlots(generated);
-  if (slotCheck.error) return errorResponse(slotCheck.error, 400, request);
+  if (slotCheck.error) return { error: slotCheck.error, status: 400 };
   const slots = slotCheck.value;
 
   // Custom slug
@@ -70,22 +108,22 @@ export async function onRequest(context) {
   let slug;
   if (customSlug) {
     if (typeof body.custom_slug !== 'string' || !isValidCustomSlug(body.custom_slug))
-      return errorResponse('Invalid custom slug format', 400, request);
+      return { error: 'Invalid custom slug format', status: 400 };
     const existing = await env.DB.prepare('SELECT id FROM events WHERE slug = ?').bind(body.custom_slug).first();
-    if (existing) return errorResponse('Slug already taken', 409, request);
+    if (existing) return { error: 'Slug already taken', status: 409 };
     slug = body.custom_slug;
   } else {
     slug = newSlug();
   }
 
   if (bgImage.length > MAX_BG_IMAGE_BYTES)
-    return errorResponse('Background image too large', 400, request);
+    return { error: 'Background image too large', status: 400 };
 
   // Access passcode
   let passcodeHash = '';
   if (body.access_passcode) {
     if (typeof body.access_passcode !== 'string' || body.access_passcode.length < 8 || body.access_passcode.length > 128)
-      return errorResponse('Passcode must be 8-128 characters', 400, request);
+      return { error: 'Passcode must be 8-128 characters', status: 400 };
     passcodeHash = await sha256(body.access_passcode);
   }
 
@@ -147,38 +185,13 @@ export async function onRequest(context) {
       break;
     } catch (err) {
       if (!isSlugTaken(err)) throw err;
-      if (customSlug) return errorResponse('Slug already taken', 409, request);
-      if (attempt >= 2) return errorResponse('Could not reserve a link, please try again', 503, request);
+      if (customSlug) return { error: 'Slug already taken', status: 409 };
+      if (attempt >= 2) return { error: 'Could not reserve a link, please try again', status: 503 };
       slug = newSlug();
     }
   }
 
-  // Response
-  const headers = {
-    ...corsHeaders(request),
-    'Content-Type': 'application/json',
-    'Set-Cookie': setOrganizerCookie(slug, organizerToken),
-  };
-
-  // Opportunistic retention cleanup; runs after the response is sent.
-  schedulePurge(context);
-  recordUsage(context, { counts: { events_created: 1 }, eventId, title: normalizedTitle });
-
-  return new Response(JSON.stringify({
-    id: eventId,
-    slug,
-    organizer_token: organizerToken,
-    url: `${env.APP_ORIGIN || 'https://whenwemeet.io'}/e/${slug}`,
-    event: {
-      id: eventId,
-      slug,
-      title: normalizedTitle,
-      event_type: eventType,
-      event_timezone,
-      created_at: createdAt,
-    },
-  }), { status: 201, headers });
-
+  return { eventId, slug, organizerToken, title: normalizedTitle, eventType, event_timezone, createdAt };
 }
 
 function isSlugTaken(err) {

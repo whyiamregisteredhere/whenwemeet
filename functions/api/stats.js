@@ -72,7 +72,7 @@ export const STATS_QUERIES = {
 
 // Counters are stored per day and summed into the requested bucket; active_* metrics are
 // stored per bucket already (a distinct count cannot be summed from days).
-export const USAGE_COUNTERS = ['events_created', 'participants_joined', 'votes_saved', 'events_closed', 'events_duplicated'];
+export const USAGE_COUNTERS = ['events_created', 'participants_joined', 'votes_saved', 'events_closed', 'events_duplicated', 'events_created_telegram'];
 export const USAGE_ACTIVE = ['active_events', 'active_voters'];
 const KEY_SHAPE = { day: /^\d{4}-\d{2}-\d{2}$/, week: /^\d{4}-W\d{2}$/, month: /^\d{4}-\d{2}$/, year: /^\d{4}$/ };
 
