@@ -2214,7 +2214,8 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       )}
                     </p>
                   )}
-                  {!showQuickAvailabilityBlocks && !allDayDuration && (
+                  {/* With nothing picked, the "Optional…" hint or the any-time card already says what to do. */}
+                  {!showQuickAvailabilityBlocks && !allDayDuration && selectedSlots.size > 0 && (
                     <p className="mb-2 text-xs text-slate-600">
                       {pick(
                         'Pick the times that could work.',

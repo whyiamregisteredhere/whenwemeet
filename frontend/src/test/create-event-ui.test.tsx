@@ -874,6 +874,12 @@ describe('CreateEventPage UI behavior', () => {
     expect(titleInput).toHaveValue('Mobile advanced');
   });
 
+  it('does not ask for specific times while any time in range is the default', async () => {
+    renderCreatePage();
+    await screen.findByRole('button', { name: 'One-time' });
+    expect(screen.queryByText('Pick the times that could work.')).not.toBeInTheDocument();
+  });
+
   it('shows calendar guidance for one-time dates', async () => {
     const user = userEvent.setup();
     renderCreatePage();
