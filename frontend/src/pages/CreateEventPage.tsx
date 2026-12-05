@@ -1812,6 +1812,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
                   </button>
                   {copyStatus === 'error' && <p className="mt-2 text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</p>}
+                  {/* The next step after sharing; keep it out of the collapsed options. */}
+                  <Link
+                    to={`/e/${created.slug}`}
+                    className="touch-target mt-2 inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-ink"
+                  >
+                    {pick('Open event', 'Відкрити подію')}
+                  </Link>
                   <details className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
                     <summary className="cursor-pointer text-xs font-semibold text-slate-600">
                       {pick('More share options', 'Більше варіантів')}
@@ -1838,12 +1845,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       >
                         {pick('QR code', 'QR-код')}
                       </button>
-                      <Link
-                        to={`/e/${created.slug}`}
-                        className="touch-target inline-flex items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
-                      >
-                        {pick('Open event', 'Відкрити подію')}
-                      </Link>
                     </div>
                   </details>
                 </div>
@@ -1936,6 +1937,13 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
                   </button>
                   {copyStatus === 'error' && <p className="mt-2 text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</p>}
+                  {/* The next step after sharing; keep it out of the collapsed options. */}
+                  <Link
+                    to={`/e/${created.slug}`}
+                    className="touch-target mt-2 inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-ink"
+                  >
+                    {pick('Open event', 'Відкрити подію')}
+                  </Link>
                   <details className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
                     <summary className="cursor-pointer text-xs font-semibold text-slate-600">
                       {pick('More share options', 'Більше варіантів')}
@@ -1962,12 +1970,6 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       >
                         {pick('QR code', 'QR-код')}
                       </button>
-                      <Link
-                        to={`/e/${created.slug}`}
-                        className="touch-target inline-flex items-center justify-center rounded-lg bg-accent px-3 text-xs font-semibold text-white"
-                      >
-                        {pick('Open event', 'Відкрити подію')}
-                      </Link>
                     </div>
                   </details>
                 </aside>

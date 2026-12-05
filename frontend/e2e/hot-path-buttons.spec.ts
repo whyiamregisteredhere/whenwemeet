@@ -135,7 +135,7 @@ test.describe('Hot-path button reliability @hot-path', () => {
 
       await expect(session.page.getByRole('heading', { name: 'Event ready' })).toBeVisible();
       await expect(session.page.getByText('Share this link:')).toBeVisible();
-      await expect(session.page.getByRole('link', { name: 'Open' })).toBeVisible();
+      await expect(session.page.getByRole('link', { name: 'Open event', exact: true })).toBeVisible();
     } finally {
       await session.context.close().catch(() => undefined);
     }

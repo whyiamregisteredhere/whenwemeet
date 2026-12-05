@@ -315,7 +315,9 @@ describe('CreateEventPage UI behavior', () => {
     const firstStartSlot = screen.getAllByTitle(/Start slot/i)[0];
     await user.click(firstStartSlot);
     await user.click(screen.getByRole('button', { name: 'Create event' }));
-    expect(await screen.findByRole('link', { name: 'Open event' })).toBeInTheDocument();
+    const openEvent = await screen.findByRole('link', { name: 'Open event' });
+    // The next step must not hide inside the collapsed "More share options".
+    expect(openEvent.closest('details')).toBeNull();
 
     await waitFor(() => {
       expect(mockedTrackEvent).toHaveBeenCalledWith(
