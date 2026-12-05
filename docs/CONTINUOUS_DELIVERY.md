@@ -24,6 +24,10 @@ nightly ───────► Device matrix (matrix.yml): full 17-profile sui
 The deploy job is skipped until it is configured, so forks and fresh clones never try to
 deploy.
 
+E2E tests run without retries. A test that passes only sometimes fails CI, and the fix is to
+find its cause (a race in the app or a test that waits on timing), never to rerun it. Every
+failure keeps a trace in the uploaded Playwright report.
+
 ## One-time setup (repository owner)
 
 1. **Settings → Environments → New environment** `production`. Optionally add yourself as a
