@@ -1564,7 +1564,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(slotButtons[1]!);
     await user.click(slotButtons[2]!);
 
-    expect(screen.getByText('Saving changes...')).toBeVisible();
+    expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saving');
     await new Promise((resolve) => window.setTimeout(resolve, 800));
     expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
 
@@ -1577,7 +1577,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       }),
       undefined
     );
-    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saved'));
   });
 
   it('saves taps made while an earlier save is still in flight', async () => {
@@ -1618,7 +1618,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     // The first save's answer must not mark the newer tap as saved...
     await new Promise((resolve) => window.setTimeout(resolve, 50));
-    expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vote-save-status')?.getAttribute('data-state')).not.toBe('saved');
 
     // ...and the newer tap is saved on its own.
     await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(2), { timeout: 2500 });
@@ -1628,7 +1628,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       expect.objectContaining({ slot_start_utc: [SLOT_START, SLOT_START_2] }),
       undefined
     );
-    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saved'));
   }, 15000);
 
   it('shows a failed save next to the grid and retries it on Retry and on reconnect', async () => {
@@ -1718,7 +1718,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(slotButton).toHaveAttribute('title', expect.stringContaining('0 can make'));
     await user.click(slotButton);
 
-    expect(screen.getByText('Saving changes...')).toBeVisible();
+    expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saving');
     expect(slotButton).toHaveAttribute('title', expect.stringContaining('1 can make'));
     expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
   });
@@ -1804,7 +1804,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
 
     await user.click(slotButton);
-    expect(screen.getByText('Saving changes...')).toBeVisible();
+    expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saving');
 
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
@@ -2380,7 +2380,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(await screen.findByRole('heading', { name: /Very long event name description/i })).toBeVisible();
     expect(screen.getByText(/Yurii-with-a-very-very-very-long-participant-name/i)).toBeVisible();
     expect(screen.getByText('Edit')).toBeVisible();
-    expect(screen.getByText('Your vote saved')).toBeVisible();
+    expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saved');
     expect(screen.getByRole('button', { name: 'Change timezone' })).toBeVisible();
     expect(screen.getByText('Response heatmap')).toBeVisible();
 
@@ -2503,7 +2503,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(slotButton);
 
-    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local'));
     await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
     expect(mockedCreateParticipant).toHaveBeenCalledWith(
       'abc',
@@ -2570,7 +2570,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     }
     await user.click(slotButton);
 
-    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local'));
     await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
     expect(mockedCreateParticipant).toHaveBeenCalledWith(
       'abc',
@@ -2642,7 +2642,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
     await user.click(slotButton);
     await user.click(slotButton);
 
-    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local'));
     await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
     expect(screen.getAllByText('Joining event...').length).toBeGreaterThanOrEqual(1);
 
@@ -2651,7 +2651,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
       edit_token: 'edit-joined'
     } as CreateParticipantResult);
 
-    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saved'));
   });
 
   it('shows participant rate-limit join errors inline and does not show saved state', async () => {
@@ -2675,10 +2675,10 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(slotButton);
 
-    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local'));
     const joinErrors = await screen.findAllByText('Too many attempts. Wait a moment and try again.');
     expect(joinErrors.length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vote-save-status')?.getAttribute('data-state')).not.toBe('saved');
   });
 
   it('surfaces malformed join responses as a user-facing error instead of crashing', async () => {
@@ -2700,10 +2700,10 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(slotButton);
 
-    expect(await screen.findByText('Changes saved on this device. Syncing...')).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local'));
     const joinErrors = await screen.findAllByText('Failed to join event');
     expect(joinErrors.length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText('Your vote saved')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('vote-save-status')?.getAttribute('data-state')).not.toBe('saved');
   });
 
   it('stores a provisional vote draft locally before anonymous join and flushes it after the idle window', async () => {
@@ -2731,12 +2731,12 @@ describe('EventPage multi-user + multitasking behavior', () => {
         cannotMakeSlots: []
       })
     );
-    expect(screen.getByText('Changes saved on this device. Syncing...')).toBeVisible();
+    expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local');
 
     await waitFor(() => expect(mockedCreateParticipant).toHaveBeenCalledTimes(1), { timeout: 1800 });
     await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalledTimes(1), { timeout: 1800 });
     expect(loadAvailabilityDraft('abc')).toBeNull();
-    await waitFor(() => expect(screen.getByText('Your vote saved')).toBeVisible());
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saved'));
   });
 
   it('restores an unsynced local draft instead of clobbering it with the server snapshot', async () => {
@@ -2770,7 +2770,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
-    expect(screen.getByText('Changes saved on this device. Syncing...')).toBeVisible();
+    expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local');
 
     expect(loadAvailabilityDraft('abc')).toEqual(
       expect.objectContaining({

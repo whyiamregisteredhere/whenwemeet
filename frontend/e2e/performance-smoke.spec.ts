@@ -74,12 +74,12 @@ test.describe('Performance smoke', () => {
       const voteStart = Date.now();
       await voteTarget.click();
       await expect(
-        participant.page.getByText(/Changes saved on this device\. Syncing\.\.\.|Saving changes\.\.\./)
+        participant.page.locator('[data-testid="vote-save-status"]:is([data-state="saving"],[data-state="local"])')
       ).toBeVisible();
       const voteSavingFeedbackMs = Date.now() - voteStart;
       expect(voteSavingFeedbackMs).toBeLessThan(VOTE_SAVING_FEEDBACK_BUDGET_MS);
 
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible();
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible();
       const voteSavedFeedbackMs = Date.now() - voteStart;
       expect(voteSavedFeedbackMs).toBeLessThan(VOTE_SAVED_FEEDBACK_BUDGET_MS);
     } finally {

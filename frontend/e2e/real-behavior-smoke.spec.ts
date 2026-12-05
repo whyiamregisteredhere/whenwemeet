@@ -182,12 +182,12 @@ test.describe('Real behavior smoke', () => {
       await failedSaveResponse;
       // A failed save stays visible next to the grid with a Retry action.
       const saveStatus = participant.page.getByTestId('vote-save-status');
-      await expect(saveStatus).toContainText('Not saved.');
+      await expect(saveStatus).toHaveAttribute('data-state', 'failed');
       await expect(saveStatus.getByRole('button', { name: 'Retry' })).toBeVisible();
 
       const secondSlot = await voteButtonByIndex(participant.page, 1);
       await secondSlot.click();
-      await expect(saveStatus).toContainText('Your vote saved', { timeout: 5000 });
+      await expect(saveStatus).toHaveAttribute('data-state', 'saved', { timeout: 5000 });
       await expect(saveStatus.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     } finally {
       await participant.context.close().catch(() => undefined);
@@ -255,7 +255,7 @@ test.describe('Real behavior smoke', () => {
       );
       await selectedSlot.click();
       await saveResponsePromise;
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
       await expect
         .poll(
           async () =>
@@ -353,7 +353,7 @@ test.describe('Real behavior smoke', () => {
 
       const firstSlot = await voteButtonByIndex(participant.page, 0);
       await firstSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
       expect(availabilityWrites).toBe(1);
 
       const secondSlot = await voteButtonByIndex(participant.page, 1);
@@ -362,11 +362,11 @@ test.describe('Real behavior smoke', () => {
       await thirdSlot.click();
       await firstSlot.click();
 
-      await expect(participant.page.getByText('Saving changes...')).toBeVisible();
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saving"]')).toBeVisible();
       await participant.page.waitForTimeout(800);
       expect(availabilityWrites).toBe(1);
 
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 2500 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 2500 });
       await expect.poll(() => availabilityWrites).toBe(2);
     } finally {
       await participant.context.close().catch(() => undefined);
@@ -404,7 +404,7 @@ test.describe('Real behavior smoke', () => {
       const firstSlot = await voteButtonByIndex(participant.page, 0);
       await expect(firstSlot).toBeVisible();
       await firstSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
       expect(availabilityWrites).toBe(1);
 
       const secondSlot = await voteButtonByIndex(participant.page, 1);
@@ -413,11 +413,11 @@ test.describe('Real behavior smoke', () => {
       await thirdSlot.click();
       await firstSlot.click();
 
-      await expect(participant.page.getByText('Saving changes...')).toBeVisible();
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saving"]')).toBeVisible();
       await participant.page.waitForTimeout(800);
       expect(availabilityWrites).toBe(1);
 
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 2500 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 2500 });
       await expect.poll(() => availabilityWrites).toBe(2);
     } finally {
       await participant.context.close().catch(() => undefined);

@@ -155,8 +155,8 @@ export async function toggleSlot(page: Page, index: number, expected: 'true' | '
 
 /** Waits until the UI reports the voter's selections as stored (no pending save). */
 export async function waitForSaved(page: Page): Promise<void> {
-  await expect(page.getByText('Your vote saved').first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/Saving changes|Syncing/)).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('[data-testid="vote-save-status"]:is([data-state="saving"],[data-state="local"])')).toHaveCount(0, { timeout: 15_000 });
 }
 
 /** Asserts a day column/page with this label exists, paging through days on mobile layouts. */

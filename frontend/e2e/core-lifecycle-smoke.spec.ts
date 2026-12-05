@@ -101,7 +101,7 @@ async function voteFirstAvailableSlot(page: Page): Promise<void> {
   await expect(slot).toBeVisible();
   await slot.click();
   await expect(slot).toHaveAttribute('aria-pressed', 'true', { timeout: 3000 });
-  await expect(page.getByText(/Saving changes|Changes saved on this device\. Syncing\.{3}|Your vote saved/)).toBeVisible({ timeout: 5000 }).catch(() => undefined);
+  await expect(page.locator('[data-testid="vote-save-status"]')).toBeVisible({ timeout: 5000 }).catch(() => undefined);
 }
 
 async function finalizeFirstSlot(page: Page): Promise<void> {

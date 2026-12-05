@@ -80,7 +80,7 @@ test.describe('Passcode-protected event voting', () => {
       // Correcting the passcode retries the join and saves the tap that was waiting,
       // without another tap (a second tap would toggle the vote off).
       await participant.page.getByPlaceholder('Enter voting passcode').fill('team-secret');
-      await expect(participant.page.getByTestId('vote-save-status')).toContainText('Your vote saved', { timeout: 8000 });
+      await expect(participant.page.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'saved', { timeout: 8000 });
       await expect(firstSlot).toHaveAttribute('aria-pressed', 'true');
       await expect
         .poll(() => participantCreatePayloads.length, { timeout: 5000 })

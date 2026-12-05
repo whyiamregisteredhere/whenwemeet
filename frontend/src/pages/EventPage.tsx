@@ -416,21 +416,26 @@ export function EventPage() {
   // One save status next to the grid, on every layout. It stays visible on errors: a
   // failed save must never look like a saved one.
   const showParticipantSavedState = Boolean(credentials) || hasLocalOnlyDraft || saveFailed;
-  const participantSyncStatusLabel =
-    joiningParticipant
-      ? pick('Joining event...', 'Приєднання до події...')
-      : saveFailed && !saving
-        ? pick('Not saved.', 'Не збережено.')
-      : hasLocalOnlyDraft
-        ? pick('Changes saved on this device. Syncing...', 'Зміни збережено на цьому пристрої. Синхронізуємо...')
-        : saving || dirty
-          ? pick('Saving changes...', 'Збереження змін...')
-          : pick('Your vote saved', 'Ваш голос збережено');
+  // data-state lets tests assert the save state without depending on its wording.
+  const participantSaveState =
+    joiningParticipant ? 'joining'
+      : saveFailed && !saving ? 'failed'
+      : hasLocalOnlyDraft ? 'local'
+      : saving || dirty ? 'saving'
+      : 'saved';
+  const participantSyncStatusLabel = {
+    joining: pick('Joining event...', 'Приєднання до події...'),
+    failed: pick('Not saved.', 'Не збережено.'),
+    local: pick('Changes saved on this device. Syncing...', 'Зміни збережено на цьому пристрої. Синхронізуємо...'),
+    saving: pick('Saving changes...', 'Збереження змін...'),
+    saved: pick('Your vote saved', 'Ваш голос збережено'),
+  }[participantSaveState];
 
   const showSaveRetry = saveFailed && !saving && !joiningParticipant;
   const participantSaveStatus = (
     <p
       data-testid="vote-save-status"
+      data-state={participantSaveState}
       role="status"
       aria-live="polite"
       className={`text-center text-xs font-medium ${showSaveRetry ? 'text-rose-700' : 'text-emerald-700'}`}

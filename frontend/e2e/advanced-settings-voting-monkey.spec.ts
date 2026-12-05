@@ -278,8 +278,8 @@ const SYNC_SETTLE_TIMEOUT_MS = 8000;
 
 async function waitForVoteSync(page: Page): Promise<void> {
   await page.waitForTimeout(SYNC_IDLE_SETTLE_MS);
-  const syncing = page.getByText('Saving changes...');
-  const localOnly = page.getByText('Changes saved on this device. Syncing...');
+  const syncing = page.locator('[data-testid="vote-save-status"][data-state="saving"]');
+  const localOnly = page.locator('[data-testid="vote-save-status"][data-state="local"]');
   await expect
     .poll(async () => !(await visible(syncing)) && !(await visible(localOnly)), { timeout: SYNC_SETTLE_TIMEOUT_MS })
     .toBe(true)

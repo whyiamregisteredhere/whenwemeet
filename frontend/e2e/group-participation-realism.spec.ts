@@ -134,7 +134,7 @@ async function joinAndVoteThroughUi(page: Page, eventUrl: string, name: string, 
   );
   await slotButton.click();
   await savePromise;
-  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
   return label || '';
 }
 

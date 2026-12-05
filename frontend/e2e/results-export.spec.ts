@@ -86,7 +86,7 @@ test.describe('Results export @feature-6', () => {
       const firstSlot = firstGridSlot(participant.page);
       await firstSlot.scrollIntoViewIfNeeded();
       await firstSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 
       await organizer.page.reload();
       await expect(organizer.page.getByText('1 responses so far')).toBeVisible();

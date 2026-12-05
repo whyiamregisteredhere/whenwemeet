@@ -228,7 +228,7 @@ test('voter desktop controls support join gating and vote types @controls', asyn
 
       const firstSlot = await slotButtonByIndex(participant.page, 0);
       await expect(firstSlot).toBeDisabled();
-      await expect(participant.page.getByText('Your vote saved')).toHaveCount(0);
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toHaveCount(0);
 
       await participant.page.getByPlaceholder('Your name').fill('Participant Matrix');
 
@@ -243,7 +243,7 @@ test('voter desktop controls support join gating and vote types @controls', asyn
       await expect(participant.page.getByRole('button', { name: "Can't make" })).toHaveClass(/bg-rose-600/);
       await (await slotButtonByIndex(participant.page, 2)).click();
 
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible();
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible();
       const participantGrid = participant.page.getByTestId('availability-grid-surface');
       await expect(participantGrid).toBeVisible();
       const participantMemoryCard = participant.page.getByTestId('participant-memory-card');
@@ -293,7 +293,7 @@ test('voter desktop controls support join gating and vote types @controls', asyn
       await participantMobile.page.getByPlaceholder('Your name').fill('Mobile voter');
       const firstSlot = await slotButtonByIndex(participantMobile.page, 0);
       await firstSlot.click();
-      await expect(participantMobile.page.getByText('Your vote saved')).toBeVisible();
+      await expect(participantMobile.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible();
 
       const horizontalOverflow = await participantMobile.page.evaluate(() => {
         const root = document.documentElement;

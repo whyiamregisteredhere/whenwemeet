@@ -344,9 +344,9 @@ function normalizeVoteSnapshot(value: ReturnType<MockApiServer['getParticipantVo
 
 async function assertParticipantInvariant(monkey: Monkey, label: string, locked: boolean): Promise<void> {
   await expectNoBrokenSurface(monkey.session.page, label, monkey.session);
-  const syncingVisible = await monkey.session.page.getByText('Changes saved on this device. Syncing...').count();
-  const savingVisible = await monkey.session.page.getByText('Saving changes...').count();
-  const savedVisible = await monkey.session.page.getByText('Your vote saved').count();
+  const syncingVisible = await monkey.session.page.locator('[data-testid="vote-save-status"][data-state="local"]').count();
+  const savingVisible = await monkey.session.page.locator('[data-testid="vote-save-status"][data-state="saving"]').count();
+  const savedVisible = await monkey.session.page.locator('[data-testid="vote-save-status"][data-state="saved"]').count();
   const visibleCount = Number(syncingVisible > 0) + Number(savingVisible > 0) + Number(savedVisible > 0);
   expect(visibleCount, `${label}: only one sync status visible`).toBeLessThanOrEqual(1);
   if (monkey.mobile) {
