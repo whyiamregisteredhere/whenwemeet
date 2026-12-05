@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from 'react';
 
+import { isStaleChunkError, reloadOnceForStaleChunks } from '../lib/staleChunks';
+
 type Props = { children: ReactNode; fallbackMessage?: string };
 type State = { hasError: boolean; error: Error | null };
 
@@ -11,6 +13,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
+    // A page chunk from an older deploy is gone; reload once to get the current build.
+    if (isStaleChunkError(error) && reloadOnceForStaleChunks()) return;
     console.error('[ErrorBoundary]', error, info.componentStack);
   }
 
