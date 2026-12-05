@@ -1,3 +1,5 @@
+import { mirrorCredential } from './telegram';
+
 export type ParticipantCredentials = {
   participantId: string;
   editToken?: string;
@@ -153,6 +155,7 @@ export function saveOrganizerToken(slug: string, token: string): void {
   }
   const key = organizerStorageKey(slug);
   writeLocalStorage(key, token);
+  mirrorCredential(key, token);
   removeCookie(key);
 }
 
@@ -168,6 +171,7 @@ export function loadOrganizerToken(slug: string): string | null {
 export function clearOrganizerToken(slug: string): void {
   const key = organizerStorageKey(slug);
   removeLocalStorage(key);
+  mirrorCredential(key, null);
   removeCookie(key);
   removeLocalStorage(organizerHintKey(slug));
 }
@@ -180,6 +184,7 @@ export function saveParticipantCredentials(slug: string, credentials: Participan
       : { participantId: credentials.participantId }
   );
   writeLocalStorage(key, payload);
+  mirrorCredential(key, payload);
   removeCookie(key);
 }
 
@@ -224,6 +229,7 @@ export function loadParticipantCredentials(slug: string): ParticipantCredentials
 export function clearParticipantCredentials(slug: string): void {
   const key = participantStorageKey(slug);
   removeLocalStorage(key);
+  mirrorCredential(key, null);
   removeCookie(key);
 }
 

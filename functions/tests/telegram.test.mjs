@@ -1,207 +1,225 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 
-import { onRequest, datesFor, allowCreate } from '../api/telegram.js';
+import { onRequest as webhook } from '../api/telegram.js';
+import { onRequest as setupHandler } from '../api/telegram/setup.js';
+import { onRequest as createHandler, overCreateLimit } from '../api/telegram/create.js';
+import { onRequest as lockHandler } from '../api/events/[slug]/lock.js';
+import { onRequest as joinHandler } from '../api/events/[slug]/participants.js';
+import { onRequest as availabilityHandler } from '../api/events/[slug]/participants/[participant_id]/availability.js';
+import { verifyInitData } from '../api/_telegram.js';
 import { createEnv } from './_workerTestUtils.mjs';
 import { SqliteD1, hasSqlite } from './_sqliteD1.mjs';
 
 const skip = !hasSqlite() && 'sqlite3 CLI not installed';
+const TOKEN = '123456:test-token';
 const SECRET = 'test-webhook-secret';
+const GROUP = { id: -1001, type: 'supergroup', title: 'Friends' };
+const ANN = { id: 7, first_name: 'Ann', language_code: 'en' };
+const BOB = { id: 8, first_name: 'Bob' };
 
-// Captures every Bot API call instead of sending it.
-function botHarness() {
+/** Signs initData the way Telegram does, for a given user. */
+function initDataFor(user, { authDate = Math.floor(Date.now() / 1000), startParam = '' } = {}) {
+  const params = new URLSearchParams({ auth_date: String(authDate), query_id: 'q1', user: JSON.stringify(user) });
+  if (startParam) params.set('start_param', startParam);
+  const checkString = [...params.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n');
+  const secret = createHmac('sha256', 'WebAppData').update(TOKEN).digest();
+  params.set('hash', createHmac('sha256', secret).update(checkString).digest('hex'));
+  return params.toString();
+}
+
+function harness() {
   const env = createEnv({
     DB: new SqliteD1(),
-    TELEGRAM_BOT_TOKEN: '123:abc',
+    TELEGRAM_BOT_TOKEN: TOKEN,
     TELEGRAM_WEBHOOK_SECRET: SECRET,
-    TELEGRAM_BOT_USERNAME: 'whenwemeet_bot',
+    TELEGRAM_BOT_USERNAME: 'whenwemeetbot',
     APP_ORIGIN: 'https://whenwemeet.io',
   });
   const calls = [];
+  let nextMessageId = 100;
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const method = String(url).split('/').pop();
     calls.push({ method, body: JSON.parse(init.body) });
-    return new Response('{"ok":true}');
+    const result = method === 'sendMessage' ? { message_id: nextMessageId++ } : true;
+    return new Response(JSON.stringify({ ok: true, result }));
   };
-  let nextUpdate = 1;
-  const post = async (update, secret = SECRET) => {
-    const request = new Request('https://whenwemeet.io/api/telegram', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': secret },
-      body: JSON.stringify({ update_id: nextUpdate++, ...update }),
-    });
-    return onRequest({ request, env, waitUntil: () => {} });
+  const pending = [];
+  const ctx = (request, params = {}) => ({ request, env, params, waitUntil: (p) => pending.push(p) });
+  const settle = async () => { while (pending.length) await pending.shift(); };
+  const json = (url, body, headers = {}) =>
+    new Request(`https://whenwemeet.io${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  let updateId = 1;
+  const say = (from, chat, text) => webhook(ctx(json('/api/telegram', {
+    update_id: updateId++, message: { message_id: updateId, from, chat, text },
+  }, { 'X-Telegram-Bot-Api-Secret-Token': SECRET })));
+  const sent = (method = 'sendMessage') => calls.filter((c) => c.method === method).map((c) => c.body);
+  const setupIdFrom = (message) => message.reply_markup.inline_keyboard[0][0].url.match(/startapp=s_(\w+)/)[1];
+  const create = async (user, setupId, overrides = {}) => {
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const response = await createHandler(ctx(json('/api/telegram/create', {
+      init_data: initDataFor(user), setup_id: setupId, title: 'Friday dinner', event_type: 'one_time',
+      event_timezone: 'Europe/Kyiv', slot_duration_minutes: 30, allow_if_needed: true, any_time: true,
+      one_time_dates: [day], start_date: day, end_date: day, daily_start_time: '18:00', daily_end_time: '21:00', ...overrides,
+    })));
+    await settle();
+    return response;
   };
-  const user = { id: 42, language_code: 'uk' };
-  const chat = { id: 42, type: 'private' };
-  const say = (text, chatOverride = chat) => post({ message: { message_id: 1, from: user, chat: chatOverride, text } });
-  const tap = (data) => post({ callback_query: { id: 'cb', from: user, data, message: { message_id: 2, chat } } });
-  const sent = () => calls.filter((c) => c.method === 'sendMessage').map((c) => c.body);
-  const lastSent = () => sent().at(-1);
-  const restore = () => { globalThis.fetch = realFetch; };
-  return { env, calls, post, say, tap, sent, lastSent, restore };
+  return { env, calls, ctx, json, say, sent, settle, setupIdFrom, create, restore: () => { globalThis.fetch = realFetch; } };
 }
 
+test('initData: valid signature passes, tampering, another token and old dates fail', async () => {
+  const good = initDataFor(ANN);
+  assert.equal((await verifyInitData(good, TOKEN))?.user.id, 7);
+  assert.equal(await verifyInitData(good.replace('Ann', 'Eve'), TOKEN), null, 'tampered user');
+  assert.equal(await verifyInitData(good, '999:other'), null, 'other bot');
+  assert.equal(await verifyInitData(initDataFor(ANN, { authDate: Math.floor(Date.now() / 1000) - 2 * 86_400 }), TOKEN), null, 'stale');
+  assert.equal(await verifyInitData('', TOKEN), null);
+});
+
 test('the webhook is off until configured and rejects a wrong secret', { skip }, async () => {
-  const off = await onRequest({ request: new Request('https://x/api/telegram', { method: 'POST', body: '{}' }), env: createEnv() });
+  const off = await webhook({ request: new Request('https://x/api/telegram', { method: 'POST', body: '{}' }), env: createEnv() });
   assert.equal(off.status, 404);
-
-  const bot = botHarness();
+  const h = harness();
   try {
-    assert.equal((await bot.post({}, 'wrong')).status, 403);
-    assert.equal(bot.calls.length, 0);
+    const wrong = await webhook(h.ctx(h.json('/api/telegram', {}, { 'X-Telegram-Bot-Api-Secret-Token': 'nope' })));
+    assert.equal(wrong.status, 403);
   } finally {
-    bot.restore();
+    h.restore();
   }
 });
 
-test('private chat: title, timezone, days and times create an event and return both links', { skip }, async () => {
-  const bot = botHarness();
+test('group: /whenwemeet card → creator sets it up → card becomes the event card → votes → final time', { skip }, async () => {
+  const h = harness();
   try {
-    await bot.say('/new');
-    assert.match(bot.lastSent().text, /What is the event/);
+    await h.say(ANN, GROUP, '/whenwemeet@whenwemeetbot Friday dinner');
+    const card = h.sent().at(-1);
+    assert.equal(card.chat_id, GROUP.id);
+    assert.match(card.text, /Friday dinner\nAnn, tap Set up/);
+    const setupId = h.setupIdFrom(card);
 
-    await bot.say('Team lunch');
-    const tzQuestion = bot.lastSent();
-    assert.match(tzQuestion.text, /timezone/);
-    assert.equal(tzQuestion.reply_markup.inline_keyboard[0][0].callback_data, 'z:Europe/Kyiv', 'app language suggests a zone first');
+    // The form asks what the card is for; only Ann may set it up.
+    const asBob = await setupHandler(h.ctx(h.json('/api/telegram/setup', { init_data: initDataFor(BOB), setup_id: setupId })));
+    assert.equal(asBob.status, 403);
+    const asAnn = await setupHandler(h.ctx(h.json('/api/telegram/setup', { init_data: initDataFor(ANN), setup_id: setupId })));
+    assert.deepEqual(await asAnn.json(), { title: 'Friday dinner', in_group: true });
+    assert.equal((await h.create(BOB, setupId)).status, 403);
 
-    await bot.tap('z:Europe/Kyiv');
-    assert.equal(bot.lastSent().text, 'Which days?');
-    await bot.tap('d:next7');
-    assert.equal(bot.lastSent().text, 'What times?');
-    const createdResponse = await bot.tap('t:evening');
-    assert.equal(createdResponse.status, 200);
+    const created = await h.create(ANN, setupId);
+    assert.equal(created.status, 201);
+    const { slug, organizer_token: organizerToken, posted_to_group: posted } = await created.json();
+    assert.ok(slug && organizerToken && posted);
+    assert.equal((await h.create(ANN, setupId)).status, 404, 'a used card cannot be set up twice');
 
-    const done = bot.lastSent();
-    const slug = done.text.match(/whenwemeet\.io\/e\/([\w-]+)/)?.[1];
-    assert.ok(slug, done.text);
-    assert.match(done.text, new RegExp(`/restore/${slug}#token=\\w+`));
-    const buttons = done.reply_markup.inline_keyboard.flat();
-    assert.ok(buttons[0].url.startsWith('https://t.me/share/url?url='), 'share button');
+    // The same group message is edited into the event card.
+    const edit = h.sent('editMessageText').at(-1);
+    assert.equal(edit.chat_id, GROUP.id);
+    assert.equal(edit.message_id, 100);
+    assert.match(edit.text, /📅 Friday dinner[\s\S]*0 voted[\s\S]*Times in Europe\/Kyiv/);
+    assert.equal(edit.reply_markup.inline_keyboard[0][0].url, `https://t.me/whenwemeetbot?startapp=e_${slug}`);
 
-    const event = await bot.env.DB.prepare('SELECT title, event_timezone, daily_start_time, daily_end_time, any_time FROM events WHERE slug = ?').bind(slug).first();
-    assert.deepEqual(
-      { ...event },
-      { title: 'Team lunch', event_timezone: 'Europe/Kyiv', daily_start_time: '17:00', daily_end_time: '21:00', any_time: 1 },
-    );
-    const slots = await bot.env.DB.prepare('SELECT COUNT(*) AS n FROM event_slots s JOIN events e ON e.id = s.event_id WHERE e.slug = ?').bind(slug).first();
-    assert.ok(slots.n > 0, 'event has slots');
+    // A vote updates the card with the best time so far.
+    const join = await joinHandler(h.ctx(h.json(`/api/events/${slug}/participants`, { name: 'Bob', timezone: 'Europe/Kyiv' }), { slug }));
+    const { id: pid, edit_token: editToken } = await join.json();
+    const { results: slots } = await h.env.DB.prepare(
+      'SELECT s.slot_start_utc, s.slot_end_utc FROM event_slots s JOIN events e ON e.id = s.event_id WHERE e.slug = ? ORDER BY s.slot_start_utc',
+    ).bind(slug).all();
+    // Cards refresh at most every 10 s; let this one through.
+    await h.env.DB.prepare('UPDATE telegram_events SET card_updated_at = NULL').run();
+    const voteResponse = await availabilityHandler(h.ctx(new Request(`https://whenwemeet.io/api/events/${slug}/participants/${pid}/availability`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Participant-Id': pid, 'X-Edit-Token': editToken },
+      body: JSON.stringify({ availability: [{ slot_start_utc: slots[2].slot_start_utc, slot_end_utc: slots[2].slot_end_utc, vote_type: 'available' }] }),
+    }), { slug, participant_id: pid }));
+    assert.equal(voteResponse.status, 200, await voteResponse.clone().text());
+    await h.settle();
+    assert.match(h.sent('editMessageText').at(-1).text, /1 voted · best so far: \w{3} \d+ \w{3}, 19:00/);
 
-    // The timezone is remembered: the next event skips that question.
-    await bot.say('/new');
-    await bot.say('Board games');
-    assert.equal(bot.lastSent().text, 'Which days?');
+    // Closing voting edits the card and announces the final time in the group.
+    await lockHandler(h.ctx(new Request(`https://whenwemeet.io/api/events/${slug}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Organizer-Token': organizerToken },
+      body: JSON.stringify({ slot_start_utc_list: [slots[2].slot_start_utc] }),
+    }), { slug }));
+    await h.settle();
+    assert.match(h.sent('editMessageText').at(-1).text, /✅ Friday dinner\nFinal time: \w{3} \d+ \w{3}, 19:00/);
+    const announcement = h.sent().at(-1);
+    assert.match(announcement.text, /^✅ Friday dinner: .*19:00 \(Europe\/Kyiv\)$/);
+    assert.match(announcement.reply_markup.inline_keyboard[0][0].url, new RegExp(`/api/events/${slug}/ics$`));
+
+    // /events lists the group's events with their state.
+    await h.say(BOB, GROUP, '/events');
+    assert.match(h.sent().at(-1).text, /✅ Friday dinner\nFinal time:/);
   } finally {
-    bot.restore();
+    h.restore();
   }
 });
 
-test('a double tap on the last button creates only one event', { skip }, async () => {
-  const bot = botHarness();
+test('commands for another bot are ignored, and a group gets help on /start', { skip }, async () => {
+  const h = harness();
   try {
-    await bot.say('/new');
-    await bot.say('Standup');
-    await bot.tap('z:Europe/Berlin');
-    await bot.tap('d:workweek');
-    await bot.tap('t:morning');
-    await bot.tap('t:morning');
-    const count = await bot.env.DB.prepare("SELECT COUNT(*) AS n FROM events WHERE title = 'Standup'").first();
-    assert.equal(count.n, 1);
-    assert.match(bot.lastSent().text, /expired/);
+    await h.say(ANN, GROUP, '/whenwemeet@otherbot Lunch');
+    assert.equal(h.sent().length, 0);
+    await h.say(ANN, GROUP, '/start@whenwemeetbot');
+    assert.match(h.sent().at(-1).text, /\/whenwemeet Friday dinner/);
   } finally {
-    bot.restore();
+    h.restore();
   }
 });
 
-test('group chats get a private-chat link and never an organizer link', { skip }, async () => {
-  const bot = botHarness();
+test('private chat: Create event opens the form; events made there post nowhere', { skip }, async () => {
+  const h = harness();
   try {
-    await bot.say('/new@whenwemeet_bot', { id: -100, type: 'supergroup' });
-    const reply = bot.lastSent();
-    assert.equal(reply.chat_id, -100);
-    assert.doesNotMatch(reply.text, /restore|token/);
-    assert.equal(reply.reply_markup.inline_keyboard[0][0].url, 'https://t.me/whenwemeet_bot?start=new');
+    await h.say(ANN, { id: 7, type: 'private' }, '/start');
+    const buttons = h.sent().at(-1).reply_markup.inline_keyboard.flat();
+    assert.equal(buttons[0].web_app.url, 'https://whenwemeet.io/?tg=private');
+    assert.equal(buttons[1].url, 'https://t.me/whenwemeetbot?startgroup=start');
 
-    await bot.say('just chatting', { id: -100, type: 'supergroup' });
-    assert.equal(bot.sent().length, 1, 'ordinary group messages are ignored');
+    const created = await h.create(ANN, undefined);
+    assert.equal(created.status, 201);
+    assert.equal((await created.json()).posted_to_group, false);
+    assert.equal(h.sent('editMessageText').length, 0);
+    assert.equal((await h.create(ANN, undefined, { init_data: 'forged' })).status, 401);
   } finally {
-    bot.restore();
+    h.restore();
   }
 });
 
-test('typed timezone is validated, and stray text points to /new', { skip }, async () => {
-  const bot = botHarness();
+test('creates are rate limited per Telegram user without KV writes', { skip }, async () => {
+  const h = harness();
   try {
-    await bot.say('hello');
-    assert.match(bot.lastSent().text, /\/new/);
-    await bot.say('/timezone');
-    await bot.say('Mars/Olympus');
-    assert.match(bot.lastSent().text, /do not know that timezone/);
-    await bot.say('America/Toronto');
-    assert.match(bot.lastSent().text, /Timezone set to America\/Toronto/);
+    assert.equal((await h.create(ANN)).status, 201);
+    assert.equal((await h.create(ANN)).status, 201);
+    assert.equal((await h.create(ANN)).status, 429, 'third within 30 s');
+    assert.equal((await h.create(BOB)).status, 201, 'other users unaffected');
+    assert.equal(h.env.RATE_LIMIT_KV.putCalls.length, 0);
   } finally {
-    bot.restore();
+    h.restore();
   }
 });
 
-test('day choices are computed in the organizer timezone', () => {
-  // Friday 2026-12-04 23:30 UTC is already Saturday 01:30 in Kyiv.
-  const nowMs = Date.parse('2026-12-04T23:30:00Z');
-  assert.deepEqual(datesFor('weekend', 'Europe/Kyiv', nowMs), ['2026-12-05', '2026-12-06']);
-  assert.deepEqual(datesFor('weekend', 'America/New_York', nowMs), ['2026-12-05', '2026-12-06']);
-  assert.deepEqual(datesFor('next7', 'America/New_York', nowMs), [
-    '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10',
-  ]);
-  assert.deepEqual(datesFor('workweek', 'Europe/Kyiv', nowMs), ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
-  // On a Sunday, "this weekend" is just today.
-  assert.deepEqual(datesFor('weekend', 'UTC', Date.parse('2026-12-06T10:00:00Z')), ['2026-12-06']);
-});
-
-test('bot creates are rate limited in D1, without KV writes', { skip }, async () => {
-  const bot = botHarness();
-  try {
-    await bot.say('/new');
-    await bot.say('One');
-    await bot.tap('z:UTC');
-    for (const title of ['Two', 'Three']) {
-      await bot.tap('d:next7');
-      await bot.tap('t:allday');
-      await bot.say('/new');
-      await bot.say(title);
-    }
-    await bot.tap('d:next7');
-    await bot.tap('t:allday');
-    assert.match(bot.lastSent().text, /too quickly/, 'third create within 30 s is refused');
-    const count = await bot.env.DB.prepare('SELECT COUNT(*) AS n FROM events').first();
-    assert.equal(count.n, 2);
-    assert.equal(bot.env.RATE_LIMIT_KV.putCalls.length, 0, 'no KV writes');
-  } finally {
-    bot.restore();
-  }
-});
-
-test('allowCreate applies every create window', () => {
+test('overCreateLimit applies every window', () => {
   const t = Date.parse('2026-12-05T12:00:00Z');
-  assert.ok(allowCreate('[]', t));
-  assert.equal(allowCreate(JSON.stringify([t - 1_000, t - 2_000]), t), null, '2 per 30 s');
-  const spread = Array.from({ length: 20 }, (_, i) => t - (i + 1) * 70 * 60_000);
-  assert.equal(allowCreate(JSON.stringify(spread.slice(0, 19)), t)?.length, 20);
-  assert.equal(allowCreate(JSON.stringify(spread.slice(0, 20).map((ms) => ms + 1)), t), null, '20 per day');
-  assert.equal(allowCreate('not json', t)?.length, 1);
+  const ago = (ms) => new Date(t - ms).toISOString();
+  assert.equal(overCreateLimit([], t), false);
+  assert.equal(overCreateLimit([ago(1_000), ago(2_000)], t), true, '2 per 30 s');
+  const hourly = Array.from({ length: 19 }, (_, i) => ago((i + 1) * 70 * 60_000));
+  assert.equal(overCreateLimit(hourly, t), false);
+  assert.equal(overCreateLimit([...hourly, ago(23 * 3_600_000)], t), true, '20 per day');
 });
 
-test('/deletemydata removes the stored timezone', { skip }, async () => {
-  const bot = botHarness();
+test('/deletemydata unlinks the user from events and setups', { skip }, async () => {
+  const h = harness();
   try {
-    await bot.say('/timezone');
-    await bot.say('Europe/Warsaw');
-    await bot.say('/deletemydata');
-    assert.match(bot.lastSent().text, /deleted/);
-    const row = await bot.env.DB.prepare('SELECT * FROM telegram_drafts WHERE user_id = 42').first();
-    assert.equal(row, null);
+    await h.say(ANN, GROUP, '/whenwemeet Lunch');
+    await h.create(ANN);
+    await h.say(ANN, { id: 7, type: 'private' }, '/deletemydata');
+    const linked = await h.env.DB.prepare('SELECT COUNT(*) AS n FROM telegram_events WHERE creator_id = 7').first();
+    const setups = await h.env.DB.prepare('SELECT COUNT(*) AS n FROM telegram_setups WHERE creator_id = 7').first();
+    assert.equal(linked.n + setups.n, 0);
   } finally {
-    bot.restore();
+    h.restore();
   }
 });

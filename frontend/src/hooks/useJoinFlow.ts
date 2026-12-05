@@ -8,6 +8,7 @@ import {
 } from '../lib/sessionStore';
 import type { EventView } from '../types/api';
 import type { Credentials } from '../pages/eventPageUtils';
+import { telegramFirstName } from '../lib/telegram';
 
 export interface JoinFlowDeps {
   slug: string;
@@ -35,7 +36,8 @@ export function useJoinFlow(deps: JoinFlowDeps) {
   d.current = deps;
   const pendingJoinRef = useRef<Promise<Credentials | null> | null>(null);
 
-  const [joinName, setJoinName] = useState('');
+  // Inside Telegram the voter's name is already known; they can still change it.
+  const [joinName, setJoinName] = useState(() => telegramFirstName());
   const [joinNameError, setJoinNameError] = useState(false);
   const [joinPasscode, setJoinPasscode] = useState('');
   const [joinPasscodeError, setJoinPasscodeError] = useState<string | null>(null);

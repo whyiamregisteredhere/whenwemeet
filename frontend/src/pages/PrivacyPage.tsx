@@ -68,8 +68,8 @@ export function PrivacyPage() {
               <li>{pick('optional notification email addresses', 'необовʼязкові адреси електронної пошти для сповіщень')}</li>
               <li>{pick('feedback messages and optional feedback contact details', 'повідомлення з відгуками та необовʼязкові контактні дані для відповіді')}</li>
               <li>{pick(
-                'if you use the Telegram bot: your Telegram user ID, timezone, an unfinished event draft, and recent create times for rate limits (send /deletemydata to the bot to remove them)',
-                'якщо ви користуєтеся Telegram-ботом: ваш ідентифікатор Telegram, часовий пояс, незавершена чернетка події та час нещодавніх створень для обмеження частоти (надішліть боту /deletemydata, щоб видалити їх)'
+                'if you create events in Telegram: your Telegram user ID and the group and message of the event card; Telegram CloudStorage keeps your event access on your Telegram account (send /deletemydata to the bot to unlink your ID)',
+                'якщо ви створюєте події в Telegram: ваш ідентифікатор Telegram, а також група й повідомлення картки події; Telegram CloudStorage зберігає доступ до ваших подій у вашому обліковому записі Telegram (надішліть боту /deletemydata, щоб відвʼязати свій ідентифікатор)'
               )}</li>
             </ul>
           </Section>

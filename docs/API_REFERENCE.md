@@ -36,6 +36,8 @@ checked when a participant joins (`access_passcode` in the body).
 | POST | `/api/events/:slug/participants/:id/hide` | participant | Hide the event from that participant's list |
 | GET | `/api/templates` | none | Starter event templates |
 | POST | `/api/telegram` | `X-Telegram-Bot-Api-Secret-Token`; 404 until configured | Telegram bot webhook, see [TELEGRAM_BOT.md](TELEGRAM_BOT.md) |
+| POST | `/api/telegram/setup` | Telegram `init_data`; 404 until configured | What a group `/whenwemeet` card is for (title); only its creator may set it up |
+| POST | `/api/telegram/create` | Telegram `init_data` (rate limited per Telegram user) | Create an event from the Mini App; with `setup_id` the group card becomes the event card |
 
 ## Data retention
 

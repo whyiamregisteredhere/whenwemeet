@@ -208,17 +208,27 @@ CREATE TABLE IF NOT EXISTS usage_active (
 ) WITHOUT ROWID;
 
 -- ============================================================
--- TELEGRAM BOT (functions/api/telegram.js)
+-- TELEGRAM BOT (functions/api/telegram.js, functions/api/_telegram.js)
 -- ============================================================
--- One row per Telegram user: the step of an unfinished "create event" conversation and the
--- user's timezone, so it is asked only once, and recent create times for the rate limit.
--- No organizer tokens or names are stored here. /deletemydata removes the row.
-CREATE TABLE IF NOT EXISTS telegram_drafts (
-  user_id INTEGER PRIMARY KEY,
-  step TEXT NOT NULL,
+-- A setup is a /whenwemeet card waiting for its creator to fill in the form (deleted when used
+-- or after 7 days). telegram_events links an event to its group card and creator; it goes
+-- with the event (retention, delete). Only Telegram ids are stored: no names, no messages.
+CREATE TABLE IF NOT EXISTS telegram_setups (
+  id TEXT PRIMARY KEY,                 -- random, carried in the Mini App start link
+  chat_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,         -- the card that becomes the event card
+  creator_id INTEGER NOT NULL,         -- Telegram user who typed /whenwemeet
   title TEXT NOT NULL DEFAULT '',
-  dates TEXT NOT NULL DEFAULT '',
-  timezone TEXT NOT NULL DEFAULT '',
-  creates TEXT NOT NULL DEFAULT '[]', -- create times in the last 24 h, for rate limits
-  updated_at TEXT NOT NULL
+  created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS telegram_events (
+  event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  chat_id INTEGER,                     -- NULL when created in a private chat
+  message_id INTEGER,
+  creator_id INTEGER NOT NULL,
+  card_updated_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_telegram_events_chat ON telegram_events(chat_id);
+CREATE INDEX IF NOT EXISTS idx_telegram_events_creator ON telegram_events(creator_id);
