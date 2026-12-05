@@ -118,7 +118,7 @@ test('a passcode-protected event rejects a wrong passcode and accepts the right 
     // The tap is kept as a local draft; with the right passcode the next change saves both.
     await passcode.fill('team-secret-1');
     await slotButtons(voter.page).nth(1).click();
-    await expect(voter.page.getByText('Your vote saved').first()).toBeVisible({ timeout: 15_000 });
+    await expect(voter.page.locator('[data-testid="vote-save-status"][data-state="saved"]').first()).toBeVisible({ timeout: 15_000 });
     await expect.poll(async () => {
       event = await (await voter.page.request.get(`/api/events/${slug}`)).json();
       return (event.participants ?? []).map((p: { availability?: unknown[] }) => p.availability?.length ?? 0);

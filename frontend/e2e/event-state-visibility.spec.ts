@@ -139,7 +139,7 @@ async function createParticipantVote(page: Page, eventUrl: string, name: string)
   await page.goto(eventUrl);
   await page.getByPlaceholder('Your name').fill(name);
   await (await slotButtonByIndex(page, 0)).click();
-  await expect(page.getByText('Your vote saved')).toBeVisible();
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible();
 }
 
 async function finalizeWithFirstSlot(page: Page, slug: string, organizerToken: string): Promise<void> {

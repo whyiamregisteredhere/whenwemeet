@@ -95,7 +95,7 @@ async function voteFirstSlot(page: Page): Promise<void> {
   const firstSlot = await slotButtonByIndex(page, 0);
   await expect(firstSlot).toBeVisible();
   await firstSlot.click();
-  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 }
 
 async function slotButtonByIndex(page: Page, index = 0) {
@@ -264,7 +264,7 @@ test.describe('Playwright multi-user flows', () => {
       await openCreatedEvent(organizer.page);
 
       await (await slotButtonByIndex(organizer.page, 0)).click();
-      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(organizer.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 
       await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
@@ -294,7 +294,7 @@ test.describe('Playwright multi-user flows', () => {
       await openCreatedEvent(organizer.page);
 
       await (await slotButtonByIndex(organizer.page, 0)).click();
-      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(organizer.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
       await openFinalizeMode(organizer.page);
       await expect(organizer.page.getByRole('button', { name: /Close voting and lock selected times|Close voting without final time/ })).toBeEnabled();
     } finally {
@@ -365,7 +365,7 @@ test.describe('Playwright multi-user flows', () => {
       await openCreatedEvent(organizer.page);
 
       await (await slotButtonByIndex(organizer.page, 0)).click();
-      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(organizer.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 
       await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
@@ -434,8 +434,8 @@ test.describe('Playwright multi-user flows', () => {
 
       await participant.page.getByPlaceholder('Your name').fill('Taylor');
       await (await slotButtonByIndex(participant.page, 0)).click();
-      await expect(participant.page.getByText('Changes saved on this device. Syncing...')).toBeVisible();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="local"]')).toBeVisible();
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
     } finally {
       for (const context of sessionsToClose.reverse()) {
         await context.close().catch(() => undefined);
@@ -462,7 +462,7 @@ test.describe('Playwright multi-user flows', () => {
       await voteFirstSlot(participant.page);
 
       await (await slotButtonByIndex(organizer.page, 0)).click();
-      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(organizer.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 
       await openFinalizeMode(organizer.page);
       await organizer.page.locator('input[type="checkbox"]').first().check();
@@ -515,7 +515,7 @@ test.describe('Playwright multi-user flows', () => {
       await expect(organizer.page.getByText(/Event overview/i)).toBeVisible();
       await (await slotButtonByIndex(organizer.page, 0)).click();
       await expect(organizer.page.getByText('Name is required before selecting a time.')).toHaveCount(0);
-      await expect(organizer.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(organizer.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
     } finally {
       await organizer.context.close().catch(() => undefined);
     }
@@ -850,7 +850,7 @@ test.describe('Playwright multi-user flows', () => {
       const firstSlot = await slotButtonByIndex(participant.page, 0);
       await expect(firstSlot).toBeVisible();
       await firstSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 
       await expect
         .poll(async () => {

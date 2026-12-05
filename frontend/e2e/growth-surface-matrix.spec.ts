@@ -62,7 +62,7 @@ async function waitForParticipantSurface(page: Page, title: string): Promise<voi
   const strongSignals = [
     page.getByText('Vote in your local time by default.').first(),
     page.getByText('Planning mode').first(),
-    page.getByText('Your vote saved').first(),
+    page.locator('[data-testid="vote-save-status"][data-state="saved"]').first(),
     page.getByText('Your timezone').first()
   ];
 

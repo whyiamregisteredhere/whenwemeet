@@ -41,7 +41,7 @@ async function chooseTimezoneOption(page: Page, query: string, optionLabelPatter
 async function joinAndVoteFirstSlot(page: Page, name: string): Promise<void> {
   await page.getByPlaceholder('Your name').fill(name);
   await page.locator('[data-testid="availability-grid-surface"] [role="grid"] button[data-row][data-col]').first().click();
-  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 }
 
 async function triggerRefresh(page: Page): Promise<void> {

@@ -133,9 +133,9 @@ async function assertEventInvariants(page: Page, label: string, mobile: boolean)
   await expect(page.locator('main')).toBeVisible();
   const grid = page.getByTestId('availability-grid-surface');
   if (await visible(grid)) {
-    const syncingVisible = await page.getByText('Changes saved on this device. Syncing...').count();
-    const savingVisible = await page.getByText('Saving changes...').count();
-    const savedVisible = await page.getByText('Your vote saved').count();
+    const syncingVisible = await page.locator('[data-testid="vote-save-status"][data-state="local"]').count();
+    const savingVisible = await page.locator('[data-testid="vote-save-status"][data-state="saving"]').count();
+    const savedVisible = await page.locator('[data-testid="vote-save-status"][data-state="saved"]').count();
     const visibleCount = Number(syncingVisible > 0) + Number(savingVisible > 0) + Number(savedVisible > 0);
     expect(visibleCount, `${label}: only one sync status visible at once`).toBeLessThanOrEqual(1);
 
@@ -287,9 +287,9 @@ async function recoverParticipantVote(page: Page, slug: string, name: string): P
     clicked += 1;
     await page.waitForTimeout(80);
   }
-  await expect(page.getByText(/Saving changes|Changes saved on this device\. Syncing\.{3}/)).toBeVisible({ timeout: 3000 }).catch(() => undefined);
+  await expect(page.locator('[data-testid="vote-save-status"]:is([data-state="saving"],[data-state="local"])')).toBeVisible({ timeout: 3000 }).catch(() => undefined);
   try {
-    await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 10000 });
     return;
   } catch {
     voteButtons = await findRecoverableVoteButtons(page);
@@ -297,7 +297,7 @@ async function recoverParticipantVote(page: Page, slug: string, name: string): P
       await voteButtons[i].click().catch(() => undefined);
       await page.waitForTimeout(100);
     }
-    await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 10000 });
   }
 }
 

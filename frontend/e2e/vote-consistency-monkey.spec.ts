@@ -77,9 +77,9 @@ function sortSlots(slots: Iterable<string>): string[] {
 }
 
 async function waitForStableVoteSave(page: Page): Promise<void> {
-  await expect(page.getByText('Your vote saved')).toBeVisible({ timeout: 10000 });
-  await expect(page.getByText('Saving changes...')).toHaveCount(0);
-  await expect(page.getByText('Changes saved on this device. Syncing...')).toHaveCount(0);
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="saving"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="vote-save-status"][data-state="local"]')).toHaveCount(0);
 }
 
 async function changeParticipantTimezone(page: Page, query: string, label: RegExp): Promise<void> {

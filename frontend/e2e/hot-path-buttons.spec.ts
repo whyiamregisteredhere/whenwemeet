@@ -193,7 +193,7 @@ test.describe('Hot-path button reliability @hot-path', () => {
       await participant.page.getByPlaceholder('Your name').fill('Yuki');
       await expect(firstSlot).toBeEnabled();
       await firstSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 
       const cantMakeBrush = participant.page.getByRole('button', { name: "Can't make" });
       await expect(cantMakeBrush).toBeEnabled();

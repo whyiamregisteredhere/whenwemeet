@@ -89,7 +89,7 @@ test.describe('Device smoothness', () => {
 
       await participant.page.getByPlaceholder('Your name').fill('Mobile User');
       await firstGridSlot(participant.page).click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 7000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 7000 });
       await assertNoHorizontalOverflow(participant.page);
     } finally {
       await participant.context.close().catch(() => undefined);

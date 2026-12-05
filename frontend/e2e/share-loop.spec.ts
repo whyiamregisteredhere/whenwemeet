@@ -62,7 +62,7 @@ test.describe('Share-first loop @feature-3', () => {
       const participantSlot = firstGridSlot(participant.page);
       await participantSlot.scrollIntoViewIfNeeded();
       await participantSlot.click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
       const createOwnPollCta = participant.page.getByRole('link', { name: 'Create your own poll' });
       if (await createOwnPollCta.isVisible().catch(() => false)) {
         await expect(createOwnPollCta).toBeVisible();

@@ -71,7 +71,7 @@ test.describe('Duplicate poll journeys @feature-8', () => {
       await participant.page.goto(originalURL);
       await participant.page.getByPlaceholder('Your name').fill('Sam');
       await participant.page.locator('button[title*="available"]').first().click();
-      await expect(participant.page.getByText('Your vote saved')).toBeVisible({ timeout: 5000 });
+      await expect(participant.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible({ timeout: 5000 });
 
       const participantBeforeDuplicate = participant.page.url();
       await expect(participant.page.getByRole('button', { name: 'Create your own like this' })).toBeVisible();

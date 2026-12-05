@@ -202,13 +202,13 @@ test.describe('UIUX catalog capture', () => {
 
       await participantToronto.page.getByPlaceholder('Your name').fill('Alex');
       await (await firstAvailabilitySlot(participantToronto.page)).click();
-      await expect(participantToronto.page.getByText('Your vote saved')).toBeVisible();
+      await expect(participantToronto.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible();
       await shot(participantToronto.page, '17-participant-post-vote.png');
 
       await participantTokyo.page.goto(openEventUrl);
       await participantTokyo.page.getByPlaceholder('Your name').fill('Yuki');
       await (await firstAvailabilitySlot(participantTokyo.page)).click();
-      await expect(participantTokyo.page.getByText('Your vote saved')).toBeVisible();
+      await expect(participantTokyo.page.locator('[data-testid="vote-save-status"][data-state="saved"]')).toBeVisible();
       await shot(participantTokyo.page, '18-participant-post-vote-tokyo-timezone.png');
 
       await organizer.page.goto(openEventUrl);
