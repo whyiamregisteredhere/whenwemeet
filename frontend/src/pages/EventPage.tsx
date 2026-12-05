@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   hasOrganizerAccessHint,
@@ -58,17 +58,11 @@ import { useVoting } from '../hooks/useVoting';
 import { useJoinFlow } from '../hooks/useJoinFlow';
 import { useParticipantEdit } from '../hooks/useParticipantEdit';
 import { EventPageHeader } from './EventPageHeader';
-import { lazy } from 'react';
+import { FinalAnswerSummaryCard, OrganizerStatusPanel } from './EventPagePanels';
 const PARTICIPANT_FILTER_THRESHOLD = 10;
 const RESPONDED_NAMES_SHOWN = 12;
 const VOTER_WINDOWS_SHOWN = 20;
 
-const LazyFinalAnswerSummaryCard = lazy(() =>
-  import('./EventPagePanels').then((module) => ({ default: module.FinalAnswerSummaryCard }))
-);
-const LazyOrganizerStatusPanel = lazy(() =>
-  import('./EventPagePanels').then((module) => ({ default: module.OrganizerStatusPanel }))
-);
 
 function ParticipantDetailsList({ participants, event, pick }: {
   participants: EventView['participants'];
@@ -158,8 +152,10 @@ export function EventPage() {
     onConfirm: () => void;
   } | null>(null);
 
-  const lastSynced = useRef<{ slotsKey: string; timezone: string }>({
-    slotsKey: '',
+  // A returning participant's votes are unknown until the server answers (null never
+  // matches a selection, so any change is saved); a new participant has none.
+  const lastSynced = useRef<{ slotsKey: string | null; timezone: string }>({
+    slotsKey: credentials ? null : '',
     timezone: initialTimezoneDetection.timezone
   });
   const openedEventSlugRef = useRef<string | null>(null);
@@ -1331,18 +1327,16 @@ export function EventPage() {
   ) : null;
 
   const finalAnswerSummaryCard = view.event.is_locked ? (
-    <Suspense fallback={<div data-testid="final-answer-card-skeleton" className="surface-card rounded-3xl px-5 py-5 text-sm text-ink" />}>
-      <LazyFinalAnswerSummaryCard
-        slug={slug}
-        pick={pick}
-        lockedSlotStartUTCList={lockedSlotStartUTCList}
-        finalSlotLabels={finalSlotLabels}
-        participantTimezone={participantTimezone}
-        isOrganizerView={isOrganizerView}
-        googleAddCalendarURL={googleAddCalendarURL}
-        outlookAddCalendarURL={outlookAddCalendarURL}
-      />
-    </Suspense>
+    <FinalAnswerSummaryCard
+      slug={slug}
+      pick={pick}
+      lockedSlotStartUTCList={lockedSlotStartUTCList}
+      finalSlotLabels={finalSlotLabels}
+      participantTimezone={participantTimezone}
+      isOrganizerView={isOrganizerView}
+      googleAddCalendarURL={googleAddCalendarURL}
+      outlookAddCalendarURL={outlookAddCalendarURL}
+    />
   ) : null;
 
   const gridPanelHeading = view.event.is_locked
@@ -1471,41 +1465,39 @@ export function EventPage() {
   ) : null;
 
   const organizerStatusPanel = isOrganizerView ? (
-    <Suspense fallback={<section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-panel" />}>
-      <LazyOrganizerStatusPanel
-        slug={slug}
-        pick={pick}
-        locale={locale}
-        event={view.event}
-        slotChoices={slotChoices}
-        participantTimezone={participantTimezone}
-        participantCount={participantCount}
-        isDesktopLayout={isOrganizerDesktopLayout}
-        countMap={countMap}
-        lockedSlotStartUTCList={lockedSlotStartUTCList}
-        panelState={organizerPanelState}
-        primaryCalendarHref={primaryCalendarHref}
-        googleAddCalendarURL={googleAddCalendarURL}
-        outlookAddCalendarURL={outlookAddCalendarURL}
-        organizerEmailHref={organizerEmailHref}
-        duplicatePollEnabled={duplicatePollEnabled}
-        lockSlots={lockSlots}
-        setLockSlots={setLockSlots}
-        locking={locking}
-        showFinalizeMode={showFinalizeMode}
-        setShowFinalizeMode={setShowFinalizeMode}
-        finalizeError={finalizeError}
-        onLock={onLock}
-        shareStatus={shareStatus}
-        onCopyLink={onCopyLink}
-        onNativeShare={onNativeShare}
-        onOpenQR={onOpenQR}
-        onDuplicate={onDuplicate}
-        duplicatingFrom={duplicatingFrom}
-        trackShareByEmail={trackShareByEmail}
-        finalAnswerContent={finalAnswerSummaryCard}
-      />
-    </Suspense>
+    <OrganizerStatusPanel
+      slug={slug}
+      pick={pick}
+      locale={locale}
+      event={view.event}
+      slotChoices={slotChoices}
+      participantTimezone={participantTimezone}
+      participantCount={participantCount}
+      isDesktopLayout={isOrganizerDesktopLayout}
+      countMap={countMap}
+      lockedSlotStartUTCList={lockedSlotStartUTCList}
+      panelState={organizerPanelState}
+      primaryCalendarHref={primaryCalendarHref}
+      googleAddCalendarURL={googleAddCalendarURL}
+      outlookAddCalendarURL={outlookAddCalendarURL}
+      organizerEmailHref={organizerEmailHref}
+      duplicatePollEnabled={duplicatePollEnabled}
+      lockSlots={lockSlots}
+      setLockSlots={setLockSlots}
+      locking={locking}
+      showFinalizeMode={showFinalizeMode}
+      setShowFinalizeMode={setShowFinalizeMode}
+      finalizeError={finalizeError}
+      onLock={onLock}
+      shareStatus={shareStatus}
+      onCopyLink={onCopyLink}
+      onNativeShare={onNativeShare}
+      onOpenQR={onOpenQR}
+      onDuplicate={onDuplicate}
+      duplicatingFrom={duplicatingFrom}
+      trackShareByEmail={trackShareByEmail}
+      finalAnswerContent={finalAnswerSummaryCard}
+    />
   ) : null;
 
   const organizerDetailsPanel = isOrganizerView && (view.event.require_contact || view.event.require_comment) ? (

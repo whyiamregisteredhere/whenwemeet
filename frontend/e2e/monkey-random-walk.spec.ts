@@ -38,6 +38,10 @@ async function createSession(
   return { context, page };
 }
 
+// A monkey never waits for a control: an action on a covered or disabled element fails
+// fast instead of spending the test's time budget on retries.
+const ACTION_TIMEOUT_MS = 300;
+
 async function monkeyWalk(page: Page, seed: number, steps: number): Promise<void> {
   const random = seededRandom(seed);
   for (let i = 0; i < steps; i += 1) {
@@ -52,7 +56,7 @@ async function monkeyWalk(page: Page, seed: number, steps: number): Promise<void
         const target = fields.nth(idx);
         if (await target.isVisible().catch(() => false)) {
           const value = `monkey-${seed}-${i}`;
-          await target.fill(value, { timeout: 1500 }).catch(() => undefined);
+          await target.fill(value, { timeout: ACTION_TIMEOUT_MS }).catch(() => undefined);
         }
       }
       continue;
@@ -69,7 +73,7 @@ async function monkeyWalk(page: Page, seed: number, steps: number): Promise<void
           );
           if (optionValues.length > 0) {
             const nextValue = optionValues[Math.floor(random() * optionValues.length)];
-            await select.selectOption(nextValue, { timeout: 1500 }).catch(() => undefined);
+            await select.selectOption(nextValue, { timeout: ACTION_TIMEOUT_MS }).catch(() => undefined);
           }
         }
       }
@@ -88,14 +92,14 @@ async function monkeyWalk(page: Page, seed: number, steps: number): Promise<void
       continue;
     }
 
-    const href = await target.getAttribute('href').catch(() => null);
+    const href = await target.getAttribute('href', { timeout: ACTION_TIMEOUT_MS }).catch(() => null);
     if (href && (href.startsWith('mailto:') || href.startsWith('http'))) {
       continue;
     }
 
     await target
       .click({
-        timeout: 1500
+        timeout: ACTION_TIMEOUT_MS
       })
       .catch(() => undefined);
   }

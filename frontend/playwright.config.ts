@@ -57,7 +57,8 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: true,
   workers: useDeviceMatrix ? 1 : undefined,
-  retries: process.env.CI ? 2 : 0,
+  // No retries: a flaky test fails CI so its cause gets fixed instead of hidden.
+  retries: 0,
   snapshotPathTemplate: '{testDir}/{testFilePath}-snapshots/{arg}-{projectName}{ext}',
   reporter: process.env.CI ? [['dot'], ['html', { outputFolder: 'playwright-report', open: 'never' }]] : [['list']],
   expect: {
@@ -68,7 +69,7 @@ export default defineConfig({
   },
   use: {
     baseURL,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure'
   },

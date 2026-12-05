@@ -45,7 +45,7 @@ export interface EventDataDeps {
   setParticipantTimezone: React.Dispatch<React.SetStateAction<string>>;
   setHasOrganizerAccess: React.Dispatch<React.SetStateAction<boolean>>;
   setLockSlots: React.Dispatch<React.SetStateAction<string[]>>;
-  lastSynced: React.MutableRefObject<{ slotsKey: string; timezone: string }>;
+  lastSynced: React.MutableRefObject<{ slotsKey: string | null; timezone: string }>;
 }
 
 export function useEventData(deps: EventDataDeps) {

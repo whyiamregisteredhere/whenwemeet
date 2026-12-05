@@ -711,7 +711,14 @@ export function CreateEventPage() {
       return;
     }
     setShowSecondaryCreateAids(true);
+    const focusAtCreate = document.activeElement;
     const handle = window.setTimeout(() => {
+      // Never move the user: if they already focused something else (e.g. opened the QR
+      // code), leave scroll and focus where they are.
+      const active = document.activeElement;
+      if (active !== focusAtCreate && active !== document.body && active !== null) {
+        return;
+      }
       createdSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
       copyLinkButtonRef.current?.focus();
     }, 120);
