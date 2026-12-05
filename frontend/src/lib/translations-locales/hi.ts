@@ -64,7 +64,6 @@ export const translations = {
   "Creating...": "बनाया जा रहा है...",
   "Current": "मौजूदा",
   "Dark": "अँधेरा",
-  "Darker means more people available": "गहरे रंग का मतलब है अधिक लोग उपलब्ध हैं",
   "Delete": "मिटाना",
   "Delete event for everyone?": "क्या सभी के लिए ईवेंट हटाएं?",
   "Download ICS": "आईसीएस डाउनलोड करें",

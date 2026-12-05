@@ -329,7 +329,6 @@ export const translations = {
   "Event not found": "未找到活动",
   "This event link is no longer available. It may have been deleted, expired, or the URL is incorrect.": "该活动链接已不可用，可能已删除、已过期，或 URL 不正确。",
   "Cancel": "取消",
-  "Darker means more people available": "颜色越深表示可用人数越多",
   "Edit": "编辑",
   "Event unavailable": "活动不可用",
   "Failed to update name.": "更新姓名失败。",
