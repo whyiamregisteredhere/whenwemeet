@@ -45,7 +45,7 @@ Start here:
 
 ## Local development
 
-Prerequisites: Node.js 20+ and npm.
+Prerequisites: Node.js 20.19+ or 22.12+ (CI runs 22) and npm.
 
 ```bash
 npm install                 # wrangler (repo root)
