@@ -2781,6 +2781,44 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(mockedReplaceAvailability).toHaveBeenCalledTimes(0);
   });
 
+  it('saves a cleared vote for a returning voter whose server votes are not synced yet', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    saveParticipantCredentials('abc', { participantId: 'p1', editToken: 'edit-1' });
+    // A leftover draft keeps the page from adopting the server snapshot, so the page does
+    // not know the server already holds this vote; clearing it must still be saved.
+    saveAvailabilityDraft('abc', {
+      participantId: 'p1',
+      // The browser's own zone, so only the slot differs from what the page assumes.
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      selectedSlots: [SLOT_START],
+      ifNeededSlots: [],
+      cannotMakeSlots: [],
+      updatedAt: new Date().toISOString()
+    });
+    mockedGetEvent.mockResolvedValue(makeEventView({ participantCount: 2, participantID: 'p1', myAvailability: [SLOT_START] }));
+    mockedReplaceAvailability.mockResolvedValue({ updated_slots: 0, heatmap: [] });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => button.getAttribute('data-slot-start-utc') === SLOT_START);
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    expect(slotButton).toHaveAttribute('aria-pressed', 'true');
+    while (slotButton.getAttribute('aria-pressed') === 'true') {
+      await user.click(slotButton);
+    }
+
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalled(), { timeout: 2500 });
+    expect(mockedReplaceAvailability.mock.lastCall?.[2]).toEqual(
+      expect.objectContaining({ slot_start_utc: [], if_needed_slot_start_utc: [], cannot_make_slot_start_utc: [] })
+    );
+    expect(loadAvailabilityDraft('abc')).toBeNull();
+  });
+
   it('organizer share panel copies event link via clipboard', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('EventSource', undefined);

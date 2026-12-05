@@ -152,8 +152,10 @@ export function EventPage() {
     onConfirm: () => void;
   } | null>(null);
 
-  const lastSynced = useRef<{ slotsKey: string; timezone: string }>({
-    slotsKey: '',
+  // A returning participant's votes are unknown until the server answers (null never
+  // matches a selection, so any change is saved); a new participant has none.
+  const lastSynced = useRef<{ slotsKey: string | null; timezone: string }>({
+    slotsKey: credentials ? null : '',
     timezone: initialTimezoneDetection.timezone
   });
   const openedEventSlugRef = useRef<string | null>(null);

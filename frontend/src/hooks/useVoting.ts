@@ -32,7 +32,8 @@ export interface VotingDeps {
   refresh: (creds: Credentials | null, opts?: { setBusy?: boolean; syncMine?: boolean; suppressErrors?: boolean }) => Promise<unknown>;
   ensureParticipant: () => Promise<Credentials | null>;
   participantPrerequisitesLocked: boolean;
-  lastSynced: React.MutableRefObject<{ slotsKey: string; timezone: string }>;
+  /** What the server holds for this participant; slotsKey null = not known yet. */
+  lastSynced: React.MutableRefObject<{ slotsKey: string | null; timezone: string }>;
   /** Changes when the join fields (name, passcode, contact, note) change, so a vote that
    * could not be saved because joining failed is retried once they are corrected. */
   joinFieldsKey?: string;
@@ -281,6 +282,10 @@ export function useVoting(deps: VotingDeps) {
       return;
     }
     if (!dirty && !hasLocalOnlyDraft) {
+      // Nothing unsaved: make sure no draft is left. An effect of an earlier render can run
+      // after a save has already cleared the draft and write it back; a leftover draft
+      // would come back as unsaved changes on the next visit.
+      clearAvailabilityDraft(slug);
       return;
     }
     saveAvailabilityDraft(slug, {

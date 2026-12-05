@@ -200,14 +200,14 @@ async function visible(locator: Locator): Promise<boolean> {
 }
 
 async function findVoteButtons(page: Page): Promise<Locator[]> {
-  const buttons = page.getByTestId('availability-grid-surface').locator('button');
+  // Only time slots: the paint-type toggles (Can make / If needed / Can't make) in the same
+  // surface also carry aria-pressed, and tapping one casts no vote.
+  const buttons = page.getByTestId('availability-grid-surface').locator('button[data-slot-start-utc]');
   const count = await buttons.count();
   const result: Locator[] = [];
   for (let i = 0; i < count; i += 1) {
     const button = buttons.nth(i);
-    if (!(await button.isVisible().catch(() => false))) continue;
-    const ariaPressed = await button.getAttribute('aria-pressed').catch(() => null);
-    if (ariaPressed !== null) result.push(button);
+    if (await button.isVisible().catch(() => false)) result.push(button);
   }
   return result;
 }
