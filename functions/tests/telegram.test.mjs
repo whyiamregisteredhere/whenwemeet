@@ -5,10 +5,11 @@ import { createHmac } from 'node:crypto';
 import { onRequest as webhook } from '../api/telegram.js';
 import { onRequest as setupHandler } from '../api/telegram/setup.js';
 import { onRequest as createHandler, overCreateLimit } from '../api/telegram/create.js';
+import { onRequest as nextHandler, nextEventBody } from '../api/telegram/next.js';
 import { onRequest as lockHandler } from '../api/events/[slug]/lock.js';
 import { onRequest as joinHandler } from '../api/events/[slug]/participants.js';
 import { onRequest as availabilityHandler } from '../api/events/[slug]/participants/[participant_id]/availability.js';
-import { verifyInitData } from '../api/_telegram.js';
+import { verifyInitData, votersLine } from '../api/_telegram.js';
 import { createEnv } from './_workerTestUtils.mjs';
 import { SqliteD1, hasSqlite } from './_sqliteD1.mjs';
 
@@ -52,8 +53,8 @@ function harness() {
   const json = (url, body, headers = {}) =>
     new Request(`https://whenwemeet.io${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
   let updateId = 1;
-  const say = (from, chat, text) => webhook(ctx(json('/api/telegram', {
-    update_id: updateId++, message: { message_id: updateId, from, chat, text },
+  const say = (from, chat, text, extra = {}) => webhook(ctx(json('/api/telegram', {
+    update_id: updateId++, message: { message_id: updateId, from, chat, text, ...extra },
   }, { 'X-Telegram-Bot-Api-Secret-Token': SECRET })));
   const sent = (method = 'sendMessage') => calls.filter((c) => c.method === method).map((c) => c.body);
   const setupIdFrom = (message) => message.reply_markup.inline_keyboard[0][0].url.match(/startapp=s_(\w+)/)[1];
@@ -135,7 +136,7 @@ test('group: /whenwemeet card → creator sets it up → card becomes the event 
     }), { slug, participant_id: pid }));
     assert.equal(voteResponse.status, 200, await voteResponse.clone().text());
     await h.settle();
-    assert.match(h.sent('editMessageText').at(-1).text, /1 voted · best so far: \w{3} \d+ \w{3}, 19:00/);
+    assert.match(h.sent('editMessageText').at(-1).text, /1 voted · best so far: \w{3} \d+ \w{3}, 19:00\nVoted: Bob\n/);
 
     // Closing voting edits the card and announces the final time in the group.
     await lockHandler(h.ctx(new Request(`https://whenwemeet.io/api/events/${slug}/lock`, {
@@ -149,9 +150,30 @@ test('group: /whenwemeet card → creator sets it up → card becomes the event 
     assert.match(announcement.text, /^✅ Friday dinner: .*19:00 \(Europe\/Kyiv\)$/);
     assert.match(announcement.reply_markup.inline_keyboard[0][0].url, new RegExp(`/api/events/${slug}/ics$`));
 
+    // The decided card offers the next round, which only Ann can start, once.
+    const decided = h.sent('editMessageText').at(-1);
+    assert.doesNotMatch(decided.text, /Voted:/);
+    const nextButton = decided.reply_markup.inline_keyboard.flat().find((b) => /Plan the next one/.test(b.text));
+    assert.equal(nextButton.url, `https://t.me/whenwemeetbot?startapp=n_${slug}`);
+    const planNext = (user) => nextHandler(h.ctx(h.json('/api/telegram/next', { init_data: initDataFor(user), slug })));
+    assert.equal((await planNext(BOB)).status, 403);
+    const next = await planNext(ANN);
+    assert.equal(next.status, 201, await next.clone().text());
+    const nextBody = await next.json();
+    assert.ok(nextBody.posted_to_group && nextBody.organizer_token && nextBody.slug !== slug);
+    const nextCard = h.sent().at(-1);
+    assert.equal(nextCard.reply_parameters.message_id, 100, 'posted under the old card, so in the same topic');
+    assert.match(nextCard.text, /📅 Friday dinner[\s\S]*0 voted/);
+    const { results: nextSlots } = await h.env.DB.prepare(
+      'SELECT s.slot_start_utc FROM event_slots s JOIN events e ON e.id = s.event_id WHERE e.slug = ? ORDER BY 1',
+    ).bind(nextBody.slug).all();
+    assert.equal(nextSlots.length, slots.length);
+    assert.equal(Date.parse(nextSlots[0].slot_start_utc) - Date.parse(slots[0].slot_start_utc), 7 * 86_400_000);
+    assert.equal((await planNext(ANN)).status, 409, 'one next event per card');
+
     // /events lists the group's events with their state.
     await h.say(BOB, GROUP, '/events');
-    assert.match(h.sent().at(-1).text, /✅ Friday dinner\nFinal time:/);
+    assert.match(h.sent().at(-1).text, /📅 Friday dinner\n0 voted\n\n✅ Friday dinner\nFinal time:/);
   } finally {
     h.restore();
   }
@@ -222,4 +244,40 @@ test('/deletemydata unlinks the user from events and setups', { skip }, async ()
   } finally {
     h.restore();
   }
+});
+
+test('in a forum topic, the bot answers in that topic', { skip }, async () => {
+  const h = harness();
+  try {
+    const topic = { is_topic_message: true, message_thread_id: 42 };
+    await h.say(ANN, GROUP, '/whenwemeet Lunch', topic);
+    await h.say(ANN, GROUP, '/events', topic);
+    await h.say(ANN, GROUP, '/help', topic);
+    for (const message of h.sent()) assert.equal(message.message_thread_id, 42);
+    await h.say(ANN, GROUP, '/events');
+    assert.equal(h.sent().at(-1).message_thread_id, undefined);
+  } finally {
+    h.restore();
+  }
+});
+
+test('voter names: first six, then a count', () => {
+  assert.equal(votersLine([]), '');
+  assert.equal(votersLine(['Ann', 'Bob']), 'Voted: Ann, Bob');
+  assert.equal(votersLine(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']), 'Voted: A, B, C, D, E, F and 2 more');
+});
+
+test('next round: one-time events move by whole weeks to the future, recurring ones keep weekdays', () => {
+  const nowMs = Date.parse('2026-12-20T12:00:00Z');
+  const oneTime = {
+    title: 'Dinner', event_type: 'one_time', event_timezone: 'Europe/Kyiv', slot_duration_minutes: 30, any_time: 1,
+    one_time_dates: '["2026-12-01","2026-12-03"]', start_date: '2026-12-01', end_date: '2026-12-03',
+    daily_start_time: '18:00', daily_end_time: '21:00',
+  };
+  assert.deepEqual(nextEventBody(oneTime, [], nowMs).one_time_dates, ['2026-12-22', '2026-12-24']);
+  const picked = nextEventBody({ ...oneTime, any_time: 0 }, [{ day_key: '2026-12-01', time_key: '19:00' }], nowMs);
+  assert.deepEqual(picked.proposed_slots, [{ date: '2026-12-22', time: '19:00' }]);
+  const recurring = nextEventBody({ ...oneTime, event_type: 'recurring', any_time: 0, recurring_weekdays: '[]' },
+    [{ day_key: '4', time_key: '19:00' }], nowMs);
+  assert.deepEqual(recurring.proposed_slots, [{ weekday: 4, time: '19:00' }]);
 });

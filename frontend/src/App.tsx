@@ -10,6 +10,7 @@ const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((module) => ({
 const WhyWhenWeMeetPage = lazy(() => import('./pages/WhyWhenWeMeetPage').then((module) => ({ default: module.WhyWhenWeMeetPage })));
 const OrganizerRestorePage = lazy(() => import('./pages/OrganizerRestorePage').then((module) => ({ default: module.OrganizerRestorePage })));
 const ShareRedirectPage = lazy(() => import('./pages/ShareRedirectPage').then((module) => ({ default: module.ShareRedirectPage })));
+const TelegramNextPage = lazy(() => import('./pages/TelegramNextPage').then((module) => ({ default: module.TelegramNextPage })));
 const SeoContentPage = lazy(() => import('./pages/SeoContentPage').then((module) => ({ default: module.SeoContentPage })));
 
 function scheduleIdleWork(task: () => void): () => void {
@@ -76,6 +77,7 @@ function AppRoutes() {
           <Route path="/s/:slug" element={<ShareRedirectPage />} />
           <Route path="/restore/:slug" element={<OrganizerRestorePage />} />
           <Route path="/e/:slug" element={<EventPage />} />
+          <Route path="/tg/next/:slug" element={<TelegramNextPage />} />
         </Routes>
       </Suspense>
     </>

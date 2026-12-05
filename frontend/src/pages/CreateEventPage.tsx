@@ -396,6 +396,7 @@ export function CreateEventPage() {
   const advancedSettingsRef = useRef<HTMLDivElement | null>(null);
   const isWorkspaceDesktop = !isMobileWizard;
   const shouldDeferAvailabilityGrid = !isWorkspaceDesktop;
+  const inTelegram = isTelegram();
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
   const isSimplePlanningMode = true;
   const showQuickAvailabilityBlocks = false;
@@ -1121,7 +1122,6 @@ export function CreateEventPage() {
         : computeRecurringReferenceDateRange(recurringWeekdays)
       : null;
 
-    const inTelegram = isTelegram();
     // Inside Telegram the link is posted by the bot: no custom URL, and Telegram vouches for the user.
     const customSlug = inTelegram ? undefined : customSlugInput.trim() || undefined;
     const accessPasscode = accessPasscodeInput.trim() || undefined;
@@ -1816,7 +1816,41 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           </div>
         </header>
 
-        {created && (
+        {created && inTelegram && (
+          // Inside Telegram: one obvious next step. Access is kept in Telegram CloudStorage, and
+          // email or QR sharing make little sense in a chat app.
+          <section
+            ref={createdSectionRef}
+            tabIndex={-1}
+            aria-live="polite"
+            data-testid="telegram-created"
+            className="mb-3 rounded-3xl border border-slate-300 bg-white p-5 shadow-panel outline-none"
+          >
+            <h3 className="font-display text-lg">{pick('Event ready', 'Подія готова')}</h3>
+            <p className="mt-1 text-sm text-slate-700">
+              {pick('Send it to a chat. Everyone taps the link to vote, no signup.', 'Надішліть її в чат. Усі голосують за посиланням, без реєстрації.')}
+            </p>
+            <button
+              type="button"
+              ref={copyLinkButtonRef}
+              onClick={() => void onNativeShare()}
+              className="touch-target mt-4 w-full rounded-lg bg-accent px-3 text-sm font-semibold text-white"
+            >
+              {pick('Share to a chat', 'Поділитися в чаті')}
+            </button>
+            <Link
+              to={`/e/${created.slug}`}
+              className="touch-target mt-2 inline-flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-ink"
+            >
+              {pick('Open event', 'Відкрити подію')}
+            </Link>
+            <button type="button" onClick={onCopyLink} className="mt-3 w-full text-center text-xs font-semibold text-slate-600 underline">
+              {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+            </button>
+          </section>
+        )}
+
+        {created && !inTelegram && (
           showCreatedDesktopBoard ? (
             <section className="mb-3 grid gap-4 sm:mb-4 xl:grid-cols-[minmax(360px,0.82fr)_minmax(0,1.18fr)] xl:items-start">
               <section
@@ -2465,7 +2499,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {(created || recoveryStatus) && (
           <details
             className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel"
-            open={Boolean(created) || Boolean(recoveryStatus)}
+            open={(Boolean(created) && !inTelegram) || Boolean(recoveryStatus)}
           >
             <summary className="cursor-pointer text-sm font-semibold text-ink">
               {pick('Organizer restore link', 'Посилання для відновлення організатора')}
@@ -2509,7 +2543,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           {(showSecondaryCreateAids || created) && !showCreatedDesktopBoard && organizerEvents.length > 0 && (
             <details
               className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel"
-              open={Boolean(created)}
+              open={Boolean(created) && !inTelegram}
             >
               <summary className="cursor-pointer text-sm font-semibold text-ink">
                 {pick('Your events', 'Ваші події')} ({organizerEvents.length})

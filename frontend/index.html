@@ -349,7 +349,13 @@
     </noscript>
     <script type="module">
       const bootApp = () => import('/src/main.tsx');
-      if ('requestIdleCallback' in window) {
+      // Opened as a Telegram Mini App: start now, the user is already waiting on a tap.
+      if (/tgWebAppData/.test(window.location.hash) || /[?&]tg=/.test(window.location.search)) {
+        const sdk = document.createElement('script');
+        sdk.src = 'https://telegram.org/js/telegram-web-app.js';
+        document.head.appendChild(sdk);
+        void bootApp();
+      } else if ('requestIdleCallback' in window) {
         requestAnimationFrame(() => {
           window.requestIdleCallback(() => {
             void bootApp();

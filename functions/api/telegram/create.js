@@ -21,6 +21,15 @@ export function overCreateLimit(createdAtList, nowMs = Date.now()) {
     times.filter((ms) => nowMs - ms < windowMs).length >= maxRequests);
 }
 
+/** True when this Telegram user has created too many events lately (any group, any way). */
+export async function userOverCreateLimit(env, userId) {
+  const { results } = await env.DB.prepare(`
+    SELECT e.created_at FROM telegram_events t JOIN events e ON e.id = t.event_id
+    WHERE t.creator_id = ? AND e.created_at > ?
+  `).bind(userId, new Date(Date.now() - DAY_MS).toISOString()).all();
+  return overCreateLimit(results.map((r) => r.created_at));
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   if (!telegramEnabled(env)) return errorResponse('Not found', 404, request);
@@ -32,11 +41,7 @@ export async function onRequest(context) {
   if (loaded.error) return errorResponse(loaded.error, loaded.status, request);
   const { auth, setup } = loaded;
 
-  const { results: recent } = await env.DB.prepare(`
-    SELECT e.created_at FROM telegram_events t JOIN events e ON e.id = t.event_id
-    WHERE t.creator_id = ? AND e.created_at > ?
-  `).bind(auth.user.id, new Date(Date.now() - DAY_MS).toISOString()).all();
-  if (overCreateLimit(recent.map((r) => r.created_at))) return errorResponse('Rate limit exceeded', 429, request);
+  if (await userOverCreateLimit(env, auth.user.id)) return errorResponse('Rate limit exceeded', 429, request);
 
   // Claim the card first, so a double tap on Create cannot make two events for one card.
   if (setup) {

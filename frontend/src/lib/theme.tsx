@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { onTelegramThemeChange } from './telegram';
 
 export type Theme = 'light' | 'dark';
 export type ThemePreference = Theme | 'system';
@@ -62,6 +63,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   };
   const setTheme = (next: Theme) => setThemePreference(next);
+
+  // Inside Telegram the app follows Telegram's own light or dark mode.
+  useEffect(() => onTelegramThemeChange((next) => {
+    setPreference(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // ignore storage write errors
+    }
+  }), []);
 
   useEffect(() => {
     const root = document.documentElement;

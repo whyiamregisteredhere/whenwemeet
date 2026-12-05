@@ -647,4 +647,10 @@ export const translations = {
   "Missing": "Faltam",
   "Show all": "Mostrar tudo",
   "Pick as many dates as you like.": "Escolha quantas datas quiser.",
+  "Send it to a chat. Everyone taps the link to vote, no signup.": "Envie para um chat. Todos votam pelo link, sem cadastro.",
+  "Share to a chat": "Compartilhar em um chat",
+  "Open this from Telegram.": "Abra isto pelo Telegram.",
+  "Could not plan the next one.": "Não foi possível planejar o próximo.",
+  "Posting the next one…": "Publicando o próximo…",
+  "The next one is in the group. You can close this.": "O próximo já está no grupo. Você pode fechar isto.",
 } as const;
