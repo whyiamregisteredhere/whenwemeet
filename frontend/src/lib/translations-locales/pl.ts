@@ -64,7 +64,6 @@ export const translations = {
   "Creating...": "Tworzenie...",
   "Current": "Aktualny",
   "Dark": "Ciemny",
-  "Darker means more people available": "Ciemniej oznacza więcej dostępnych osób",
   "Delete": "Usuwać",
   "Delete event for everyone?": "Usunąć wydarzenie dla wszystkich?",
   "Download ICS": "Pobierz ICS",

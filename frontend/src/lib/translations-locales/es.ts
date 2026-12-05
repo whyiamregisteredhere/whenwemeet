@@ -339,7 +339,6 @@ export const translations = {
   "This organizer link is no longer available. The event may have been deleted or expired.": "Este enlace del organizador ya no está disponible. Es posible que el evento se haya eliminado o haya expirado.",
   "Event unavailable": "Evento no disponible",
   "Name cannot be empty.": "El nombre no puede estar vacío.",
-  "Darker means more people available": "Más oscuro significa más personas disponibles",
   "Availability board": "Tablero de disponibilidad",
   "Email me when final time is selected": "Envíenme un correo cuando se seleccione la hora final",
   "Enter an email to receive the final schedule notification.": "Introduce un correo para recibir la notificación del horario final.",

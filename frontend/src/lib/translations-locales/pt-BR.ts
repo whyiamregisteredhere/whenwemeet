@@ -329,7 +329,6 @@ export const translations = {
   "Event not found": "Evento não encontrado",
   "This event link is no longer available. It may have been deleted, expired, or the URL is incorrect.": "Este link do evento não está mais disponível. Ele pode ter sido excluído, expirado ou a URL está incorreta.",
   "Cancel": "Cancelar",
-  "Darker means more people available": "Mais escuro significa mais pessoas disponíveis",
   "Edit": "Editar",
   "Event unavailable": "Evento indisponível",
   "Failed to update name.": "Falha ao atualizar o nome.",

@@ -585,10 +585,7 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
               {pick('Locked final time', 'Зафіксований фінальний час')}
             </span>
           )}
-          <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
-            <span className="legend-dot h-2.5 w-2.5 rounded-sm bg-emerald-300" />
-            {pick('Darker means more people available', 'Темніше = більше людей можуть')}
-          </span>
+          {/* The Response heatmap scale below already shows darker = more people. */}
           <span className="legend-chip surface-muted inline-flex items-center gap-1 rounded-full px-2 py-1 text-ink">
             <span className="button-secondary-ui text-muted-ui inline-flex h-4 w-4 items-center justify-center rounded-full text-micro">
               P
