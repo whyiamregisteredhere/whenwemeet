@@ -587,4 +587,8 @@ export const translations = {
   "Pick as many dates as you like.": "Wybierz dowolną liczbę dat.",
   "Send it to a chat. Everyone taps the link to vote, no signup.": "Wyślij go na czat. Każdy głosuje przez link, bez rejestracji.",
   "Share to a chat": "Udostępnij na czacie",
+  "Open this from Telegram.": "Otwórz to w Telegramie.",
+  "Could not plan the next one.": "Nie udało się zaplanować kolejnego.",
+  "Posting the next one…": "Publikujemy kolejne…",
+  "The next one is in the group. You can close this.": "Kolejne jest już w grupie. Możesz to zamknąć.",
 } as const;

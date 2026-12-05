@@ -129,6 +129,15 @@ export function createTelegramEvent(
   });
 }
 
+/** "Plan the next one" on a decided group card: the same event a week or more later, posted to the group. */
+export function planNextTelegramEvent(initData: string, slug: string): Promise<CreateEventResponse & { posted_to_group: boolean }> {
+  return request('/api/telegram/next', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ init_data: initData, slug })
+  });
+}
+
 /** What the /whenwemeet card this form was opened from is for. Fails for anyone but its creator. */
 export function getTelegramSetup(initData: string, setupId: string): Promise<{ title: string; in_group: boolean }> {
   return request('/api/telegram/setup', {

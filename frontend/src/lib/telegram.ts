@@ -155,7 +155,7 @@ function hydrateCredentials(app: TelegramWebApp): Promise<void> {
 /**
  * Call once before rendering. Inside Telegram: loads the SDK, follows Telegram's light/dark
  * scheme, restores credentials and routes the start link (s_<setup> → create form,
- * e_<slug> → event page).
+ * e_<slug> → event page, n_<slug> → plan the next one).
  */
 export async function bootTelegram(): Promise<void> {
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -188,6 +188,8 @@ export async function bootTelegram(): Promise<void> {
 
   if (startParam.startsWith('e_') && SLUG_RE.test(startParam.slice(2))) {
     window.history.replaceState(null, '', `/e/${startParam.slice(2)}`);
+  } else if (startParam.startsWith('n_') && SLUG_RE.test(startParam.slice(2))) {
+    window.history.replaceState(null, '', `/tg/next/${startParam.slice(2)}`);
   } else if (window.location.hash) {
     window.history.replaceState(null, '', window.location.pathname);
   }

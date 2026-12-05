@@ -649,4 +649,8 @@ export const translations = {
   "Pick as many dates as you like.": "可以选择任意多个日期。",
   "Send it to a chat. Everyone taps the link to vote, no signup.": "发送到聊天中。大家点链接即可投票，无需注册。",
   "Share to a chat": "分享到聊天",
+  "Open this from Telegram.": "请在 Telegram 中打开。",
+  "Could not plan the next one.": "无法安排下一次。",
+  "Posting the next one…": "正在发布下一次…",
+  "The next one is in the group. You can close this.": "下一次已发到群里，可以关闭此页面。",
 } as const;
