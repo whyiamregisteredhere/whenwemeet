@@ -11,6 +11,8 @@ function fakeTelegram(startParam: string, cloud: Cloud = {}) {
     expand: vi.fn(),
     close: vi.fn(),
     openTelegramLink: vi.fn(),
+    onEvent: vi.fn(),
+    offEvent: vi.fn(),
     HapticFeedback: { notificationOccurred: vi.fn() },
     CloudStorage: {
       getKeys: (cb: (err: unknown, keys?: string[]) => void) => cb(null, Object.keys(cloud)),
@@ -109,5 +111,36 @@ describe('telegram mini app shell', () => {
     await tg.bootTelegram();
     expect(tg.shareInTelegram('https://whenwemeet.io/e/x', 'Vote')).toBe(true);
     expect(app.openTelegramLink).toHaveBeenCalledWith('https://t.me/share/url?url=https%3A%2F%2Fwhenwemeet.io%2Fe%2Fx&text=Vote');
+  });
+
+  it('follows Telegram switching between light and dark', async () => {
+    window.history.replaceState(null, '', '/#tgWebAppData=abc');
+    const app = fakeTelegram('');
+    const tg = await freshModule();
+    await tg.bootTelegram();
+    const seen: string[] = [];
+    const stop = tg.onTelegramThemeChange((theme) => seen.push(theme));
+    const handler = app.onEvent.mock.calls[0][1] as () => void;
+    app.colorScheme = 'light' as never;
+    handler();
+    expect(seen).toEqual(['light']);
+    stop();
+    expect(app.offEvent).toHaveBeenCalledWith('themeChanged', handler);
+  });
+
+  it('waits for the SDK that index.html already started loading', async () => {
+    window.history.replaceState(null, '', '/#tgWebAppData=abc');
+    const early = document.createElement('script');
+    early.src = 'https://telegram.org/js/telegram-web-app.js';
+    document.head.append(early);
+    const appended = vi.spyOn(document.head, 'appendChild');
+    const tg = await freshModule();
+    const booting = tg.bootTelegram();
+    window.Telegram = { WebApp: { initData: 'x', initDataUnsafe: {}, colorScheme: 'light', ready: vi.fn(), expand: vi.fn() } as never };
+    early.dispatchEvent(new Event('load'));
+    await booting;
+    expect(appended).not.toHaveBeenCalled();
+    expect(tg.isTelegram()).toBe(true);
+    early.remove();
   });
 });

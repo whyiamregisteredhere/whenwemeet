@@ -647,4 +647,6 @@ export const translations = {
   "Missing": "缺席",
   "Show all": "显示全部",
   "Pick as many dates as you like.": "可以选择任意多个日期。",
+  "Send it to a chat. Everyone taps the link to vote, no signup.": "发送到聊天中。大家点链接即可投票，无需注册。",
+  "Share to a chat": "分享到聊天",
 } as const;

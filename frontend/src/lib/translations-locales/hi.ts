@@ -585,4 +585,6 @@ export const translations = {
   "Missing": "अनुपस्थित",
   "Show all": "सभी दिखाएँ",
   "Pick as many dates as you like.": "जितनी चाहें उतनी तारीखें चुनें।",
+  "Send it to a chat. Everyone taps the link to vote, no signup.": "इसे किसी चैट में भेजें। सभी लिंक से वोट करें, बिना साइनअप के।",
+  "Share to a chat": "चैट में शेयर करें",
 } as const;

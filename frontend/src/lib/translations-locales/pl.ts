@@ -585,4 +585,6 @@ export const translations = {
   "Missing": "Brakuje",
   "Show all": "Pokaż wszystko",
   "Pick as many dates as you like.": "Wybierz dowolną liczbę dat.",
+  "Send it to a chat. Everyone taps the link to vote, no signup.": "Wyślij go na czat. Każdy głosuje przez link, bez rejestracji.",
+  "Share to a chat": "Udostępnij na czacie",
 } as const;
