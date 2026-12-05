@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import {
   createEvent,
+  createTelegramEvent,
   deleteEvent,
+  getTelegramSetup,
   getEventSlugAvailability,
   getTemplates,
   hideParticipantEvent
@@ -30,6 +32,7 @@ import {
 } from '../lib/sessionStore';
 import { detectTimezone, detectTimezoneWithFallback, type TimezoneDetection } from '../lib/timezone-detect';
 import { useTurnstile } from '../lib/useTurnstile';
+import { closeTelegram, isTelegram, shareInTelegram, telegramHaptic, telegramInitData, telegramSetupId } from '../lib/telegram';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useDialogA11y } from '../lib/useDialogA11y';
 import { useStoredEvents } from '../hooks/useStoredEvents';
@@ -322,6 +325,23 @@ export function CreateEventPage() {
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
   const [title, setTitle] = useState('');
+  // Opened from a /whenwemeet card in a group: fill in the title typed there. Only the person
+  // who typed the command may use the card; anyone else gets the server's explanation.
+  useEffect(() => {
+    const setupId = telegramSetupId();
+    if (!isTelegram() || !setupId) return;
+    let cancelled = false;
+    getTelegramSetup(telegramInitData(), setupId)
+      .then((setup) => {
+        if (!cancelled && setup.title) setTitle((current) => current || setup.title);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [eventType, setEventType] = useState<'one_time' | 'recurring'>('one_time');
   const [anonymousMode, setAnonymousMode] = useState(false);
   const [requireContact, setRequireContact] = useState(false);
@@ -1094,13 +1114,15 @@ export function CreateEventPage() {
         : computeRecurringReferenceDateRange(recurringWeekdays)
       : null;
 
-    const customSlug = customSlugInput.trim() || undefined;
+    const inTelegram = isTelegram();
+    // Inside Telegram the link is posted by the bot: no custom URL, and Telegram vouches for the user.
+    const customSlug = inTelegram ? undefined : customSlugInput.trim() || undefined;
     const accessPasscode = accessPasscodeInput.trim() || undefined;
     setLoading(true);
     try {
       let turnstileToken: string | undefined;
       try {
-        turnstileToken = await runCreateChallenge();
+        turnstileToken = inTelegram ? undefined : await runCreateChallenge();
       } catch (err) {
         trackApiError('turnstile.create_event', err);
         setError(pick('Security check failed. Please try again.', 'Перевірка безпеки не вдалася. Спробуйте ще раз.'));
@@ -1117,7 +1139,7 @@ export function CreateEventPage() {
         setCustomSlugAvailabilityState('available');
         setCustomSlugAvailabilityMessage(pick('This URL is available.', 'Ця URL-назва доступна.'));
       }
-      const response = await createEvent({
+      const createPayload = {
         title: title.trim() || pick('Untitled event', 'Подія без назви'),
         custom_slug: customSlug,
         access_passcode: accessPasscode,
@@ -1139,7 +1161,10 @@ export function CreateEventPage() {
         daily_start_time: anyTime ? slotRangeStart : undefined,
         daily_end_time: anyTime ? slotRangeEnd : undefined,
         proposed_slots: proposedSlots
-      });
+      };
+      const response = inTelegram
+        ? await createTelegramEvent(createPayload, { initData: telegramInitData(), setupId: telegramSetupId() })
+        : await createEvent(createPayload);
       const localShareURL = `${window.location.origin}/s/${response.slug}`;
       setCreated({
         slug: response.slug,
@@ -1176,7 +1201,13 @@ export function CreateEventPage() {
         planning_mode: effectivePlanningMode,
         slots_count: proposedSlots.length,
       });
+      if (inTelegram) {
+        telegramHaptic('success');
+        // Opened from a group card: the bot just turned that card into the event card.
+        if ('posted_to_group' in response && response.posted_to_group) closeTelegram();
+      }
     } catch (err) {
+      if (isTelegram()) telegramHaptic('error');
       trackApiError('/api/events', err);
       setError(err instanceof Error ? err.message : pick('Failed to create event', 'Не вдалося створити подію'));
     } finally {
@@ -1271,6 +1302,9 @@ export function CreateEventPage() {
       linkLabel: pick('Link', 'Посилання'),
       noAccount: pick('No account needed.', 'Без облікового запису.')
     });
+    if (shareInTelegram(created.share_url, inviteText)) {
+      return;
+    }
     if (navigator.share) {
       try {
         await navigator.share({

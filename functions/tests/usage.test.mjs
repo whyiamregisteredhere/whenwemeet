@@ -89,7 +89,7 @@ test('buildUsage sums daily counters per bucket and fills gaps', () => {
   const week = buildUsage(data, { bucket: 'week' }, now);
   assert.deepEqual(week.series, [{
     period: '2026-W49', start: '2026-11-30T00:00:00Z', events_created: 3, participants_joined: 4,
-    votes_saved: 0, events_closed: 0, events_duplicated: 0, active_events: 3, active_voters: 0,
+    votes_saved: 0, events_closed: 0, events_duplicated: 0, events_created_telegram: 0, active_events: 3, active_voters: 0,
   }]);
 
   const month = buildUsage(data, { bucket: 'month' }, now);

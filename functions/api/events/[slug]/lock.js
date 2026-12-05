@@ -4,6 +4,7 @@ import {
   getOrganizerToken, verifyOrganizerToken, parseJSON, now,
 } from '../../_helpers.js';
 import { recordUsage } from '../../_usage.js';
+import { refreshTelegramCard } from '../../_telegram.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -15,7 +16,7 @@ export async function onRequest(context) {
     return errorResponse('Unauthorized', 401, request);
 
   if (request.method === 'POST') return lockEvent(context, slug);
-  if (request.method === 'PUT') return updateLockedSlots(env, request, slug);
+  if (request.method === 'PUT') return updateLockedSlots(context, slug);
   return errorResponse('Method not allowed', 405, request);
 }
 
@@ -55,6 +56,8 @@ async function lockEvent(context, slug) {
   if (!Number(event.is_locked)) {
     recordUsage(context, { counts: { events_closed: 1 }, eventId: event.id, title: event.title });
   }
+  // Groups that planned this in Telegram see the final time on the card and in a new message.
+  refreshTelegramCard(context, event.id, { force: true, announce: true });
 
   return jsonResponse({
     ok: true,
@@ -63,7 +66,8 @@ async function lockEvent(context, slug) {
   }, 200, request);
 }
 
-async function updateLockedSlots(env, request, slug) {
+async function updateLockedSlots(context, slug) {
+  const { env, request } = context;
   const event = await env.DB.prepare('SELECT * FROM events WHERE slug = ?').bind(slug).first();
   if (!event) return errorResponse('Event not found', 404, request);
   if (!event.is_locked) return errorResponse('Event is not locked', 400, request);
@@ -96,6 +100,7 @@ async function updateLockedSlots(env, request, slug) {
 
   await env.DB.batch(statements);
 
+  refreshTelegramCard(context, event.id, { force: true, announce: true });
   return jsonResponse({ ok: true, locked_slots: slotsToLock }, 200, request);
 }
 

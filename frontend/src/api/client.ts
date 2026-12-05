@@ -116,6 +116,28 @@ export function createEvent(payload: CreateEventPayload): Promise<CreateEventRes
   });
 }
 
+/** Creates an event from the Telegram Mini App; the group card (if any) becomes the event card. */
+export function createTelegramEvent(
+  payload: CreateEventPayload,
+  telegram: { initData: string; setupId?: string }
+): Promise<CreateEventResponse & { posted_to_group: boolean }> {
+  const { custom_slug: _slug, turnstile_token: _turnstile, ...fields } = payload;
+  return request('/api/telegram/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...fields, init_data: telegram.initData, setup_id: telegram.setupId || undefined })
+  });
+}
+
+/** What the /whenwemeet card this form was opened from is for. Fails for anyone but its creator. */
+export function getTelegramSetup(initData: string, setupId: string): Promise<{ title: string; in_group: boolean }> {
+  return request('/api/telegram/setup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ init_data: initData, setup_id: setupId })
+  });
+}
+
 export function getEventSlugAvailability(slug: string): Promise<SlugAvailabilityResponse> {
   const params = new URLSearchParams({ slug });
   return request(`/api/events/slug-availability?${params.toString()}`);
