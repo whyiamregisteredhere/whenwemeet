@@ -17,7 +17,6 @@ const englishFallbacks = {
     'browser-local state may also be stored on the user device to preserve session continuity',
   'Cancel edit': 'Cancel edit',
   'Choose a future date.': 'Choose a future date.',
-  'Click multiple dates to include them.': 'Click multiple dates to include them.',
   'Contact prompt': 'Contact prompt',
   'Create now to let people choose any start time in this window.':
     'Create now to let people choose any start time in this window.',

@@ -584,4 +584,5 @@ export const translations = {
   "can make it": "आ सकते हैं",
   "Missing": "अनुपस्थित",
   "Show all": "सभी दिखाएँ",
+  "Pick as many dates as you like.": "जितनी चाहें उतनी तारीखें चुनें।",
 } as const;
