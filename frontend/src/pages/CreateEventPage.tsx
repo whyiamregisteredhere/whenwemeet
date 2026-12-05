@@ -2134,7 +2134,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       </label>
                       <div className="text-2xs text-slate-500">
                         <p>
-                          {pick('Click multiple dates to include them.', 'Натискайте кілька дат, щоб додати їх.')}
+                          {pick('Pick as many dates as you like.', 'Виберіть скільки завгодно дат.')}
                         </p>
                         {oneTimeDayNotice && <p className="mt-1 text-rose-600">{oneTimeDayNotice}</p>}
                         {oneTimeDays.length > 1 && (

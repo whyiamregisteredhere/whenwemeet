@@ -647,4 +647,5 @@ export const translations = {
   "can make it": "人可以参加",
   "Missing": "缺席",
   "Show all": "显示全部",
+  "Pick as many dates as you like.": "可以选择任意多个日期。",
 } as const;

@@ -885,7 +885,7 @@ describe('CreateEventPage UI behavior', () => {
       throw new Error('Expected one-time controls section');
     }
 
-    expect(within(oneTimeSection).getByText('Click multiple dates to include them.')).toBeInTheDocument();
+    expect(within(oneTimeSection).getByText('Pick as many dates as you like.')).toBeInTheDocument();
   });
 
   it('shows recurring validation error when no weekdays are selected', async () => {

@@ -647,4 +647,5 @@ export const translations = {
   "can make it": "pueden",
   "Missing": "Faltan",
   "Show all": "Mostrar todo",
+  "Pick as many dates as you like.": "Elige todas las fechas que quieras.",
 } as const;
