@@ -54,7 +54,7 @@ export function todayIn(timezone, nowMs = Date.now()) {
     .format(new Date(nowMs));
 }
 
-function shiftDay(day, offset) {
+export function shiftDay(day, offset) {
   return new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
 }
 

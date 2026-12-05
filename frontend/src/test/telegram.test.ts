@@ -76,6 +76,14 @@ describe('telegram mini app shell', () => {
     expect(app.ready).toHaveBeenCalled();
   });
 
+  it('opens Plan the next one from an n_ start link', async () => {
+    window.history.replaceState(null, '', '/#tgWebAppData=abc');
+    fakeTelegram('n_slug123');
+    const tg = await freshModule();
+    await tg.bootTelegram();
+    expect(window.location.pathname).toBe('/tg/next/slug123');
+  });
+
   it('keeps the setup id of an s_ start link for the create form', async () => {
     window.history.replaceState(null, '', '/#tgWebAppData=abc');
     fakeTelegram('s_setup42');

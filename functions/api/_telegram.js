@@ -76,12 +76,17 @@ function formatSlot(iso, timezone) {
   return `${get('weekday')} ${get('day')} ${get('month')}, ${get('hour')}:${get('minute')}`;
 }
 
-/** Voter count and the best slot so far (most "available", then "if needed", then earliest). */
+/**
+ * Who voted (in the order they joined) and the best slot so far (most "available", then
+ * "if needed", then earliest).
+ */
 export async function eventStatus(env, eventId) {
-  const [voters, best] = await Promise.all([
-    env.DB.prepare(
-      'SELECT COUNT(DISTINCT p.id) AS n FROM participants p JOIN availability a ON a.participant_id = p.id WHERE p.event_id = ?',
-    ).bind(eventId).first(),
+  const [voterRows, best] = await Promise.all([
+    env.DB.prepare(`
+      SELECT p.name FROM participants p
+      WHERE p.event_id = ? AND EXISTS (SELECT 1 FROM availability a WHERE a.participant_id = p.id)
+      ORDER BY p.created_at, p.id
+    `).bind(eventId).all(),
     env.DB.prepare(`
       SELECT a.slot_start_utc AS start,
         SUM(CASE WHEN a.vote_type = 'available' THEN 1 ELSE 0 END) AS yes,
@@ -91,7 +96,18 @@ export async function eventStatus(env, eventId) {
       GROUP BY a.slot_start_utc ORDER BY yes DESC, maybe DESC, a.slot_start_utc LIMIT 1
     `).bind(eventId).first(),
   ]);
-  return { voters: Number(voters?.n) || 0, best: best || null };
+  const names = (voterRows?.results || []).map((row) => String(row.name || '').trim());
+  return { voters: names.length, names: names.filter(Boolean), best: best || null };
+}
+
+const NAMES_SHOWN = 6;
+
+/** "Voted: Ann, Bob and 3 more". Names show who is in, which nudges whoever is not yet. */
+export function votersLine(names) {
+  if (!names?.length) return '';
+  const shown = names.slice(0, NAMES_SHOWN).map((name) => name.slice(0, 24));
+  const more = names.length - shown.length;
+  return `Voted: ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }
 
 /** Title line and status line of an event, as shown on its card and in /events. */
@@ -108,12 +124,19 @@ export function statusLines(event, status) {
 export function eventCard(env, event, status) {
   const origin = env.APP_ORIGIN || 'https://whenwemeet.io';
   const [title, state] = statusLines(event, status);
-  const lines = Number(event.is_locked)
+  const locked = Number(event.is_locked);
+  const lines = locked
     ? [title, state]
     : [title, 'Tap Vote and mark when you are free. The best time shows up here.', state];
+  // Anonymous events keep voters' names out of the group too.
+  const voters = Number(event.anonymous_mode) ? '' : votersLine(status.names);
+  if (voters && !locked) lines.push(voters);
   lines.push(`Times in ${event.event_timezone.replace(/_/g, ' ')}`, `${origin}/e/${event.slug}`);
-  const buttons = Number(event.is_locked)
-    ? [[{ text: '📆 Add to calendar', url: `${origin}/api/events/${event.slug}/ics` }], [{ text: 'Open', url: miniAppLink(env, `e_${event.slug}`) }]]
+  const buttons = locked
+    ? [
+      [{ text: '📆 Add to calendar', url: `${origin}/api/events/${event.slug}/ics` }],
+      [{ text: 'Open', url: miniAppLink(env, `e_${event.slug}`) }, { text: '🔁 Plan the next one', url: miniAppLink(env, `n_${event.slug}`) }],
+    ]
     : [[{ text: '🗳 Vote', url: miniAppLink(env, `e_${event.slug}`) }]];
   return { text: lines.join('\n'), reply_markup: { inline_keyboard: buttons } };
 }
@@ -134,7 +157,7 @@ export function refreshTelegramCard(context, eventId, { force = false, announce 
     if (!claim?.meta?.changes) return;
     const link = await env.DB.prepare('SELECT chat_id, message_id FROM telegram_events WHERE event_id = ?').bind(eventId).first();
     const event = await env.DB.prepare(
-      'SELECT id, slug, title, event_timezone, is_locked, locked_slot_start_utc FROM events WHERE id = ?',
+      'SELECT id, slug, title, event_timezone, is_locked, locked_slot_start_utc, anonymous_mode FROM events WHERE id = ?',
     ).bind(eventId).first();
     if (!link || !event) return;
     const card = eventCard(env, event, await eventStatus(env, eventId));
