@@ -1850,6 +1850,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 </div>
               </section>
 
+              {organizerEvents.some((eventItem) => eventItem.slug !== created.slug) && (
               <details className="rounded-2xl border border-slate-200 bg-white p-3 shadow-panel" open>
                 <summary className="cursor-pointer text-sm font-semibold text-ink">
                   {pick('Events you created', 'Події, які ви створили')} ({organizerEvents.length})
@@ -1869,7 +1870,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                           <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                           <p className="text-xs text-slate-500">
                             {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
-                            {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                            {new Date(eventItem.updatedAt).toLocaleDateString(getIntlLocale(locale), { dateStyle: 'medium' })}
                           </p>
                         </div>
                         <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
@@ -1896,6 +1897,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   </p>
                 )}
               </details>
+              )}
             </section>
           ) : (
             <section
@@ -2465,7 +2467,10 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
           minHeight={showSecondaryCreateAids || organizerEvents.length > 0 || participantEvents.length > 0 ? 140 : 40}
           placeholder={<div className="min-h-[40px]" />}
         >
-          {(showSecondaryCreateAids || created) && !showCreatedDesktopBoard && organizerEvents.length > 0 && (
+          {/* Right after creating, a list holding only the new event repeats the card above. */}
+          {(showSecondaryCreateAids || created) &&
+            !showCreatedDesktopBoard &&
+            organizerEvents.some((eventItem) => eventItem.slug !== created?.slug) && (
             <details
               className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel"
               open={Boolean(created)}
@@ -2487,7 +2492,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                       <p className="text-xs text-slate-500">
                         {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
-                        {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                        {new Date(eventItem.updatedAt).toLocaleDateString(getIntlLocale(locale), { dateStyle: 'medium' })}
                       </p>
                     </div>
                     <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
@@ -2530,7 +2535,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                       <p className="break-words text-sm font-semibold text-ink">{eventItem.title}</p>
                       <p className="text-xs text-slate-500">
                         {eventItem.eventType === 'recurring' ? pick('Recurring', 'Повторювана') : pick('One-time', 'Одноразова')} ·{' '}
-                        {new Date(eventItem.updatedAt).toLocaleString(getIntlLocale(locale))}
+                        {new Date(eventItem.updatedAt).toLocaleDateString(getIntlLocale(locale), { dateStyle: 'medium' })}
                       </p>
                     </div>
                     <div className="flex w-full flex-wrap items-center gap-2 sm:ml-3 sm:w-auto sm:justify-end">
