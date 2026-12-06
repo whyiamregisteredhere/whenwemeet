@@ -637,6 +637,7 @@ export const translations = {
   "Use the close-voting panel above to lock a final time or close without one.": "Usa el panel de cierre de votación de arriba para fijar un horario final o cerrar sin uno.",
   "Show in grid": "Mostrar en la tabla",
   "Not saved.": "No guardado.",
+  "Not saved:": "No guardado:",
   "Retry": "Reintentar",
   "Copy my edit link": "Copiar mi enlace de edición",
   "Open this link on another device to change your vote. Anyone with it can change your vote.": "Abre este enlace en otro dispositivo para cambiar tu voto. Cualquiera que lo tenga puede cambiar tu voto.",

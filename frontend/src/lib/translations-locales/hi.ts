@@ -575,6 +575,7 @@ export const translations = {
   "Use the close-voting panel above to lock a final time or close without one.": "अंतिम समय लॉक करने या बिना समय चुने बंद करने के लिए ऊपर वाले वोटिंग-बंद पैनल का उपयोग करें।",
   "Show in grid": "ग्रिड में दिखाएं",
   "Not saved.": "सहेजा नहीं गया।",
+  "Not saved:": "सहेजा नहीं गया:",
   "Retry": "फिर से कोशिश करें",
   "Copy my edit link": "मेरा संपादन लिंक कॉपी करें",
   "Open this link on another device to change your vote. Anyone with it can change your vote.": "अपना वोट बदलने के लिए यह लिंक किसी दूसरे डिवाइस पर खोलें। जिसके पास भी यह लिंक है, वह आपका वोट बदल सकता है।",

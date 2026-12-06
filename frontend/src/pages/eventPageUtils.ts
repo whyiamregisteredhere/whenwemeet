@@ -62,6 +62,16 @@ export function toSelectionKey(availableSlots: string[], ifNeededSlots: string[]
   return `${available}::${ifNeeded}::${cannotMake}`;
 }
 
+/** Inverse of toSelectionKey. */
+export function fromSelectionKey(key: string): { available: string[]; ifNeeded: string[]; cannotMake: string[] } {
+  if (!key) {
+    return { available: [], ifNeeded: [], cannotMake: [] };
+  }
+  const [available = '', ifNeeded = '', cannotMake = ''] = key.split('::');
+  const list = (value: string) => (value ? value.split('|') : []);
+  return { available: list(available), ifNeeded: list(ifNeeded), cannotMake: list(cannotMake) };
+}
+
 export function withJitter(delayMs: number): number {
   if (!Number.isFinite(delayMs) || delayMs <= 0) {
     return LONG_POLL_RETRY_BASE_DELAY_MS;

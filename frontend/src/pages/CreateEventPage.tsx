@@ -62,6 +62,19 @@ const MAX_SLOT_DURATION_MINUTES = 1440;
 const MAX_RANGE_END_MINUTES = 24 * 60;
 const DEFAULT_VISIBLE_START = '08:00';
 const DEFAULT_VISIBLE_END = '20:00';
+
+/** The day a new one-time poll starts with: today while the default window still has a
+ * slot left, otherwise tomorrow, so a late-evening create never offers hours already past. */
+function defaultOneTimeDayISO(now = new Date()): string {
+  const [endH, endM] = DEFAULT_VISIBLE_END.split(':').map(Number);
+  const minutesNow = now.getHours() * 60 + now.getMinutes();
+  if (minutesNow + DEFAULT_SLOT_DURATION_MINUTES <= endH * 60 + endM) {
+    return toLocalISODate(now);
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  return toLocalISODate(tomorrow);
+}
 const SLOT_KEY_SEP = '__';
 const CUSTOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DEFAULT_RECURRING_WEEKDAYS = [1, 2, 3, 4, 5] as const;
@@ -355,8 +368,8 @@ export function CreateEventPage() {
   const [slotRangeEnd, setSlotRangeEnd] = useState(DEFAULT_VISIBLE_END);
   const [eventTimezone, setEventTimezone] = useState(initialTimezoneDetection.timezone);
   const isMobileWizard = useMediaQuery('(max-width: 768px)');
-  const [oneTimeDays, setOneTimeDays] = useState<string[]>([todayISO()]);
-  const [calendarMonth, setCalendarMonth] = useState<Date>(() => startOfMonth(new Date()));
+  const [oneTimeDays, setOneTimeDays] = useState<string[]>(() => [defaultOneTimeDayISO()]);
+  const [calendarMonth, setCalendarMonth] = useState<Date>(() => startOfMonth(new Date(`${defaultOneTimeDayISO()}T00:00:00`)));
   const [oneTimeDayNotice, setOneTimeDayNotice] = useState<string | null>(null);
   const oneTimeDayNoticeTimerRef = useRef<number | null>(null);
   const [highlightOneTimeDay, setHighlightOneTimeDay] = useState<string | null>(null);
@@ -859,7 +872,7 @@ export function CreateEventPage() {
       const nextDays = [...new Set(template.proposed_slots.map((slot) => slot.date).filter((value): value is string => Boolean(value)))].sort((a, b) =>
         a.localeCompare(b)
       );
-      setOneTimeDays(nextDays.length > 0 ? nextDays : [todayISO()]);
+      setOneTimeDays(nextDays.length > 0 ? nextDays : [defaultOneTimeDayISO()]);
       if (nextDays.length > 0) {
         setCalendarMonth(startOfMonth(new Date(`${nextDays[0]}T00:00:00`)));
       }

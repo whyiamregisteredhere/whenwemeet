@@ -284,3 +284,27 @@ test('security: API answers are not cacheable, cookie lookups treat the slug lit
   const row = await env.DB.prepare('SELECT slot_end_utc FROM availability WHERE participant_id = ?').bind(alice.id).first();
   assert.equal(new Date(row.slot_end_utc).toISOString(), '2027-06-15T09:30:00.000Z');
 });
+
+test('POST /api/events keeps only times that have not ended and rejects an all-past poll', { skip }, async () => {
+  const env = createEnv({ DB: new SqliteD1() });
+  const today = new Date().toISOString().slice(0, 10);
+  const nowMinutes = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
+  const time = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  const create = (proposed) => call(createEvent, env, 'POST', '/api/events', {
+    body: { title: 'Late', event_type: 'one_time', event_timezone: 'UTC', slot_duration_minutes: 30, proposed_slots: proposed },
+  });
+
+  if (nowMinutes >= 60) {
+    // A slot that ended earlier today, alone: nothing left to vote on.
+    const past = await create([{ date: today, time: time(nowMinutes - 60 - (nowMinutes % 30)) }]);
+    assert.equal(past.status, 400);
+    assert.match((await readJson(past)).error, /in the past/);
+
+    // The same slot next to a future date: only the future one is stored.
+    const mixed = await create([{ date: today, time: time(nowMinutes - 60 - (nowMinutes % 30)) }, { date: '2027-06-15', time: '09:00' }]);
+    assert.equal(mixed.status, 201);
+    const { slug } = await readJson(mixed);
+    const view = await readJson(await call(eventHandler, env, 'GET', `/api/events/${slug}`, { params: { slug } }));
+    assert.deepEqual(view.slots.map((s) => s.slot_start_utc), ['2027-06-15T09:00:00.000Z']);
+  }
+});

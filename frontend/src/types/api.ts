@@ -174,11 +174,22 @@ export type ReplaceAvailabilityPayload = {
   slot_start_utc: string[];
   if_needed_slot_start_utc?: string[];
   cannot_make_slot_start_utc?: string[];
+  /** The selection this device last saw on the server: the server then applies only the
+   * changes from it, so two tabs of one person merge instead of overwriting each other. */
+  base?: {
+    slot_start_utc: string[];
+    if_needed_slot_start_utc: string[];
+    cannot_make_slot_start_utc: string[];
+  };
 };
 
 export type ReplaceAvailabilityResponse = {
   updated_slots: number;
   heatmap: HeatmapSlot[];
+  /** What is stored for this participant after the save (merged with other tabs). */
+  my_availability?: string[];
+  my_if_needed_availability?: string[];
+  my_cannot_make_availability?: string[];
 };
 
 export type TemplateSummary = {
