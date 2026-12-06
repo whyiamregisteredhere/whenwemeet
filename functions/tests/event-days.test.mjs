@@ -121,3 +121,44 @@ test('planDays gives added days the times the poll already has, even custom ones
   assert.deepEqual(plan.resorted, [{ id: 'a', day_sort: 1 }, { id: 'b', day_sort: 1 }], 'the new earlier date goes first');
   assert.equal(plan.removed.length, 0);
 });
+
+test('a voter whose page still shows a removed day saves the rest of their answers', { skip }, async () => {
+  const { setDays, view, call } = await setup({ event_type: 'one_time', one_time_dates: ['2027-06-15', '2027-06-16'] });
+  const before = await view();
+  const kept = before.slots.find((s) => s.day_key === '2027-06-15').slot_start_utc;
+  const removed = before.slots.find((s) => s.day_key === '2027-06-16').slot_start_utc;
+  const joined = await readJson(await call(joinHandler, '/participants', 'POST', { name: 'Late', timezone: 'Europe/Berlin' }));
+  await setDays({ one_time_dates: ['2027-06-15'] });
+
+  const saved = await call(availabilityHandler, `/participants/${joined.id}/availability`, 'PUT',
+    { slot_start_utc: [kept, removed] },
+    { 'X-Participant-Id': joined.id, 'X-Edit-Token': joined.edit_token }, { participant_id: joined.id });
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await readJson(saved)).my_availability, [kept]);
+});
+
+test('an old weekly poll with four copies of each weekday keeps its votes when days change', { skip }, async () => {
+  const { env, setDays, view, vote, created } = await setup({ event_type: 'recurring', recurring_weekdays: [1, 3] });
+  // Weekly polls made before the one-occurrence fix stored each weekday four weeks in a row.
+  const { results: original } = await env.DB.prepare('SELECT * FROM event_slots WHERE event_id = ?').bind(created.id).all();
+  for (const week of [1, 2, 3]) {
+    for (const s of original) {
+      const shift = (iso) => new Date(Date.parse(iso) + week * 7 * 86_400_000).toISOString();
+      await env.DB.prepare(`INSERT INTO event_slots (id, event_id, slot_start_utc, slot_end_utc, day_key, day_label, day_sort, time_key, time_label, time_sort)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(`${s.id}-w${week}`, created.id, shift(s.slot_start_utc), shift(s.slot_end_utc),
+        s.day_key, s.day_label, s.day_sort + week * 2, s.time_key, s.time_label, s.time_sort).run();
+    }
+  }
+  const before = await view();
+  assert.equal(before.slots.length, original.length * 4);
+  const monday = before.slots.filter((s) => new Date(s.slot_start_utc).getUTCDay() === 1).at(-1).slot_start_utc;
+  await vote([monday]);
+
+  assert.equal((await setDays({ recurring_weekdays: [1, 5] })).status, 200);
+  const after = await view();
+  const count = (dow) => after.slots.filter((s) => new Date(s.slot_start_utc).getUTCDay() === dow).length;
+  assert.equal(count(3), 0, 'Wednesday is gone in every week');
+  assert.equal(count(1), original.length * 4 / 2, 'all four Mondays stay');
+  assert.equal(count(5), original.length / 2, 'Friday is added once, like a new weekly poll');
+  assert.deepEqual(after.participants[0].availability.map((a) => a.slot_start_utc), [monday]);
+});

@@ -107,7 +107,10 @@ export async function onRequest(context) {
         'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
       ).bind(event.id).all();
       const slotMap = new Map((eventSlots || []).map((slot) => [canonicalizeTimestamp(slot.slot_start_utc), canonicalizeTimestamp(slot.slot_end_utc)]));
-      const buildVotes = (slotStarts, voteType) => slotStarts.map((slotStartUTC) => ({
+      // Times no longer in the event (removed via PUT /days) are skipped, like below.
+      const buildVotes = (slotStarts, voteType) => slotStarts
+        .filter((slotStartUTC) => slotMap.has(canonicalizeTimestamp(slotStartUTC)))
+        .map((slotStartUTC) => ({
         slot_start_utc: canonicalizeTimestamp(slotStartUTC),
         slot_end_utc: slotMap.get(canonicalizeTimestamp(slotStartUTC)),
         vote_type: voteType,
@@ -136,9 +139,11 @@ export async function onRequest(context) {
   const slotByStart = new Map((knownSlots || []).map((slot) => [canonicalizeTimestamp(slot.slot_start_utc), slot]));
   const knownStarts = new Set(slotByStart.keys());
   const seenStarts = new Set();
+  // A time the organizer has since removed (PUT /days) is skipped, not refused: a voter whose
+  // page predates the change still saves the rest of their answers.
+  votes = votes.filter((v) => knownStarts.has(canonicalizeTimestamp(v.slot_start_utc)));
   for (const v of votes) {
     const start = canonicalizeTimestamp(v.slot_start_utc);
-    if (!knownStarts.has(start)) return errorResponse('Vote for a time that is not part of this event', 400, request);
     if (seenStarts.has(start)) return errorResponse('Each time can have only one answer', 400, request);
     seenStarts.add(start);
     if ((v.vote_type || 'available') === 'if_needed' && !event.allow_if_needed) {
