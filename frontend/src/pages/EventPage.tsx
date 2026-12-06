@@ -1025,6 +1025,38 @@ export function EventPage() {
       )}
     </article>
   );
+  // Phones and tablets: the organizer's ranked times. Once there is a best time it goes above
+  // the grid, so the answer is the first thing the organizer sees.
+  const mobileConsensusCard = (
+    <section data-testid="organizer-consensus-card" className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+          {pick('Best time spots', 'Найкращі часові слоти')}
+        </p>
+      </div>
+      {organizerConsensusSlots.length === 0 ? (
+        <div className="mt-3 space-y-1">
+          <p className="text-xs text-slate-500">
+            {participantCount === 0
+              ? pick('No votes yet to rank slots.', 'Ще немає голосів для ранжування слотів.')
+              : pick(
+                  `Recommendations unlock after ${recommendationVoteThreshold} votes. Current responses: ${participantCount}.`,
+                  `Рекомендації з’являться після ${recommendationVoteThreshold} голосів. Поточних відповідей: ${participantCount}.`
+                )}
+          </p>
+          {participantCount > 0 && (
+            <p className="text-xs text-slate-500">
+              {pick('Share the link a bit more before locking a final time.', 'Поширте посилання ще трохи, перш ніж фіксувати фінальний час.')}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          {organizerConsensusSlots.map((slot, index) => renderBestTimeCard(slot, index))}
+        </div>
+      )}
+    </section>
+  );
   const currentParticipantName = currentParticipant?.name?.trim() || pick('Anonymous', 'Анонім');
   const participantSelectionCount = selectedSlots.size + ifNeededSlots.size + cannotMakeSlots.size;
 
@@ -1638,6 +1670,7 @@ export function EventPage() {
           error={error}
         />
 
+        {prioritizeOrganizerMobileGrid && organizerConsensusSlots.length > 0 && mobileConsensusCard}
         {!prioritizeOrganizerMobileGrid && organizerStatusPanel}
         {!prioritizeOrganizerMobileGrid && organizerEventsPanel}
 
@@ -1698,7 +1731,7 @@ export function EventPage() {
                               />
                             ) : !editingName ? (
                               <>
-                                <span className="text-sm text-slate-800">{currentParticipantName}</span>
+                                <span className="min-w-0 text-sm text-slate-800 [overflow-wrap:anywhere]">{currentParticipantName}</span>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1971,7 +2004,7 @@ export function EventPage() {
 	                        />
 	                      ) : !editingName ? (
 	                        <>
-	                          <span className="text-sm text-slate-800">{currentParticipantName}</span>
+	                          <span className="min-w-0 text-sm text-slate-800 [overflow-wrap:anywhere]">{currentParticipantName}</span>
 	                          <button
 	                            type="button"
 	                            onClick={() => {
@@ -2103,7 +2136,12 @@ export function EventPage() {
                 mobileSimplePrioritizeGrid ? 'order-1' : 'order-2'
               }`}
             >
-              {showParticipantSavedState && participantSaveStatus}
+              {showParticipantSavedState && (
+                // On phones the status stays in view while the voter scrolls through the slots.
+                <div className={isCompactLayout ? 'sticky top-0 z-30 rounded-b-lg bg-white/95 py-1 backdrop-blur' : ''}>
+                  {participantSaveStatus}
+                </div>
+              )}
 
               {gridSurface}
             </div>
@@ -2121,36 +2159,7 @@ export function EventPage() {
 
 
 
-        {isOrganizerView && !isOrganizerDesktopLayout && !view.event.is_locked && (
-          <section data-testid="organizer-consensus-card" className="rounded-2xl border border-emerald-100 bg-white p-3 shadow-panel">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                {pick('Best time spots', 'Найкращі часові слоти')}
-              </p>
-            </div>
-            {organizerConsensusSlots.length === 0 ? (
-              <div className="mt-3 space-y-1">
-                <p className="text-xs text-slate-500">
-                  {participantCount === 0
-                    ? pick('No votes yet to rank slots.', 'Ще немає голосів для ранжування слотів.')
-                    : pick(
-                        `Recommendations unlock after ${recommendationVoteThreshold} votes. Current responses: ${participantCount}.`,
-                        `Рекомендації з’являться після ${recommendationVoteThreshold} голосів. Поточних відповідей: ${participantCount}.`
-                      )}
-                </p>
-                {participantCount > 0 && (
-                  <p className="text-xs text-slate-500">
-                    {pick('Share the link a bit more before locking a final time.', 'Поширте посилання ще трохи, перш ніж фіксувати фінальний час.')}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                {organizerConsensusSlots.map((slot, index) => renderBestTimeCard(slot, index))}
-              </div>
-            )}
-          </section>
-        )}
+        {isOrganizerView && !isOrganizerDesktopLayout && !view.event.is_locked && organizerConsensusSlots.length === 0 && mobileConsensusCard}
 
         {isOrganizerView && !view.event.is_locked && slotVotersPanel}
 
@@ -2269,6 +2278,10 @@ export function EventPage() {
           secondaryAction={() => {
             if (isOrganizerView && votingOpen && recommendationsReady) {
               setShowFinalizeMode(true);
+              // The panel opens far below the fold on a phone: take the organizer to it.
+              window.requestAnimationFrame(() => {
+                document.querySelector('[data-testid="organizer-finalize-panel"]')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+              });
               return;
             }
             if (primaryCalendarHref) {

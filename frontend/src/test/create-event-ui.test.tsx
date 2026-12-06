@@ -332,6 +332,29 @@ describe('CreateEventPage UI behavior', () => {
     });
   });
 
+  it('on a phone with a share sheet, ends on Share to a chat and keeps Copy link in the options', async () => {
+    stubMatchMediaByQuery((query) => query.includes('max-width: 768px'));
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, 'share', { configurable: true, value: share });
+    try {
+      const user = userEvent.setup();
+      renderCreatePage();
+      await user.click(screen.getByRole('button', { name: 'Pick specific times instead' }));
+      await user.click((await screen.findAllByTitle(/Start slot/i))[0]);
+      await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+      const shareButton = await screen.findByRole('button', { name: 'Share to a chat' });
+      expect(shareButton.closest('details')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Copy link' }).closest('details')).not.toBeNull();
+      expect(screen.getByText('Organizer restore link').closest('details')).not.toHaveAttribute('open');
+
+      await user.click(shareButton);
+      expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining('new-event') }));
+    } finally {
+      delete (window.navigator as { share?: unknown }).share;
+    }
+  });
+
   it('tracks primary create-end share CTA click for active experiment variant', async () => {
     const user = userEvent.setup();
     Object.defineProperty(window.navigator, 'clipboard', {
@@ -482,6 +505,19 @@ describe('CreateEventPage UI behavior', () => {
     const hoursOptions = within(hoursSelect).getAllByRole('option').map((option) => option.textContent?.trim());
     expect(hoursOptions).toContain('12');
     expect(hoursOptions).not.toContain('24');
+  });
+
+  it('picking 1 hour gives a one-hour event, not 1 h 30 from the default', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+    await switchPlanningMode(user, 'Advanced');
+
+    await user.selectOptions(screen.getByLabelText('Hours'), '1');
+    expect(screen.getByLabelText('Hours')).toHaveValue('1');
+    expect(screen.getByLabelText('Minutes')).toHaveValue('0');
+
+    await user.selectOptions(screen.getByLabelText('Hours'), '0');
+    expect(screen.getByLabelText('Minutes')).toHaveValue('30');
   });
 
   it('keeps event length controls inside advanced settings', async () => {
