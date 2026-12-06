@@ -14,6 +14,7 @@ import {
 import { retentionDeadline } from '../../_retention.js';
 import { LIMITS, isValidDay, todayIn } from '../../_validate.js';
 import { buildDateTimeUTC, formatDayLabel, nextWeekdayDates } from '../../_utils.js';
+import { eventChanged } from '../../_platforms.js';
 
 export const DAYS_RATE_LIMIT_WINDOWS = [
   { maxRequests: 10, windowMs: 10 * 60_000 },
@@ -54,6 +55,8 @@ export async function onRequest(context) {
     if (!(await checkRateLimits(env, `days:${slug}`, DAYS_RATE_LIMIT_WINDOWS)))
       return errorResponse('Too many changes, try again later', 429, request);
     await env.DB.batch(statements);
+    // The card's "best so far" may have been on a removed day.
+    eventChanged(context, event.id, { force: true });
   }
 
   return jsonResponse({

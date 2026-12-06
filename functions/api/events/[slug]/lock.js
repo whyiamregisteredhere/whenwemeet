@@ -4,7 +4,7 @@ import {
   getOrganizerToken, verifyOrganizerToken, parseJSON, now, checkRateLimits,
 } from '../../_helpers.js';
 import { recordUsage } from '../../_usage.js';
-import { refreshTelegramCard } from '../../_telegram.js';
+import { eventChanged } from '../../_platforms.js';
 
 export const LOCK_RATE_LIMIT_WINDOWS = [
   { maxRequests: 10, windowMs: 10 * 60_000 },
@@ -71,7 +71,7 @@ async function lockEvent(context, slug) {
   }
   // Groups that planned this in Telegram see the final time on the card, and a new message
   // when the final time itself is new.
-  refreshTelegramCard(context, event.id, { force: true, announce: firstSlotChanged(event, firstSlot) });
+  eventChanged(context, event.id, { force: true, announce: firstSlotChanged(event, firstSlot) });
 
   return jsonResponse({
     ok: true,
@@ -119,7 +119,7 @@ async function updateLockedSlots(context, slug) {
 
   await env.DB.batch(statements);
 
-  refreshTelegramCard(context, event.id, { force: true, announce: firstSlotChanged(event, firstSlot) });
+  eventChanged(context, event.id, { force: true, announce: firstSlotChanged(event, firstSlot) });
   return jsonResponse({ ok: true, locked_slots: slotsToLock }, 200, request);
 }
 

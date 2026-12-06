@@ -6,7 +6,7 @@ import {
 } from '../../../../_helpers.js';
 import { isValidTimezone } from '../../../../_validate.js';
 import { recordUsage } from '../../../../_usage.js';
-import { refreshTelegramCard } from '../../../../_telegram.js';
+import { eventChanged } from '../../../../_platforms.js';
 
 const VALID_VOTE_TYPES = ['available', 'if_needed', 'cannot_make'];
 const AVAILABILITY_RATE_LIMIT_WINDOWS = [
@@ -253,7 +253,7 @@ export async function onRequest(context) {
   // D1 batch is transactional
   await env.DB.batch(statements);
   recordUsage(context, { counts: { votes_saved: 1 }, eventId: event.id, voterId: participant_id });
-  refreshTelegramCard(context, event.id);
+  eventChanged(context, event.id);
 
   return jsonResponse({
     ok: true,
