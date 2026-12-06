@@ -127,18 +127,13 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const currentPaintRef = useRef<{ slotStart: string; previousState: SlotVoteState }[]>([]);
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  // Decided on the first render: a tip that appears later pushes every slot down while
+  // people are already tapping, so a tap lands on the wrong time.
+  const [showOnboarding, setShowOnboarding] = useState(() => !hasSeenOnboarding());
   const [activeHighlightedSlotStartUTC, setActiveHighlightedSlotStartUTC] = useState<string | null>(null);
   const focusCellRef = useRef<[number, number]>([0, 0]);
   // Touch votes on click, which the browser does not fire when the finger scrolled.
   const lastPointerTypeRef = useRef<string>('mouse');
-
-  useEffect(() => {
-    if (!isReadOnly && !isEventLocked && !hasSeenOnboarding()) {
-      const timer = setTimeout(() => setShowOnboarding(true), 800);
-      return () => clearTimeout(timer);
-    }
-  }, [isReadOnly, isEventLocked]);
 
   // Ctrl+Z / Cmd+Z undo for last paint stroke
   useEffect(() => {

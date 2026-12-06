@@ -8,6 +8,7 @@ import { retentionDeadline, schedulePurge } from './_retention.js';
 import { recordUsage } from './_usage.js';
 import { validateCreateEvent, checkGeneratedSlots } from './_validate.js';
 import { newSlug, generateSlots, generateAnyTimeSlots, proposedSlotsToDbSlots, isValidCustomSlug } from './_utils.js';
+import { claimDiscordSetup, linkDiscordEvent } from './_discordLink.js';
 
 const MAX_PARTICIPANTS = 100;
 const MAX_BG_IMAGE_BYTES = 450 * 1024;
@@ -37,8 +38,23 @@ export async function onRequest(context) {
   try { body = await parseJSON(request); }
   catch { return errorResponse('Invalid or oversized request body', 400, request); }
 
-  const created = await createEvent(env, body);
-  if (created.error) return errorResponse(created.error, created.status, request);
+  // Opened from a Discord "Set up" link: claim that channel card first, so a double tap on
+  // Create cannot make two events for one card.
+  const discord = await claimDiscordSetup(env, body.discord_setup);
+  if (discord.error) return errorResponse(discord.error, discord.status, request);
+
+  let created;
+  try {
+    created = await createEvent(env, body);
+  } catch (err) {
+    await discord.restore();
+    throw err;
+  }
+  if (created.error) {
+    await discord.restore();
+    return errorResponse(created.error, created.status, request);
+  }
+  if (discord.setup) await linkDiscordEvent(context, discord.setup, created.eventId);
   const { eventId, slug, organizerToken, title: normalizedTitle, eventType, event_timezone, createdAt } = created;
 
   // Response
@@ -57,6 +73,7 @@ export async function onRequest(context) {
     slug,
     organizer_token: organizerToken,
     url: `${env.APP_ORIGIN || 'https://whenwemeet.io'}/e/${slug}`,
+    ...(discord.setup ? { posted_to_discord: true } : {}),
     event: {
       id: eventId,
       slug,

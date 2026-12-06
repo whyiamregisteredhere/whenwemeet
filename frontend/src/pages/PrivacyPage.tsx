@@ -71,6 +71,10 @@ export function PrivacyPage() {
                 'if you create events in Telegram: your Telegram user ID and the group and message of the event card; Telegram CloudStorage keeps your event access on your Telegram account (send /deletemydata to the bot to unlink your ID)',
                 'якщо ви створюєте події в Telegram: ваш ідентифікатор Telegram, а також група й повідомлення картки події; Telegram CloudStorage зберігає доступ до ваших подій у вашому обліковому записі Telegram (надішліть боту /deletemydata, щоб відвʼязати свій ідентифікатор)'
               )}</li>
+              <li>{pick(
+                'if you set up events from Discord: your Discord user ID and the server, channel and message of the event card; they are deleted together with the event',
+                'якщо ви створюєте події з Discord: ваш ідентифікатор Discord, а також сервер, канал і повідомлення картки події; вони видаляються разом із подією'
+              )}</li>
             </ul>
           </Section>
 

@@ -601,4 +601,6 @@ export const translations = {
   "Votes on removed days will be deleted.": "Głosy na usunięte dni zostaną skasowane.",
   "Save days": "Zapisz dni",
   "Days updated.": "Dni zaktualizowane.",
+  "The vote is now in your Discord channel.": "Głosowanie jest już na Twoim kanale Discord.",
+  "if you set up events from Discord: your Discord user ID and the server, channel and message of the event card; they are deleted together with the event": "jeśli tworzysz wydarzenia z Discorda: Twój identyfikator Discord oraz serwer, kanał i wiadomość karty wydarzenia; są usuwane razem z wydarzeniem",
 } as const;

@@ -232,3 +232,30 @@ CREATE TABLE IF NOT EXISTS telegram_events (
 
 CREATE INDEX IF NOT EXISTS idx_telegram_events_chat ON telegram_events(chat_id);
 CREATE INDEX IF NOT EXISTS idx_telegram_events_creator ON telegram_events(creator_id);
+
+-- ============================================================
+-- DISCORD BOT (functions/api/discord.js, functions/api/_discord.js)
+-- ============================================================
+-- Same shape as the Telegram tables. discord_setups holds a /whenwemeet card until its
+-- creator finishes the web form (or for 7 days). discord_events links an event to its channel
+-- card; it goes with the event. Discord ids are 64-bit snowflakes, so they are stored as text.
+-- Only Discord ids are stored: no names, no messages.
+CREATE TABLE IF NOT EXISTS discord_setups (
+  id TEXT PRIMARY KEY,                 -- random, carried in the creator's private Set up link
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,            -- the card that becomes the event card
+  creator_id TEXT NOT NULL,            -- Discord user who ran /whenwemeet
+  title TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_discord_setups_created ON discord_setups(created_at);
+CREATE TABLE IF NOT EXISTS discord_events (
+  event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  creator_id TEXT NOT NULL,
+  card_updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_discord_events_creator ON discord_events(creator_id);

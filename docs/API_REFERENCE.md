@@ -20,7 +20,7 @@ checked when a participant joins (`access_passcode` in the body).
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/events` | none (rate limited) | Create an event; returns `slug` and `organizer_token` |
+| POST | `/api/events` | none (rate limited) | Create an event; returns `slug` and `organizer_token`. With `discord_setup` (from a Discord Set up link) the channel card becomes the event card and the answer has `posted_to_discord: true` |
 | GET | `/api/events/slug-availability?slug=` | none | Check whether a custom link is free |
 | GET | `/api/events/:slug` | optional organizer / participant | Event, slots, participants, heatmap; `my_availability*` for the current participant |
 | PATCH | `/api/events/:slug` | organizer | Update title and settings |
@@ -35,6 +35,7 @@ checked when a participant joins (`access_passcode` in the body).
 | PUT | `/api/events/:slug/participants/:id/availability` | participant (rate limited) | Replace all of that participant's votes |
 | POST | `/api/events/:slug/participants/:id/hide` | participant | Hide the event from that participant's list |
 | GET | `/api/templates` | none | Starter event templates |
+| POST | `/api/discord` | Discord Ed25519 signature; 404 until configured | Discord interactions: `/whenwemeet` posts a channel card and sends its creator a private Set up link, see [DISCORD_BOT.md](DISCORD_BOT.md) |
 | POST | `/api/telegram` | `X-Telegram-Bot-Api-Secret-Token`; 404 until configured | Telegram bot webhook, see [TELEGRAM_BOT.md](TELEGRAM_BOT.md) |
 | POST | `/api/telegram/setup` | Telegram `init_data`; 404 until configured | What a group `/whenwemeet` card is for (title); only its creator may set it up |
 | POST | `/api/telegram/create` | Telegram `init_data` (rate limited per Telegram user) | Create an event from the Mini App; with `setup_id` the group card becomes the event card |

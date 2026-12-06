@@ -48,7 +48,7 @@ Known gaps:
 
 - D1 rows written and read per day against the free limits (Cloudflare dashboard).
 - 429 spikes on create, join and vote save; repeated writes from one address or one event.
-- Telegram webhook errors, if the bot is configured.
+- Telegram webhook errors and Discord API errors (`discord api error` in logs), if the bots are configured.
 
 ## Passcode guidance
 

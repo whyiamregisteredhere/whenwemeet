@@ -147,6 +147,7 @@ describe('CreateEventPage UI behavior', () => {
               slug: 'new-event',
               organizer_token: 'org-token',
               share_url: 'http://localhost:5173/s/new-event',
+              ...(lastCreateEventPayload?.discord_setup ? { posted_to_discord: true } : {}),
               event: {
                 id: 'evt-new',
                 slug: 'new-event',
@@ -380,6 +381,34 @@ describe('CreateEventPage UI behavior', () => {
         result: 'success'
       })
     );
+  });
+
+  it('opened from a Discord Set up link: fills the title, sends the setup once, and says the vote is in the channel', async () => {
+    window.history.replaceState(null, '', '/?discord_setup=AbCdEfGhIjKlMnOpQrStUv&title=Game%20night');
+    try {
+      const user = userEvent.setup();
+      renderCreatePage();
+      expect(screen.getByLabelText(/Title/)).toHaveValue('Game night');
+
+      await user.click((await screen.findAllByTitle(/Start slot/i))[0]);
+      await user.click(screen.getByRole('button', { name: 'Create event' }));
+      await waitFor(() => expect(lastCreateEventPayload?.discord_setup).toBe('AbCdEfGhIjKlMnOpQrStUv'));
+      expect(await screen.findByText('The vote is now in your Discord channel.')).toBeInTheDocument();
+      expect(window.sessionStorage.getItem('wwm.discordSetup')).toBeNull();
+    } finally {
+      window.history.replaceState(null, '', '/');
+      window.sessionStorage.clear();
+    }
+  });
+
+  it('a normal create sends no Discord setup', async () => {
+    const user = userEvent.setup();
+    renderCreatePage();
+    await user.click((await screen.findAllByTitle(/Start slot/i))[0]);
+    await user.click(screen.getByRole('button', { name: 'Create event' }));
+    await waitFor(() => expect(lastCreateEventPayload).not.toBeNull());
+    expect(lastCreateEventPayload?.discord_setup).toBeUndefined();
+    expect(screen.queryByText('The vote is now in your Discord channel.')).not.toBeInTheDocument();
   });
 
   it('allows creating an event without entering a title', async () => {

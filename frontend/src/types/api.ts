@@ -102,6 +102,8 @@ export type EventLongPollResponse = {
 
 export type CreateEventPayload = {
   title: string;
+  /** From a Discord /whenwemeet Set up link: the channel card becomes the event card. */
+  discord_setup?: string;
   custom_slug?: string;
   access_passcode?: string;
   turnstile_token?: string;
@@ -140,6 +142,8 @@ export type CreateEventResponse = {
   slug: string;
   organizer_token: string;
   url: string;
+  /** True when the event was set up from a Discord channel card, which now shows it. */
+  posted_to_discord?: boolean;
   event: Pick<EventRecord, 'id' | 'slug' | 'title' | 'event_type' | 'event_timezone' | 'created_at'>;
 };
 

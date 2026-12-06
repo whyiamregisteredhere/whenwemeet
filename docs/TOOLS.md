@@ -67,4 +67,10 @@ By default, screenshot-heavy inventory specs now write to `.cache/uiux-catalog/`
   - reads `GRAFANA_URL`, `GRAFANA_SA_TOKEN` (service account with Admin role) and `STATS_TOKEN` from `deploy/.env.prod`
   - optional: with `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics: Read only) and `CLOUDFLARE_ACCOUNT_ID` set, also adds the `whenwemeet-cloudflare` data source and a Visitors row (visits, page views, referrers, countries, devices, top pages, Core Web Vitals) from Cloudflare Web Analytics; the deploy token is never sent to Grafana
 
+## Chat bots
+
+- `tools/discord_setup.sh register|schema|secrets|invite`
+  - Discord `/whenwemeet` bot (see [DISCORD_BOT.md](DISCORD_BOT.md)): registers the slash command, creates the `discord_*` tables in production D1, stores the `DISCORD_*` Pages secrets, prints the install link and Interactions Endpoint URL
+  - reads `DISCORD_APP_ID`, `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` from the environment or `deploy/.env.prod`; never prints secret values
+
 Each script supports `--help`. Prefer wrapper scripts in `tools/` over retyping long Terraform or SSH commands.

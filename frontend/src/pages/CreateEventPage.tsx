@@ -324,6 +324,32 @@ function DeferredTimezoneSelect({
   );
 }
 
+const DISCORD_SETUP_KEY = 'wwm.discordSetup';
+
+function readDiscordSetup(): { id: string; title: string } | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('discord_setup');
+    if (id && /^[A-Za-z0-9_-]{16,32}$/.test(id)) {
+      const setup = { id, title: (params.get('title') || '').slice(0, 100) };
+      window.sessionStorage.setItem(DISCORD_SETUP_KEY, JSON.stringify(setup));
+      return setup;
+    }
+    const stored = JSON.parse(window.sessionStorage.getItem(DISCORD_SETUP_KEY) || 'null');
+    return stored && typeof stored.id === 'string' ? { id: stored.id, title: String(stored.title || '') } : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearDiscordSetup() {
+  try {
+    window.sessionStorage.removeItem(DISCORD_SETUP_KEY);
+  } catch {
+    // Storage blocked: nothing kept, nothing to clear.
+  }
+}
+
 export function CreateEventPage() {
   const { locale, pick } = useI18n();
   const { runChallenge: runCreateChallenge } = useTurnstile('create_event');
@@ -337,7 +363,11 @@ export function CreateEventPage() {
   const initialTimezoneDetection = useMemo(() => detectTimezone(), []);
   const [timezoneDetection, setTimezoneDetection] = useState<TimezoneDetection>(initialTimezoneDetection);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
-  const [title, setTitle] = useState('');
+  // Opened from a Discord /whenwemeet "Set up" link (functions/api/discord.js). Kept for the
+  // tab's life, so a reload before Create still posts to the channel.
+  const [discordSetup, setDiscordSetup] = useState(readDiscordSetup);
+  const [postedToDiscord, setPostedToDiscord] = useState(false);
+  const [title, setTitle] = useState(() => discordSetup?.title || '');
   // Opened from a /whenwemeet card in a group: fill in the title typed there. Only the person
   // who typed the command may use the card; anyone else gets the server's explanation.
   useEffect(() => {
@@ -1181,11 +1211,17 @@ export function CreateEventPage() {
         recurring_weekdays: anyTime && eventType === 'recurring' ? recurringWeekdays : undefined,
         daily_start_time: anyTime ? slotRangeStart : undefined,
         daily_end_time: anyTime ? slotRangeEnd : undefined,
-        proposed_slots: proposedSlots
+        proposed_slots: proposedSlots,
+        ...(discordSetup && !inTelegram ? { discord_setup: discordSetup.id } : {})
       };
       const response = inTelegram
         ? await createTelegramEvent(createPayload, { initData: telegramInitData(), setupId: telegramSetupId() })
         : await createEvent(createPayload);
+      if (discordSetup && !inTelegram) {
+        clearDiscordSetup();
+        setDiscordSetup(null);
+        setPostedToDiscord(Boolean('posted_to_discord' in response && response.posted_to_discord));
+      }
       const localShareURL = `${window.location.origin}/s/${response.slug}`;
       setCreated({
         slug: response.slug,
@@ -1880,6 +1916,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                 <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
                   {pick('Event created', 'Подію створено')}
                 </p>
+                {postedToDiscord && (
+                  <p className="mt-1 text-xs text-emerald-700">{pick('The vote is now in your Discord channel.', 'Голосування вже у вашому каналі Discord.')}</p>
+                )}
                 {createdFromTemplateName && (
                   <p className="mt-1 text-xs text-emerald-700">
                     {pick('Created from template', 'Створено з шаблону')}: {createdFromTemplateName}
@@ -2002,6 +2041,9 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
                     {pick('Event created', 'Подію створено')}
                   </p>
+                  {postedToDiscord && (
+                    <p className="mt-1 text-xs text-emerald-700">{pick('The vote is now in your Discord channel.', 'Голосування вже у вашому каналі Discord.')}</p>
+                  )}
                   <h3 className="mt-1 font-display text-lg">{pick('Event ready', 'Подія готова')}</h3>
                   {createdFromTemplateName && (
                     <p className="mt-1 text-xs text-emerald-700">
