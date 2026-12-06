@@ -785,8 +785,20 @@ describe('EventPage multi-user + multitasking behavior', () => {
     expect(screen.queryByRole('button', { name: 'Can make' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'If needed' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: "Can't make" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
+    expect(screen.getByText(/Tap (the same slot again|any time slot) to cycle/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Can make all day/i })).toBeInTheDocument();
+  });
+
+  it('shows the first-visit tip with the slots, so nothing moves once people start tapping', async () => {
+    stubMatchMedia(true);
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 1, allowIfNeeded: true }));
+
+    renderEventPage('/e/abc');
+    await screen.findByTestId('availability-grid-surface');
+    // Present on the same render as the grid: a tip that arrived later pushed every slot down.
+    expect(screen.getByText(/Tap any time slot to cycle through/)).toBeInTheDocument();
+    expect(screen.queryByText(/Tap the same slot again to cycle/)).not.toBeInTheDocument();
   });
 
   it('does not vote when a finger scrolls over the compact slot list', async () => {
@@ -2093,7 +2105,7 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
     expect(screen.queryByText('Paint vote type')).not.toBeInTheDocument();
-    expect(screen.getByText(/Tap the same slot again to cycle/i)).toBeInTheDocument();
+    expect(screen.getByText(/Tap (the same slot again|any time slot) to cycle/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Can make all day/i })).toBeInTheDocument();
   });
 
