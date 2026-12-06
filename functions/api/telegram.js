@@ -36,6 +36,12 @@ const send = (env, chatId, text, buttons, extra = {}) =>
     ...extra,
   });
 
+/** Replies stay in the forum topic the command came from (and quote it, like a person would). */
+const replyTo = (message) => ({
+  reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true },
+  ...(message.is_topic_message && message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}),
+});
+
 async function startSetup(env, message, title) {
   const chatId = message.chat.id;
   const creator = message.from;
@@ -47,7 +53,7 @@ async function startSetup(env, message, title) {
     chatId,
     `📅 ${cleanTitle || 'New event'}\n${name}, tap Set up to pick the days and times.`,
     [[{ text: 'Set up ▸', url: miniAppLink(env, `s_${id}`) }]],
-    { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } },
+    replyTo(message),
   );
   if (!card?.message_id) return;
   await env.DB.prepare(
@@ -58,14 +64,15 @@ async function startSetup(env, message, title) {
     .bind(new Date(Date.now() - SETUP_TTL_MS).toISOString()).run();
 }
 
-async function listEvents(env, chatId) {
+async function listEvents(env, message) {
+  const chatId = message.chat.id;
   const { results } = await env.DB.prepare(`
     SELECT e.id, e.slug, e.title, e.event_timezone, e.is_locked, e.locked_slot_start_utc
     FROM telegram_events t JOIN events e ON e.id = t.event_id
     WHERE t.chat_id = ? ORDER BY e.created_at DESC LIMIT ?
   `).bind(chatId, EVENTS_LISTED).all();
   if (!results.length) {
-    await send(env, chatId, 'No events in this group yet.\nStart one: /whenwemeet Friday dinner');
+    await send(env, chatId, 'No events in this group yet.\nStart one: /whenwemeet Friday dinner', null, replyTo(message));
     return;
   }
   const lines = [];
@@ -74,14 +81,13 @@ async function listEvents(env, chatId) {
     lines.push(statusLines(event, await eventStatus(env, event.id)).join('\n'));
     buttons.push([{ text: event.title.slice(0, 60), url: miniAppLink(env, `e_${event.slug}`) }]);
   }
-  await send(env, chatId, lines.join('\n\n'), buttons);
+  await send(env, chatId, lines.join('\n\n'), buttons, replyTo(message));
 }
 
 async function onGroupMessage(env, message, command) {
-  const chatId = message.chat.id;
   if (command.name === 'whenwemeet') return startSetup(env, message, command.arg);
-  if (command.name === 'events') return listEvents(env, chatId);
-  if (command.name === 'start' || command.name === 'help') return send(env, chatId, GROUP_HELP);
+  if (command.name === 'events') return listEvents(env, message);
+  if (command.name === 'start' || command.name === 'help') return send(env, message.chat.id, GROUP_HELP, null, replyTo(message));
 }
 
 async function onPrivateMessage(env, message, command) {

@@ -18,11 +18,21 @@ In a group (the bot added once by anyone):
 3. On **Create**, the Mini App closes and the same card turns into the event card with a
    **🗳 Vote** button.
 4. **Vote** opens the event in the Mini App. The name is prefilled from Telegram; nobody signs up.
-5. The card updates as votes come in: "4 voted · best so far: Thu 12 Dec, 19:00"
-   (at most one edit per 10 seconds per event, well inside Telegram's limits).
+5. The card updates as votes come in: "4 voted · best so far: Thu 12 Dec, 19:00" and
+   "Voted: Ann, Bob, Cat, Dan" (the first six names, then "and N more"; no names for anonymous
+   events). Seeing who is in nudges whoever is not. At most one edit per 10 seconds per event,
+   well inside Telegram's limits.
 6. The organizer picks the final time on the event page, as on the website. The card becomes
    "✅ Friday dinner — Final time: Thu 12 Dec, 19:00" with **📆 Add to calendar**, and the bot
    replies to it once so the group gets a notification.
+
+Repeating plans (weekly football, game night): the decided card has **🔁 Plan the next one**.
+For the event's creator it posts a new card under the old one with the same title, days, times
+and settings, moved by whole weeks to the next future date (recurring events keep their
+weekdays), and closes; there is nothing to fill in. Anyone else is told only the creator can.
+One next event per card.
+
+In forum groups, every answer stays in the topic where the command was typed.
 
 Managing the group's events: `/events` lists the 10 latest events made in that group, each with its
 status (votes and best time, or the final time) and a button to open it. Organizer tools (edit,
@@ -39,11 +49,12 @@ only receives commands in groups, never the chat's messages.
 
 - `frontend/src/lib/telegram.ts` loads `telegram-web-app.js` only when Telegram opened the page
   (`tgWebAppData` in the URL hash); on the website it does nothing.
-- Start links: `s_<setup>` opens the create form for a group card, `e_<slug>` opens an event.
+- Start links: `s_<setup>` opens the create form for a group card, `e_<slug>` opens an event,
+  `n_<slug>` plans the next one.
 - Follows Telegram's light or dark theme; haptic feedback on create.
 - Organizer and voter access is mirrored to Telegram CloudStorage, so it follows the user to their
   other devices instead of living only in one webview's localStorage.
-- `/api/telegram/setup` and `/api/telegram/create` check Telegram's signed `initData` (HMAC with the
+- `/api/telegram/setup`, `/api/telegram/create` and `/api/telegram/next` check Telegram's signed `initData` (HMAC with the
   bot token, at most 24 h old). No Turnstile inside Telegram: the signed identity is the check.
 - Telegram Web shows Mini Apps in an iframe, so `_headers` and the share-preview function send
   `frame-ancestors 'self' https://web.telegram.org` instead of `X-Frame-Options: DENY`.
@@ -51,7 +62,10 @@ only receives commands in groups, never the chat's messages.
 ## Data and limits
 
 - `telegram_setups`: a pending card (chat, message, creator's Telegram ID, title). Deleted when used
-  or after 7 days.
+  or after 7 days. Plan the next one also leaves a row here (`n_<event id>`) so a card makes at
+  most one next event; it goes after 7 days too.
+- Voters' names on the card are the names they typed on the event page, which anyone with the
+  event link can already see.
 - `telegram_events`: which group card shows which event (chat and message IDs), the creator's
   Telegram ID and when the card was last edited. Deleted with the event (`ON DELETE CASCADE`).
 - The bot stores no names, no chat messages and no organizer tokens.
@@ -100,6 +114,8 @@ To turn the bot off, delete the webhook (`deleteWebhook`) or remove the secrets.
 
 ## Next
 
+- My events in the private chat across groups, and `/events` split into voting and decided.
+- A reminder before the final time (needs a small Worker on a cron trigger).
 - **Inline mode** (reach without adding the bot): `@bot Friday dinner` in any chat posts the same
   card. Needs inline feedback so an event is created only for the chosen result.
 - A store listing is unlikely (it expects Telegram Stars payments); growth comes from cards seen

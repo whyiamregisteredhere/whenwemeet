@@ -12,6 +12,8 @@ type TelegramWebApp = {
   expand: () => void;
   close: () => void;
   openTelegramLink: (url: string) => void;
+  onEvent?: (event: 'themeChanged', handler: () => void) => void;
+  offEvent?: (event: 'themeChanged', handler: () => void) => void;
   HapticFeedback?: { notificationOccurred: (type: 'success' | 'error' | 'warning') => void };
   CloudStorage?: {
     getKeys: (cb: (err: unknown, keys?: string[]) => void) => void;
@@ -67,7 +69,16 @@ export function telegramFirstName(): string {
 }
 
 function loadScript(src: string): Promise<void> {
+  if (window.Telegram?.WebApp) return Promise.resolve();
   return new Promise((resolve, reject) => {
+    // index.html starts loading the SDK in parallel with the app when Telegram opens the page.
+    const started = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
+    if (started) {
+      window.setTimeout(() => reject(new Error('telegram sdk timed out')), 8000);
+      started.addEventListener('load', () => resolve());
+      started.addEventListener('error', () => reject(new Error('telegram sdk failed to load')));
+      return;
+    }
     const script = document.createElement('script');
     script.src = src;
     script.async = true;
@@ -113,7 +124,7 @@ function hydrateCredentials(app: TelegramWebApp): Promise<void> {
   if (!storage) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => resolve();
-    const timer = window.setTimeout(done, 1500); // never block the app on CloudStorage
+    const timer = window.setTimeout(done, 600); // never block the app on CloudStorage
     try {
       storage.getKeys((err, keys) => {
         const wanted = (keys || []).filter((key) => CLOUD_PREFIXES.some(([, cloud]) => key.startsWith(cloud)));
@@ -144,7 +155,7 @@ function hydrateCredentials(app: TelegramWebApp): Promise<void> {
 /**
  * Call once before rendering. Inside Telegram: loads the SDK, follows Telegram's light/dark
  * scheme, restores credentials and routes the start link (s_<setup> → create form,
- * e_<slug> → event page).
+ * e_<slug> → event page, n_<slug> → plan the next one).
  */
 export async function bootTelegram(): Promise<void> {
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
@@ -177,9 +188,20 @@ export async function bootTelegram(): Promise<void> {
 
   if (startParam.startsWith('e_') && SLUG_RE.test(startParam.slice(2))) {
     window.history.replaceState(null, '', `/e/${startParam.slice(2)}`);
+  } else if (startParam.startsWith('n_') && SLUG_RE.test(startParam.slice(2))) {
+    window.history.replaceState(null, '', `/tg/next/${startParam.slice(2)}`);
   } else if (window.location.hash) {
     window.history.replaceState(null, '', window.location.pathname);
   }
+}
+
+/** Follows the user switching Telegram between light and dark while the app is open. */
+export function onTelegramThemeChange(callback: (theme: 'light' | 'dark') => void): () => void {
+  const app = webApp();
+  if (!app?.onEvent || !isTelegram()) return () => {};
+  const handler = () => callback(app.colorScheme === 'dark' ? 'dark' : 'light');
+  app.onEvent('themeChanged', handler);
+  return () => app.offEvent?.('themeChanged', handler);
 }
 
 export function telegramHaptic(type: 'success' | 'error'): void {

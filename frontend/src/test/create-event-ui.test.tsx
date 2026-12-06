@@ -409,6 +409,33 @@ describe('CreateEventPage UI behavior', () => {
     expect(screen.queryByRole('button', { name: 'Restore access' })).not.toBeInTheDocument();
   });
 
+  it('inside Telegram, ends on one Share to a chat button instead of the web share panel', async () => {
+    const openTelegramLink = vi.fn();
+    sessionStorage.setItem('whenwemeet:telegram', JSON.stringify({ initData: 'signed', setupId: '' }));
+    window.Telegram = { WebApp: { openTelegramLink, initDataUnsafe: {} } as never };
+    const webFetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((input, init) =>
+      webFetch(String(input).replace('/api/telegram/create', '/api/events'), init));
+    try {
+      const user = userEvent.setup();
+      renderCreatePage();
+      await user.click(screen.getAllByTitle(/Start slot/i)[0]);
+      await user.click(screen.getByRole('button', { name: 'Create event' }));
+
+      const done = await screen.findByTestId('telegram-created');
+      expect(within(done).getByRole('link', { name: 'Open event' })).toHaveAttribute('href', '/e/new-event');
+      expect(screen.queryByText('More share options')).not.toBeInTheDocument();
+      expect(screen.getByText('Organizer restore link').closest('details')).not.toHaveAttribute('open');
+
+      await user.click(within(done).getByRole('button', { name: 'Share to a chat' }));
+      expect(openTelegramLink).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/t\.me\/share\/url\?url=http/));
+      expect(vi.mocked(globalThis.fetch).mock.calls.some(([url]) => String(url).includes('/api/telegram/create'))).toBe(true);
+    } finally {
+      sessionStorage.clear();
+      delete window.Telegram;
+    }
+  });
+
   it('copies a permanent organizer restore link after event creation', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
