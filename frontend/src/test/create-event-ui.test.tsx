@@ -1141,8 +1141,8 @@ describe('CreateEventPage UI behavior', () => {
     for (const { tz, utcNow, expectedMonth, expectedToday } of [
       // 08:30 on Dec 1 in Tokyo is still Nov 30 in UTC.
       { tz: 'Asia/Tokyo', utcNow: '2026-11-30T23:30:00Z', expectedMonth: 'December 2026', expectedToday: '1' },
-      // 20:00 on Nov 30 in Toronto is already Dec 1 in UTC.
-      { tz: 'America/Toronto', utcNow: '2026-12-01T01:00:00Z', expectedMonth: 'November 2026', expectedToday: '30' },
+      // 19:00 on Nov 30 in Toronto is already Dec 1 in UTC.
+      { tz: 'America/Toronto', utcNow: '2026-12-01T00:00:00Z', expectedMonth: 'November 2026', expectedToday: '30' },
       { tz: 'Europe/Berlin', utcNow: '2026-12-10T12:00:00Z', expectedMonth: 'December 2026', expectedToday: '10' },
     ]) {
       it(`selects local today and labels days correctly in ${tz}`, async () => {
@@ -1161,6 +1161,20 @@ describe('CreateEventPage UI behavior', () => {
         expect(pressed.map((button) => button.textContent)).toEqual([expectedToday]);
       });
     }
+
+    it('starts with tomorrow once no default slot is left today', () => {
+      process.env.TZ = 'America/Toronto';
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // 23:35 on Nov 30 in Toronto: the 08:00-20:00 window is over, so Dec 1 is preselected.
+      vi.setSystemTime(new Date('2026-12-01T04:35:00Z'));
+      renderCreatePage();
+
+      fireEvent.click(screen.getByRole('button', { name: 'One-time' }));
+      expect(screen.getByText('December 2026')).toBeInTheDocument();
+      const grid = screen.getByRole('grid', { name: 'Date picker' });
+      const pressed = within(grid).getAllByRole('gridcell').filter((cell) => cell.getAttribute('aria-pressed') === 'true');
+      expect(pressed.map((button) => button.textContent)).toEqual(['1']);
+    });
   });
   it('keeps the Create button visible on 640-768px screens (tablet portrait, phone landscape)', () => {
     stubMatchMedia(true);

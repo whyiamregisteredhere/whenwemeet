@@ -3,7 +3,7 @@ import { replaceAvailability } from '../api/client';
 import { clearAvailabilityDraft, clearParticipantCredentials, saveAvailabilityDraft } from '../lib/sessionStore';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import type { HeatmapSlot, EventView } from '../types/api';
-import { type Credentials, type SlotVoteState, toSelectionKey } from '../pages/eventPageUtils';
+import { type Credentials, type SlotVoteState, fromSelectionKey, toSelectionKey } from '../pages/eventPageUtils';
 
 const VOTE_SAVE_DEBOUNCE_MS = 1500;
 
@@ -178,12 +178,22 @@ export function useVoting(deps: VotingDeps) {
         setHasLocalOnlyDraft(false);
         setSaving(true);
         const wasPreviouslyEmpty = lastSynced.current.slotsKey === '';
+        // When this device knows what the server holds, send it as the base: the server then
+        // applies only this device's changes, so another tab's votes are kept.
+        const knownBase = lastSynced.current.slotsKey === null ? null : fromSelectionKey(lastSynced.current.slotsKey);
         const payload = {
           timezone: participantTimezone,
           ...(activeCredentials.editToken ? { edit_token: activeCredentials.editToken } : {}),
           slot_start_utc: [...selectedSlots].sort(),
           if_needed_slot_start_utc: [...ifNeededSlots].sort(),
-          cannot_make_slot_start_utc: [...cannotMakeSlots].sort()
+          cannot_make_slot_start_utc: [...cannotMakeSlots].sort(),
+          ...(knownBase ? {
+            base: {
+              slot_start_utc: knownBase.available,
+              if_needed_slot_start_utc: knownBase.ifNeeded,
+              cannot_make_slot_start_utc: knownBase.cannotMake,
+            },
+          } : {}),
         };
         const response = await replaceAvailability(
           slug,
@@ -207,6 +217,19 @@ export function useVoting(deps: VotingDeps) {
             }, VOTE_SAVE_DEBOUNCE_MS);
           }
         } else {
+          // Show what is stored now: it includes votes another tab of this person saved.
+          if (Array.isArray(response.my_availability)) {
+            const mine = new Set(response.my_availability);
+            const ifNeededMine = new Set(response.my_if_needed_availability ?? []);
+            const cannotMine = new Set(response.my_cannot_make_availability ?? []);
+            const storedKey = toSelectionKey([...mine], [...ifNeededMine], [...cannotMine]);
+            if (storedKey !== slotsKey) {
+              setSelectedSlots(mine);
+              setIfNeededSlots(ifNeededMine);
+              setCannotMakeSlots(cannotMine);
+            }
+            lastSynced.current = { slotsKey: storedKey, timezone: participantTimezone };
+          }
           setDirty(false);
           setHeatmap(response.heatmap);
           clearAvailabilityDraft(slug);

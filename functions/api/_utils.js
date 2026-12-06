@@ -18,25 +18,31 @@ export function newSlug() {
  * proposed_slots: Array<{ date?: string, weekday?: number, time: string }>
  * time is "HH:MM"
  */
-export function proposedSlotsToDbSlots(proposedSlots, timezone, durationMin = 30, eventType = 'one_time') {
+/**
+ * The date (YYYY-MM-DD) of each weekday (0 = Sunday) in the 7 days starting today in
+ * `timezone`. A weekly poll stores one occurrence per weekday: its first one.
+ */
+export function nextWeekdayDates(timezone, nowMs = Date.now()) {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(nowMs));
+  const base = Date.parse(`${today}T00:00:00Z`);
+  const dates = new Map();
+  for (let d = 0; d < 7; d++) {
+    const date = new Date(base + d * 86_400_000);
+    dates.set(date.getUTCDay(), date.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
+export function proposedSlotsToDbSlots(proposedSlots, timezone, durationMin = 30, eventType = 'one_time', nowMs = Date.now()) {
   const slots = [];
   // Group by day for day_sort ordering
   const dayMap = new Map(); // dayKey -> day_sort
   let nextDaySort = 0;
 
-  // For recurring events, build weekday-to-date map for the next occurrence
-  const weekdayDates = new Map();
-  if (eventType === 'recurring') {
-    const today = new Date();
-    for (let d = 0; d < 28; d++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() + d);
-      const dow = date.getDay();
-      if (!weekdayDates.has(dow)) {
-        weekdayDates.set(dow, date.toISOString().slice(0, 10));
-      }
-    }
-  }
+  // For recurring events: the next occurrence of each weekday in the event's timezone
+  const weekdayDates = eventType === 'recurring' ? nextWeekdayDates(timezone, nowMs) : new Map();
 
   for (const ps of proposedSlots) {
     let dateStr, dayKey;
@@ -61,7 +67,7 @@ export function proposedSlotsToDbSlots(proposedSlots, timezone, durationMin = 30
     const slotEnd = buildDateTimeUTC(dateStr, timeMin + durationMin, timezone);
     const timeLabel = formatTimeLabel(timeMin) + ' – ' + formatTimeLabel(timeMin + durationMin);
     const timeKey = ps.time;
-    const dayLabel = formatDayLabel(new Date(dateStr + 'T00:00:00'));
+    const dayLabel = formatDayLabel(new Date(dateStr + 'T00:00:00Z'));
 
     slots.push({
       slot_start_utc: slotStart,
@@ -96,8 +102,9 @@ export function generateSlots(startDate, endDate, dailyStart, dailyEnd, timezone
   const dailyEndMinutes = endH * 60 + endM;
 
   // Iterate each day
-  let current = new Date(startDate + 'T00:00:00');
-  const end = new Date(endDate + 'T00:00:00');
+  // Calendar dates as UTC midnights, so the runtime's own timezone can't shift them.
+  let current = new Date(startDate + 'T00:00:00Z');
+  const end = new Date(endDate + 'T00:00:00Z');
   let daySort = 0;
 
   while (current <= end) {
@@ -130,7 +137,7 @@ export function generateSlots(startDate, endDate, dailyStart, dailyEnd, timezone
       timeSort++;
     }
 
-    current.setDate(current.getDate() + 1);
+    current.setUTCDate(current.getUTCDate() + 1);
     daySort++;
   }
 
@@ -140,7 +147,7 @@ export function generateSlots(startDate, endDate, dailyStart, dailyEnd, timezone
 /**
  * Generate any-time slots from specific dates or weekdays
  */
-export function generateAnyTimeSlots(oneTimeDates, recurringWeekdays, dailyStart, dailyEnd, timezone, durationMin = 30) {
+export function generateAnyTimeSlots(oneTimeDates, recurringWeekdays, dailyStart, dailyEnd, timezone, durationMin = 30, nowMs = Date.now()) {
   // For one-time dates, generate slots for each specified date
   if (oneTimeDates && oneTimeDates.length > 0) {
     const allSlots = [];
@@ -154,23 +161,20 @@ export function generateAnyTimeSlots(oneTimeDates, recurringWeekdays, dailyStart
     return allSlots;
   }
 
-  // For recurring weekdays, generate slots for next 4 weeks
+  // For recurring weekdays: one occurrence of each weekday (the next one). The grid shows a
+  // weekly poll as one column per weekday, so more weeks would only hide later copies of
+  // the same slot, and votes, the final time and calendar invites would land on them.
   if (recurringWeekdays && recurringWeekdays.length > 0) {
     const allSlots = [];
-    const today = new Date();
-    let daySort = 0;
-    for (let d = 0; d < 28; d++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() + d);
-      const dow = date.getDay(); // 0=Sun
-      if (recurringWeekdays.includes(dow)) {
-        const dateStr = date.toISOString().slice(0, 10);
-        const dateSlots = generateSlots(dateStr, dateStr, dailyStart, dailyEnd, timezone, durationMin);
-        for (const s of dateSlots) { s.day_sort = daySort; }
-        allSlots.push(...dateSlots);
-        daySort++;
-      }
-    }
+    const dates = [...nextWeekdayDates(timezone, nowMs).entries()]
+      .filter(([dow]) => recurringWeekdays.includes(dow))
+      .map(([, date]) => date)
+      .sort();
+    dates.forEach((dateStr, daySort) => {
+      const dateSlots = generateSlots(dateStr, dateStr, dailyStart, dailyEnd, timezone, durationMin);
+      for (const s of dateSlots) { s.day_sort = daySort; }
+      allSlots.push(...dateSlots);
+    });
     return allSlots;
   }
 
@@ -228,7 +232,7 @@ export function buildDateTimeUTC(dateStr, minutesFromMidnight, timezone) {
 function formatDayLabel(date) {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${days[date.getDay()]}, ${months[date.getMonth()]} ${date.getDate()}`;
+  return `${days[date.getUTCDay()]}, ${months[date.getUTCMonth()]} ${date.getUTCDate()}`;
 }
 
 function formatTimeLabel(minutesFromMidnight) {

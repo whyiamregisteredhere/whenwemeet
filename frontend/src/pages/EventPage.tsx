@@ -413,15 +413,20 @@ export function EventPage() {
   // failed save must never look like a saved one.
   const showParticipantSavedState = Boolean(credentials) || hasLocalOnlyDraft || saveFailed;
   // data-state lets tests assert the save state without depending on its wording.
+  // The server refused the join (wrong passcode, rate limit, offline): the vote is not saved,
+  // so say so next to the grid instead of "Syncing..." forever.
+  const joinRefused = !credentials && !joiningParticipant && hasLocalOnlyDraft
+    ? joinPasscodeError || joinContactError || joinNoteError || error
+    : null;
   const participantSaveState =
     joiningParticipant ? 'joining'
-      : saveFailed && !saving ? 'failed'
+      : (saveFailed && !saving) || joinRefused ? 'failed'
       : hasLocalOnlyDraft ? 'local'
       : saving || dirty ? 'saving'
       : 'saved';
   const participantSyncStatusLabel = {
     joining: pick('Joining event...', 'Приєднання до події...'),
-    failed: pick('Not saved.', 'Не збережено.'),
+    failed: joinRefused ? `${pick('Not saved:', 'Не збережено:')} ${joinRefused}` : pick('Not saved.', 'Не збережено.'),
     local: pick('Changes saved on this device. Syncing...', 'Зміни збережено на цьому пристрої. Синхронізуємо...'),
     saving: pick('Saving changes...', 'Збереження змін...'),
     saved: pick('Your vote saved', 'Ваш голос збережено'),
@@ -434,7 +439,7 @@ export function EventPage() {
       data-state={participantSaveState}
       role="status"
       aria-live="polite"
-      className={`text-center text-xs font-medium ${showSaveRetry ? 'text-rose-700' : 'text-emerald-700'}`}
+      className={`text-center text-xs font-medium ${participantSaveState === 'failed' ? 'text-rose-700' : 'text-emerald-700'}`}
     >
       {participantSyncStatusLabel}
       {showSaveRetry ? (
@@ -840,8 +845,12 @@ export function EventPage() {
   const googleAddCalendarURL = primaryLockedSlotStartUTC
     ? googleCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes, view.event.event_timezone, view.event.event_type === 'recurring')
     : null;
+  // Outlook's add-event link cannot repeat, so a weekly event opens the .ics, which carries
+  // the weekly rule; Outlook imports it as a series.
   const outlookAddCalendarURL = primaryLockedSlotStartUTC
-    ? outlookCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes)
+    ? view.event.event_type === 'recurring'
+      ? icsUrl(slug)
+      : outlookCalendarAddUrl(view.event.title, primaryLockedSlotStartUTC, view.event.slot_duration_minutes)
     : null;
   const primaryCalendarHref = googleAddCalendarURL || outlookAddCalendarURL || (view.event.is_locked && lockedSlotStartUTCList.length > 0 ? icsUrl(slug) : null);
   const lastUpdatedLabel = lastUpdatedAt ? lastUpdatedAt.toLocaleTimeString(getIntlLocale(locale), { hour: '2-digit', minute: '2-digit' }) : pick('Not yet', 'Ще ні');

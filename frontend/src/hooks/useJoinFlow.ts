@@ -96,6 +96,13 @@ export function useJoinFlow(deps: JoinFlowDeps) {
     if (!slug) {
       return null;
     }
+    // Another tab of this browser may have joined meanwhile: vote as that participant
+    // instead of creating a second one with the same name.
+    const joinedElsewhere = loadParticipantCredentials(slug);
+    if (joinedElsewhere) {
+      setCredentials(joinedElsewhere);
+      return joinedElsewhere;
+    }
     const trimmedName = joinName.trim();
     const organizerFallback = pick('Organizer', 'Організатор');
     const shouldJoinAnonymous = Boolean(view?.event.anonymous_mode) && !view?.is_organizer_view;

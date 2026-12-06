@@ -179,12 +179,20 @@ export async function onRequest(context) {
     .sort()
     .join('\n');
   const timezoneChanged = requestedTimezone !== null && requestedTimezone !== storedTimezone;
-  if (!timezoneChanged && voteKey(storedVotes) === voteKey(normalizedVotes)) {
+
+  // With `base` (the selection this device last saw on the server), apply only what changed
+  // from base to this request on top of what is stored now. Two tabs or devices of the same
+  // person then merge instead of the later save erasing the other's taps.
+  const finalVotes = mergeWithBase(body.base, normalizedVotes, storedVotes, slotByStart);
+  const mine = ownSelection(finalVotes);
+
+  if (!timezoneChanged && voteKey(storedVotes) === voteKey(finalVotes)) {
     return jsonResponse({
       ok: true,
-      count: votes.length,
-      updated_slots: votes.length,
+      count: finalVotes.length,
+      updated_slots: finalVotes.length,
       deduped: true,
+      ...mine,
       heatmap: await buildHeatmap(env, event.id),
     }, 200, request);
   }
@@ -207,8 +215,8 @@ export async function onRequest(context) {
     );
   }
   // Stored exactly as the event's own slot: a client-sent end time is never trusted.
-  for (const v of votes) {
-    const slot = slotByStart.get(canonicalizeTimestamp(v.slot_start_utc));
+  for (const v of finalVotes) {
+    const slot = slotByStart.get(v.slot_start_utc);
     statements.push(
       env.DB.prepare(`
         INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type)
@@ -224,8 +232,57 @@ export async function onRequest(context) {
 
   return jsonResponse({
     ok: true,
-    count: votes.length,
-    updated_slots: votes.length,
+    count: finalVotes.length,
+    updated_slots: finalVotes.length,
+    ...mine,
     heatmap: await buildHeatmap(env, event.id),
   }, 200, request);
+}
+
+function voteTypesByStart(votes) {
+  return new Map(votes.map((v) => [v.slot_start_utc, v.vote_type]));
+}
+
+function baseTypesByStart(base) {
+  const types = new Map();
+  const add = (list, type) => {
+    if (!Array.isArray(list)) return;
+    for (const start of list) {
+      if (typeof start === 'string') types.set(canonicalizeTimestamp(start), type);
+    }
+  };
+  add(base.slot_start_utc, 'available');
+  add(base.if_needed_slot_start_utc, 'if_needed');
+  add(base.cannot_make_slot_start_utc, 'cannot_make');
+  return types;
+}
+
+/** Without a base the request is the whole new selection; with one, only its changes apply. */
+function mergeWithBase(base, requested, stored, slotByStart) {
+  if (!base || typeof base !== 'object' || Array.isArray(base)) return requested;
+  const before = baseTypesByStart(base);
+  const after = voteTypesByStart(requested);
+  const merged = voteTypesByStart(stored);
+  for (const start of new Set([...before.keys(), ...after.keys()])) {
+    if (before.get(start) === after.get(start)) continue;
+    if (after.has(start)) merged.set(start, after.get(start));
+    else merged.delete(start);
+  }
+  return [...merged]
+    .filter(([start]) => slotByStart.has(start))
+    .map(([start, voteType]) => ({
+      slot_start_utc: start,
+      slot_end_utc: canonicalizeTimestamp(slotByStart.get(start).slot_end_utc),
+      vote_type: voteType,
+    }))
+    .sort((a, b) => a.slot_start_utc.localeCompare(b.slot_start_utc));
+}
+
+function ownSelection(votes) {
+  const of = (type) => votes.filter((v) => v.vote_type === type).map((v) => v.slot_start_utc);
+  return {
+    my_availability: of('available'),
+    my_if_needed_availability: of('if_needed'),
+    my_cannot_make_availability: of('cannot_make'),
+  };
 }

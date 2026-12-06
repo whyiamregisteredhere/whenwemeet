@@ -138,3 +138,36 @@ test('the participant timezone sent with votes is stored', async () => {
     assert.equal(me().timezone, 'America/New_York');
   });
 });
+
+test('two tabs of one person merge their changes when each sends its base', async () => {
+  const { put, stored } = await setup();
+  await withFakeNow(0, async () => {
+    // Both tabs last saw nothing on the server.
+    const base = { slot_start_utc: [], if_needed_slot_start_utc: [], cannot_make_slot_start_utc: [] };
+    assert.equal((await put([NINE], { base })).status, 200); // tab A adds 09:00
+    const tabB = await put([NINE_THIRTY], { base }); // tab B adds 09:30 from the same base
+    assert.equal(tabB.status, 200);
+    assert.deepEqual(stored(), [NINE.slot_start_utc, NINE_THIRTY.slot_start_utc]);
+    // The response tells tab B what is stored now, so it can show tab A's vote too.
+    assert.deepEqual((await readJson(tabB)).my_availability, ['2027-06-15T09:00:00.000Z', '2027-06-15T09:30:00.000Z']);
+
+    // Removing a vote with a base removes only that vote.
+    const both = { ...base, slot_start_utc: ['2027-06-15T09:00:00.000Z', '2027-06-15T09:30:00.000Z'] };
+    assert.equal((await put([NINE_THIRTY], { base: both })).status, 200);
+    assert.deepEqual(stored(), [NINE_THIRTY.slot_start_utc]);
+
+    // Changing a vote's answer applies the new answer.
+    const onlyNineThirty = { ...base, slot_start_utc: ['2027-06-15T09:30:00.000Z'] };
+    assert.equal((await put([{ ...NINE_THIRTY, vote_type: 'if_needed' }], { base: onlyNineThirty })).status, 200);
+    assert.deepEqual(stored(), [NINE_THIRTY.slot_start_utc]);
+  });
+});
+
+test('without a base a save still replaces the whole selection', async () => {
+  const { put, stored } = await setup();
+  await withFakeNow(0, async () => {
+    assert.equal((await put([NINE])).status, 200);
+    assert.equal((await put([NINE_THIRTY])).status, 200);
+    assert.deepEqual(stored(), [NINE_THIRTY.slot_start_utc]);
+  });
+});

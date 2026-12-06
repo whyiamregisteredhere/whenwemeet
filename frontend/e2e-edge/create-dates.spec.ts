@@ -24,19 +24,25 @@ for (const timezoneId of ['Asia/Tokyo', 'Europe/Berlin', 'America/Los_Angeles', 
       await openCreate(page);
       await page.getByRole('button', { name: 'One-time' }).click();
 
-      const today = await localDay(page, 0);
+      // Today is preselected while the default 08:00-20:00 window still has a 30-minute slot
+      // left; later in the evening tomorrow is, so a poll never starts with hours already past.
+      const startsToday = await page.evaluate(() => {
+        const now = new Date();
+        return now.getHours() * 60 + now.getMinutes() + 30 <= 20 * 60;
+      });
+      const firstDay = await localDay(page, startsToday ? 0 : 1);
       const target = await localDay(page, 3);
-      const todayCell = page
+      const firstDayCell = page
         .getByRole('grid', { name: 'Date picker' })
         .locator('button[role="gridcell"][aria-pressed="true"]');
-      await expect(todayCell, 'today is preselected and visible').toHaveText(String(Number(today.slice(-2))));
+      await expect(firstDayCell, 'the first day is preselected and visible').toHaveText(String(Number(firstDay.slice(-2))));
 
       await pickCalendarDay(page, target);
       await page.getByLabel(/Title/).first().fill(`Dates ${timezoneId}`);
       const created = await submitCreate(page);
 
       const event = await fetchEvent(page, created.slug);
-      expect(event.one_time_dates).toEqual([today, target]);
+      expect(event.one_time_dates).toEqual([firstDay, target]);
 
       await page.goto(created.url);
       await expect(page.getByRole('heading', { name: `Dates ${timezoneId}` })).toBeVisible();

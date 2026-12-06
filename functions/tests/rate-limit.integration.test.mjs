@@ -212,6 +212,9 @@ test('availability dedupe returns deduped=true without duplicating state', async
       count: 1,
       updated_slots: 1,
       deduped: true,
+      my_availability: ['2027-06-15T09:00:00.000Z'],
+      my_if_needed_availability: [],
+      my_cannot_make_availability: [],
       heatmap: [
         {
           slot_start_utc: '2027-06-15T09:00:00.000Z',
@@ -360,6 +363,9 @@ test('availability handler accepts legacy empty slot-list payloads for clear-all
       ok: true,
       count: 0,
       updated_slots: 0,
+      my_availability: [],
+      my_if_needed_availability: [],
+      my_cannot_make_availability: [],
       heatmap: [
         {
           slot_start_utc: '2027-06-15T09:00:00.000Z',
@@ -432,6 +438,9 @@ test('duplicate availability retries do not consume participant rate-limit budge
         count: 1,
         updated_slots: 1,
         deduped: true,
+        my_availability: ['2027-06-15T09:00:00.000Z'],
+        my_if_needed_availability: [],
+        my_cannot_make_availability: [],
         heatmap: [
           {
             slot_start_utc: '2027-06-15T09:00:00.000Z',

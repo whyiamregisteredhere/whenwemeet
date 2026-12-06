@@ -101,7 +101,13 @@ export async function createEvent(env, body) {
   }
   const slotCheck = checkGeneratedSlots(generated);
   if (slotCheck.error) return { error: slotCheck.error, status: 400 };
-  const slots = slotCheck.value;
+  // A one-time poll keeps only times that have not ended yet: nobody can meet in the past,
+  // and a late-evening create must not offer that morning's hours.
+  const nowMs = Date.now();
+  const slots = eventType === 'one_time'
+    ? slotCheck.value.filter((s) => Date.parse(s.slot_end_utc) > nowMs)
+    : slotCheck.value;
+  if (slots.length === 0) return { error: 'All chosen times are in the past', status: 400 };
 
   // Custom slug
   const customSlug = !!body.custom_slug;

@@ -2675,10 +2675,33 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     await user.click(slotButton);
 
-    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'local'));
-    const joinErrors = await screen.findAllByText('Too many attempts. Wait a moment and try again.');
-    expect(joinErrors.length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByTestId('vote-save-status')?.getAttribute('data-state')).not.toBe('saved');
+    // A refused join is a failed save, said next to the grid, never "Syncing..." forever.
+    await waitFor(() => expect(screen.getByTestId('vote-save-status')).toHaveAttribute('data-state', 'failed'), { timeout: 2500 });
+    expect(screen.getByTestId('vote-save-status')).toHaveTextContent('Not saved: Too many attempts. Wait a moment and try again.');
+  });
+
+  it('votes as the participant another tab already joined instead of joining twice', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('EventSource', undefined);
+    mockedGetEvent.mockResolvedValue(makeEventView({ heatmapCount: 1, participantCount: 2 }));
+    mockedReplaceAvailability.mockResolvedValue({ updated_slots: 1, heatmap: [] });
+
+    renderEventPage('/e/abc');
+    expect(await screen.findByRole('heading', { name: 'Sprint Planning' })).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('Your name'), 'Ann');
+    // The other tab joins while this one still shows the join form.
+    saveParticipantCredentials('abc', { participantId: 'p-other-tab', editToken: 'edit-other' });
+    const slotButton = screen
+      .getAllByRole('button')
+      .find((button) => /\d{2}:\d{2}/.test(button.getAttribute('aria-label') || ''));
+    if (!slotButton) {
+      throw new Error('Expected availability slot button');
+    }
+    await user.click(slotButton);
+
+    await waitFor(() => expect(mockedReplaceAvailability).toHaveBeenCalled(), { timeout: 2500 });
+    expect(mockedCreateParticipant).not.toHaveBeenCalled();
+    expect(mockedReplaceAvailability.mock.lastCall?.[1]).toBe('p-other-tab');
   });
 
   it('surfaces malformed join responses as a user-facing error instead of crashing', async () => {
