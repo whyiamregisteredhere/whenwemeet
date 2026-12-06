@@ -1110,9 +1110,7 @@ export function EventPage() {
     <section className="rounded-2xl border border-emerald-100 bg-canvas/40 p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Event overview', 'Огляд події')}</p>
       <div className="mt-2 grid gap-2 text-xs text-slate-700 sm:grid-cols-2">
-        <p>
-          {pick('Status', 'Статус')}: <span className="font-semibold">{votingOpen ? pick('Voting open', 'Голосування відкрите') : pick('Time selected', 'Час обрано')}</span>
-        </p>
+        {/* Voting status is the badge in the page header; not repeated here. */}
         <p>
           {pick('Responses', 'Відповідей')}: <span className="font-semibold">{participantCount}</span>
         </p>
@@ -1136,16 +1134,7 @@ export function EventPage() {
         )}
       </div>
       <div className="mt-3 grid gap-2">
-        {recommendationsReady && organizerConsensusSlots.length > 0 && votingOpen && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-              {pick('Best time', 'Найкращий час')}
-            </p>
-            <p className="mt-1 text-sm font-semibold text-emerald-900">{organizerConsensusSlots[0].slotLabel}</p>
-            {/* Closing lives in the Event status card; one button per action. */}
-          </div>
-        )}
-        {/* Once a best time exists, its card above is the next step; don't repeat it. */}
+        {/* Once a best time exists, the Best time spots card and Close voting are the next step; don't repeat them. */}
         {!view.event.is_locked && (expiresSoon || !(recommendationsReady && organizerConsensusSlots.length > 0 && votingOpen)) && (
           <div
             data-testid="organizer-next-step-card"

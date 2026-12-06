@@ -1319,7 +1319,9 @@ describe('EventPage multi-user + multitasking behavior', () => {
 
     renderEventPage('/e/abc');
     // With a best time ready, one Close voting button is the next step; nothing repeats it.
-    expect((await screen.findAllByText('Best time')).length).toBeGreaterThan(0);
+    // The best time is named once, in Best time spots, not again in the overview.
+    expect(await screen.findAllByText('Best time')).toHaveLength(1);
+    expect(screen.queryByText(/^Status:/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Close voting' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Review & close' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('organizer-next-step-card')).not.toBeInTheDocument();
