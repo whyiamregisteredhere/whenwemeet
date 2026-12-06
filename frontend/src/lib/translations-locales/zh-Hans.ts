@@ -663,4 +663,6 @@ export const translations = {
   "Votes on removed days will be deleted.": "已移除日期上的投票将被删除。",
   "Save days": "保存日期",
   "Days updated.": "日期已更新。",
+  "The vote is now in your Discord channel.": "投票现已发布到你的 Discord 频道。",
+  "if you set up events from Discord: your Discord user ID and the server, channel and message of the event card; they are deleted together with the event": "如果你通过 Discord 设置活动：你的 Discord 用户 ID，以及活动卡片所在的服务器、频道和消息；它们会随活动一起删除",
 } as const;

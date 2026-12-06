@@ -42,6 +42,7 @@ Start here:
 - [docs/TEST_ROUTING.md](/docs/TEST_ROUTING.md) - which tests to run for which change
 - [docs/TOOLS.md](/docs/TOOLS.md) - scripts in `tools/`
 - [docs/TELEGRAM_BOT.md](/docs/TELEGRAM_BOT.md) - Telegram bot and Mini App: group flow, data, setup
+- [docs/DISCORD_BOT.md](/docs/DISCORD_BOT.md) - Discord `/whenwemeet`: channel card flow, data, setup (`tools/discord_setup.sh`)
 - [AGENTS.md](/AGENTS.md) - orientation for coding agents
 
 ## Local development
