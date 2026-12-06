@@ -1,73 +1,56 @@
 # Security Notes
 
-This page is a short operator-focused summary of where the main risks are and what the code already does to reduce them.
+A short operator summary: where the risks are and what the code does about them. The API is
+Cloudflare Pages Functions (`functions/api/`) on D1, within the Workers Free plan.
 
-## Main bottlenecks
+## Access model
 
-- Long-poll / live-update pressure:
-  - repeated waiters can create read load on the event hot path
-  - mitigation already exists: live-update auto-disable, stream shedding, rate limits
-- File-backed storage writes:
-  - writes are serialized and simpler than a database, but a single hot event or burst of writes can still bottleneck on disk I/O and the in-memory mutex
-- Slug enumeration:
-  - custom event slugs can be guessed if they are short or common
-  - mitigation: random default slugs, reserved words, slug validation, rate limiting
-- Passcode brute force:
-  - event passcodes are not meant to be secret forever
-  - mitigation: hashed storage, normalization, minimum length
-- Feedback or text abuse:
-  - any public text field can be used for spam, oversize payloads, or XSS attempts if rendered unsafely later
-  - mitigation: strict body limits, enum validation, plain-text rendering, optional Turnstile on anonymous writes
+- No accounts. An event is reached by its slug (random 128-bit by default; custom slugs are
+  validated and can be guessed if short or common).
+- Organizer actions need the organizer token; editing a participant needs that participant's
+  edit token. Tokens are 256-bit, only their hashes are stored, and comparisons are
+  constant-time. Cookies are `HttpOnly; Secure; SameSite=Lax`; the client also sends tokens
+  as headers.
+- **Anyone with the link can read the event**: title, participant names and votes. Contacts
+  and organizer notes are organizer-only. A voting passcode only gates joining and voting; it
+  does not hide names or votes, and the create form says so.
+- Anonymous events store no names.
 
-## What the backend already does
+## Input handling
 
-- Rejects unknown JSON fields globally.
-- Caps request bodies.
-- Rate-limits read, write, and stream paths.
-- Uses constant-time comparisons for secrets.
-- Escapes share-page HTML through server-side templates.
-- Treats user text as text, not HTML.
-- Limits anonymous participant storage and event counts.
-- Exposes `/healthz` as public liveness only.
-- Requires `X-Health-Token` for `/healthz/runtime`.
-- Uses `HttpOnly` cookies for organizer and participant edit access.
-- Supports Cloudflare Turnstile on event creation and join/vote when enabled.
+- Request bodies are capped (128 KB); every string, list and number is bounded and validated
+  on the server (`functions/api/_validate.js`). Queries use bound parameters only.
+- User text is rendered as text. Share pages and link previews escape it through
+  HTMLRewriter.
+
+## Abuse and free-tier budget
+
+The realistic attack is spending the daily free-tier quota (D1: 100,000 rows written and
+5,000,000 rows read a day), which would stop writes for everyone until the next day.
+
+- Rate limits (create, join, vote save, lock) count in the D1 `rate_limits` table, one row
+  write per check. KV (1,000 writes a day) is only a fallback when D1 cannot count; KV
+  errors fail open.
+- Vote saves write only the rows that changed, and each address has a daily budget of
+  30,000 vote rows written.
+- Changing the locked time writes nothing when nothing changed, is rate-limited per event,
+  is capped at 20 times, and posts to a linked Telegram group only when the final time is new.
+- Turnstile is supported on create and join and is off unless `TURNSTILE_ENABLED=true`.
+
+Known gaps:
+
+- Reads are not rate-limited. A very large event (thousands of slots and 100 participants)
+  makes every page load and long-poll check read hundreds of thousands of rows.
+- `GET /api/events/slug-availability` reports whether a custom slug is taken, without a rate
+  limit.
 
 ## What to watch in production
 
-- Stream waiter counts and long-poll retries.
-- 4xx spikes on slug creation and passcode checks.
-- Repeated write bursts from the same IP or same event slug.
-- Slow disk flushes if file mode is used.
-- Very large or repeated custom image uploads.
+- D1 rows written and read per day against the free limits (Cloudflare dashboard).
+- 429 spikes on create, join and vote save; repeated writes from one address or one event.
+- Telegram webhook errors, if the bot is configured.
 
-## Password / passcode guidance
+## Passcode guidance
 
-If you enable event protection, use a passcode that is:
-
-- at least 12 characters
-- random or phrase-based
-- not reused from other services
-
-Short passcodes are more likely to be guessed. The system hashes passcodes before storage, but weak passcodes are still guessable at the edge.
-
-## Malicious input guidance
-
-Do not rely on client-side validation for safety.
-
-The safest pattern is:
-
-- validate on the server
-- reject unknown JSON keys
-- bound every user-controlled string
-- render all text escaped
-- keep HTML, markdown, and rich text out of public submission paths unless they are explicitly sanitized and required
-
-## Practical hosting posture
-
-- Put Cloudflare in front of the origin.
-- Keep `/api/*` uncached.
-- Keep `/healthz/runtime` blocked from the public internet or protect it with Cloudflare Access / IP allowlists.
-- Use rate limits and bot/WAF rules for long-poll and write endpoints.
-- Use Turnstile on anonymous write flows before widening traffic.
-- Prefer file-backed storage for cheap startup, with snapshot sync if you need durability later.
+Use a passcode of at least 12 characters, random or phrase-based, not reused elsewhere.
+Passcodes are hashed before storage; the join rate limit is the only throttle on guessing.

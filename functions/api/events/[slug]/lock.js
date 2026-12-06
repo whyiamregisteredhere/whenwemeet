@@ -1,10 +1,17 @@
 // POST/PUT /api/events/:slug/lock — Finalize event (lock in a time)
 import {
   handleOptions, jsonResponse, errorResponse, uuid,
-  getOrganizerToken, verifyOrganizerToken, parseJSON, now,
+  getOrganizerToken, verifyOrganizerToken, parseJSON, now, checkRateLimits,
 } from '../../_helpers.js';
 import { recordUsage } from '../../_usage.js';
 import { refreshTelegramCard } from '../../_telegram.js';
+
+export const LOCK_RATE_LIMIT_WINDOWS = [
+  { maxRequests: 10, windowMs: 10 * 60_000 },
+  { maxRequests: 40, windowMs: 24 * 60 * 60_000 },
+];
+// A final answer is one time, or a few for a series; never hundreds.
+export const MAX_LOCKED_SLOTS = 20;
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -34,6 +41,12 @@ async function lockEvent(context, slug) {
   const slotsToLock = checked.value;
 
   const firstSlot = slotsToLock[0];
+  const unchanged = !firstSlotChanged(event, firstSlot) && await sameLockedSlots(env, event.id, slotsToLock);
+  if (unchanged) {
+    return jsonResponse({ ok: true, is_locked: true, locked_slots: slotsToLock }, 200, request);
+  }
+
+  if (!(await withinLockBudget(env, slug))) return errorResponse('Rate limit exceeded', 429, request);
 
   const statements = [
     env.DB.prepare(`
@@ -56,8 +69,9 @@ async function lockEvent(context, slug) {
   if (!Number(event.is_locked)) {
     recordUsage(context, { counts: { events_closed: 1 }, eventId: event.id, title: event.title });
   }
-  // Groups that planned this in Telegram see the final time on the card and in a new message.
-  refreshTelegramCard(context, event.id, { force: true, announce: true });
+  // Groups that planned this in Telegram see the final time on the card, and a new message
+  // when the final time itself is new.
+  refreshTelegramCard(context, event.id, { force: true, announce: firstSlotChanged(event, firstSlot) });
 
   return jsonResponse({
     ok: true,
@@ -81,6 +95,11 @@ async function updateLockedSlots(context, slug) {
   const slotsToLock = checked.value;
 
   const firstSlot = slotsToLock[0];
+  if (!firstSlotChanged(event, firstSlot) && await sameLockedSlots(env, event.id, slotsToLock)) {
+    return jsonResponse({ ok: true, locked_slots: slotsToLock }, 200, request);
+  }
+
+  if (!(await withinLockBudget(env, slug))) return errorResponse('Rate limit exceeded', 429, request);
 
   const statements = [
     env.DB.prepare(`
@@ -100,7 +119,7 @@ async function updateLockedSlots(context, slug) {
 
   await env.DB.batch(statements);
 
-  refreshTelegramCard(context, event.id, { force: true, announce: true });
+  refreshTelegramCard(context, event.id, { force: true, announce: firstSlotChanged(event, firstSlot) });
   return jsonResponse({ ok: true, locked_slots: slotsToLock }, 200, request);
 }
 
@@ -135,6 +154,8 @@ async function normalizeLockedSlots(env, eventId, body) {
   ).bind(eventId).all();
   const slotByStart = new Map((eventSlots || []).map((slot) => [canonicalTime(slot.slot_start_utc), slot]));
 
+  if (requested.length > MAX_LOCKED_SLOTS) return { error: `Lock at most ${MAX_LOCKED_SLOTS} times` };
+
   const seen = new Set();
   const normalized = [];
   for (const { start, end } of requested) {
@@ -148,4 +169,24 @@ async function normalizeLockedSlots(env, eventId, body) {
     normalized.push({ slot_start_utc: slot.slot_start_utc, slot_end_utc: slot.slot_end_utc });
   }
   return { value: normalized };
+}
+
+/** True when the event already has exactly these locked times: nothing to write or announce. */
+async function sameLockedSlots(env, eventId, slots) {
+  const { results } = await env.DB.prepare(
+    'SELECT slot_start_utc FROM event_locked_slots WHERE event_id = ?'
+  ).bind(eventId).all();
+  const current = (results || []).map((row) => canonicalTime(row.slot_start_utc)).sort();
+  const next = slots.map((slot) => canonicalTime(slot.slot_start_utc)).sort();
+  return current.length === next.length && current.every((start, i) => start === next[i]);
+}
+
+function firstSlotChanged(event, firstSlot) {
+  return !Number(event.is_locked)
+    || canonicalTime(event.locked_slot_start_utc) !== canonicalTime(firstSlot?.slot_start_utc);
+}
+
+/** Each real change rewrites the locked rows and can post to a Telegram group: cap how often. */
+function withinLockBudget(env, slug) {
+  return checkRateLimits(env, `lock:${slug}`, LOCK_RATE_LIMIT_WINDOWS);
 }

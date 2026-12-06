@@ -65,6 +65,8 @@ export function schedulePurge(context, probability = 1) {
   if (!context?.env?.DB || Math.random() >= probability) return;
   const task = purgeExpiredEvents(context.env)
     .then(() => context.env.DB.batch(pruneActiveStatements(context.env.DB)))
+    // Rate-limit counters whose window has ended.
+    .then(() => context.env.DB.prepare('DELETE FROM rate_limits WHERE CAST("window" AS INTEGER) < ?').bind(Date.now()).run())
     .catch((err) => console.error('retention purge failed', err));
   if (typeof context.waitUntil === 'function') context.waitUntil(task);
 }

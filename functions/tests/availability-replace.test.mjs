@@ -171,3 +171,19 @@ test('without a base a save still replaces the whole selection', async () => {
     assert.deepEqual(stored(), [NINE_THIRTY.slot_start_utc]);
   });
 });
+
+test('a save rewrites only the votes that changed', async () => {
+  const { env, put, participant } = await setup();
+  await withFakeNow(0, async () => {
+    assert.equal((await put([NINE, NINE_THIRTY])).status, 200);
+    const idOf = (start) => env.DB.availability.find((row) => row.participant_id === participant.id
+      && new Date(row.slot_start_utc).toISOString() === new Date(start).toISOString())?.id;
+    const nineId = idOf(NINE.slot_start_utc);
+    assert.ok(nineId);
+    // Dropping 09:30 and turning 09:00 into "if needed" keeps the 09:00 row (updated, not reinserted).
+    assert.equal((await put([{ ...NINE, vote_type: 'if_needed' }])).status, 200);
+    assert.equal(idOf(NINE.slot_start_utc), nineId);
+    assert.equal(idOf(NINE_THIRTY.slot_start_utc), undefined);
+    assert.equal(env.DB.availability.find((row) => row.id === nineId).vote_type, 'if_needed');
+  });
+});

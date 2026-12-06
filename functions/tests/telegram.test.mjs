@@ -150,6 +150,17 @@ test('group: /whenwemeet card → creator sets it up → card becomes the event 
     assert.match(announcement.text, /^✅ Friday dinner: .*19:00 \(Europe\/Kyiv\)$/);
     assert.match(announcement.reply_markup.inline_keyboard[0][0].url, new RegExp(`/api/events/${slug}/ics$`));
 
+    // Locking the same time again changes nothing, so the group gets no second message.
+    const announcementsBefore = h.sent('sendMessage').length;
+    const relock = await lockHandler(h.ctx(new Request(`https://whenwemeet.io/api/events/${slug}/lock`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Organizer-Token': organizerToken },
+      body: JSON.stringify({ slot_start_utc_list: [slots[2].slot_start_utc] }),
+    }), { slug }));
+    assert.equal(relock.status, 200);
+    await h.settle();
+    assert.equal(h.sent('sendMessage').length, announcementsBefore);
+
     // The decided card offers the next round, which only Ann can start, once.
     const decided = h.sent('editMessageText').at(-1);
     assert.doesNotMatch(decided.text, /Voted:/);

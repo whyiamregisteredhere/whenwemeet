@@ -508,6 +508,7 @@ export const translations = {
   "Voting passcode (optional)": "活动密码（可选）",
   "Set passcode for voters": "为投票者设置密码",
   "Voters must enter this passcode before they can vote.": "投票者在投票前必须输入此密码。",
+  "Voters must enter this passcode before they can vote. Anyone with the link can still see names and votes.": "投票者必须先输入此口令才能投票。任何拿到链接的人仍可看到姓名和投票。",
   "Voting passcode": "活动密码",
   "Enter voting passcode": "输入活动密码",
   "Required before the first vote.": "首次投票前必填。",

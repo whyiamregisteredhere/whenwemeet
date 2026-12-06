@@ -508,6 +508,7 @@ export const translations = {
   "Voting passcode (optional)": "Senha do evento (opcional)",
   "Set passcode for voters": "Definir senha para votantes",
   "Voters must enter this passcode before they can vote.": "Os votantes devem inserir esta senha antes de votar.",
+  "Voters must enter this passcode before they can vote. Anyone with the link can still see names and votes.": "Os participantes precisam digitar este código antes de votar. Quem tiver o link ainda vê os nomes e os votos.",
   "Voting passcode": "Senha do evento",
   "Enter voting passcode": "Digite a senha do evento",
   "Required before the first vote.": "Obrigatório antes do primeiro voto.",

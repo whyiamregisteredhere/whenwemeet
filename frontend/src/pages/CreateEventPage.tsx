@@ -1609,7 +1609,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   aria-label={pick('Voting passcode', 'Код доступу для голосування')}
                 />
                 <p className="text-xs text-slate-600">
-                  {pick('Voters must enter this passcode before they can vote.', 'Учасники мають ввести цей код доступу перед голосуванням.')}
+                  {pick('Voters must enter this passcode before they can vote. Anyone with the link can still see names and votes.', 'Учасники мають ввести цей код доступу перед голосуванням. Імена та голоси все одно бачить кожен, хто має посилання.')}
                 </p>
               </label>
               <div className="grid gap-1" data-testid="create-retention-policy">
