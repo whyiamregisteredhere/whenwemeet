@@ -121,7 +121,7 @@ async function createEventFromCreatePage(page: Page, title: string): Promise<str
   } else {
     await expect(page.getByText('Share the link with participants, then open the event to watch responses live.')).toBeVisible({ timeout: 10000 });
   }
-  await page.getByRole('link', { name: /^Open$/ }).first().click();
+  await page.getByRole('link', { name: 'Open event', exact: true }).first().click();
   return page.url();
 }
 
