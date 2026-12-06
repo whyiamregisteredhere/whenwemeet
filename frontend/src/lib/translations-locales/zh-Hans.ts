@@ -655,4 +655,12 @@ export const translations = {
   "Could not plan the next one.": "无法安排下一次。",
   "Posting the next one…": "正在发布下一次…",
   "The next one is in the group. You can close this.": "下一次已发到群里，可以关闭此页面。",
+  "Change days": "更改日期",
+  "Days": "日期",
+  "Pick at least one day.": "请至少选择一天。",
+  "Could not save days.": "无法保存日期。",
+  "Add a date": "添加日期",
+  "Votes on removed days will be deleted.": "已移除日期上的投票将被删除。",
+  "Save days": "保存日期",
+  "Days updated.": "日期已更新。",
 } as const;

@@ -593,4 +593,12 @@ export const translations = {
   "Could not plan the next one.": "Nie udało się zaplanować kolejnego.",
   "Posting the next one…": "Publikujemy kolejne…",
   "The next one is in the group. You can close this.": "Kolejne jest już w grupie. Możesz to zamknąć.",
+  "Change days": "Zmień dni",
+  "Days": "Dni",
+  "Pick at least one day.": "Wybierz co najmniej jeden dzień.",
+  "Could not save days.": "Nie udało się zapisać dni.",
+  "Add a date": "Dodaj datę",
+  "Votes on removed days will be deleted.": "Głosy na usunięte dni zostaną skasowane.",
+  "Save days": "Zapisz dni",
+  "Days updated.": "Dni zaktualizowane.",
 } as const;

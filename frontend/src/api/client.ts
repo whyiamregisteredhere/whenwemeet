@@ -389,6 +389,19 @@ export function updateEvent(
   });
 }
 
+// Changes which days the poll offers; votes on days that stay are kept (functions/api/events/[slug]/days.js).
+export function updateEventDays(
+  slug: string,
+  body: { one_time_dates: string[] } | { recurring_weekdays: number[] },
+  organizerToken?: string
+): Promise<{ ok: true; one_time_dates: string[]; recurring_weekdays: number[] }> {
+  return request(`/api/events/${slug}/days`, {
+    method: 'PUT',
+    headers: organizerHeaders(organizerToken),
+    body: JSON.stringify(body)
+  });
+}
+
 export function deleteEvent(slug: string, organizerToken?: string): Promise<void> {
   return request(`/api/events/${slug}`, {
     method: 'DELETE',

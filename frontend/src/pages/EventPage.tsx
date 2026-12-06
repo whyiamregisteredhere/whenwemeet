@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import EditEventDays from '../components/EditEventDays';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   hasOrganizerAccessHint,
@@ -1259,6 +1260,16 @@ export function EventPage() {
         {eventTitleError && <p className="text-xs text-rose-700">{eventTitleError}</p>}
         {!eventTitleError && eventTitleSaved && (
           <p className="text-xs text-emerald-700">{pick('Event name updated.', 'Назву події оновлено.')}</p>
+        )}
+        {!view.event.is_locked && (
+          <EditEventDays
+            slug={slug}
+            eventType={view.event.event_type}
+            timezone={view.event.event_timezone}
+            slots={view.event_slots}
+            organizerToken={organizerToken || undefined}
+            onSaved={() => refresh(credentials, { setBusy: false })}
+          />
         )}
       </div>
     </section>

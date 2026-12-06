@@ -593,4 +593,12 @@ export const translations = {
   "Could not plan the next one.": "अगला प्लान नहीं हो सका।",
   "Posting the next one…": "अगला पोस्ट हो रहा है…",
   "The next one is in the group. You can close this.": "अगला ग्रुप में है। आप इसे बंद कर सकते हैं।",
+  "Change days": "दिन बदलें",
+  "Days": "दिन",
+  "Pick at least one day.": "कम से कम एक दिन चुनें।",
+  "Could not save days.": "दिन सेव नहीं हो सके।",
+  "Add a date": "तारीख जोड़ें",
+  "Votes on removed days will be deleted.": "हटाए गए दिनों के वोट मिट जाएंगे।",
+  "Save days": "दिन सेव करें",
+  "Days updated.": "दिन अपडेट हो गए।",
 } as const;
