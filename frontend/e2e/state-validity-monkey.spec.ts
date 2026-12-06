@@ -151,22 +151,22 @@ async function assertEventInvariants(page: Page, label: string, mobile: boolean)
 
 async function pickRandomVisibleMainControl(page: Page, random: () => number): Promise<Locator | null> {
   const controls = page.locator('main button, main summary, main [role="button"], main [role="tab"], main input:not([type="hidden"]), main textarea, main select');
-  const count = await controls.count();
-  const eligible: number[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const candidate = controls.nth(i);
-    if (!(await candidate.isVisible().catch(() => false))) {
-      continue;
-    }
-    if (!(await candidate.isEnabled().catch(() => true))) {
-      continue;
-    }
-    const href = await candidate.getAttribute('href').catch(() => null);
-    if (href && (href.startsWith('mailto:') || href.startsWith('http'))) {
-      continue;
-    }
-    eligible.push(i);
-  }
+  // One pass in the page. Checking each control with its own isVisible/isEnabled/getAttribute
+  // round trips cost thousands of calls per walk on busy pages and ran past the test timeout on CI.
+  const eligible = await controls
+    .evaluateAll((nodes) =>
+      nodes.flatMap((node, index) => {
+        const el = node as HTMLElement;
+        const style = window.getComputedStyle(el);
+        const box = el.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0 || style.visibility === 'hidden') return [];
+        if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return [];
+        const href = el.getAttribute('href');
+        if (href && (href.startsWith('mailto:') || href.startsWith('http'))) return [];
+        return [index];
+      })
+    )
+    .catch(() => [] as number[]);
   if (eligible.length === 0) {
     return null;
   }
