@@ -161,16 +161,40 @@ export function setParticipantCookie(slug, participantId, editToken, maxAge = 60
 }
 
 // ============================================================
-// Rate Limiting (KV-based sliding window)
+// Rate Limiting (fixed windows; counters in D1, KV as fallback)
 // ============================================================
-export async function checkRateLimit(env, key, maxRequests, windowMs) {
+// Counters live in D1 (rate_limits): one upsert per check against a budget of 100,000 writes
+// a day. KV allows only 1,000 writes a day, and once those ran out every limit switched off
+// for the rest of the day. KV is kept as a fallback for when D1 cannot count (for example a
+// database created before the rate_limits table).
+/** `cost` counts one request as several units (e.g. rows written); default 1. */
+export async function checkRateLimit(env, key, maxRequests, windowMs, nowMs = Date.now(), cost = 1) {
+  // Local test servers only (tools/e2e_edge_server.sh): every request comes from one address.
+  if (env.RATE_LIMITS === 'off') return true;
+  const bucket = Math.floor(nowMs / windowMs);
+  if (env.DB) {
+    try {
+      // `window` holds the end of the window in ms, so expired counters can be deleted.
+      const row = await env.DB.prepare(
+        `INSERT INTO rate_limits (key, "window", count) VALUES (?, ?, ?)
+         ON CONFLICT(key, "window") DO UPDATE SET count = count + excluded.count
+         RETURNING count`
+      ).bind(`${key}:${windowMs}`, String((bucket + 1) * windowMs), cost).first();
+      if (row && row.count !== undefined) return Number(row.count) <= maxRequests;
+    } catch (err) {
+      console.warn('rate limit D1 unavailable; trying KV', err?.message || err);
+    }
+  }
+  return checkRateLimitKV(env, key, maxRequests, windowMs, bucket, cost);
+}
+
+async function checkRateLimitKV(env, key, maxRequests, windowMs, bucket, cost) {
   if (!env.RATE_LIMIT_KV) return true; // skip if KV not bound
-  const now = Date.now();
-  const windowKey = `rl:${key}:${windowMs}:${Math.floor(now / windowMs)}`;
+  const windowKey = `rl:${key}:${windowMs}:${bucket}`;
   try {
     const current = parseInt(await env.RATE_LIMIT_KV.get(windowKey) || '0', 10);
-    if (current >= maxRequests) return false;
-    await env.RATE_LIMIT_KV.put(windowKey, String(current + 1), {
+    if (current + cost > maxRequests) return false;
+    await env.RATE_LIMIT_KV.put(windowKey, String(current + cost), {
       // Cloudflare KV rejects TTLs below 60 seconds.
       expirationTtl: Math.max(60, Math.ceil(windowMs / 1000) + 10)
     });
@@ -182,9 +206,9 @@ export async function checkRateLimit(env, key, maxRequests, windowMs) {
   return true;
 }
 
-export async function checkRateLimits(env, key, windows) {
+export async function checkRateLimits(env, key, windows, { cost = 1 } = {}) {
   for (const window of windows) {
-    if (!(await checkRateLimit(env, key, window.maxRequests, window.windowMs))) {
+    if (!(await checkRateLimit(env, key, window.maxRequests, window.windowMs, Date.now(), cost))) {
       return false;
     }
   }

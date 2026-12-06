@@ -3,7 +3,7 @@
 // Contract (shared with the Go backend and frontend/src/hooks/useEventData.ts):
 //   response: { updated: boolean, revision: number, client_hint_retry_ms, client_hint_timeout_ms }
 // `revision` is a fingerprint of everything a viewer can see change (participants, names,
-// votes and vote types, lock state). The request is held server-side, re-checking every few
+// votes and vote types, lock state, which days are offered). The request is held server-side, re-checking every few
 // seconds, so idle viewers cost a handful of requests per minute instead of a tight loop.
 import { handleOptions, jsonResponse, errorResponse } from '../../_helpers.js';
 
@@ -23,7 +23,7 @@ export function fingerprint(text) {
 
 export async function eventRevision(env, eventId) {
   const [event, participants, votes, locked] = await Promise.all([
-    env.DB.prepare('SELECT title, is_locked, locked_slot_start_utc FROM events WHERE id = ?').bind(eventId).first(),
+    env.DB.prepare('SELECT title, is_locked, locked_slot_start_utc, one_time_dates, recurring_weekdays FROM events WHERE id = ?').bind(eventId).first(),
     env.DB.prepare('SELECT id, name, timezone FROM participants WHERE event_id = ? ORDER BY id').bind(eventId).all(),
     env.DB.prepare(
       `SELECT a.participant_id, a.slot_start_utc, a.vote_type
@@ -35,7 +35,7 @@ export async function eventRevision(env, eventId) {
   ]);
   if (!event) return null;
   const parts = [
-    `e:${event.title}|${event.is_locked}|${event.locked_slot_start_utc || ''}`,
+    `e:${event.title}|${event.is_locked}|${event.locked_slot_start_utc || ''}|${event.one_time_dates || ''}|${event.recurring_weekdays || ''}`,
     ...participants.results.map((p) => `p:${p.id}|${p.name}|${p.timezone}`),
     ...votes.results.map((v) => `v:${v.participant_id}|${v.slot_start_utc}|${v.vote_type}`),
     ...locked.results.map((l) => `l:${l.slot_start_utc}`),

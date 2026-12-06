@@ -267,6 +267,20 @@ export class FakeDB {
       return { success: true, meta: { changes: 1 } };
     }
 
+    if (sql.startsWith('DELETE FROM availability WHERE participant_id = ? AND slot_start_utc = ?')) {
+      const [participantId, start] = args;
+      this.availability = this.availability.filter((entry) => !(entry.participant_id === participantId && entry.slot_start_utc === start));
+      return { success: true };
+    }
+
+    if (sql.startsWith('UPDATE availability SET vote_type = ? WHERE participant_id = ? AND slot_start_utc = ?')) {
+      const [voteType, participantId, start] = args;
+      for (const entry of this.availability) {
+        if (entry.participant_id === participantId && entry.slot_start_utc === start) entry.vote_type = voteType;
+      }
+      return { success: true };
+    }
+
     if (sql.startsWith('DELETE FROM availability WHERE participant_id = ?')) {
       const participantId = args[0];
       this.availability = this.availability.filter((entry) => entry.participant_id !== participantId);

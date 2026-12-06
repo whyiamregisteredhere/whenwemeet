@@ -6,13 +6,16 @@ import {
 } from '../../../../_helpers.js';
 import { isValidTimezone } from '../../../../_validate.js';
 import { recordUsage } from '../../../../_usage.js';
-import { refreshTelegramCard } from '../../../../_telegram.js';
+import { eventChanged } from '../../../../_platforms.js';
 
 const VALID_VOTE_TYPES = ['available', 'if_needed', 'cannot_make'];
 const AVAILABILITY_RATE_LIMIT_WINDOWS = [
   { maxRequests: 15, windowMs: 30_000 },
   { maxRequests: 50, windowMs: 10 * 60_000 },
 ];
+// About 100 voters behind one campus or office address fit easily; one client alone cannot
+// write more than about a third of the D1 Free daily budget.
+const AVAILABILITY_ROWS_PER_DAY = [{ maxRequests: 30_000, windowMs: 24 * 60 * 60_000 }];
 const AVAILABILITY_PARTICIPANT_RATE_LIMIT_WINDOWS = [
   { maxRequests: 15, windowMs: 60_000 },
   { maxRequests: 60, windowMs: 10 * 60_000 },
@@ -104,7 +107,10 @@ export async function onRequest(context) {
         'SELECT slot_start_utc, slot_end_utc FROM event_slots WHERE event_id = ?'
       ).bind(event.id).all();
       const slotMap = new Map((eventSlots || []).map((slot) => [canonicalizeTimestamp(slot.slot_start_utc), canonicalizeTimestamp(slot.slot_end_utc)]));
-      const buildVotes = (slotStarts, voteType) => slotStarts.map((slotStartUTC) => ({
+      // Times no longer in the event (removed via PUT /days) are skipped, like below.
+      const buildVotes = (slotStarts, voteType) => slotStarts
+        .filter((slotStartUTC) => slotMap.has(canonicalizeTimestamp(slotStartUTC)))
+        .map((slotStartUTC) => ({
         slot_start_utc: canonicalizeTimestamp(slotStartUTC),
         slot_end_utc: slotMap.get(canonicalizeTimestamp(slotStartUTC)),
         vote_type: voteType,
@@ -133,9 +139,11 @@ export async function onRequest(context) {
   const slotByStart = new Map((knownSlots || []).map((slot) => [canonicalizeTimestamp(slot.slot_start_utc), slot]));
   const knownStarts = new Set(slotByStart.keys());
   const seenStarts = new Set();
+  // A time the organizer has since removed (PUT /days) is skipped, not refused: a voter whose
+  // page predates the change still saves the rest of their answers.
+  votes = votes.filter((v) => knownStarts.has(canonicalizeTimestamp(v.slot_start_utc)));
   for (const v of votes) {
     const start = canonicalizeTimestamp(v.slot_start_utc);
-    if (!knownStarts.has(start)) return errorResponse('Vote for a time that is not part of this event', 400, request);
     if (seenStarts.has(start)) return errorResponse('Each time can have only one answer', 400, request);
     seenStarts.add(start);
     if ((v.vote_type || 'available') === 'if_needed' && !event.allow_if_needed) {
@@ -173,6 +181,7 @@ export async function onRequest(context) {
       slot_start_utc: canonicalizeTimestamp(row.slot_start_utc),
       slot_end_utc: canonicalizeTimestamp(row.slot_end_utc),
       vote_type: row.vote_type || 'available',
+      stored_start: row.slot_start_utc,
     }));
   const voteKey = (list) => list
     .map((v) => `${v.slot_start_utc}|${v.slot_end_utc}|${v.vote_type}`)
@@ -204,31 +213,47 @@ export async function onRequest(context) {
     return errorResponse('Rate limit exceeded', 429, request);
   }
 
-  // Replace: delete all existing, insert new (transactional via batch)
-  const statements = [
-    env.DB.prepare('DELETE FROM availability WHERE participant_id = ?').bind(participant_id),
-  ];
-
-  if (timezoneChanged) {
-    statements.push(
-      env.DB.prepare('UPDATE participants SET timezone = ? WHERE id = ?').bind(requestedTimezone, participant_id)
-    );
+  // Write only what changed: re-sending a whole selection to flip one slot must not
+  // rewrite every row (D1 Free allows 100,000 row writes a day for the whole site).
+  const storedByStart = new Map(storedVotes.map((v) => [v.slot_start_utc, v]));
+  const finalByStart = new Map(finalVotes.map((v) => [v.slot_start_utc, v]));
+  const statements = [];
+  for (const [start, old] of storedByStart) {
+    const next = finalByStart.get(start);
+    if (!next) {
+      statements.push(env.DB.prepare('DELETE FROM availability WHERE participant_id = ? AND slot_start_utc = ?')
+        .bind(participant_id, old.stored_start));
+    } else if (next.vote_type !== old.vote_type) {
+      statements.push(env.DB.prepare('UPDATE availability SET vote_type = ? WHERE participant_id = ? AND slot_start_utc = ?')
+        .bind(next.vote_type, participant_id, old.stored_start));
+    }
   }
   // Stored exactly as the event's own slot: a client-sent end time is never trusted.
-  for (const v of finalVotes) {
-    const slot = slotByStart.get(v.slot_start_utc);
+  for (const [start, v] of finalByStart) {
+    if (storedByStart.has(start)) continue;
+    const slot = slotByStart.get(start);
     statements.push(
       env.DB.prepare(`
         INSERT INTO availability (id, participant_id, slot_start_utc, slot_end_utc, vote_type)
         VALUES (?, ?, ?, ?, ?)
-      `).bind(uuid(), participant_id, slot.slot_start_utc, slot.slot_end_utc, v.vote_type || 'available')
+      `).bind(uuid(), participant_id, slot.slot_start_utc, slot.slot_end_utc, v.vote_type)
+    );
+  }
+  // A daily budget of rows written per address, so one client cannot spend the site's quota.
+  if (statements.length > 0
+    && !(await checkRateLimits(env, `availability-rows:${ip}`, AVAILABILITY_ROWS_PER_DAY, { cost: statements.length }))) {
+    return errorResponse('Rate limit exceeded', 429, request);
+  }
+  if (timezoneChanged) {
+    statements.push(
+      env.DB.prepare('UPDATE participants SET timezone = ? WHERE id = ?').bind(requestedTimezone, participant_id)
     );
   }
 
   // D1 batch is transactional
   await env.DB.batch(statements);
   recordUsage(context, { counts: { votes_saved: 1 }, eventId: event.id, voterId: participant_id });
-  refreshTelegramCard(context, event.id);
+  eventChanged(context, event.id);
 
   return jsonResponse({
     ok: true,

@@ -13,7 +13,7 @@ This is the same code that runs on whenwemeet.io, unlike the default E2E
 suite, which uses the mocked API in frontend/e2e/support/mockApi.ts.
 
 Differences from production, on purpose:
-  - no KV binding, so rate limiting is skipped (covered by functions/tests)
+  - rate limiting is off (RATE_LIMITS=off; covered by functions/tests)
   - Turnstile disabled (TURNSTILE_ENABLED unset)
   - database is wiped on every start
 
@@ -67,6 +67,8 @@ database_id = "00000000-0000-0000-0000-000000000000"
 
 [vars]
 APP_ORIGIN = "http://127.0.0.1"
+# Every test comes from 127.0.0.1; rate limits are covered by functions/tests.
+RATE_LIMITS = "off"
 EOF
 printf 'E2E_EDGE=1\n' > "$SITE_DIR/.dev.vars"
 

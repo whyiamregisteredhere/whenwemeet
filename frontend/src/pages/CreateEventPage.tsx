@@ -411,6 +411,7 @@ export function CreateEventPage() {
   const shouldDeferAvailabilityGrid = !isWorkspaceDesktop;
   const inTelegram = isTelegram();
   const showCreatedDesktopBoard = Boolean(created) && !isMobileWizard;
+  const nativeSharePrimary = isMobileWizard && typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const isSimplePlanningMode = true;
   const showQuickAvailabilityBlocks = false;
   const showAdvancedAvailabilityEditor = true;
@@ -1609,7 +1610,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   aria-label={pick('Voting passcode', 'Код доступу для голосування')}
                 />
                 <p className="text-xs text-slate-600">
-                  {pick('Voters must enter this passcode before they can vote.', 'Учасники мають ввести цей код доступу перед голосуванням.')}
+                  {pick('Voters must enter this passcode before they can vote. Anyone with the link can still see names and votes.', 'Учасники мають ввести цей код доступу перед голосуванням. Імена та голоси все одно бачить кожен, хто має посилання.')}
                 </p>
               </label>
               <div className="grid gap-1" data-testid="create-retention-policy">
@@ -1738,7 +1739,11 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                   <span>{pick('Hours', 'Години')}</span>
                   <select
                     value={slotDurationHours}
-                    onChange={(e) => setSlotDuration(Number.parseInt(e.target.value, 10), slotDurationRemainder)}
+                    onChange={(e) => {
+                      // Picking hours means whole hours: "1" is one hour, not 1 h 30 left over from the 30 min default.
+                      const hours = Number.parseInt(e.target.value, 10);
+                      setSlotDuration(hours, hours === 0 ? slotDurationRemainder || DEFAULT_SLOT_DURATION_MINUTES : 0);
+                    }}
                     disabled={allDayDuration}
                     className="h-11 w-full max-w-full rounded-xl border border-slate-300 bg-white px-3 outline-none focus:border-accent disabled:bg-slate-100"
                     style={{ maxWidth: '100vw' }}
@@ -2016,14 +2021,26 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
 
                 <aside className="rounded-2xl border border-slate-200 bg-white p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{pick('Share', 'Поділитися')}</p>
-                  <button
-                    type="button"
-                    onClick={onCopyLink}
-                    ref={copyLinkButtonRef}
-                    className="touch-target mt-2 w-full rounded-lg bg-accent px-3 text-xs font-semibold text-white"
-                  >
-                    {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
-                  </button>
+                  {/* On a phone the share sheet is the shortest way into a group chat. */}
+                  {nativeSharePrimary ? (
+                    <button
+                      type="button"
+                      onClick={() => void onNativeShare()}
+                      ref={copyLinkButtonRef}
+                      className="touch-target mt-2 w-full rounded-lg bg-accent px-3 text-sm font-semibold text-white"
+                    >
+                      {pick('Share to a chat', 'Поділитися в чаті')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onCopyLink}
+                      ref={copyLinkButtonRef}
+                      className="touch-target mt-2 w-full rounded-lg bg-accent px-3 text-xs font-semibold text-white"
+                    >
+                      {copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')}
+                    </button>
+                  )}
                   {copyStatus === 'error' && <p className="mt-2 text-xs text-rose-700">{pick('Copy failed', 'Копіювання не вдалося')}</p>}
                   {/* The next step after sharing; keep it out of the collapsed options. */}
                   <Link
@@ -2039,10 +2056,12 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
                     <div className="mt-2 grid gap-2">
                       <button
                         type="button"
-                        onClick={onNativeShare}
+                        onClick={nativeSharePrimary ? onCopyLink : onNativeShare}
                         className="touch-target rounded-lg border border-slate-300 px-3 text-xs font-semibold text-ink"
                       >
-                        {pick('Share', 'Поділитися')}
+                        {nativeSharePrimary
+                          ? copyStatus === 'copied' ? pick('Copied', 'Скопійовано') : pick('Copy link', 'Копіювати посилання')
+                          : pick('Share', 'Поділитися')}
                       </button>
                       <button
                         type="button"
@@ -2512,7 +2531,7 @@ ${pick('This does not remove your vote.', 'Це не видаляє ваш го�
         {(created || recoveryStatus) && (
           <details
             className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel"
-            open={(Boolean(created) && !inTelegram) || Boolean(recoveryStatus)}
+            open={Boolean(recoveryStatus) || (Boolean(created) && !inTelegram && !isMobileWizard)}
           >
             <summary className="cursor-pointer text-sm font-semibold text-ink">
               {pick('Organizer restore link', 'Посилання для відновлення організатора')}

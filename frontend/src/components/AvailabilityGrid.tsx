@@ -853,12 +853,10 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
                   <span className="flex items-center gap-2">
                     {stateIcon}
                     {/* A zero on every empty slot is noise; the colour already says nobody picked it. */}
+                    {/* Spelled out: phones have no legend for a "P" badge. */}
                     {counts.available > 0 && (
-                      <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${countClass}`} title={pick('People who can make it', 'Людей, які можуть')}>
-                        <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-micro font-semibold leading-none">
-                          P
-                        </span>
-                        {counts.available}
+                      <span className={`text-xs font-semibold ${countClass}`}>
+                        {counts.available} {pick('can make it', 'можуть')}
                       </span>
                     )}
                   </span>

@@ -7,6 +7,9 @@ import { onRequest as setupHandler } from '../api/telegram/setup.js';
 import { onRequest as createHandler, overCreateLimit } from '../api/telegram/create.js';
 import { onRequest as nextHandler, nextEventBody } from '../api/telegram/next.js';
 import { onRequest as lockHandler } from '../api/events/[slug]/lock.js';
+import { onRequest as eventHandler } from '../api/events/[slug].js';
+import { onRequest as daysHandler } from '../api/events/[slug]/days.js';
+import { onRequest as participantHandler } from '../api/events/[slug]/participants/[participant_id].js';
 import { onRequest as joinHandler } from '../api/events/[slug]/participants.js';
 import { onRequest as availabilityHandler } from '../api/events/[slug]/participants/[participant_id]/availability.js';
 import { verifyInitData, votersLine } from '../api/_telegram.js';
@@ -150,6 +153,17 @@ test('group: /whenwemeet card → creator sets it up → card becomes the event 
     assert.match(announcement.text, /^✅ Friday dinner: .*19:00 \(Europe\/Kyiv\)$/);
     assert.match(announcement.reply_markup.inline_keyboard[0][0].url, new RegExp(`/api/events/${slug}/ics$`));
 
+    // Locking the same time again changes nothing, so the group gets no second message.
+    const announcementsBefore = h.sent('sendMessage').length;
+    const relock = await lockHandler(h.ctx(new Request(`https://whenwemeet.io/api/events/${slug}/lock`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Organizer-Token': organizerToken },
+      body: JSON.stringify({ slot_start_utc_list: [slots[2].slot_start_utc] }),
+    }), { slug }));
+    assert.equal(relock.status, 200);
+    await h.settle();
+    assert.equal(h.sent('sendMessage').length, announcementsBefore);
+
     // The decided card offers the next round, which only Ann can start, once.
     const decided = h.sent('editMessageText').at(-1);
     assert.doesNotMatch(decided.text, /Voted:/);
@@ -280,4 +294,39 @@ test('next round: one-time events move by whole weeks to the future, recurring o
   const recurring = nextEventBody({ ...oneTime, event_type: 'recurring', any_time: 0, recurring_weekdays: '[]' },
     [{ day_key: '4', time_key: '19:00' }], nowMs);
   assert.deepEqual(recurring.proposed_slots, [{ weekday: 4, time: '19:00' }]);
+});
+
+// An event is one event wherever it was made: changes made on the web page reach the group card.
+test('renaming the event, renaming a voter and changing days on the web update the group card', { skip }, async () => {
+  const h = harness();
+  try {
+    await h.say(ANN, GROUP, '/whenwemeet@whenwemeetbot Friday dinner');
+    const created = await h.create(ANN, h.setupIdFrom(h.sent().at(-1)));
+    const { slug, organizer_token: organizerToken } = await created.json();
+    const send = async (handler, url, method, body, headers, params = {}) => {
+      const response = await handler(h.ctx(new Request(`https://whenwemeet.io${url}`, {
+        method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+      }), { slug, ...params }));
+      assert.equal(response.status, 200, await response.clone().text());
+      await h.settle();
+    };
+    const card = () => h.sent('editMessageText').at(-1).text;
+    const org = { 'X-Organizer-Token': organizerToken };
+
+    await send(eventHandler, `/api/events/${slug}`, 'PATCH', { title: 'Saturday brunch' }, org);
+    assert.match(card(), /^📅 Saturday brunch/);
+
+    const join = await joinHandler(h.ctx(h.json(`/api/events/${slug}/participants`, { name: 'Bob', timezone: 'Europe/Kyiv' }), { slug }));
+    const { id: pid, edit_token: editToken } = await join.json();
+    await h.env.DB.prepare('UPDATE telegram_events SET card_updated_at = NULL').run();
+    await send(participantHandler, `/api/events/${slug}/participants/${pid}`, 'PATCH', { name: 'Robert' },
+      { 'X-Participant-Id': pid, 'X-Edit-Token': editToken }, { participant_id: pid });
+
+    const day = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10);
+    const before = h.sent('editMessageText').length;
+    await send(daysHandler, `/api/events/${slug}/days`, 'PUT', { one_time_dates: [day] }, org);
+    assert.equal(h.sent('editMessageText').length, before + 1, 'the card is redrawn after a day change');
+  } finally {
+    h.restore();
+  }
 });

@@ -65,7 +65,7 @@ test('duplicate dates are merged instead of crashing', async ({ request }) => {
   expect(view.one_time_dates).toEqual([day(10)]);
 });
 
-test('votes and joins reject what does not belong to the event', async ({ request }) => {
+test('votes and joins reject or drop what does not belong to the event', async ({ request }) => {
   const created = await (await request.post('/api/events', { data: base })).json();
   const view = await (await request.get(`/api/events/${created.slug}`)).json();
   const slots: string[] = view.slots.map((s: { slot_start_utc: string }) => s.slot_start_utc);
@@ -76,13 +76,18 @@ test('votes and joins reject what does not belong to the event', async ({ reques
   const headers = { 'X-Participant-Id': joined.id, 'X-Edit-Token': joined.edit_token };
   const path = `/api/events/${created.slug}/participants/${joined.id}/availability`;
 
-  await expectRejected(request, path, { timezone: 'UTC', slot_start_utc: ['1999-01-01T00:00:00.000Z'] }, 'PUT', headers);
   await expectRejected(request, path, { timezone: 'UTC', slot_start_utc: [slots[0]], cannot_make_slot_start_utc: [slots[0]] }, 'PUT', headers);
   await expectRejected(request, path, { timezone: 'UTC', slot_start_utc: [], if_needed_slot_start_utc: [slots[1]] }, 'PUT', headers);
-  await expectRejected(request, path, {
-    timezone: 'UTC',
-    availability: [{ slot_start_utc: '2031-01-01T00:00:00Z', slot_end_utc: '2031-01-01T00:30:00Z', vote_type: 'available' }],
-  }, 'PUT', headers);
+  // Times outside the event are dropped, never stored: a voter whose page predates an
+  // organizer's day change still saves the rest of their answers.
+  for (const data of [
+    { timezone: 'UTC', slot_start_utc: ['1999-01-01T00:00:00.000Z'] },
+    { timezone: 'UTC', availability: [{ slot_start_utc: '2031-01-01T00:00:00Z', slot_end_utc: '2031-01-01T00:30:00Z', vote_type: 'available' }] },
+  ]) {
+    const ignored = await request.put(path, { data, headers });
+    expect(ignored.status()).toBe(200);
+    expect((await ignored.json()).my_availability).toEqual([]);
+  }
 
   const ok = await request.put(path, { data: { timezone: 'UTC', slot_start_utc: [slots[0]] }, headers });
   expect(ok.status()).toBe(200);

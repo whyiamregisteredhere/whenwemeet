@@ -6,6 +6,7 @@ import {
 } from '../_helpers.js';
 import { isPastRetention, schedulePurge, touchEvent } from '../_retention.js';
 import { recordUsage } from '../_usage.js';
+import { eventChanged } from '../_platforms.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -18,7 +19,7 @@ export async function onRequest(context) {
     schedulePurge(context, 0.05);
     return getEvent(context, slug);
   }
-  if (request.method === 'PATCH') return updateEvent(env, request, slug);
+  if (request.method === 'PATCH') return updateEvent(context, slug);
   if (request.method === 'DELETE') return deleteEvent(env, request, slug);
   return errorResponse('Method not allowed', 405, request);
 }
@@ -122,7 +123,8 @@ async function getEvent(context, slug) {
 // ============================================================
 // PATCH /api/events/:slug — Update event (organizer only)
 // ============================================================
-async function updateEvent(env, request, slug) {
+async function updateEvent(context, slug) {
+  const { env, request } = context;
   const orgToken = getOrganizerToken(request, slug);
   if (!(await verifyOrganizerToken(env, slug, orgToken)))
     return errorResponse('Unauthorized', 401, request);
@@ -157,6 +159,8 @@ async function updateEvent(env, request, slug) {
   // The client replaces its event record with this one (UpdateEventResponse in frontend/src/types/api.ts).
   const event = await env.DB.prepare('SELECT * FROM events WHERE slug = ?').bind(slug).first();
   if (!event) return errorResponse('Event not found', 404, request);
+  // A new name shows on the group card right away.
+  if (body.title !== undefined) eventChanged(context, event.id, { force: true });
   const { results: lockedSlots } = await env.DB.prepare(
     'SELECT * FROM event_locked_slots WHERE event_id = ?'
   ).bind(event.id).all();

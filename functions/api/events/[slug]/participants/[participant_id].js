@@ -4,6 +4,7 @@ import {
   getParticipantAuth, verifyParticipantToken, getOrganizerToken, verifyOrganizerToken,
   parseJSON, optionalText,
 } from '../../../_helpers.js';
+import { eventChanged } from '../../../_platforms.js';
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -71,6 +72,8 @@ export async function onRequest(context) {
     'SELECT id, event_id, name, timezone, organizer_note, created_at FROM participants WHERE id = ? AND event_id = ?'
   ).bind(participant.id, participant.event_id).first();
   if (!updated) return errorResponse('Participant not found', 404, request);
+  // The group card lists voters by name.
+  if (body.name !== undefined) eventChanged(context, participant.event_id);
   if (!isOrganizer) delete updated.organizer_note;
   return jsonResponse({ participant: updated }, 200, request);
 }

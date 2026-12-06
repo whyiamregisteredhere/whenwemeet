@@ -214,7 +214,7 @@ export function OrganizerStatusPanel({
             </button>
           </div>
           {showFinalizeMode && (
-            <>
+            <div data-testid="organizer-finalize-panel" className="scroll-mt-4">
               <p className="mt-3 text-xs text-amber-800">
                 {pick(
                   'Pick final times only if you want to lock a specific answer. Leave everything unchecked to close voting without one.',
@@ -284,7 +284,7 @@ export function OrganizerStatusPanel({
                 </p>
               )}
               {finalizeError ? <p data-testid="organizer-finalize-error" className="surface-danger mt-2 rounded-lg px-3 py-2 text-xs">{finalizeError}</p> : null}
-            </>
+            </div>
           )}
         </div>
       )}
