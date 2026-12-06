@@ -27,6 +27,26 @@ describe('stale chunk recovery', () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
+  it('does not reload while the page is navigating away', () => {
+    const storage = memoryStorage();
+    const reload = vi.fn();
+    expect(reloadOnceForStaleChunks({ storage, now: 1_000_000, leavingAt: 999_000, reload })).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    // A beforeunload prompt kept the user here: a later stale chunk still reloads.
+    expect(reloadOnceForStaleChunks({ storage, now: 1_010_000, leavingAt: 999_000, reload })).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('notices the page unloading on its own', () => {
+    const storage = memoryStorage();
+    const reload = vi.fn();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(reloadOnceForStaleChunks({ storage, reload })).toBe(false);
+    window.dispatchEvent(new Event('pageshow'));
+    expect(reloadOnceForStaleChunks({ storage, reload })).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('does not reload when storage is unavailable, so it cannot loop', () => {
     const reload = vi.fn();
     const storage = {
