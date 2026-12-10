@@ -3,7 +3,7 @@
 // crashed it (duplicate dates, malformed slots).
 
 export const LIMITS = {
-  MAX_DATES: 60,
+  MAX_DATES: 30,
   MAX_SLOTS: 3000,
   MAX_PROPOSED_SLOTS: 3000,
   MAX_TITLE: 200,

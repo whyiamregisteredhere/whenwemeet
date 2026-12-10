@@ -180,7 +180,7 @@ export const translations = {
   "No votes yet": "अभी तक कोई वोट नहीं",
   "Not yet": "अभी तक नहीं",
   "One-time": "वन टाइम",
-  "One-time events support up to 10 days.": "एक बार के आयोजन 10 दिनों तक का समर्थन करते हैं।",
+  "One-time events support up to 30 days.": "एक बार के आयोजन 30 दिनों तक का समर्थन करते हैं।",
   "Open": "खुला",
   "Open event": "खुला आयोजन",
   "Optional organizer tool: lock final time": "वैकल्पिक आयोजक उपकरण: अंतिम समय लॉक करें",

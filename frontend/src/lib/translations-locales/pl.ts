@@ -180,7 +180,7 @@ export const translations = {
   "No votes yet": "Nie ma jeszcze głosów",
   "Not yet": "Jeszcze nie",
   "One-time": "Jednorazowy",
-  "One-time events support up to 10 days.": "Zdarzenia jednorazowe obsługują do 10 dni.",
+  "One-time events support up to 30 days.": "Zdarzenia jednorazowe obsługują do 30 dni.",
   "Open": "Otwarte",
   "Open event": "Wydarzenie otwarte",
   "Optional organizer tool: lock final time": "Opcjonalne narzędzie organizatora: zablokuj czas ostateczny",

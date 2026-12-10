@@ -1,6 +1,7 @@
 import { formatInTimeZone } from 'date-fns-tz';
 
 import type { EventSlot, HeatmapSlot } from '../types/api';
+import { formatClock } from './time-format';
 export type GridCell = {
   dayKey: string;
   timeKey: string;
@@ -53,7 +54,7 @@ export function buildGridModelFromSlots(
       // keep the formatInTimeZone fallback label
     }
     const localTimeKey = formatInTimeZone(date, displayTimezone, 'HH:mm');
-    const localTimeLabel = localTimeKey;
+    const localTimeLabel = formatClock(date, displayTimezone);
     const localTimeSort = parseHmToMinutes(localTimeKey);
     const localDaySort = isRecurring
       ? Number.parseInt(localDayKey, 10)
@@ -83,7 +84,7 @@ export function buildGridModelFromSlots(
 }
 
 export function formatTimeInTimezone(slotStartUTC: string, timezone: string): string {
-  return formatInTimeZone(new Date(slotStartUTC), timezone, 'HH:mm');
+  return formatClock(new Date(slotStartUTC), timezone);
 }
 
 export function heatmapCountMap(heatmap: HeatmapSlot[]): Map<string, number> {

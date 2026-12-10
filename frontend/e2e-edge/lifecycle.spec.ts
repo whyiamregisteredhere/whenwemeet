@@ -113,3 +113,32 @@ test('a vote survives a reload on the same device and can be removed again', asy
     await closeAll([organizer, voter]);
   }
 });
+
+test('changing block size warns, clears votes, and keeps participants on the real stack', async ({ browser }, testInfo) => {
+  const organizer = await newUser(browser, testInfo, 'UTC');
+  const voter = await newUser(browser, testInfo, 'Europe/Berlin');
+  try {
+    await openCreate(organizer.page);
+    const created = await submitCreate(organizer.page);
+    await joinAsVoter(voter.page, created.url, 'Duration voter');
+    await toggleSlot(voter.page, 0);
+    await waitForSaved(voter.page);
+
+    await organizer.page.goto(created.url);
+    await organizer.page.getByLabel('Voting block size').selectOption('60');
+    await organizer.page.getByRole('button', { name: 'Save block size' }).click();
+    await expect(organizer.page.getByRole('dialog')).toContainText('permanently clear every existing availability vote');
+    await organizer.page.getByRole('button', { name: 'Reset votes and change' }).click();
+
+    await expect.poll(async () => {
+      const event = await (await organizer.page.request.get(`/api/events/${created.slug}`)).json();
+      return (event.event || event).slot_duration_minutes;
+    }).toBe(60);
+    const event = await (await organizer.page.request.get(`/api/events/${created.slug}`)).json();
+    expect(event.participants).toHaveLength(1);
+    expect(event.heatmap.every((slot: { count: number }) => slot.count === 0)).toBe(true);
+    expect(event.slots[0].slot_end_utc).not.toBe(event.slots[0].slot_start_utc);
+  } finally {
+    await closeAll([organizer, voter]);
+  }
+});
