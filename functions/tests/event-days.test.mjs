@@ -68,12 +68,13 @@ test('a weekly poll can swap weekdays, ordered like a new weekly poll', { skip }
   const response = await setDays({ recurring_weekdays: [5, 1] });
   assert.equal(response.status, 200);
   const after = await view();
-  const weekdays = [...new Set(after.slots.map((s) => new Date(s.slot_start_utc).getUTCDay()))];
-  assert.deepEqual(weekdays, [1, 5]);
-  const firstOfDay = (dow) => after.slots.find((s) => new Date(s.slot_start_utc).getUTCDay() === dow);
   const next = nextWeekdayDates('Europe/Berlin');
+  const expectedOrder = [1, 5].sort((a, b) => next.get(a).localeCompare(next.get(b)));
+  const weekdays = [...new Set(after.slots.map((s) => new Date(s.slot_start_utc).getUTCDay()))];
+  assert.deepEqual(weekdays, expectedOrder);
+  const firstOfDay = (dow) => after.slots.find((s) => new Date(s.slot_start_utc).getUTCDay() === dow);
   assert.equal(firstOfDay(1).day_sort < firstOfDay(5).day_sort, next.get(1) < next.get(5));
-  assert.deepEqual(after.recurring_weekdays, [1, 5]);
+  assert.deepEqual(after.recurring_weekdays, expectedOrder);
 });
 
 test('sending the same days writes nothing', { skip }, async () => {
