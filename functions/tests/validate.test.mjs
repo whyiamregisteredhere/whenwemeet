@@ -24,6 +24,13 @@ test('accepts a normal one-time event and normalizes it', () => {
   assert.equal(result.value.endDate, '2026-12-11');
 });
 
+test('accepts 30 selected dates and rejects 31', () => {
+  const dates = Array.from({ length: 31 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10));
+  const base = { event_type: 'one_time', event_timezone: 'UTC', any_time: true, one_time_dates: dates.slice(0, 30), daily_start_time: '09:00', daily_end_time: '10:00' };
+  assert.equal(validateCreateEvent(base).error, undefined);
+  assert.match(validateCreateEvent({ ...base, one_time_dates: dates }).error, /max 30/);
+});
+
 test('accepts recurring weekdays and template-style weekday slots', () => {
   assert.equal(check({ event_type: 'recurring', one_time_dates: undefined, recurring_weekdays: [1, 3, 3] }).value.weekdays.join(), '1,3');
   const templ = check({ any_time: false, proposed_slots: [{ weekday: 5, time: '19:00' }] });

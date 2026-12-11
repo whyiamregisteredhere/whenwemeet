@@ -24,9 +24,11 @@ import { DeferredMount } from '../components/DeferredMount';
 import { LazyTimezoneSelect, preloadTimezoneSelect } from '../components/LazyTimezoneSelect';
 import { MobileActionBar } from '../components/MobileActionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { updateEvent } from '../api/client';
 import { trackApiError, trackEvent } from '../lib/analytics';
 import { getExperimentVariant } from '../lib/experiments';
 import { getDateFnsLocale, getIntlLocale, type Locale, useI18n } from '../lib/i18n';
+import { useClockFormat } from '../lib/time-format';
 import { buildInviteText } from '../lib/invite';
 import { groupVoterWindows } from '../lib/voterWindows';
 import { usePageMetadata } from '../lib/metadata';
@@ -112,6 +114,7 @@ function ParticipantDetailsList({ participants, event, pick }: {
 
 export function EventPage() {
   const { locale, pick } = useI18n();
+  const [clockFormat, setClockFormat] = useClockFormat();
   const { runChallenge: runJoinChallenge } = useTurnstile('join_event');
   const params = useParams();
   const slug = params.slug ?? '';
@@ -143,6 +146,8 @@ export function EventPage() {
 
   const [showParticipantOptionalTools, setShowParticipantOptionalTools] = useState(false);
   const [lockedGridExpanded, setLockedGridExpanded] = useState(false);
+  const [durationDraft, setDurationDraft] = useState<number | null>(null);
+  const [savingDuration, setSavingDuration] = useState(false);
 
   const [showParticipantTimezoneOptions, setShowParticipantTimezoneOptions] = useState(false);
   const joinContactRef = useRef<HTMLInputElement | null>(null);
@@ -880,6 +885,21 @@ export function EventPage() {
     isParticipantView ? participantTimezone : view.event.event_timezone,
     pick
   );
+  async function saveEventDuration(clearVotes: boolean) {
+    if (!slug || !view || !hasOrganizerAccess || savingDuration) return;
+    const nextDuration = durationDraft ?? view.event.slot_duration_minutes;
+    setSavingDuration(true);
+    try {
+      await updateEvent(slug, { slot_duration_minutes: nextDuration, ...(clearVotes ? { clear_existing_votes: true } : {}) }, organizerToken || undefined);
+      await refresh(credentials);
+      setDurationDraft(null);
+      setConfirmDialog(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : pick('Failed to update duration.', 'Не вдалося змінити тривалість.'));
+    } finally {
+      setSavingDuration(false);
+    }
+  }
   const recommendationVoteThreshold = getRecommendationVoteThreshold(participantCount);
   const recommendationsReady = participantCount >= recommendationVoteThreshold;
   const responsesNeededForRecommendations = Math.max(0, recommendationVoteThreshold - participantCount);
@@ -1271,6 +1291,38 @@ export function EventPage() {
             onSaved={() => refresh(credentials, { setBusy: false })}
           />
         )}
+        {votingOpen && (
+          <div className="mt-3 border-t border-emerald-100 pt-3">
+            <label htmlFor="organizer-slot-duration" className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              {pick('Voting block size', 'Тривалість блоку голосування')}
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <select id="organizer-slot-duration" value={durationDraft ?? view.event.slot_duration_minutes} onChange={(event) => setDurationDraft(Number(event.target.value))} className="h-10 rounded-lg border border-emerald-200 bg-white px-3 text-sm">
+                {[15, 30, 45, 60, 90, 120, 180].map((minutes) => <option key={minutes} value={minutes}>{minutes} {pick('minutes', 'хвилин')}</option>)}
+              </select>
+              <button type="button" disabled={savingDuration || (durationDraft ?? view.event.slot_duration_minutes) === view.event.slot_duration_minutes} onClick={() => {
+                const hasVotes = heatmap.some((slot) => (slot.available_count ?? 0) + (slot.if_needed_count ?? 0) + (slot.cannot_make_count ?? 0) > 0);
+                if (!hasVotes) { void saveEventDuration(false); return; }
+                setConfirmDialog({
+                  title: pick('Change block size and reset votes?', 'Змінити тривалість і скинути голоси?'),
+                  message: pick('This will permanently clear every existing availability vote. Participants will need to vote again using the new block size.', 'Це остаточно видалить усі наявні голоси доступності. Учасникам потрібно буде проголосувати знову з новою тривалістю блоку.'),
+                  confirmLabel: pick('Reset votes and change', 'Скинути голоси та змінити'),
+                  destructive: true,
+                  onConfirm: () => { void saveEventDuration(true); }
+                });
+              }} className="touch-target rounded-lg border border-emerald-300 px-3 text-xs font-semibold text-emerald-800 disabled:opacity-50">
+                {savingDuration ? pick('Saving...', 'Збереження...') : pick('Save block size', 'Зберегти тривалість')}
+              </button>
+            </div>
+          </div>
+        )}
+        <label className="mt-3 flex items-center justify-between gap-3 border-t border-emerald-100 pt-3 text-xs font-semibold text-slate-600">
+          <span>{pick('Time format', 'Формат часу')}</span>
+          <select aria-label={pick('Time format', 'Формат часу')} value={clockFormat} onChange={(event) => setClockFormat(event.target.value as '12h' | '24h')} className="h-9 rounded-lg border border-emerald-200 bg-white px-2 text-sm text-slate-800">
+            <option value="24h">24-hour</option>
+            <option value="12h">12-hour</option>
+          </select>
+        </label>
       </div>
     </section>
   ) : null;
@@ -1308,6 +1360,13 @@ export function EventPage() {
           />
         </label>
       )}
+      <label className="mt-3 flex items-center justify-between gap-3 border-t border-emerald-100 pt-3 text-xs font-semibold text-slate-600">
+        <span>{pick('Time format', 'Формат часу')}</span>
+        <select aria-label={pick('Time format', 'Формат часу')} value={clockFormat} onChange={(event) => setClockFormat(event.target.value as '12h' | '24h')} className="h-9 rounded-lg border border-emerald-200 bg-white px-2 text-sm text-slate-800">
+          <option value="24h">24-hour</option>
+          <option value="12h">12-hour</option>
+        </select>
+      </label>
     </div>
   ) : null;
 
