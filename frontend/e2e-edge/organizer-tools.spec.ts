@@ -184,15 +184,21 @@ test('organizer adds a day after sharing; votes on the other days stay', async (
     const editor = organizer.page.getByTestId('edit-event-days');
     await editor.scrollIntoViewIfNeeded();
     await editor.getByText('Change days').click();
-    const tomorrow = await localDay(organizer.page, 1);
-    await editor.getByLabel('Add a date').fill(tomorrow);
+    const existingDays = before.one_time_dates as string[];
+    let addedDay = '';
+    for (let offset = 1; offset <= 31 && !addedDay; offset += 1) {
+      const candidate = await localDay(organizer.page, offset);
+      if (!existingDays.includes(candidate)) addedDay = candidate;
+    }
+    expect(addedDay).not.toBe('');
+    await editor.getByLabel('Add a date').fill(addedDay);
     const saved = organizer.page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/days'));
     await editor.getByRole('button', { name: 'Save days' }).click();
     expect((await saved).status()).toBe(200);
     await expect(organizer.page.getByText('Days updated.')).toBeVisible();
 
     const after = await fetchEvent(organizer.page, created.slug);
-    expect(after.one_time_dates).toEqual([...(before.one_time_dates as string[]), tomorrow]);
+    expect(after.one_time_dates).toEqual([...existingDays, addedDay].sort());
     expect((after.slots as unknown[]).length).toBeGreaterThan((before.slots as unknown[]).length);
     const votes = (after.participants as Array<{ availability: Array<{ slot_start_utc: string }> }>)[0].availability;
     expect(votes.map((v) => v.slot_start_utc)).toEqual([voted]);
