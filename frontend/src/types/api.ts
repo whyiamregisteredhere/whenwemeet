@@ -218,7 +218,9 @@ export type DuplicateEventResponse = CreateEventResponse & {
 
 export type UpdateEventRequest = {
   organizer_token?: string;
-  title: string;
+  title?: string;
+  slot_duration_minutes?: number;
+  clear_existing_votes?: boolean;
 };
 
 export type UpdateEventResponse = {

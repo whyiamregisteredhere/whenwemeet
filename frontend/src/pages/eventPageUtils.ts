@@ -2,6 +2,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 
 import { ApiError } from '../api/client';
 import { getDateFnsLocale, type Locale } from '../lib/i18n';
+import { formatClock } from '../lib/time-format';
 import type { EventRecord, EventSlot, EventView, HeatmapSlot, Participant } from '../types/api';
 
 export type Credentials = {
@@ -178,8 +179,8 @@ export function formatSlotChoice(
   const dayLabel = formatInTimeZone(startDate, timezone, 'EEE d MMM', {
     locale: getDateFnsLocale(locale)
   });
-  const startLabel = formatInTimeZone(startDate, timezone, 'HH:mm');
-  const endLabel = formatInTimeZone(endDate, timezone, 'HH:mm');
+  const startLabel = formatClock(startDate, timezone);
+  const endLabel = formatClock(endDate, timezone);
   const baseLabel = `${dayLabel} ${startLabel}-${endLabel}`;
   if (!counts) {
     return baseLabel;
@@ -201,8 +202,8 @@ export function formatSlotRange(
   const dayLabel = formatInTimeZone(startDate, timezone, 'EEE d MMM', {
     locale: getDateFnsLocale(locale)
   });
-  const startLabel = formatInTimeZone(startDate, timezone, 'HH:mm');
-  const endLabel = formatInTimeZone(endDate, timezone, 'HH:mm');
+  const startLabel = formatClock(startDate, timezone);
+  const endLabel = formatClock(endDate, timezone);
   return `${dayLabel} ${startLabel}-${endLabel}`;
 }
 
@@ -244,8 +245,8 @@ export function formatEventLengthText(
   if (!sampleSlot) {
     return `${event.slot_duration_minutes} ${pick('min', 'хв')}`;
   }
-  const startLabel = formatInTimeZone(new Date(sampleSlot.slot_start_utc), displayTimezone, 'HH:mm');
-  const endLabel = formatInTimeZone(new Date(sampleSlot.slot_end_utc), displayTimezone, 'HH:mm');
+  const startLabel = formatClock(new Date(sampleSlot.slot_start_utc), displayTimezone);
+  const endLabel = formatClock(new Date(sampleSlot.slot_end_utc), displayTimezone);
   return `${pick('Entire day', 'Весь день')} ${startLabel}-${endLabel} (${displayTimezone})`;
 }
 

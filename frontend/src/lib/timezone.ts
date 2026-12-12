@@ -1,6 +1,7 @@
 import { formatInTimeZone } from 'date-fns-tz';
 
 import type { EventSlot, HeatmapSlot } from '../types/api';
+import { formatClock } from './time-format';
 export type GridCell = {
   dayKey: string;
   timeKey: string;
@@ -53,7 +54,7 @@ export function buildGridModelFromSlots(
       // keep the formatInTimeZone fallback label
     }
     const localTimeKey = formatInTimeZone(date, displayTimezone, 'HH:mm');
-    const localTimeLabel = localTimeKey;
+    const localTimeLabel = formatClock(date, displayTimezone);
     const localTimeSort = parseHmToMinutes(localTimeKey);
     const localDaySort = isRecurring
       ? Number.parseInt(localDayKey, 10)
@@ -82,3 +83,34 @@ export function buildGridModelFromSlots(
   return { days, rowTimes, cells };
 }
 
+export function formatTimeInTimezone(slotStartUTC: string, timezone: string): string {
+  return formatClock(new Date(slotStartUTC), timezone);
+}
+
+export function heatmapCountMap(heatmap: HeatmapSlot[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const slot of heatmap) {
+    map.set(slot.slot_start_utc, slot.count);
+  }
+  return map;
+}
+
+export function bestSlots(heatmap: HeatmapSlot[]): HeatmapSlot[] {
+  const score = (slot: HeatmapSlot): number => {
+    const available = slot.available_count ?? slot.count;
+    const ifNeeded = slot.if_needed_count ?? Math.max(0, slot.count - available);
+    return available + ifNeeded * 0.5;
+  };
+  return [...heatmap]
+    .sort((a, b) => {
+      const scoreDiff = score(b) - score(a);
+      if (scoreDiff !== 0) {
+        return scoreDiff;
+      }
+      if (b.count !== a.count) {
+        return b.count - a.count;
+      }
+      return a.slot_start_utc.localeCompare(b.slot_start_utc);
+    })
+    .slice(0, 3);
+}

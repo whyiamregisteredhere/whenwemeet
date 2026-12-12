@@ -830,8 +830,8 @@ export function CreateEventPage() {
         });
         return prev.filter((item) => item !== day);
       }
-      if (prev.length >= 10) {
-        setError(pick('One-time events support up to 10 days.', 'Одноразові події підтримують до 10 днів.'));
+      if (prev.length >= 30) {
+        setError(pick('One-time events support up to 30 days.', 'Одноразові події підтримують до 30 днів.'));
         trackEvent('create_component_used', {
           component: 'one_time_date',
           action: 'limit_reached'

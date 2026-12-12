@@ -4,6 +4,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { getIntlLocale, useI18n } from '../lib/i18n';
 import type { EventRecord, EventSlot, HeatmapSlot } from '../types/api';
 import { buildGridModelFromSlots } from '../lib/timezone';
+import { formatClock } from '../lib/time-format';
 
 const ONBOARDING_KEY = 'whenwemeet_grid_onboarded';
 const DARK_TEXT_LIGHTNESS_THRESHOLD = 42;
@@ -369,8 +370,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const formatTimeRange = useCallback((slotStartUTC: string): string => {
     const start = new Date(slotStartUTC);
     const end = new Date(start.getTime() + slotLengthMinutes * 60_000);
-    const startLabel = formatInTimeZone(start, participantTimezone, 'HH:mm');
-    const endLabel = formatInTimeZone(end, participantTimezone, 'HH:mm');
+    const startLabel = formatClock(start, participantTimezone);
+    const endLabel = formatClock(end, participantTimezone);
     return `${startLabel}-${endLabel}`;
   }, [slotLengthMinutes, participantTimezone]);
 
@@ -463,12 +464,8 @@ export const AvailabilityGrid = memo(function AvailabilityGrid({
   const formatDualTz = useCallback((slotStartUTC: string): string | null => {
     if (eventTimezoneMatchesParticipant) return null;
     const start = new Date(slotStartUTC);
-    const eventStart = formatInTimeZone(start, event.event_timezone, 'HH:mm');
-    const eventEnd = formatInTimeZone(
-      new Date(start.getTime() + slotLengthMinutes * 60_000),
-      event.event_timezone,
-      'HH:mm'
-    );
+    const eventStart = formatClock(start, event.event_timezone);
+    const eventEnd = formatClock(new Date(start.getTime() + slotLengthMinutes * 60_000), event.event_timezone);
     return `${eventStart}-${eventEnd}`;
   }, [eventTimezoneMatchesParticipant, event.event_timezone, slotLengthMinutes]);
 
