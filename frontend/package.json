@@ -59,6 +59,6 @@
     "typescript": "^5.6.3",
     "vite": "^8.4.0",
     "vite-plugin-compression2": "^2.5.4",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }
